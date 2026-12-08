@@ -579,7 +579,12 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                         builder.append(" class=\"$CodeLanguageClassPrefix${escapeHtmlAttribute(it)}\"")
                     }
                     builder.append(">")
+                    // The reader drops one line end after the opening tag and one before the
+                    // closing tag, so an empty first or last line of several needs one more.
+                    val isSeveralLines = group.first != group.last
+                    if (isSeveralLines && paragraphs[group.first].isEmpty()) builder.append("\n")
                     builder.append(group.joinToString("\n") { escapeCodeText(paragraphs[it].plainText()) })
+                    if (isSeveralLines && paragraphs[group.last].isEmpty()) builder.append("\n")
                     builder.append("</$CodeSpanTagName></$PreTagName>")
                 }
                 return@fastForEachIndexed

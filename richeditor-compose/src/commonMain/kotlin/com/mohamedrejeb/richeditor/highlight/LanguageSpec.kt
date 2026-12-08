@@ -25,4 +25,6 @@ internal class LanguageSpec(
     val ignoreKeywordCase: Boolean = false,
     /** True where a comment marker only counts at the start or after whitespace (shell, YAML). */
     val commentNeedsLeadingSpace: Boolean = false,
+    /** True where a single quote holds one character (`'a'`, `'\n'`) and otherwise is not a string (Rust). */
+    val singleQuoteHoldsOneCharacter: Boolean = false,
 )

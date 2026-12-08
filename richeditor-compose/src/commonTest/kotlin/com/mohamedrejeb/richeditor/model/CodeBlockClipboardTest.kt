@@ -224,4 +224,22 @@ class CodeBlockClipboardTest {
         assertEquals(listOf("P:"), state.shape())
         assertEquals(emptyList(), state.renderedCodeBlocks)
     }
+
+    @Test
+    fun `deleting everything in a document that starts with a block leaves an ordinary paragraph`() {
+        val state = state("```kotlin\nval a = 1\n```\n\nAfter")
+
+        state.delete(0, state.annotatedString.text.length)
+
+        assertEquals(listOf("P:"), state.shape())
+    }
+
+    @Test
+    fun `deleting the first line of a block at the top keeps the rest of the block`() {
+        val state = state("```kotlin\nval a = 1\nval b = 2\n```")
+
+        state.delete(0, "val a = 1".length)
+
+        assertEquals(listOf("C*:", "C:val b = 2"), state.shape())
+    }
 }

@@ -34,6 +34,10 @@ internal object CodeScanner {
         if (startsLineComment(code, start, spec)) {
             return lineEnd(code, start).also { tokens += CodeToken(start, it, CodeTokenKind.Comment) }
         }
+        if (spec.singleQuoteHoldsOneCharacter && char == '\'') {
+            val end = characterLiteralEnd(code, start)
+            if (end != null) return end.also { tokens += CodeToken(start, it, CodeTokenKind.String) }
+        }
         val string = spec.strings.firstOrNull { code.startsWith(it.open, start) }
         if (string != null) {
             return stringEnd(code, start, string).also { tokens += CodeToken(start, it, CodeTokenKind.String) }
@@ -51,12 +55,29 @@ internal object CodeScanner {
         if (isIdentifierStart(char)) {
             val end = identifierEnd(code, start)
             val word = code.substring(start, end)
-            if ((if (spec.ignoreKeywordCase) word.lowercase() else word) in spec.keywords) {
+            // A name after a dot is a member, whatever it is called.
+            val isMember = code.getOrNull(start - 1) == '.' && code.getOrNull(start - 2) != '.'
+            if (!isMember && (if (spec.ignoreKeywordCase) word.lowercase() else word) in spec.keywords) {
                 tokens += CodeToken(start, end, CodeTokenKind.Keyword)
             }
             return end
         }
         return start + 1
+    }
+
+    /** Where the character literal at [start] ends (`'a'`, `'\n'`, `'\u{1F600}'`), or null when the quote is not one. */
+    private fun characterLiteralEnd(code: String, start: Int): Int? {
+        val first = code.getOrNull(start + 1) ?: return null
+        if (first == '\'' || first == '\n') return null
+        if (first != '\\') return if (code.getOrNull(start + 2) == '\'') start + 3 else null
+        // An escape: the closing quote comes within a few characters, on the same line.
+        for (index in start + 3..minOf(start + MaxCharacterLiteralLength, code.lastIndex)) {
+            when (code[index]) {
+                '\'' -> return index + 1
+                '\n' -> return null
+            }
+        }
+        return null
     }
 
     private fun startsLineComment(code: String, start: Int, spec: LanguageSpec): Boolean =
@@ -120,4 +141,6 @@ internal object CodeScanner {
     private fun isIdentifierStart(char: Char?): Boolean = char != null && (char.isLetter() || char == '_')
 
     private fun isIdentifierPart(char: Char?): Boolean = char != null && (char.isLetterOrDigit() || char == '_')
+
+    private const val MaxCharacterLiteralLength = 12
 }

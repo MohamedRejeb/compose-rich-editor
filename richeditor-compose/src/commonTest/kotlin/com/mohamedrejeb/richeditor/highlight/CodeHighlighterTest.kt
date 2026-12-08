@@ -91,4 +91,41 @@ class CodeHighlighterTest {
     fun `empty code has no tokens`() {
         assertEquals(emptyList(), CodeHighlighter.tokenize("", CodeLanguage.Kotlin))
     }
+
+    @Test
+    fun `a rust character literal holding a double quote does not open a string`() {
+        assertEquals(
+            listOf("let" to Keyword, "\'\"\'" to String, "let" to Keyword, "1" to Number),
+            tokenTexts("let q = \'\"\';\nlet t = 1;", CodeLanguage.Rust),
+        )
+    }
+
+    @Test
+    fun `a rust escaped character literal is one string`() {
+        assertEquals(
+            listOf("let" to Keyword, "\'\\\'\'" to String, "\'\\n\'" to String),
+            tokenTexts("let a = (\'\\\'\', \'\\n\')", CodeLanguage.Rust),
+        )
+    }
+
+    @Test
+    fun `a rust lifetime is not a string`() {
+        assertEquals(
+            listOf("fn" to Keyword, "str" to Keyword, "str" to Keyword),
+            tokenTexts("fn f<\'a>(x: &\'a str) -> &\'a str", CodeLanguage.Rust),
+        )
+    }
+
+    @Test
+    fun `a member named like a keyword is not a keyword`() {
+        assertEquals(emptyList(), tokenTexts("state.value = map.get(key)", CodeLanguage.Kotlin))
+    }
+
+    @Test
+    fun `a keyword after a range operator is still a keyword`() {
+        assertEquals(
+            listOf("for" to Keyword, "in" to Keyword, "0" to Number, "self" to Keyword),
+            tokenTexts("for i in 0..self.len {}", CodeLanguage.Rust),
+        )
+    }
 }

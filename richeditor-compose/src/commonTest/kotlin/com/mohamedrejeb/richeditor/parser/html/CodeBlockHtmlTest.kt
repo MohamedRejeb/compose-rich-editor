@@ -184,4 +184,14 @@ class CodeBlockHtmlTest {
         assertEquals(listOf("println(\"a b)", "", "val c = 1"), state.codeLines())
         assertEquals(state.codeLines(), state.lines())
     }
+
+    @Test
+    fun `empty first and last code lines survive an html round trip`() {
+        val state = RichTextState().apply { setMarkdown("```kotlin\n\nval a = 1\n\n```") }
+
+        val reloaded = RichTextState().apply { setHtml(state.toHtml()) }
+
+        assertEquals(state.toMarkdown(), reloaded.toMarkdown())
+        assertEquals(3, reloaded.richParagraphList.size)
+    }
 }

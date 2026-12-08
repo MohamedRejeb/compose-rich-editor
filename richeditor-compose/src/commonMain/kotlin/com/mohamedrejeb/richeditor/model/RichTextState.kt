@@ -2754,10 +2754,13 @@ public class RichTextState internal constructor(
         val paragraphFirstChildStartIndex =
             (firstNonEmptyChildIndex ?: selection.min).coerceAtLeast(0)
 
+        // Renumbering an ordered item is not a change of its kind, so its <br> lines stay with it
+        val isRenumber = paragraph.type is OrderedList && newType is OrderedList
+
         paragraph.type = newType
 
         // A paragraph change means this and its trailing <br> continuations are independent now
-        clearLineBreakContinuations(paragraph)
+        if (isRenumber) paragraph.isFromLineBreak = false else clearLineBreakContinuations(paragraph)
 
         // If the paragraph type start text length didn't change, we don't need to update the text field value
         if (paragraphOldStartTextLength == newType.startText.length)
@@ -4238,8 +4241,10 @@ public class RichTextState internal constructor(
             val currentParagraph = richParagraphList[i]
             val currentParagraphType = currentParagraph.type
 
-            if (currentParagraphType !is ConfigurableListLevel)
+            if (currentParagraphType !is ConfigurableListLevel) {
+                if (isLineBreakLine(currentParagraph)) continue
                 break
+            }
 
             levelNumberMap.keys.toList().fastForEach { level ->
                 if (level > currentParagraphType.level)
@@ -4303,8 +4308,13 @@ public class RichTextState internal constructor(
             var maxSeedableLevel = Int.MAX_VALUE
             var seedIndex = startParagraphIndex
             while (seedIndex >= 0) {
-                val seedType = richParagraphList.getOrNull(seedIndex)?.type ?: break
-                if (seedType !is ConfigurableListLevel) break
+                val seedParagraph = richParagraphList.getOrNull(seedIndex) ?: break
+                val seedType = seedParagraph.type
+                if (seedType !is ConfigurableListLevel) {
+                    if (!isLineBreakLine(seedParagraph)) break
+                    seedIndex--
+                    continue
+                }
                 if (seedType.level <= maxSeedableLevel) {
                     if (
                         seedType is OrderedList &&
@@ -4333,7 +4343,7 @@ public class RichTextState internal constructor(
                 levelNumberMap.keys.retainAll { level ->
                     level <= currentParagraphType.level
                 }
-            } else {
+            } else if (!isLineBreakLine(currentParagraph)) {
                 // Clear the map if the current paragraph is not a list
                 levelNumberMap.clear()
             }
@@ -5441,6 +5451,10 @@ public class RichTextState internal constructor(
             next.isFromLineBreak = false
     }
 
+    /** A `<br>` line the HTML encoder writes inside the block above it: in a list item it is part of the item. */
+    private fun isLineBreakLine(paragraph: RichParagraph): Boolean =
+        paragraph.isFromLineBreak && paragraph.type !is ConfigurableListLevel && paragraph.isNotEmpty()
+
     /**
      * Clears [RichParagraph.isFromLineBreak] on the given paragraph and all
      * consecutive trailing paragraphs that have `isFromLineBreak = true`.
@@ -6453,7 +6467,7 @@ public class RichTextState internal constructor(
                     if (level > type.level)
                         levelNumberMap.remove(level)
                 }
-            } else {
+            } else if (!isLineBreakLine(richParagraph)) {
                 // Clear the map if the current paragraph is not a list
                 levelNumberMap.clear()
             }

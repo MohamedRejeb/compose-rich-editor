@@ -1,5 +1,6 @@
 package com.mohamedrejeb.richeditor.model
 
+import androidx.compose.foundation.text.input.toTextFieldBuffer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
@@ -222,6 +223,33 @@ class RichTextReplaceSelectionInheritanceTest {
         state.onTextFieldValueChange(
             TextFieldValue("Hello $replacement", selection = TextRange(6 + replacement.length)),
         )
+    }
+
+    // An edit that also rewrites the text around it (a list prefix dropped, a list left) moves
+    // the inserted text, so the range captured before the edit no longer names it.
+
+    @Test
+    fun `enter over a bold list item does not style the paragraph below`() {
+        val state = RichTextState()
+        state.setHtml("<ul><li><b>Item</b></li></ul><p>Next line</p>")
+        state.selection = TextRange(2, 6)
+
+        val buffer = state.textFieldState.toTextFieldBuffer()
+        buffer.replace(2, 6, "\n")
+        state.applyChangeList(buffer)
+
+        assertTrue(state.toHtml().endsWith("<p>Next line</p>"), state.toHtml())
+    }
+
+    @Test
+    fun `enter over a bold selection through the text field value bridge does not style the paragraph below`() {
+        val state = RichTextState()
+        state.setHtml("<ul><li><b>Item</b></li></ul><p>Next line</p>")
+        state.selection = TextRange(2, 6)
+
+        state.onTextFieldValueChange(TextFieldValue("\u2022 \n Next line", selection = TextRange(3)))
+
+        assertTrue(state.toHtml().endsWith("<p>Next line</p>"), state.toHtml())
     }
 
     private fun RichTextState.isRedAt(index: Int): Boolean =

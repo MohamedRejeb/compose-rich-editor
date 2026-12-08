@@ -2969,6 +2969,12 @@ public class RichTextState internal constructor(
      */
     internal class ReplacedSelectionStyles(
         val insertedRange: TextRange,
+        /**
+         * The text length the replacement alone leads to. Another length after the edit means it
+         * also rewrote text around it (a list prefix dropped, a list left), so [insertedRange]
+         * no longer names the inserted text.
+         */
+        val expectedTextLength: Int,
         val spanStyle: SpanStyle,
         val richSpanStyle: RichSpanStyle,
         /**
@@ -3049,6 +3055,7 @@ public class RichTextState internal constructor(
         val selectionStartSpan = getRichSpanByTextIndex(selMin, true) ?: return null
         return ReplacedSelectionStyles(
             insertedRange = TextRange(selMin, selMin + insertedLength),
+            expectedTextLength = textFieldValue.text.length - replacedRange.length + insertedLength,
             spanStyle = selectionStartSpan.fullSpanStyle,
             richSpanStyle = selectionStartSpan.fullStyle,
             separatorParagraph =
@@ -3064,6 +3071,7 @@ public class RichTextState internal constructor(
      */
     @OptIn(ExperimentalRichTextApi::class)
     internal fun applyReplacedSelectionStyles(replaced: ReplacedSelectionStyles) {
+        if (textFieldValue.text.length != replaced.expectedTextLength) return
         val range = replaced.insertedRange
         val insertedSpan = getRichSpanByTextIndex(range.min, true) ?: return
         val separatorParagraph = replaced.separatorParagraph

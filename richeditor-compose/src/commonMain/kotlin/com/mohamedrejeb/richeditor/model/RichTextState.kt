@@ -4074,6 +4074,15 @@ public class RichTextState internal constructor(
                 currentAppliedRichSpanStyle.takeUnless { it.isAtomic } ?: RichSpanStyle.Default
         }
 
+        // A removal across a paragraph break or into a marker can strand the items nested below.
+        // Before the renumbering, which rebuilds the ordered markers for the new levels.
+        if (minParagraphIndex != maxParagraphIndex || minRemoveIndex < minParagraphFirstChildMinIndex) {
+            closeListLevelGapsBelow(
+                anchorIndex = richParagraphList.indexOf(minRichSpan.paragraph)
+                    .takeIf { it != -1 } ?: (minParagraphIndex - 1),
+            )
+        }
+
         checkOrderedListsNumbers(
             startParagraphIndex = minParagraphIndex - 1,
             endParagraphIndex = minParagraphIndex + 1,
@@ -4300,6 +4309,27 @@ public class RichTextState internal constructor(
         }
 
         return newTextFieldValue
+    }
+
+    /**
+     * Closes the level gaps under the list item at [anchorIndex]: each item nested below it ends
+     * at most one level deeper than the item before it, and items that shared a level still do.
+     */
+    private fun closeListLevelGapsBelow(anchorIndex: Int) {
+        val anchorLevel =
+            (richParagraphList.getOrNull(anchorIndex)?.type as? ConfigurableListLevel)?.level ?: return
+        // Old level to new level of the items still open, outermost first.
+        val open = mutableListOf(anchorLevel to anchorLevel)
+
+        for (i in anchorIndex + 1..richParagraphList.lastIndex) {
+            val type = richParagraphList[i].type
+            if (type !is ConfigurableListLevel || type.level <= anchorLevel) break
+
+            while (open.last().first > type.level) open.removeAt(open.lastIndex)
+            if (open.last().first < type.level) open.add(type.level to open.last().second + 1)
+
+            type.level = open.last().second
+        }
     }
 
     private fun checkOrderedListsNumbers(

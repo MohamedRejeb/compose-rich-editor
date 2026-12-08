@@ -2519,8 +2519,12 @@ public class RichTextState internal constructor(
             if (prevParagraphType is ConfigurableListLevel && prevParagraphType.level < listLevel)
                 break
 
-            if (prevParagraphType is ConfigurableListLevel && prevParagraphType !is OrderedList)
+            // A bullet nested deeper belongs to the item above it; one of this level ends the
+            // numbered run, as it does for every renumbering pass and every export.
+            if (prevParagraphType is ConfigurableListLevel && prevParagraphType !is OrderedList) {
+                if (prevParagraphType.level == listLevel) break
                 continue
+            }
 
             if (prevParagraphType !is OrderedList)
                 break

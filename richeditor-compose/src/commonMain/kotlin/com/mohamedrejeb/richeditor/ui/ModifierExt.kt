@@ -14,7 +14,7 @@ import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.isForModelText
-import com.mohamedrejeb.richeditor.model.linesOf
+import com.mohamedrejeb.richeditor.model.verticalBoundsOf
 import androidx.compose.ui.util.fastForEach
 
 @OptIn(ExperimentalRichTextApi::class)
@@ -60,15 +60,15 @@ internal fun Modifier.drawRichSpanStyle(
                     richTextState.textLayoutResult?.let { textLayoutResult ->
                         if (textLayoutResult.isForModelText(richTextState.annotatedString.length)) {
                             richTextState.renderedCodeBlocks.fastForEach { block ->
-                                val lines = textLayoutResult.linesOf(block) ?: return@fastForEach
+                                val bounds = textLayoutResult.verticalBoundsOf(block) ?: return@fastForEach
                                 val gap = CodeBlockVerticalGap.toPx()
-                                val top = textLayoutResult.getLineTop(lines.first) + gap
+                                val top = bounds.start + gap
                                 drawRoundRect(
                                     color = richTextState.config.codeBlockBackgroundColor,
                                     topLeft = Offset(leftPadding, top + topPadding),
                                     size = Size(
                                         width = size.width - leftPadding - rightPadding,
-                                        height = textLayoutResult.getLineBottom(lines.last) - gap - top,
+                                        height = bounds.endInclusive - gap - top,
                                     ),
                                     cornerRadius = CornerRadius(CodeBlockCornerRadius.toPx()),
                                 )

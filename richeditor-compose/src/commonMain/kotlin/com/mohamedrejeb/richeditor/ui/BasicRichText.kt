@@ -1,6 +1,7 @@
 package com.mohamedrejeb.richeditor.ui
 
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.runtime.Composable
@@ -34,9 +35,18 @@ import com.mohamedrejeb.richeditor.model.RichTextMaxImageWidthProvider
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.TokenClickHandler
 import com.mohamedrejeb.richeditor.model.TokenHoverHandler
+import com.mohamedrejeb.richeditor.model.withCodeBlockPlaceholders
 import com.mohamedrejeb.richeditor.model.withCodeBlockStyles
 import com.mohamedrejeb.richeditor.model.withHighlights
 
+/**
+ * Read-only rich text.
+ *
+ * @param codeBlockAction drawn over the top end corner of each code block and given the block,
+ * for example a [CodeBlockCopyButton]. Null draws nothing.
+ * @param codeBlockOverflow what happens to a line of a code block that is wider than the text:
+ * it wraps, or its block scrolls sideways.
+ */
 @OptIn(ExperimentalRichTextApi::class)
 @Composable
 public fun BasicRichText(
@@ -52,7 +62,70 @@ public fun BasicRichText(
     imageLoader: ImageLoader = LocalImageLoader.current,
     onTokenClick: TokenClickHandler? = null,
     onTokenHover: TokenHoverHandler? = null,
-    codeBlockAction: (@Composable (code: String, language: String?) -> Unit)? = null,
+    codeBlockAction: (@Composable (block: CodeBlockInfo) -> Unit)? = null,
+    codeBlockOverflow: CodeBlockOverflow = CodeBlockOverflow.Wrap,
+) {
+    val scrollCodeBlocks = codeBlockOverflow == CodeBlockOverflow.Scroll &&
+        state.renderedCodeBlocks.any { !it.range.collapsed }
+
+    if (scrollCodeBlocks) {
+        // A scrolling block is sized for the width the text may take, which is only known here.
+        BoxWithConstraints(modifier = modifier, propagateMinConstraints = true) {
+            BasicRichTextContent(
+                state = state,
+                modifier = Modifier,
+                style = style,
+                onTextLayout = onTextLayout,
+                overflow = overflow,
+                softWrap = softWrap,
+                maxLines = maxLines,
+                minLines = minLines,
+                inlineContent = inlineContent,
+                imageLoader = imageLoader,
+                onTokenClick = onTokenClick,
+                onTokenHover = onTokenHover,
+                codeBlockAction = codeBlockAction,
+                codeBlockMaxWidth = constraints.maxWidth,
+            )
+        }
+    } else {
+        BasicRichTextContent(
+            state = state,
+            modifier = modifier,
+            style = style,
+            onTextLayout = onTextLayout,
+            overflow = overflow,
+            softWrap = softWrap,
+            maxLines = maxLines,
+            minLines = minLines,
+            inlineContent = inlineContent,
+            imageLoader = imageLoader,
+            onTokenClick = onTokenClick,
+            onTokenHover = onTokenHover,
+            codeBlockAction = codeBlockAction,
+            codeBlockMaxWidth = null,
+        )
+    }
+}
+
+/** [codeBlockMaxWidth] is set, in pixels, when code blocks scroll sideways instead of wrapping. */
+@OptIn(ExperimentalRichTextApi::class)
+@Composable
+private fun BasicRichTextContent(
+    state: RichTextState,
+    modifier: Modifier,
+    style: TextStyle,
+    onTextLayout: (TextLayoutResult) -> Unit,
+    overflow: TextOverflow,
+    softWrap: Boolean,
+    maxLines: Int,
+    minLines: Int,
+    inlineContent: Map<String, InlineTextContent>,
+    imageLoader: ImageLoader,
+    onTokenClick: TokenClickHandler?,
+    onTokenHover: TokenHoverHandler?,
+    codeBlockAction: (@Composable (block: CodeBlockInfo) -> Unit)?,
+    codeBlockMaxWidth: Int?,
 ) {
     val density = LocalDensity.current
     val uriHandler = LocalUriHandler.current
@@ -69,8 +142,14 @@ public fun BasicRichText(
     // Before the first read of the annotated string, so the first frame has the final indent.
     state.measureStartTextWidths(rememberTextMeasurer(), style, density)
 
-    val text = remember(state.annotatedString, state.renderedCodeBlocks, state.highlights) {
-        state.annotatedString.withCodeBlockStyles(state.renderedCodeBlocks).withHighlights(state.highlights)
+    val scrollingCodeBlocks =
+        if (codeBlockMaxWidth != null) rememberScrollingCodeBlocks(state, style, codeBlockMaxWidth) else emptyMap()
+
+    val text = remember(state.annotatedString, state.renderedCodeBlocks, state.highlights, codeBlockMaxWidth != null) {
+        val withCodeBlocks =
+            if (codeBlockMaxWidth != null) state.annotatedString.withCodeBlockPlaceholders(state.renderedCodeBlocks)
+            else state.annotatedString.withCodeBlockStyles(state.renderedCodeBlocks)
+        withCodeBlocks.withHighlights(state.highlights)
     }
 
     CodeBlockActionLayout(state = state, modifier = modifier, action = codeBlockAction) { textModifier ->
@@ -153,8 +232,8 @@ public fun BasicRichText(
                 softWrap = softWrap,
                 maxLines = maxLines,
                 minLines = minLines,
-                inlineContent = remember(inlineContent, state.inlineContentMap.toMap()) {
-                    inlineContent + state.inlineContentMap
+                inlineContent = remember(inlineContent, state.inlineContentMap.toMap(), scrollingCodeBlocks) {
+                    inlineContent + state.inlineContentMap + scrollingCodeBlocks
                 }
             )
         }

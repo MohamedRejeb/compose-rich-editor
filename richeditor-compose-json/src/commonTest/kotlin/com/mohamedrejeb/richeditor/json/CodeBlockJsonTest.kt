@@ -22,12 +22,12 @@ class CodeBlockJsonTest {
     )
 
     @Test
-    fun `language and start are written and left out when unset`() {
+    fun `language and blockStart are written and left out when unset`() {
         assertEquals(
             """{"v":1,"blocks":[""" +
-                """{"id":"b0","type":"code-block","language":"kotlin","start":true,"text":"val a","spans":[]},""" +
+                """{"id":"b0","type":"code-block","language":"kotlin","blockStart":true,"text":"val a","spans":[]},""" +
                 """{"id":"b1","type":"code-block","language":"kotlin","text":"","spans":[]},""" +
-                """{"id":"b2","type":"code-block","start":true,"text":"c","spans":[]},""" +
+                """{"id":"b2","type":"code-block","blockStart":true,"text":"c","spans":[]},""" +
                 """{"id":"b3","type":"code-block","text":"d","spans":[]}]}""",
             codecEncode(document),
         )

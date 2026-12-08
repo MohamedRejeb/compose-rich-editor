@@ -30,6 +30,8 @@ HTML and JSON. See [Code Blocks](code_blocks.md).
 - A JSON document that holds a code block cannot be read by a version before 1.3.
 - An editor that leaves `RichTextFeature.CodeBlock` out of `RichTextConfig.features` loads and
   pastes a code block as plain paragraphs.
+- A long code line wraps by default. `codeBlockOverflow = CodeBlockOverflow.Scroll` on a
+  read-only `RichText` makes each block scroll sideways instead.
 
 ## Lists
 

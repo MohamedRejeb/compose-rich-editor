@@ -25,6 +25,8 @@ import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.TokenClickHandler
 import com.mohamedrejeb.richeditor.model.TokenHoverHandler
 import com.mohamedrejeb.richeditor.ui.BasicRichText
+import com.mohamedrejeb.richeditor.ui.CodeBlockOverflow
+import com.mohamedrejeb.richeditor.ui.CodeBlockInfo
 
 /**
  * High-level element that displays rich text and provides semantics / accessibility information.
@@ -63,8 +65,10 @@ import com.mohamedrejeb.richeditor.ui.BasicRichText
  * text, baselines and other details. The callback can be used to add additional decoration or
  * functionality to the text. For example, to draw selection around the text.
  * @param style style configuration for the text such as color, font, line height etc.
- * @param codeBlockAction drawn over the top end corner of each code block and given its code and
- * language, for example a `CodeBlockCopyButton`. Null draws nothing.
+ * @param codeBlockAction drawn over the top end corner of each code block and given the block,
+ * for example a `CodeBlockCopyButton`. Null draws nothing.
+ * @param codeBlockOverflow what happens to a line of a code block that is wider than the text:
+ * it wraps, or its block scrolls sideways.
  */
 @OptIn(ExperimentalRichTextApi::class)
 @Composable
@@ -90,7 +94,8 @@ public fun RichText(
     imageLoader: ImageLoader = LocalImageLoader.current,
     onTokenClick: TokenClickHandler? = null,
     onTokenHover: TokenHoverHandler? = null,
-    codeBlockAction: (@Composable (code: String, language: String?) -> Unit)? = null,
+    codeBlockAction: (@Composable (block: CodeBlockInfo) -> Unit)? = null,
+    codeBlockOverflow: CodeBlockOverflow = CodeBlockOverflow.Wrap,
 ) {
     val textColor = color.takeOrElse {
         style.color.takeOrElse {
@@ -126,6 +131,7 @@ public fun RichText(
         onTokenClick = onTokenClick,
         onTokenHover = onTokenHover,
         codeBlockAction = codeBlockAction,
+        codeBlockOverflow = codeBlockOverflow,
     )
 }
 

@@ -58,7 +58,7 @@ internal fun decodeBlock(json: JsonObject, registry: RichSpanStyleRegistry): Ric
                     (element as? JsonPrimitive)?.takeIf { it.isString }?.content
                         ?: throw MalformedRichTextJsonException("code-block \"language\" must be a string")
                 },
-                isBlockStart = (json["start"] as? JsonPrimitive)?.booleanOrNull == true,
+                isBlockStart = (json["blockStart"] as? JsonPrimitive)?.booleanOrNull == true,
             ) to 0
             else -> throw MalformedRichTextJsonException("Unknown block type: $typeName")
         }
@@ -110,7 +110,7 @@ internal fun encodeBlock(
         type is RichTextBlockType.CodeBlock -> {
             put("type", "code-block")
             type.language?.let { put("language", it) }
-            if (type.isBlockStart) put("start", true)
+            if (type.isBlockStart) put("blockStart", true)
         }
         block.headingLevel > 0 -> {
             put("type", "heading")

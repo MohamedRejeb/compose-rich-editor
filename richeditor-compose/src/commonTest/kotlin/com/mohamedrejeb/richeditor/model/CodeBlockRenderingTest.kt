@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontFamily
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.highlight.CodeBlockColors
 import kotlin.test.Test
@@ -121,5 +122,27 @@ class CodeBlockRenderingTest {
         cache.keepOnlyUsed()
         cache.keepOnlyUsed()
         assertFalse(first === cache.tokens("val a", "kotlin"))
+    }
+
+    @Test
+    fun `a copied state keeps the code block options`() {
+        val colors = CodeBlockColors(
+            keyword = SpanStyle(color = Color.Red),
+            string = SpanStyle(color = Color.Green),
+            number = SpanStyle(color = Color.Blue),
+            comment = SpanStyle(color = Color.Gray),
+            annotation = SpanStyle(color = Color.Yellow),
+        )
+        val state = RichTextState().apply {
+            config.codeBlockBackgroundColor = Color.Magenta
+            config.codeBlockFontFamily = FontFamily.Serif
+            config.codeBlockColors = colors
+        }
+
+        val copy = state.copy()
+
+        assertEquals(Color.Magenta, copy.config.codeBlockBackgroundColor)
+        assertEquals(FontFamily.Serif, copy.config.codeBlockFontFamily)
+        assertEquals(colors, copy.config.codeBlockColors)
     }
 }

@@ -27,12 +27,13 @@ public sealed interface RichTextBlockType {
     }
 
     /**
-     * One line of a code block. Consecutive code lines form one block; [isBlockStart] marks its
-     * first line, so two blocks next to each other stay apart. [language] is the tag as written
-     * (`kotlin`, `js`, ...), or null when the block names none.
+     * One line of a code block. Consecutive code lines form one block. [isBlockStart] starts a
+     * new block at this line, which is only needed to keep two blocks next to each other apart:
+     * the first code line after anything else starts a block by itself. [language] is the tag as
+     * written (`kotlin`, `js`, ...), or null when the block names none.
      */
     public data class CodeBlock(
         public val language: String? = null,
-        public val isBlockStart: Boolean = true,
+        public val isBlockStart: Boolean = false,
     ) : RichTextBlockType
 }

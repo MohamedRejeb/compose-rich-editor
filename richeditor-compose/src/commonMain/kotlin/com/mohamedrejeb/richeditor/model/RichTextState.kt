@@ -3562,11 +3562,18 @@ public class RichTextState internal constructor(
      * @see [annotatedString]
      */
     internal fun updateAnnotatedString(newTextFieldValue: TextFieldValue = textFieldValue) {
+        // The span tree is the source of truth: a text of another length would be sliced out of
+        // bounds below, or cut the paragraphs behind it off (#861).
+        val treeTextLength = richParagraphList.sumOf { paragraphLength(it) } +
+            if (singleParagraphMode) 0 else richParagraphList.lastIndex.coerceAtLeast(0)
+        val sourceText =
+            if (newTextFieldValue.text.length == treeTextLength) newTextFieldValue.text
+            else computeTextFromTree()
         val newText =
             if (singleParagraphMode)
-                newTextFieldValue.text
+                sourceText
             else
-                newTextFieldValue.text.replace('\n', ' ')
+                sourceText.replace('\n', ' ')
 
         val newStyledRichSpanList = mutableListOf<RichSpan>()
 

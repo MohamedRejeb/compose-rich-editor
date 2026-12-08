@@ -237,6 +237,7 @@ private fun encodeMarkdownNodeToRichText(
         MarkdownTokenTypes.EXCLAMATION_MARK -> onText("!")
         MarkdownTokenTypes.EMPH -> onText("*")
         GFMTokenTypes.TILDE -> onText("~")
+        GFMTokenTypes.EQUALS -> onText("=")
         MarkdownElementTypes.STRONG, GFMElementTypes.STRIKETHROUGH -> {
             onOpenNode(node)
             val children = node.children.toMutableList()

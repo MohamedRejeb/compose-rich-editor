@@ -66,6 +66,7 @@ internal fun AnnotatedString.Builder.appendRichSpan(
 
         if (
             previousRichSpan != null &&
+            !richSpan.richSpanStyle.isAtomic &&
             previousRichSpan.spanStyle == richSpan.spanStyle &&
             previousRichSpan.richSpanStyle == richSpan.richSpanStyle &&
             previousRichSpan.children.isEmpty() &&

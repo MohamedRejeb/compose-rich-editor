@@ -234,6 +234,9 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                             currentRichParagraph.type
                         else if (name == "li" && lastOpenedTag != null)
                             encodeHtmlElementToRichParagraphType(lastOpenedTag, currentListLevel, orderedListCounters, orderedListStartValues, listStyleKeyword)
+                        // The block that opens an item's content (<li><p>x</p></li>) is the item itself.
+                        else if (name !in HeadingStyle.headingTags && newRichParagraph.type is ConfigurableListLevel)
+                            newRichParagraph.type
                         else
                             DefaultParagraph()
 

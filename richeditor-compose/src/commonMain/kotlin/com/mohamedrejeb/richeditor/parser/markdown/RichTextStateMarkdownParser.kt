@@ -329,8 +329,13 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                     val beforeLastParagraph = richParagraphList.getOrNull(richParagraphList.lastIndex - 1)
                     val lastBrParagraphIndex = brParagraphIndices.lastOrNull()
                     val beforeLastBrParagraphIndex = brParagraphIndices.getOrNull(brParagraphIndices.lastIndex - 1)
+                    // A line end between two list items ends the item above it even when it is empty
+                    val parentType = openedNodes.lastOrNull()?.type
+                    val endsListItem = lastParagraph?.type is ConfigurableListLevel &&
+                        (parentType == MarkdownElementTypes.ORDERED_LIST || parentType == MarkdownElementTypes.UNORDERED_LIST)
 
                     if (
+                        endsListItem ||
                         lastParagraph?.isNotEmpty() == true ||
                         beforeLastParagraph?.isNotEmpty() == true ||
                         lastBrParagraphIndex == richParagraphList.lastIndex ||

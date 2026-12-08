@@ -76,6 +76,7 @@ nav:
     - 'JSON import/export': json_import_export.md
   - 'Reference':
     - 'FAQ': faq.md
+    - 'Upgrading to 1.3': upgrading_1_3.md
     - 'Upgrading from 0.x to 1.x': upgrading.md
     - 'Code of Conduct': code_of_conduct.md
   - 'Sample code': https://github.com/MohamedRejeb/Compose-Rich-Editor/blob/main/sample/common/src/commonMain/kotlin/com/mohamedrejeb/richeditor/sample/common

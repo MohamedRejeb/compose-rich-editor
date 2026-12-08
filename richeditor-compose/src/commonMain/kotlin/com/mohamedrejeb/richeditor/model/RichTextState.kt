@@ -479,11 +479,14 @@ public class RichTextState internal constructor(
         lastHandledSelection = newSelection
 
         // The paragraph-edge and pointer-line corrections for gesture selections (#730, #731).
-        val adjusted =
-            if (fromGestureObserver)
-                adjustGestureSelection(newSelection, previousSelection)
-            else
-                newSelection
+        val adjusted = snapToAtomicSpans(
+            range =
+                if (fromGestureObserver)
+                    adjustGestureSelection(newSelection, previousSelection)
+                else
+                    newSelection,
+            previous = previousSelection,
+        )
         if (adjusted != newSelection) {
             lastHandledSelection = adjusted
             setTextFieldStateFromValue(text = textFieldState.text.toString(), selection = adjusted)
@@ -3159,7 +3162,7 @@ public class RichTextState internal constructor(
         require(originalRange.min in 0..textLength && originalRange.max in 0..textLength) {
             "applyChange: range $originalRange out of bounds for text of length $textLength"
         }
-        val normalizedRange = TextRange(originalRange.min, originalRange.max)
+        val normalizedRange = snapToAtomicSpans(TextRange(originalRange.min, originalRange.max))
         // The IME startText echo is only absorbed until the user actually types; an edit
         // that inserts something disarms it, before the removal half can read it.
         if (newText.isNotEmpty()) justInsertedListParagraph = false
@@ -4059,7 +4062,9 @@ public class RichTextState internal constructor(
                 }
 
             minParagraphFirstRichSpan.spanStyle = currentAppliedSpanStyle
-            minParagraphFirstRichSpan.richSpanStyle = currentAppliedRichSpanStyle
+            // An atomic span that was removed whole must not come back as an empty one
+            minParagraphFirstRichSpan.richSpanStyle =
+                currentAppliedRichSpanStyle.takeUnless { it.isAtomic } ?: RichSpanStyle.Default
         }
 
         checkOrderedListsNumbers(
@@ -5737,6 +5742,35 @@ public class RichTextState internal constructor(
         treatSelectionChangesAsGesture ||
                 selectionGesturePressed ||
                 selectionGestureLastActivity?.let { it.elapsedNow() < SelectionGestureGrace } == true
+
+    /** The atomic span [offset] is strictly inside of, as a text range. */
+    private fun atomicRangeAround(offset: Int): TextRange? =
+        styledRichSpanList.firstNotNullOfOrNull { span ->
+            span.fullTextRange.takeIf { span.richSpanStyle.isAtomic && it.min < offset && offset < it.max }
+        }
+
+    /**
+     * Moves each edge of [range] out of the atomic span it is strictly inside of. A range grows to
+     * cover the span and a caret takes the nearer edge. An edge that stepped in from [previous]
+     * (a key press, a move of one character) goes on to the far edge instead, so the caret can
+     * cross the span and a selection can shrink across it.
+     */
+    internal fun snapToAtomicSpans(range: TextRange, previous: TextRange? = null): TextRange {
+        fun snap(offset: Int, from: Int?, outwardToStart: Boolean): Int {
+            val atomic = atomicRangeAround(offset) ?: return offset
+            val toStart = when {
+                from != null && from != offset && (isWithinPhysicalKeyWindow() || (offset - from).absoluteValue == 1) ->
+                    offset < from
+                range.collapsed -> offset - atomic.min < atomic.max - offset
+                else -> outwardToStart
+            }
+            return if (toStart) atomic.min else atomic.max
+        }
+
+        val start = snap(range.start, previous?.start, outwardToStart = range.start <= range.end)
+        if (range.collapsed) return TextRange(start)
+        return TextRange(start, snap(range.end, previous?.end, outwardToStart = range.end < range.start))
+    }
 
     /**
      * Corrects the moving edge of a drag selection: it may not extend below the

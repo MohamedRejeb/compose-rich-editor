@@ -131,6 +131,37 @@ class CodeBlockOverflowTest {
         onNodeWithTag(ACTION_TAG).assertExists()
     }
 
+    @Test
+    fun `two scrolling blocks in a row are laid out`() = runDesktopComposeUiTest {
+        val state = RichTextState().apply { setMarkdown("Text\n\n```\none\n```\n\n```\ntwo\n```\n\nAfter") }
+        val layout = layoutOf(state, CodeBlockOverflow.Scroll)
+
+        assertEquals(2, state.renderedCodeBlocks.size)
+        assertEquals(4, layout.lineCount)
+    }
+
+    @Test
+    fun `a text that starts with a scrolling block is laid out`() = runDesktopComposeUiTest {
+        val state = RichTextState().apply { setMarkdown("```\ncode\n```\n\nAfter") }
+
+        assertEquals(2, layoutOf(state, CodeBlockOverflow.Scroll).lineCount)
+    }
+
+    @Test
+    fun `a text that is only a scrolling block is laid out`() = runDesktopComposeUiTest {
+        val state = RichTextState().apply { setMarkdown("```\ncode\n```") }
+
+        assertEquals(1, layoutOf(state, CodeBlockOverflow.Scroll).lineCount)
+    }
+
+    @Test
+    fun `an empty last line of a scrolling block at the end adds no line below the block`() = runDesktopComposeUiTest {
+        val state = RichTextState().apply { setMarkdown("Text\n\n```\ncode\n\n```") }
+
+        assertEquals("code\n", state.renderedCodeBlocks.single().code)
+        assertEquals(2, layoutOf(state, CodeBlockOverflow.Scroll).lineCount)
+    }
+
     private companion object {
         const val VIEW_WIDTH = 240
         const val TEXT_TAG = "text"

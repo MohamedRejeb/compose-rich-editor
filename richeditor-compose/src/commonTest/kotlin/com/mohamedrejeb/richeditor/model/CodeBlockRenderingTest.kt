@@ -9,6 +9,8 @@ import androidx.compose.ui.text.font.FontFamily
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.highlight.CodeBlockColors
 import com.mohamedrejeb.richeditor.highlight.CodeTokenizer
+import com.mohamedrejeb.richeditor.paragraph.RichParagraph
+import com.mohamedrejeb.richeditor.paragraph.codeBlockOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -112,6 +114,31 @@ class CodeBlockRenderingTest {
         assertEquals(state.annotatedString.text, styled.text)
         assertTrue(styled.spanStyles.any { it.item == colors.keyword && it.start == 0 && it.end == 3 })
         assertSame(state.annotatedString, state.annotatedString.withCodeBlockStyles(emptyList()))
+    }
+
+    @Test
+    fun `withCodeBlockPlaceholders makes each block one paragraph that no other paragraph touches`() {
+        val state = stateOf("```\none\n```\n\n```\ntwo\n\n```")
+        val blocks = state.renderedCodeBlocks
+        assertEquals(listOf(TextRange(0, 4), TextRange(4, 8)), blocks.map { it.range })
+
+        val text = state.annotatedString.withCodeBlockPlaceholders(blocks)
+
+        assertEquals(state.annotatedString.text, text.text)
+        assertEquals(blocks.map { it.range }, text.paragraphStyles.map { TextRange(it.start, it.end) })
+    }
+
+    @Test
+    fun `withCodeBlockPlaceholders keeps an empty paragraph after the last block`() {
+        val state = RichTextState(
+            initialRichParagraphList = codeBlockOf(null, listOf("code")) + RichParagraph(),
+        )
+        val text = state.annotatedString.withCodeBlockPlaceholders(state.renderedCodeBlocks)
+
+        assertEquals(
+            listOf(TextRange(0, 5), TextRange(5, 5)),
+            text.paragraphStyles.map { TextRange(it.start, it.end) },
+        )
     }
 
     @Test

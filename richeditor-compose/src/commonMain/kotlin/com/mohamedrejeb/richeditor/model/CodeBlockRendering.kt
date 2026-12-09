@@ -156,13 +156,17 @@ internal fun AnnotatedString.withCodeBlockPlaceholders(blocks: List<RenderedCode
         var from = 0
         blocks.forEachIndexed { index, block ->
             if (block.range.collapsed) return@forEachIndexed
-            append(source.subSequence(from, block.range.min))
+            // An empty piece still carries the start of the paragraph after it, here the block's
+            // own first line, and a layout rejects a placeholder that touches a second paragraph.
+            if (from < block.range.min) append(source.subSequence(from, block.range.min))
             withStyle(ParagraphStyle()) {
                 appendInlineContent(codeBlockInlineId(index), source.text.substring(block.range.min, block.range.max))
             }
             from = block.range.max
         }
-        append(source.subSequence(from, source.length))
+        // An empty last line of a block that ends the text is part of its placeholder.
+        val endsInBlock = blocks.last().let { !it.range.collapsed && it.lastLineOffset == source.length }
+        if (!endsInBlock) append(source.subSequence(from, source.length))
     }
 }
 

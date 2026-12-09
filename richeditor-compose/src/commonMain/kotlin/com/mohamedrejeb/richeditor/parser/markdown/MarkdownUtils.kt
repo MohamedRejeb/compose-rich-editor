@@ -127,6 +127,27 @@ internal fun correctMarkdownText(text: String): String {
         newText.append(char)
     }
 
+    // A run of markers with whitespace on both sides is text, as in CommonMark, unless it closes
+    // the tag that is open.
+    fun isTextMarker(index: Int): Boolean {
+        if (pendingTag.isNotEmpty()) return false
+
+        val marker = text[index]
+        var start = index
+        while (start > 0 && text[start - 1] == marker) start--
+        var end = index
+        while (end < text.lastIndex && text[end + 1] == marker) end++
+
+        val isBetweenSpaces =
+            text.getOrNull(start - 1)?.isWhitespace() != false &&
+                text.getOrNull(end + 1)?.isWhitespace() != false
+        val openTag = lastOpenedTags.lastOrNull()
+        val closesOpenTag =
+            openTag != null && openTag.first() == marker && end - start + 1 >= openTag.length
+
+        return isBetweenSpaces && !closesOpenTag
+    }
+
     var isLineStart = false
     var isTwoSpaceIndent = false
     var isReachedFirstIndent = false
@@ -176,7 +197,7 @@ internal fun correctMarkdownText(text: String): String {
                     pendingTag.isEmpty() &&
                     (nextChar == null || nextChar == ' ' || nextChar == '\n')
 
-            if (isBulletMarker) {
+            if (isBulletMarker || isTextMarker(i)) {
                 // Emit the star verbatim as a list-item marker without folding the
                 // surrounding spaces into a paired emphasis delimiter.
                 addPendingSpaces()

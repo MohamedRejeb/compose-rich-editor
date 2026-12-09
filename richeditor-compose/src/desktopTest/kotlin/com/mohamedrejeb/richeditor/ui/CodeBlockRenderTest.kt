@@ -14,6 +14,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -262,6 +263,27 @@ class CodeBlockRenderTest {
         assertTrue(pixels.isRedAt(x, lines.lineMiddle(0)), "the first block is drawn")
         assertTrue(pixels.isRedAt(x, lines.lineMiddle(1)), "the second block is drawn")
         assertTrue(!pixels.isRedAt(x, lines.getLineBottom(0).toInt()), "there is a gap where the two blocks meet")
+    }
+
+    @Test
+    fun `the background takes the shape set on the config`() = runDesktopComposeUiTest {
+        val state = RichTextState().apply {
+            config.codeBlockBackgroundColor = Color.Red
+            setMarkdown("```\ncode\n```")
+        }
+        setContent { BasicRichText(state = state, modifier = Modifier.width(200.dp).testTag(EDITOR_TAG)) }
+        waitForIdle()
+
+        val rounded = onNodeWithTag(EDITOR_TAG).captureToImage().toPixelMap()
+        val bounds = rounded.redBounds()
+        assertTrue(!rounded.isRedAt(bounds.left, bounds.top), "the default corner is rounded")
+
+        state.config.codeBlockShape = RectangleShape
+        waitForIdle()
+
+        val square = onNodeWithTag(EDITOR_TAG).captureToImage().toPixelMap()
+        assertEquals(bounds, square.redBounds())
+        assertTrue(square.isRedAt(bounds.left, bounds.top), "a rectangle fills the corner")
     }
 
     @Test

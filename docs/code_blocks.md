@@ -151,8 +151,18 @@ not draw it.
 | Property on `RichTextState.config` | Type | Default | Description |
 |---|---|---|---|
 | `codeBlockBackgroundColor` | `Color` | translucent grey | The background drawn behind a block |
-| `codeBlockFontFamily` | `FontFamily` | `FontFamily.Monospace` | The font of the code |
+| `codeBlockShape` | `Shape` | `RoundedCornerShape(8.dp)` | The shape of that background |
+| `codeBlockTextStyle` | `SpanStyle` | monospace | The style of the code: its font, size, colour and so on |
 | `codeBlockColors` | `CodeBlockColors` | `CodeBlockColors.Default` | The style of each kind of token |
+| `codeBlockTokenizer` | `CodeTokenizer?` | `null` | Your own tokenizer, see [Your own tokenizer](#your-own-tokenizer) |
+
+`codeBlockTextStyle` is the style plain code starts from, and the token styles are applied over
+it. The font is monospace unless the style names one:
+
+```kotlin
+state.config.codeBlockTextStyle = SpanStyle(fontSize = 13.sp, color = scheme.onSurfaceVariant)
+state.config.codeBlockShape = RoundedCornerShape(12.dp)
+```
 
 `CodeBlockColors` holds a `SpanStyle` per token kind, not just a colour, so a comment can be
 italic:
@@ -171,7 +181,43 @@ state.config.codeBlockColors = CodeBlockColors(
 ```
 
 `CodeBlockColors.Default` uses mid-tone colours meant to work on light and on dark backgrounds.
-Set your own for the contrast your theme needs.
+Set your own for the contrast your theme needs. To change one style and keep the rest, use
+`copy`:
+
+```kotlin
+state.config.codeBlockColors = CodeBlockColors.Default.copy(keyword = SpanStyle(color = scheme.primary))
+```
+
+### Your own tokenizer
+
+To colour a language the library does not ship, or to replace its tokenizer with your own, set a
+`CodeTokenizer`. It is given the code of a block and the language the block names, as written,
+and returns the tokens. Return null for a block to leave it to the library:
+
+```kotlin
+val Node = CodeTokenKind("Node")
+
+val mermaidTokenizer = CodeTokenizer { code, language ->
+    if (language != "mermaid") return@CodeTokenizer null
+    Regex("[A-Z]\\w*").findAll(code).map { CodeToken(it.range.first, it.range.last + 1, Node) }.toList()
+}
+
+state.config.codeBlockTokenizer = mermaidTokenizer
+state.config.codeBlockColors = CodeBlockColors.Default.copy(
+    other = mapOf(Node to SpanStyle(color = scheme.tertiary)),
+)
+```
+
+A tokenizer can use the kinds the library has (`CodeTokenKind.Keyword`, `String`, `Number`,
+`Comment`, `Annotation`) or kinds of its own, made with `CodeTokenKind("name")`. The style of a
+kind of your own comes from `CodeBlockColors.other`, and a kind with no style there is drawn as
+plain code.
+
+- Keep one tokenizer instance, in a top-level `val` or a `remember`. Setting a new instance
+  tokenizes every block again.
+- The tokenizer runs while the text is built, so it has to be fast. Its result is kept until
+  the code of the block or its language changes.
+- A token that does not lie inside the code is ignored.
 
 ### Turning code blocks off
 

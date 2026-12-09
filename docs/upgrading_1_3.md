@@ -75,4 +75,4 @@ builds or copies it keeps compiling. A library compiled against 1.2 that calls i
 | `headingTextStyles` | empty | Sets the typography of each heading level |
 | `preserveSelectionOnFocusLoss` | `false` | Keeps the selection when the editor loses focus |
 | `features` | all | Limits what the editor accepts, loads and pastes |
-| `codeBlockBackgroundColor`, `codeBlockFontFamily`, `codeBlockColors` | see [Code Blocks](code_blocks.md) | How code blocks are drawn |
+| `codeBlockBackgroundColor`, `codeBlockShape`, `codeBlockTextStyle`, `codeBlockColors`, `codeBlockTokenizer` | see [Code Blocks](code_blocks.md) | How code blocks are drawn and coloured |

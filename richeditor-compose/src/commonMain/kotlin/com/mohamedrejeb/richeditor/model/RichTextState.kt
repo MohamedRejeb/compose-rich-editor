@@ -383,7 +383,13 @@ public class RichTextState internal constructor(
         private set
 
     private fun updateRenderedCodeBlocks() {
-        renderedCodeBlocks = renderCodeBlocks(richParagraphList, annotatedString, config.codeBlockColors, codeBlockTokenCache)
+        renderedCodeBlocks = renderCodeBlocks(
+            richParagraphList,
+            annotatedString,
+            config.codeBlockColors,
+            codeBlockTokenCache,
+            config.codeBlockTokenizer,
+        )
     }
 
     private var highlightsState: List<RichTextHighlight> by mutableStateOf(emptyList())
@@ -6177,8 +6183,10 @@ public class RichTextState internal constructor(
         richTextState.config.preserveSelectionOnFocusLoss = config.preserveSelectionOnFocusLoss
         richTextState.config.features = config.features
         richTextState.config.codeBlockBackgroundColor = config.codeBlockBackgroundColor
-        richTextState.config.codeBlockFontFamily = config.codeBlockFontFamily
+        richTextState.config.codeBlockShape = config.codeBlockShape
+        richTextState.config.codeBlockTextStyle = config.codeBlockTextStyle
         richTextState.config.codeBlockColors = config.codeBlockColors
+        richTextState.config.codeBlockTokenizer = config.codeBlockTokenizer
 
         return richTextState
     }

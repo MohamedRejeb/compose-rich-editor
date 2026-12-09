@@ -1,11 +1,11 @@
 package com.mohamedrejeb.richeditor.highlight
 
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
-import com.mohamedrejeb.richeditor.highlight.CodeTokenKind.Annotation
-import com.mohamedrejeb.richeditor.highlight.CodeTokenKind.Comment
-import com.mohamedrejeb.richeditor.highlight.CodeTokenKind.Keyword
-import com.mohamedrejeb.richeditor.highlight.CodeTokenKind.Number
-import com.mohamedrejeb.richeditor.highlight.CodeTokenKind.String
+import com.mohamedrejeb.richeditor.highlight.CodeTokenKind.Companion.Annotation
+import com.mohamedrejeb.richeditor.highlight.CodeTokenKind.Companion.Comment
+import com.mohamedrejeb.richeditor.highlight.CodeTokenKind.Companion.Keyword
+import com.mohamedrejeb.richeditor.highlight.CodeTokenKind.Companion.Number
+import com.mohamedrejeb.richeditor.highlight.CodeTokenKind.Companion.String
 import com.mohamedrejeb.richeditor.highlight.languages.SqlLineComment
 import kotlin.test.Test
 import kotlin.test.assertEquals

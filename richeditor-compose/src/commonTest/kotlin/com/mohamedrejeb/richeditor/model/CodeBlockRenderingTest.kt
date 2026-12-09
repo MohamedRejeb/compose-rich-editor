@@ -1,12 +1,14 @@
 package com.mohamedrejeb.richeditor.model
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.highlight.CodeBlockColors
+import com.mohamedrejeb.richeditor.highlight.CodeTokenizer
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.paragraph.codeBlockOf
 import kotlin.test.Test
@@ -160,16 +162,21 @@ class CodeBlockRenderingTest {
             comment = SpanStyle(color = Color.Gray),
             annotation = SpanStyle(color = Color.Yellow),
         )
+        val tokenizer = CodeTokenizer { _, _ -> null }
         val state = RichTextState().apply {
             config.codeBlockBackgroundColor = Color.Magenta
-            config.codeBlockFontFamily = FontFamily.Serif
+            config.codeBlockShape = RectangleShape
+            config.codeBlockTextStyle = SpanStyle(fontFamily = FontFamily.Serif)
             config.codeBlockColors = colors
+            config.codeBlockTokenizer = tokenizer
         }
 
         val copy = state.copy()
 
         assertEquals(Color.Magenta, copy.config.codeBlockBackgroundColor)
-        assertEquals(FontFamily.Serif, copy.config.codeBlockFontFamily)
+        assertEquals(RectangleShape, copy.config.codeBlockShape)
+        assertEquals(SpanStyle(fontFamily = FontFamily.Serif), copy.config.codeBlockTextStyle)
         assertEquals(colors, copy.config.codeBlockColors)
+        assertSame(tokenizer, copy.config.codeBlockTokenizer)
     }
 }

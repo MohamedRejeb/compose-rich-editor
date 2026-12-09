@@ -2,9 +2,8 @@ package com.mohamedrejeb.richeditor.ui
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.TextRange
@@ -63,15 +62,20 @@ internal fun Modifier.drawRichSpanStyle(
                                 val bounds = textLayoutResult.verticalBoundsOf(block) ?: return@fastForEach
                                 val gap = CodeBlockVerticalGap.toPx()
                                 val top = bounds.start + gap
-                                drawRoundRect(
-                                    color = richTextState.config.codeBlockBackgroundColor,
-                                    topLeft = Offset(leftPadding, top + topPadding),
-                                    size = Size(
-                                        width = size.width - leftPadding - rightPadding,
-                                        height = bounds.endInclusive - gap - top,
-                                    ),
-                                    cornerRadius = CornerRadius(CodeBlockCornerRadius.toPx()),
+                                val blockSize = Size(
+                                    width = size.width - leftPadding - rightPadding,
+                                    height = bounds.endInclusive - gap - top,
                                 )
+                                // A shape may reject a size that is not positive.
+                                if (blockSize.width <= 0f || blockSize.height <= 0f) return@fastForEach
+                                val outline = richTextState.config.codeBlockShape.createOutline(
+                                    size = blockSize,
+                                    layoutDirection = layoutDirection,
+                                    density = this,
+                                )
+                                translate(left = leftPadding, top = top + topPadding) {
+                                    drawOutline(outline, richTextState.config.codeBlockBackgroundColor)
+                                }
                             }
                         }
                     }
@@ -97,8 +101,6 @@ internal fun Modifier.drawRichSpanStyle(
             }
         }
 }
-
-private val CodeBlockCornerRadius = 8.dp
 
 /** Left clear above and below a block's background, inside the room its first and last line make. */
 internal val CodeBlockVerticalGap = 2.dp

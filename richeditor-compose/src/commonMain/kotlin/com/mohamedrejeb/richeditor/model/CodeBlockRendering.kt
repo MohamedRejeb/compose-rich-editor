@@ -13,6 +13,7 @@ import com.mohamedrejeb.richeditor.highlight.CodeBlockColors
 import com.mohamedrejeb.richeditor.highlight.CodeHighlighter
 import com.mohamedrejeb.richeditor.highlight.CodeLanguage
 import com.mohamedrejeb.richeditor.highlight.CodeToken
+import com.mohamedrejeb.richeditor.highlight.CodeTokenizer
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.paragraph.codeBlockGroups
 import com.mohamedrejeb.richeditor.paragraph.plainText
@@ -67,12 +68,20 @@ internal fun TextLayoutResult.verticalBoundsOf(block: RenderedCodeBlock): Closed
 internal class CodeBlockTokenCache {
     private val tokens = HashMap<Pair<String, String?>, List<CodeToken>>()
     private val used = HashSet<Pair<String, String?>>()
+    private var tokenizer: CodeTokenizer? = null
 
-    fun tokens(code: String, language: String?): List<CodeToken> {
+    fun tokens(code: String, language: String?, tokenizer: CodeTokenizer? = null): List<CodeToken> {
+        if (tokenizer != this.tokenizer) {
+            tokens.clear()
+            this.tokenizer = tokenizer
+        }
         val key = code to language
         used += key
         return tokens.getOrPut(key) {
-            language?.let { CodeLanguage.fromName(it) }?.let { CodeHighlighter.tokenize(code, it) } ?: emptyList()
+            // A token from outside the library is not trusted to lie inside the code.
+            tokenizer?.tokenize(code, language)?.filter { it.start >= 0 && it.start < it.end && it.end <= code.length }
+                ?: language?.let { CodeLanguage.fromName(it) }?.let { CodeHighlighter.tokenize(code, it) }
+                ?: emptyList()
         }
     }
 
@@ -93,6 +102,7 @@ internal fun renderCodeBlocks(
     annotated: AnnotatedString,
     colors: CodeBlockColors,
     cache: CodeBlockTokenCache,
+    tokenizer: CodeTokenizer? = null,
 ): List<RenderedCodeBlock> {
     val ranges = annotated.paragraphStyles
     val groups = if (ranges.size == paragraphs.size) paragraphs.codeBlockGroups() else emptyList()
@@ -110,7 +120,7 @@ internal fun renderCodeBlocks(
         RenderedCodeBlock(
             range = TextRange(start, end),
             lastLineOffset = if (lastLine.start == lastLine.end) lastLine.start else lastLine.end - 1,
-            styles = cache.tokens(chars.concatToString(), language).map { token ->
+            styles = cache.tokens(chars.concatToString(), language, tokenizer).map { token ->
                 AnnotatedString.Range(colors.styleOf(token.kind), start + token.start, start + token.end)
             },
             code = group.joinToString("\n") { paragraphs[it].plainText() },

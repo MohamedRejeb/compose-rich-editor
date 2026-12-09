@@ -351,6 +351,16 @@ private fun encodeMarkdownNodeToRichText(
  * end is one EOL token, so two EOL tokens in a row are an empty line.
  */
 private fun codeFenceLines(node: ASTNode, markdown: String): List<String> {
+    fun columnOf(offset: Int): Int = offset - (markdown.lastIndexOf('\n', offset - 1) + 1)
+
+    // CommonMark takes the indentation of the opening fence off every line of its code.
+    val fenceColumn = node.children.firstOrNull { it.type == MarkdownTokenTypes.CODE_FENCE_START }
+        ?.let { fence ->
+            var offset = fence.startOffset
+            while (offset < fence.endOffset && markdown[offset] == ' ') offset++
+            columnOf(offset)
+        } ?: 0
+
     val lines = mutableListOf<String>()
     var current: StringBuilder? = null
     var started = false
@@ -365,7 +375,11 @@ private fun codeFenceLines(node: ASTNode, markdown: String): List<String> {
                 current = StringBuilder()
             }
             MarkdownTokenTypes.CODE_FENCE_CONTENT ->
-                if (started) current?.append(child.getTextInNode(markdown))
+                if (started) {
+                    val text = child.getTextInNode(markdown)
+                    val indent = (fenceColumn - columnOf(child.startOffset)).coerceAtLeast(0)
+                    current?.append(text.drop(text.take(indent).takeWhile { it == ' ' }.length))
+                }
         }
     }
     // The line that was open when the block ended: the closing fence's own line for a closed

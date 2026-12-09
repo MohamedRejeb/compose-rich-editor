@@ -4105,6 +4105,18 @@ public class RichTextState internal constructor(
                 currentAppliedRichSpanStyle.takeUnless { it.isAtomic } ?: RichSpanStyle.Default
         }
 
+        // A code block emptied at the very top has no Backspace left that could leave it.
+        val firstParagraph = richParagraphList.firstOrNull()
+        if (
+            firstParagraph != null &&
+            firstParagraph === minRichSpan.paragraph &&
+            firstParagraph.type is CodeBlock &&
+            firstParagraph.isEmpty() &&
+            (richParagraphList.getOrNull(1)?.type as? CodeBlock)?.isBlockStart != false
+        ) {
+            firstParagraph.type = DefaultParagraph()
+        }
+
         // A removal across a paragraph break or into a marker can strand the items nested below.
         // Before the renumbering, which rebuilds the ordered markers for the new levels.
         if (minParagraphIndex != maxParagraphIndex || minRemoveIndex < minParagraphFirstChildMinIndex) {

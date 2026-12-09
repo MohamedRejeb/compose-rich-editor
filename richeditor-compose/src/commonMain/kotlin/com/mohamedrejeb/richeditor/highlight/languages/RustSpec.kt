@@ -16,4 +16,5 @@ internal val RustSpec = LanguageSpec(
     blockComments = listOf(BlockComment("/*", "*/", nests = true)),
     // A single quote also starts a lifetime, so it is not a string opener.
     strings = listOf(StringRule("\"", multiline = true)),
+    singleQuoteHoldsOneCharacter = true,
 )

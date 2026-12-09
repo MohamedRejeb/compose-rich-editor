@@ -1,12 +1,17 @@
 package com.mohamedrejeb.richeditor.parser.markdown
 
 private const val MinFenceLength = 3
-private const val MaxFenceIndent = 3
 
-/** The fence a line opens: its marker character and length, or null when the line is not a fence. */
+/** What may stand in front of a fence: the indentation of a list item and the markers of a quote. */
+private fun String.withoutFencePrefix(): String = trimStart(' ', '\t', '>')
+
+/**
+ * The fence a line opens: its marker character and length, or null when the line is not a fence.
+ * Any indentation and any quote marker in front of it is skipped. Reading a line as a fence when
+ * the parser does not costs a missed correction; missing one the parser sees rewrites the code.
+ */
 private fun fenceOf(line: String): Pair<Char, Int>? {
-    val indent = line.length - line.trimStart(' ').length
-    if (indent > MaxFenceIndent) return null
+    val indent = line.length - line.withoutFencePrefix().length
     val marker = line.getOrNull(indent) ?: return null
     if (marker != '`' && marker != '~') return null
     val length = line.drop(indent).takeWhile { it == marker }.length
@@ -42,7 +47,7 @@ internal fun correctMarkdownOutsideFences(text: String): String {
                 open = fence
             }
             opened != null && fence != null && fence.first == opened.first && fence.second >= opened.second &&
-                line.trim().all { it == opened.first } -> {
+                line.withoutFencePrefix().trim().all { it == opened.first } -> {
                 pending += line
                 flush(isCode = true)
                 open = null

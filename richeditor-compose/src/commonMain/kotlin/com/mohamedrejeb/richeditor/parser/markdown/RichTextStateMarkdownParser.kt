@@ -599,10 +599,6 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             markdownClose += "</u>"
         }
 
-        // Append markdown open
-        if (!isBlank && markdownOpen.isNotEmpty())
-            stringBuilder.append(markdownOpen.joinToString(separator = ""))
-
         val childrenMarkdown = buildString {
             richSpan.children.fastForEach { child ->
                 append(decodeRichSpanToMarkdown(child, isHeading = isHeading))
@@ -619,11 +615,18 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             stringBuilder.append(childrenMarkdown)
         }
 
-        // Append markdown close
-        if (!isBlank && markdownClose.isNotEmpty())
-            stringBuilder.append(markdownClose.reversed().joinToString(separator = ""))
+        val content = stringBuilder.toString()
+        if (isBlank || markdownOpen.isEmpty()) return content
 
-        return stringBuilder.toString()
+        // Markdown reads a marker as formatting only when it touches the text, so the spaces at
+        // the edges of the span go outside its markers.
+        val inner = content.trim()
+        val innerStart = content.indexOf(inner)
+        return content.substring(0, innerStart) +
+            markdownOpen.joinToString(separator = "") +
+            inner +
+            markdownClose.reversed().joinToString(separator = "") +
+            content.substring(innerStart + inner.length)
     }
 
     private fun StringBuilder.appendParagraphStartText(paragraph: RichParagraph) {

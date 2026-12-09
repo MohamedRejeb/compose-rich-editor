@@ -20,7 +20,7 @@ androidx-appcompat = "1.8.0"
 activity-compose = "1.13.0"
 richeditor = "1.2.1"
 coroutines = "1.11.0"
-ktor = "3.6.0"
+ktor = "3.6.2"
 android-minSdk = "23"
 # Navigation 2.10.0-beta01, the pairing for Compose Multiplatform 1.12.1, needs 24. The libraries stay on 23.
 android-sample-minSdk = "24"

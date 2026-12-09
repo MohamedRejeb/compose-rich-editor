@@ -24,13 +24,27 @@ class CodeBlockJsonTest {
     @Test
     fun `language and blockStart are written and left out when unset`() {
         assertEquals(
-            """{"v":1,"blocks":[""" +
+            """{"v":2,"blocks":[""" +
                 """{"id":"b0","type":"code-block","language":"kotlin","blockStart":true,"text":"val a","spans":[]},""" +
                 """{"id":"b1","type":"code-block","language":"kotlin","text":"","spans":[]},""" +
                 """{"id":"b2","type":"code-block","blockStart":true,"text":"c","spans":[]},""" +
                 """{"id":"b3","type":"code-block","text":"d","spans":[]}]}""",
             codecEncode(document),
         )
+    }
+
+    @Test
+    fun `a document without a code block is still written as version 1`() {
+        val plain = RichTextDocument(blocks = listOf(RichTextBlock(text = "a")))
+
+        assertEquals("""{"v":1,""", codecEncode(plain).take(7))
+    }
+
+    @Test
+    fun `a version 1 document with a code block is still read`() {
+        val decoded = codecDecode("""{"v":1,"blocks":[{"id":"b0","type":"code-block","text":"a","spans":[]}]}""")
+
+        assertEquals(RichTextBlockType.CodeBlock(null, isBlockStart = false), decoded.blocks.single().type)
     }
 
     @Test

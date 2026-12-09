@@ -28,7 +28,7 @@ These two extensions are the whole public API of the module. To work with the st
 
 ## Format
 
-The envelope is `{"v": 1, "blocks": [...]}` where `v` is the schema version. The version this library reads and writes is exposed as `CURRENT_JSON_SCHEMA_VERSION`, so stored documents can be checked for compatibility before calling `setJson`. Example:
+The envelope is `{"v": 1, "blocks": [...]}` where `v` is the schema version. The newest version this library reads is exposed as `CURRENT_JSON_SCHEMA_VERSION` (2), so stored documents can be checked for compatibility before calling `setJson`. A document is written with the lowest version that can hold it: `2` when it has a code block, `1` otherwise. Example:
 
 ```json
 {
@@ -68,7 +68,7 @@ Each mark is `{"k": kind, "r": [first, last], ...}` with an inclusive range. Kin
 
 ## Stability guarantees
 
-- **Versioned**: every document carries `"v"`. Documents from newer schema versions are rejected with `UnsupportedRichTextJsonVersionException` instead of being decoded lossily.
+- **Versioned**: every document carries `"v"`. Documents from newer schema versions are rejected with `UnsupportedRichTextJsonVersionException` instead of being decoded lossily. Code blocks are version 2, so a reader from 1.1 or 1.2 rejects a document with a code block by its version, and still reads every document without one.
 - **Canonical**: the same content always encodes to the same string, so JSON strings can be compared for equality in tests and caches.
 - **Idempotent round-trip**: `toJson` after `setJson` returns the identical string for any document made of editor-representable content (everything in the tables above except `Unknown` marks).
 - **Unknown mark kinds are tolerated, not preserved**: a document from a newer or extended producer decodes without failing, but the editor cannot represent unknown marks, so `setJson` followed by `toJson` drops them. To keep forward-compatible data intact, store the original JSON and treat the editor as a consumer.

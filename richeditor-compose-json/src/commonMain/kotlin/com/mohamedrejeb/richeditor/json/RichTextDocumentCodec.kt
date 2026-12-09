@@ -2,6 +2,7 @@
 
 package com.mohamedrejeb.richeditor.json
 
+import com.mohamedrejeb.richeditor.document.RichTextBlockType
 import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.json.internal.decodeBlock
 import com.mohamedrejeb.richeditor.json.internal.encodeBlock
@@ -18,7 +19,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 
 /**
- * Serializes [RichTextDocument]s to and from versioned rich text JSON (schema v1).
+ * Serializes [RichTextDocument]s to and from versioned rich text JSON.
  *
  * The output is canonical: the same document always produces the same string, so it is
  * safe to compare, cache, and store. Unknown mark kinds decode to
@@ -33,7 +34,7 @@ internal object RichTextDocumentCodec {
         document: RichTextDocument,
         registry: RichSpanStyleRegistry,
     ): JsonObject = buildJsonObject {
-        put("v", CURRENT_JSON_SCHEMA_VERSION)
+        put("v", if (document.blocks.any { it.type is RichTextBlockType.CodeBlock }) 2 else 1)
         put(
             "blocks",
             buildJsonArray {

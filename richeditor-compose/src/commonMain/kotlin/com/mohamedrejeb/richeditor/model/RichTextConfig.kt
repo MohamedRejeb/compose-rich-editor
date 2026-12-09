@@ -1,14 +1,18 @@
 package com.mohamedrejeb.richeditor.model
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.highlight.CodeBlockColors
+import com.mohamedrejeb.richeditor.highlight.CodeTokenizer
 import com.mohamedrejeb.richeditor.paragraph.type.ListMarkerStyleBehavior
 import com.mohamedrejeb.richeditor.paragraph.type.ListPrefixAlignment
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedListStyleType
@@ -82,9 +86,21 @@ public class RichTextConfig internal constructor(
             updateText()
         }
 
-    /** The font of the text in a code block. */
+    /** The shape of the background drawn behind a code block. */
     @ExperimentalRichTextApi
-    public var codeBlockFontFamily: FontFamily = FontFamily.Monospace
+    public var codeBlockShape: Shape = RoundedCornerShape(8.dp)
+        set(value) {
+            if (field == value) return
+            field = value
+            updateText()
+        }
+
+    /**
+     * The style of the text in a code block: its font, size, colour and so on. The token styles
+     * of [codeBlockColors] are applied over it. The font is monospace unless the style names one.
+     */
+    @ExperimentalRichTextApi
+    public var codeBlockTextStyle: SpanStyle = SpanStyle(fontFamily = FontFamily.Monospace)
         set(value) {
             if (field == value) return
             field = value
@@ -94,6 +110,18 @@ public class RichTextConfig internal constructor(
     /** The style of each kind of token in a code block. */
     @ExperimentalRichTextApi
     public var codeBlockColors: CodeBlockColors = CodeBlockColors.Default
+        set(value) {
+            if (field == value) return
+            field = value
+            updateText()
+        }
+
+    /**
+     * Finds the tokens of each code block in place of the library's tokenizer, which still
+     * colours the blocks this one returns null for. Null leaves every block to the library.
+     */
+    @ExperimentalRichTextApi
+    public var codeBlockTokenizer: CodeTokenizer? = null
         set(value) {
             if (field == value) return
             field = value

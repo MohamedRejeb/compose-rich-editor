@@ -350,12 +350,16 @@ public final class com/mohamedrejeb/richeditor/document/RichTextSpanMark$Unknown
 public final class com/mohamedrejeb/richeditor/highlight/CodeBlockColors {
 	public static final field $stable I
 	public static final field Companion Lcom/mohamedrejeb/richeditor/highlight/CodeBlockColors$Companion;
-	public fun <init> (Landroidx/compose/ui/text/SpanStyle;Landroidx/compose/ui/text/SpanStyle;Landroidx/compose/ui/text/SpanStyle;Landroidx/compose/ui/text/SpanStyle;Landroidx/compose/ui/text/SpanStyle;)V
+	public fun <init> (Landroidx/compose/ui/text/SpanStyle;Landroidx/compose/ui/text/SpanStyle;Landroidx/compose/ui/text/SpanStyle;Landroidx/compose/ui/text/SpanStyle;Landroidx/compose/ui/text/SpanStyle;Ljava/util/Map;)V
+	public synthetic fun <init> (Landroidx/compose/ui/text/SpanStyle;Landroidx/compose/ui/text/SpanStyle;Landroidx/compose/ui/text/SpanStyle;Landroidx/compose/ui/text/SpanStyle;Landroidx/compose/ui/text/SpanStyle;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (Landroidx/compose/ui/text/SpanStyle;Landroidx/compose/ui/text/SpanStyle;Landroidx/compose/ui/text/SpanStyle;Landroidx/compose/ui/text/SpanStyle;Landroidx/compose/ui/text/SpanStyle;Ljava/util/Map;)Lcom/mohamedrejeb/richeditor/highlight/CodeBlockColors;
+	public static synthetic fun copy$default (Lcom/mohamedrejeb/richeditor/highlight/CodeBlockColors;Landroidx/compose/ui/text/SpanStyle;Landroidx/compose/ui/text/SpanStyle;Landroidx/compose/ui/text/SpanStyle;Landroidx/compose/ui/text/SpanStyle;Landroidx/compose/ui/text/SpanStyle;Ljava/util/Map;ILjava/lang/Object;)Lcom/mohamedrejeb/richeditor/highlight/CodeBlockColors;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAnnotation ()Landroidx/compose/ui/text/SpanStyle;
 	public final fun getComment ()Landroidx/compose/ui/text/SpanStyle;
 	public final fun getKeyword ()Landroidx/compose/ui/text/SpanStyle;
 	public final fun getNumber ()Landroidx/compose/ui/text/SpanStyle;
+	public final fun getOther ()Ljava/util/Map;
 	public final fun getString ()Landroidx/compose/ui/text/SpanStyle;
 	public fun hashCode ()I
 	public final fun styleOf (Lcom/mohamedrejeb/richeditor/highlight/CodeTokenKind;)Landroidx/compose/ui/text/SpanStyle;
@@ -412,15 +416,26 @@ public final class com/mohamedrejeb/richeditor/highlight/CodeToken {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/mohamedrejeb/richeditor/highlight/CodeTokenKind : java/lang/Enum {
-	public static final field Annotation Lcom/mohamedrejeb/richeditor/highlight/CodeTokenKind;
-	public static final field Comment Lcom/mohamedrejeb/richeditor/highlight/CodeTokenKind;
-	public static final field Keyword Lcom/mohamedrejeb/richeditor/highlight/CodeTokenKind;
-	public static final field Number Lcom/mohamedrejeb/richeditor/highlight/CodeTokenKind;
-	public static final field String Lcom/mohamedrejeb/richeditor/highlight/CodeTokenKind;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/mohamedrejeb/richeditor/highlight/CodeTokenKind;
-	public static fun values ()[Lcom/mohamedrejeb/richeditor/highlight/CodeTokenKind;
+public final class com/mohamedrejeb/richeditor/highlight/CodeTokenKind {
+	public static final field $stable I
+	public static final field Companion Lcom/mohamedrejeb/richeditor/highlight/CodeTokenKind$Companion;
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/mohamedrejeb/richeditor/highlight/CodeTokenKind$Companion {
+	public final fun getAnnotation ()Lcom/mohamedrejeb/richeditor/highlight/CodeTokenKind;
+	public final fun getComment ()Lcom/mohamedrejeb/richeditor/highlight/CodeTokenKind;
+	public final fun getKeyword ()Lcom/mohamedrejeb/richeditor/highlight/CodeTokenKind;
+	public final fun getNumber ()Lcom/mohamedrejeb/richeditor/highlight/CodeTokenKind;
+	public final fun getString ()Lcom/mohamedrejeb/richeditor/highlight/CodeTokenKind;
+}
+
+public abstract interface class com/mohamedrejeb/richeditor/highlight/CodeTokenizer {
+	public abstract fun tokenize (Ljava/lang/String;Ljava/lang/String;)Ljava/util/List;
 }
 
 public final class com/mohamedrejeb/richeditor/highlight/HighlightCodeKt {
@@ -592,7 +607,9 @@ public final class com/mohamedrejeb/richeditor/model/RichTextConfig {
 	public final fun getAutoLinkEnabled ()Z
 	public final fun getCodeBlockBackgroundColor-0d7_KjU ()J
 	public final fun getCodeBlockColors ()Lcom/mohamedrejeb/richeditor/highlight/CodeBlockColors;
-	public final fun getCodeBlockFontFamily ()Landroidx/compose/ui/text/font/FontFamily;
+	public final fun getCodeBlockShape ()Landroidx/compose/ui/graphics/Shape;
+	public final fun getCodeBlockTextStyle ()Landroidx/compose/ui/text/SpanStyle;
+	public final fun getCodeBlockTokenizer ()Lcom/mohamedrejeb/richeditor/highlight/CodeTokenizer;
 	public final fun getCodeSpanBackgroundColor-0d7_KjU ()J
 	public final fun getCodeSpanColor-0d7_KjU ()J
 	public final fun getCodeSpanCornerRadius-XSAIIZE ()J
@@ -621,7 +638,9 @@ public final class com/mohamedrejeb/richeditor/model/RichTextConfig {
 	public final fun setAutoLinkEnabled (Z)V
 	public final fun setCodeBlockBackgroundColor-8_81llA (J)V
 	public final fun setCodeBlockColors (Lcom/mohamedrejeb/richeditor/highlight/CodeBlockColors;)V
-	public final fun setCodeBlockFontFamily (Landroidx/compose/ui/text/font/FontFamily;)V
+	public final fun setCodeBlockShape (Landroidx/compose/ui/graphics/Shape;)V
+	public final fun setCodeBlockTextStyle (Landroidx/compose/ui/text/SpanStyle;)V
+	public final fun setCodeBlockTokenizer (Lcom/mohamedrejeb/richeditor/highlight/CodeTokenizer;)V
 	public final fun setCodeSpanBackgroundColor-8_81llA (J)V
 	public final fun setCodeSpanColor-8_81llA (J)V
 	public final fun setCodeSpanCornerRadius--R2X_6o (J)V

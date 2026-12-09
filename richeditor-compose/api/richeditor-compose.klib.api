@@ -14,20 +14,6 @@ open annotation class com.mohamedrejeb.richeditor.annotation/InternalRichTextApi
     constructor <init>() // com.mohamedrejeb.richeditor.annotation/InternalRichTextApi.<init>|<init>(){}[0]
 }
 
-final enum class com.mohamedrejeb.richeditor.highlight/CodeTokenKind : kotlin/Enum<com.mohamedrejeb.richeditor.highlight/CodeTokenKind> { // com.mohamedrejeb.richeditor.highlight/CodeTokenKind|null[0]
-    enum entry Annotation // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.Annotation|null[0]
-    enum entry Comment // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.Comment|null[0]
-    enum entry Keyword // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.Keyword|null[0]
-    enum entry Number // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.Number|null[0]
-    enum entry String // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.String|null[0]
-
-    final val entries // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.entries|#static{}entries[0]
-        final fun <get-entries>(): kotlin.enums/EnumEntries<com.mohamedrejeb.richeditor.highlight/CodeTokenKind> // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.entries.<get-entries>|<get-entries>#static(){}[0]
-
-    final fun valueOf(kotlin/String): com.mohamedrejeb.richeditor.highlight/CodeTokenKind // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.valueOf|valueOf#static(kotlin.String){}[0]
-    final fun values(): kotlin/Array<com.mohamedrejeb.richeditor.highlight/CodeTokenKind> // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.values|values#static(){}[0]
-}
-
 final enum class com.mohamedrejeb.richeditor.model/HeadingStyle : kotlin/Enum<com.mohamedrejeb.richeditor.model/HeadingStyle> { // com.mohamedrejeb.richeditor.model/HeadingStyle|null[0]
     enum entry H1 // com.mohamedrejeb.richeditor.model/HeadingStyle.H1|null[0]
     enum entry H2 // com.mohamedrejeb.richeditor.model/HeadingStyle.H2|null[0]
@@ -127,6 +113,10 @@ final enum class com.mohamedrejeb.richeditor.ui/UndoBehavior : kotlin/Enum<com.m
 
     final fun valueOf(kotlin/String): com.mohamedrejeb.richeditor.ui/UndoBehavior // com.mohamedrejeb.richeditor.ui/UndoBehavior.valueOf|valueOf#static(kotlin.String){}[0]
     final fun values(): kotlin/Array<com.mohamedrejeb.richeditor.ui/UndoBehavior> // com.mohamedrejeb.richeditor.ui/UndoBehavior.values|values#static(){}[0]
+}
+
+abstract fun interface com.mohamedrejeb.richeditor.highlight/CodeTokenizer { // com.mohamedrejeb.richeditor.highlight/CodeTokenizer|null[0]
+    abstract fun tokenize(kotlin/String, kotlin/String?): kotlin.collections/List<com.mohamedrejeb.richeditor.highlight/CodeToken>? // com.mohamedrejeb.richeditor.highlight/CodeTokenizer.tokenize|tokenize(kotlin.String;kotlin.String?){}[0]
 }
 
 abstract fun interface com.mohamedrejeb.richeditor.model/TokenClickHandler { // com.mohamedrejeb.richeditor.model/TokenClickHandler|null[0]
@@ -668,7 +658,7 @@ final class com.mohamedrejeb.richeditor.document/RichTextDocument { // com.moham
 }
 
 final class com.mohamedrejeb.richeditor.highlight/CodeBlockColors { // com.mohamedrejeb.richeditor.highlight/CodeBlockColors|null[0]
-    constructor <init>(androidx.compose.ui.text/SpanStyle, androidx.compose.ui.text/SpanStyle, androidx.compose.ui.text/SpanStyle, androidx.compose.ui.text/SpanStyle, androidx.compose.ui.text/SpanStyle) // com.mohamedrejeb.richeditor.highlight/CodeBlockColors.<init>|<init>(androidx.compose.ui.text.SpanStyle;androidx.compose.ui.text.SpanStyle;androidx.compose.ui.text.SpanStyle;androidx.compose.ui.text.SpanStyle;androidx.compose.ui.text.SpanStyle){}[0]
+    constructor <init>(androidx.compose.ui.text/SpanStyle, androidx.compose.ui.text/SpanStyle, androidx.compose.ui.text/SpanStyle, androidx.compose.ui.text/SpanStyle, androidx.compose.ui.text/SpanStyle, kotlin.collections/Map<com.mohamedrejeb.richeditor.highlight/CodeTokenKind, androidx.compose.ui.text/SpanStyle> = ...) // com.mohamedrejeb.richeditor.highlight/CodeBlockColors.<init>|<init>(androidx.compose.ui.text.SpanStyle;androidx.compose.ui.text.SpanStyle;androidx.compose.ui.text.SpanStyle;androidx.compose.ui.text.SpanStyle;androidx.compose.ui.text.SpanStyle;kotlin.collections.Map<com.mohamedrejeb.richeditor.highlight.CodeTokenKind,androidx.compose.ui.text.SpanStyle>){}[0]
 
     final val annotation // com.mohamedrejeb.richeditor.highlight/CodeBlockColors.annotation|{}annotation[0]
         final fun <get-annotation>(): androidx.compose.ui.text/SpanStyle // com.mohamedrejeb.richeditor.highlight/CodeBlockColors.annotation.<get-annotation>|<get-annotation>(){}[0]
@@ -678,9 +668,12 @@ final class com.mohamedrejeb.richeditor.highlight/CodeBlockColors { // com.moham
         final fun <get-keyword>(): androidx.compose.ui.text/SpanStyle // com.mohamedrejeb.richeditor.highlight/CodeBlockColors.keyword.<get-keyword>|<get-keyword>(){}[0]
     final val number // com.mohamedrejeb.richeditor.highlight/CodeBlockColors.number|{}number[0]
         final fun <get-number>(): androidx.compose.ui.text/SpanStyle // com.mohamedrejeb.richeditor.highlight/CodeBlockColors.number.<get-number>|<get-number>(){}[0]
+    final val other // com.mohamedrejeb.richeditor.highlight/CodeBlockColors.other|{}other[0]
+        final fun <get-other>(): kotlin.collections/Map<com.mohamedrejeb.richeditor.highlight/CodeTokenKind, androidx.compose.ui.text/SpanStyle> // com.mohamedrejeb.richeditor.highlight/CodeBlockColors.other.<get-other>|<get-other>(){}[0]
     final val string // com.mohamedrejeb.richeditor.highlight/CodeBlockColors.string|{}string[0]
         final fun <get-string>(): androidx.compose.ui.text/SpanStyle // com.mohamedrejeb.richeditor.highlight/CodeBlockColors.string.<get-string>|<get-string>(){}[0]
 
+    final fun copy(androidx.compose.ui.text/SpanStyle = ..., androidx.compose.ui.text/SpanStyle = ..., androidx.compose.ui.text/SpanStyle = ..., androidx.compose.ui.text/SpanStyle = ..., androidx.compose.ui.text/SpanStyle = ..., kotlin.collections/Map<com.mohamedrejeb.richeditor.highlight/CodeTokenKind, androidx.compose.ui.text/SpanStyle> = ...): com.mohamedrejeb.richeditor.highlight/CodeBlockColors // com.mohamedrejeb.richeditor.highlight/CodeBlockColors.copy|copy(androidx.compose.ui.text.SpanStyle;androidx.compose.ui.text.SpanStyle;androidx.compose.ui.text.SpanStyle;androidx.compose.ui.text.SpanStyle;androidx.compose.ui.text.SpanStyle;kotlin.collections.Map<com.mohamedrejeb.richeditor.highlight.CodeTokenKind,androidx.compose.ui.text.SpanStyle>){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.mohamedrejeb.richeditor.highlight/CodeBlockColors.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.mohamedrejeb.richeditor.highlight/CodeBlockColors.hashCode|hashCode(){}[0]
     final fun styleOf(com.mohamedrejeb.richeditor.highlight/CodeTokenKind): androidx.compose.ui.text/SpanStyle // com.mohamedrejeb.richeditor.highlight/CodeBlockColors.styleOf|styleOf(com.mohamedrejeb.richeditor.highlight.CodeTokenKind){}[0]
@@ -751,6 +744,30 @@ final class com.mohamedrejeb.richeditor.highlight/CodeToken { // com.mohamedreje
     final fun equals(kotlin/Any?): kotlin/Boolean // com.mohamedrejeb.richeditor.highlight/CodeToken.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.mohamedrejeb.richeditor.highlight/CodeToken.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.mohamedrejeb.richeditor.highlight/CodeToken.toString|toString(){}[0]
+}
+
+final class com.mohamedrejeb.richeditor.highlight/CodeTokenKind { // com.mohamedrejeb.richeditor.highlight/CodeTokenKind|null[0]
+    constructor <init>(kotlin/String) // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.<init>|<init>(kotlin.String){}[0]
+
+    final val name // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.name|{}name[0]
+        final fun <get-name>(): kotlin/String // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.name.<get-name>|<get-name>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.toString|toString(){}[0]
+
+    final object Companion { // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.Companion|null[0]
+        final val Annotation // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.Companion.Annotation|{}Annotation[0]
+            final fun <get-Annotation>(): com.mohamedrejeb.richeditor.highlight/CodeTokenKind // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.Companion.Annotation.<get-Annotation>|<get-Annotation>(){}[0]
+        final val Comment // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.Companion.Comment|{}Comment[0]
+            final fun <get-Comment>(): com.mohamedrejeb.richeditor.highlight/CodeTokenKind // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.Companion.Comment.<get-Comment>|<get-Comment>(){}[0]
+        final val Keyword // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.Companion.Keyword|{}Keyword[0]
+            final fun <get-Keyword>(): com.mohamedrejeb.richeditor.highlight/CodeTokenKind // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.Companion.Keyword.<get-Keyword>|<get-Keyword>(){}[0]
+        final val Number // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.Companion.Number|{}Number[0]
+            final fun <get-Number>(): com.mohamedrejeb.richeditor.highlight/CodeTokenKind // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.Companion.Number.<get-Number>|<get-Number>(){}[0]
+        final val String // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.Companion.String|{}String[0]
+            final fun <get-String>(): com.mohamedrejeb.richeditor.highlight/CodeTokenKind // com.mohamedrejeb.richeditor.highlight/CodeTokenKind.Companion.String.<get-String>|<get-String>(){}[0]
+    }
 }
 
 final class com.mohamedrejeb.richeditor.model.history/RichTextHistory { // com.mohamedrejeb.richeditor.model.history/RichTextHistory|null[0]
@@ -858,9 +875,15 @@ final class com.mohamedrejeb.richeditor.model/RichTextConfig { // com.mohamedrej
     final var codeBlockColors // com.mohamedrejeb.richeditor.model/RichTextConfig.codeBlockColors|{}codeBlockColors[0]
         final fun <get-codeBlockColors>(): com.mohamedrejeb.richeditor.highlight/CodeBlockColors // com.mohamedrejeb.richeditor.model/RichTextConfig.codeBlockColors.<get-codeBlockColors>|<get-codeBlockColors>(){}[0]
         final fun <set-codeBlockColors>(com.mohamedrejeb.richeditor.highlight/CodeBlockColors) // com.mohamedrejeb.richeditor.model/RichTextConfig.codeBlockColors.<set-codeBlockColors>|<set-codeBlockColors>(com.mohamedrejeb.richeditor.highlight.CodeBlockColors){}[0]
-    final var codeBlockFontFamily // com.mohamedrejeb.richeditor.model/RichTextConfig.codeBlockFontFamily|{}codeBlockFontFamily[0]
-        final fun <get-codeBlockFontFamily>(): androidx.compose.ui.text.font/FontFamily // com.mohamedrejeb.richeditor.model/RichTextConfig.codeBlockFontFamily.<get-codeBlockFontFamily>|<get-codeBlockFontFamily>(){}[0]
-        final fun <set-codeBlockFontFamily>(androidx.compose.ui.text.font/FontFamily) // com.mohamedrejeb.richeditor.model/RichTextConfig.codeBlockFontFamily.<set-codeBlockFontFamily>|<set-codeBlockFontFamily>(androidx.compose.ui.text.font.FontFamily){}[0]
+    final var codeBlockShape // com.mohamedrejeb.richeditor.model/RichTextConfig.codeBlockShape|{}codeBlockShape[0]
+        final fun <get-codeBlockShape>(): androidx.compose.ui.graphics/Shape // com.mohamedrejeb.richeditor.model/RichTextConfig.codeBlockShape.<get-codeBlockShape>|<get-codeBlockShape>(){}[0]
+        final fun <set-codeBlockShape>(androidx.compose.ui.graphics/Shape) // com.mohamedrejeb.richeditor.model/RichTextConfig.codeBlockShape.<set-codeBlockShape>|<set-codeBlockShape>(androidx.compose.ui.graphics.Shape){}[0]
+    final var codeBlockTextStyle // com.mohamedrejeb.richeditor.model/RichTextConfig.codeBlockTextStyle|{}codeBlockTextStyle[0]
+        final fun <get-codeBlockTextStyle>(): androidx.compose.ui.text/SpanStyle // com.mohamedrejeb.richeditor.model/RichTextConfig.codeBlockTextStyle.<get-codeBlockTextStyle>|<get-codeBlockTextStyle>(){}[0]
+        final fun <set-codeBlockTextStyle>(androidx.compose.ui.text/SpanStyle) // com.mohamedrejeb.richeditor.model/RichTextConfig.codeBlockTextStyle.<set-codeBlockTextStyle>|<set-codeBlockTextStyle>(androidx.compose.ui.text.SpanStyle){}[0]
+    final var codeBlockTokenizer // com.mohamedrejeb.richeditor.model/RichTextConfig.codeBlockTokenizer|{}codeBlockTokenizer[0]
+        final fun <get-codeBlockTokenizer>(): com.mohamedrejeb.richeditor.highlight/CodeTokenizer? // com.mohamedrejeb.richeditor.model/RichTextConfig.codeBlockTokenizer.<get-codeBlockTokenizer>|<get-codeBlockTokenizer>(){}[0]
+        final fun <set-codeBlockTokenizer>(com.mohamedrejeb.richeditor.highlight/CodeTokenizer?) // com.mohamedrejeb.richeditor.model/RichTextConfig.codeBlockTokenizer.<set-codeBlockTokenizer>|<set-codeBlockTokenizer>(com.mohamedrejeb.richeditor.highlight.CodeTokenizer?){}[0]
     final var codeSpanBackgroundColor // com.mohamedrejeb.richeditor.model/RichTextConfig.codeSpanBackgroundColor|{}codeSpanBackgroundColor[0]
         final fun <get-codeSpanBackgroundColor>(): androidx.compose.ui.graphics/Color // com.mohamedrejeb.richeditor.model/RichTextConfig.codeSpanBackgroundColor.<get-codeSpanBackgroundColor>|<get-codeSpanBackgroundColor>(){}[0]
         final fun <set-codeSpanBackgroundColor>(androidx.compose.ui.graphics/Color) // com.mohamedrejeb.richeditor.model/RichTextConfig.codeSpanBackgroundColor.<set-codeSpanBackgroundColor>|<set-codeSpanBackgroundColor>(androidx.compose.ui.graphics.Color){}[0]
@@ -1231,6 +1254,7 @@ final val com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_high
 final val com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeHighlighter$stableprop // com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeHighlighter$stableprop|#static{}com_mohamedrejeb_richeditor_highlight_CodeHighlighter$stableprop[0]
 final val com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeLanguage$stableprop // com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeLanguage$stableprop|#static{}com_mohamedrejeb_richeditor_highlight_CodeLanguage$stableprop[0]
 final val com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeToken$stableprop // com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeToken$stableprop|#static{}com_mohamedrejeb_richeditor_highlight_CodeToken$stableprop[0]
+final val com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeTokenKind$stableprop // com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeTokenKind$stableprop|#static{}com_mohamedrejeb_richeditor_highlight_CodeTokenKind$stableprop[0]
 final val com.mohamedrejeb.richeditor.model.history/com_mohamedrejeb_richeditor_model_history_CommitTrigger_Delete$stableprop // com.mohamedrejeb.richeditor.model.history/com_mohamedrejeb_richeditor_model_history_CommitTrigger_Delete$stableprop|#static{}com_mohamedrejeb_richeditor_model_history_CommitTrigger_Delete$stableprop[0]
 final val com.mohamedrejeb.richeditor.model.history/com_mohamedrejeb_richeditor_model_history_CommitTrigger_Formatting$stableprop // com.mohamedrejeb.richeditor.model.history/com_mohamedrejeb_richeditor_model_history_CommitTrigger_Formatting$stableprop|#static{}com_mohamedrejeb_richeditor_model_history_CommitTrigger_Formatting$stableprop[0]
 final val com.mohamedrejeb.richeditor.model.history/com_mohamedrejeb_richeditor_model_history_CommitTrigger_LineBreak$stableprop // com.mohamedrejeb.richeditor.model.history/com_mohamedrejeb_richeditor_model_history_CommitTrigger_LineBreak$stableprop|#static{}com_mohamedrejeb_richeditor_model_history_CommitTrigger_LineBreak$stableprop[0]
@@ -1310,6 +1334,7 @@ final fun com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_high
 final fun com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeHighlighter$stableprop_getter(): kotlin/Int // com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeHighlighter$stableprop_getter|com_mohamedrejeb_richeditor_highlight_CodeHighlighter$stableprop_getter(){}[0]
 final fun com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeLanguage$stableprop_getter(): kotlin/Int // com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeLanguage$stableprop_getter|com_mohamedrejeb_richeditor_highlight_CodeLanguage$stableprop_getter(){}[0]
 final fun com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeToken$stableprop_getter(): kotlin/Int // com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeToken$stableprop_getter|com_mohamedrejeb_richeditor_highlight_CodeToken$stableprop_getter(){}[0]
+final fun com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeTokenKind$stableprop_getter(): kotlin/Int // com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeTokenKind$stableprop_getter|com_mohamedrejeb_richeditor_highlight_CodeTokenKind$stableprop_getter(){}[0]
 final fun com.mohamedrejeb.richeditor.highlight/highlightCode(kotlin/String, com.mohamedrejeb.richeditor.highlight/CodeLanguage?, com.mohamedrejeb.richeditor.highlight/CodeBlockColors = ...): androidx.compose.ui.text/AnnotatedString // com.mohamedrejeb.richeditor.highlight/highlightCode|highlightCode(kotlin.String;com.mohamedrejeb.richeditor.highlight.CodeLanguage?;com.mohamedrejeb.richeditor.highlight.CodeBlockColors){}[0]
 final fun com.mohamedrejeb.richeditor.model.history/com_mohamedrejeb_richeditor_model_history_CommitTrigger_Delete$stableprop_getter(): kotlin/Int // com.mohamedrejeb.richeditor.model.history/com_mohamedrejeb_richeditor_model_history_CommitTrigger_Delete$stableprop_getter|com_mohamedrejeb_richeditor_model_history_CommitTrigger_Delete$stableprop_getter(){}[0]
 final fun com.mohamedrejeb.richeditor.model.history/com_mohamedrejeb_richeditor_model_history_CommitTrigger_Formatting$stableprop_getter(): kotlin/Int // com.mohamedrejeb.richeditor.model.history/com_mohamedrejeb_richeditor_model_history_CommitTrigger_Formatting$stableprop_getter|com_mohamedrejeb_richeditor_model_history_CommitTrigger_Formatting$stableprop_getter(){}[0]

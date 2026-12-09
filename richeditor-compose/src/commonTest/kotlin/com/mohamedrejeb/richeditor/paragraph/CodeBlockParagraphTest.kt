@@ -1,5 +1,6 @@
 package com.mohamedrejeb.richeditor.paragraph
 
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontFamily
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichSpan
@@ -61,7 +62,7 @@ class CodeBlockParagraphTest {
     @Test
     fun `code lines are rendered in the code block font and other text is not`() {
         val state = RichTextState(initialRichParagraphList = listOf(text("p")) + codeBlockOf(null, listOf("code")))
-        state.config.codeBlockFontFamily = FontFamily.Cursive
+        state.config.codeBlockTextStyle = SpanStyle(fontFamily = FontFamily.Cursive)
         val text = state.annotatedString
         assertEquals("p code", text.text)
         val fontAt = { offset: Int ->

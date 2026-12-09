@@ -21,6 +21,7 @@ import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.codeBlockInlineId
 import com.mohamedrejeb.richeditor.model.codeText
+import com.mohamedrejeb.richeditor.paragraph.codeBlockBaseStyle
 import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
 
 /** Room between the background of a scrolling code block and its code, above and below. */
@@ -41,9 +42,9 @@ internal fun rememberScrollingCodeBlocks(
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     val blocks = state.renderedCodeBlocks
-    val fontFamily = state.config.codeBlockFontFamily
-    return remember(blocks, style, fontFamily, maxWidth, density) {
-        val codeStyle = style.merge(TextStyle(fontFamily = fontFamily))
+    val baseStyle = state.config.codeBlockBaseStyle()
+    return remember(blocks, style, baseStyle, maxWidth, density) {
+        val codeStyle = style.merge(baseStyle)
         buildMap {
             blocks.forEachIndexed { index, block ->
                 if (block.range.collapsed) return@forEachIndexed

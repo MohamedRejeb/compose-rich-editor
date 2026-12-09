@@ -1,8 +1,8 @@
 package com.mohamedrejeb.richeditor.highlight
 
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
-import com.mohamedrejeb.richeditor.highlight.CodeTokenKind.Comment
-import com.mohamedrejeb.richeditor.highlight.CodeTokenKind.Keyword
+import com.mohamedrejeb.richeditor.highlight.CodeTokenKind.Companion.Comment
+import com.mohamedrejeb.richeditor.highlight.CodeTokenKind.Companion.Keyword
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

@@ -2,6 +2,7 @@ package com.mohamedrejeb.richeditor.paragraph
 
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.em
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
@@ -55,10 +56,15 @@ internal fun List<RichParagraph>.asCodeLinesOf(type: CodeBlock): List<RichParagr
         }
     }
 
+/** The style of plain code: monospace unless [RichTextConfig.codeBlockTextStyle] names a font. */
+@OptIn(ExperimentalRichTextApi::class)
+internal fun RichTextConfig.codeBlockBaseStyle(): SpanStyle =
+    SpanStyle(fontFamily = FontFamily.Monospace).merge(codeBlockTextStyle)
+
 /** The style every character of this paragraph starts from. */
 @OptIn(ExperimentalRichTextApi::class)
 internal fun RichParagraph.baseSpanStyle(config: RichTextConfig): SpanStyle =
-    if (type is CodeBlock) RichSpanStyle.DefaultSpanStyle.merge(SpanStyle(fontFamily = config.codeBlockFontFamily))
+    if (type is CodeBlock) RichSpanStyle.DefaultSpanStyle.merge(config.codeBlockBaseStyle())
     else RichSpanStyle.DefaultSpanStyle
 
 /**

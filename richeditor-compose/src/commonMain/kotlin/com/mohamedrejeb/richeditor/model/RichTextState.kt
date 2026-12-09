@@ -6164,6 +6164,9 @@ public class RichTextState internal constructor(
         richTextState.config.headingTextStyles = config.headingTextStyles
         richTextState.config.preserveSelectionOnFocusLoss = config.preserveSelectionOnFocusLoss
         richTextState.config.features = config.features
+        richTextState.config.codeBlockBackgroundColor = config.codeBlockBackgroundColor
+        richTextState.config.codeBlockFontFamily = config.codeBlockFontFamily
+        richTextState.config.codeBlockColors = config.codeBlockColors
 
         return richTextState
     }

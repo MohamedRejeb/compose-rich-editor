@@ -7,7 +7,10 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.highlight.CodeBlockColors
 import com.mohamedrejeb.richeditor.highlight.CodeLanguage
@@ -38,6 +41,24 @@ class BasicCodeTextTest {
             ),
             text.spanStyles,
         )
+    }
+
+    @Test
+    fun `a style without a font keeps the code font`() = runDesktopComposeUiTest {
+        var layout: TextLayoutResult? = null
+        setContent {
+            BasicCodeText(
+                code = "val a = 1",
+                language = CodeLanguage.Kotlin,
+                style = TextStyle(fontSize = 20.sp),
+                onTextLayout = { layout = it },
+            )
+        }
+        waitForIdle()
+
+        val style = assertNotNull(layout).layoutInput.style
+        assertEquals(FontFamily.Monospace, style.fontFamily)
+        assertEquals(20.sp, style.fontSize)
     }
 
     @Test

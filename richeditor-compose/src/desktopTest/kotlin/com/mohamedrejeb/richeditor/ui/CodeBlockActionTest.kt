@@ -58,8 +58,8 @@ class CodeBlockActionTest {
             BasicRichText(
                 state = state,
                 modifier = Modifier.fillMaxWidth(),
-                codeBlockAction = { code, language ->
-                    seen += code to language
+                codeBlockAction = { block ->
+                    seen += block.code to block.language
                     Box(Modifier.size(20.dp).testTag(ACTION_TAG))
                 },
             )
@@ -83,7 +83,7 @@ class CodeBlockActionTest {
                     state = state,
                     modifier = Modifier.fillMaxWidth().testTag(TEXT_TAG),
                     onTextLayout = { layout = it },
-                    codeBlockAction = { _, _ -> Box(Modifier.size(20.dp).testTag(ACTION_TAG)) },
+                    codeBlockAction = { _ -> Box(Modifier.size(20.dp).testTag(ACTION_TAG)) },
                 )
             }
         }
@@ -106,7 +106,7 @@ class CodeBlockActionTest {
     fun `text without a block has no action`() = runDesktopComposeUiTest {
         val state = RichTextState().apply { setMarkdown("just text") }
         setContent {
-            BasicRichText(state = state, codeBlockAction = { _, _ -> Box(Modifier.size(20.dp).testTag(ACTION_TAG)) })
+            BasicRichText(state = state, codeBlockAction = { _ -> Box(Modifier.size(20.dp).testTag(ACTION_TAG)) })
         }
         waitForIdle()
 
@@ -121,7 +121,7 @@ class CodeBlockActionTest {
                 state = state,
                 modifier = Modifier.fillMaxWidth(),
                 maxLines = 3,
-                codeBlockAction = { _, _ -> Box(Modifier.size(20.dp).testTag(ACTION_TAG)) },
+                codeBlockAction = { _ -> Box(Modifier.size(20.dp).testTag(ACTION_TAG)) },
             )
         }
         waitForIdle()
@@ -136,7 +136,7 @@ class CodeBlockActionTest {
     fun `the action follows the blocks when the text changes`() = runDesktopComposeUiTest {
         val state = RichTextState().apply { setMarkdown("just text") }
         setContent {
-            BasicRichText(state = state, codeBlockAction = { _, _ -> Box(Modifier.size(20.dp).testTag(ACTION_TAG)) })
+            BasicRichText(state = state, codeBlockAction = { _ -> Box(Modifier.size(20.dp).testTag(ACTION_TAG)) })
         }
         waitForIdle()
 
@@ -158,7 +158,7 @@ class CodeBlockActionTest {
                 RichText(
                     state = state,
                     modifier = Modifier.fillMaxWidth(),
-                    codeBlockAction = { code, _ -> CodeBlockCopyButton(code) },
+                    codeBlockAction = { block -> CodeBlockCopyButton(block.code) },
                 )
             }
         }
@@ -186,8 +186,8 @@ class CodeBlockActionTest {
                 RichText(
                     state = state,
                     modifier = Modifier.fillMaxWidth(),
-                    codeBlockAction = { code, _ ->
-                        CodeBlockCopyButton(code = code, contentDescription = "Copier", onCopied = { copies++ })
+                    codeBlockAction = { block ->
+                        CodeBlockCopyButton(code = block.code, contentDescription = "Copier", onCopied = { copies++ })
                     },
                 )
             }
@@ -210,12 +210,12 @@ class CodeBlockActionTest {
                 RichText(
                     state = state,
                     modifier = Modifier.fillMaxWidth(),
-                    codeBlockAction = { _, language -> Box(Modifier.size(20.dp).testTag("m3-" + language)) },
+                    codeBlockAction = { block -> Box(Modifier.size(20.dp).testTag("m3-" + block.language)) },
                 )
                 com.mohamedrejeb.richeditor.ui.material.RichText(
                     state = state,
                     modifier = Modifier.fillMaxWidth(),
-                    codeBlockAction = { _, language -> Box(Modifier.size(20.dp).testTag("m2-" + language)) },
+                    codeBlockAction = { block -> Box(Modifier.size(20.dp).testTag("m2-" + block.language)) },
                 )
             }
         }

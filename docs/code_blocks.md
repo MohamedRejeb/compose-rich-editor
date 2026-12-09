@@ -32,7 +32,8 @@ in a fixed-width font on a background, and coloured by the language the block na
 strings, numbers, comments, annotations). `RichText` and the editors both draw it. The colours
 are presentation only, they are never written to HTML, Markdown or JSON.
 
-Code blocks are experimental API (`@ExperimentalRichTextApi`).
+Code blocks are experimental API: the calls shown on this page need
+`@OptIn(ExperimentalRichTextApi::class)`.
 
 ### Basic usage
 
@@ -63,7 +64,7 @@ The same block in each format:
 |---|---|
 | Markdown | A fence of three or more backticks with the language after it. Export uses a fence longer than any backtick run in the code |
 | HTML | `<pre><code class="language-kotlin">...</code></pre>`. A `<pre>` without `<code>` or without a class is a block with no language |
-| JSON | One `"type": "code-block"` block per line, with `"language"` and `"start": true` on the first line of a block |
+| JSON | One `"type": "code-block"` block per line of code, each with the `"language"`. `"blockStart": true` on a line starts a new block, which keeps two blocks next to each other apart |
 
 The text inside a block is kept exactly as written: indentation, tabs, blank lines, and Markdown
 or HTML that would otherwise be formatting.
@@ -80,6 +81,25 @@ formatted or not, becomes plain lines of that block.
 Typing shortcuts (`**bold**`, `__bold__`, `` `code` `` and the others) do nothing inside a code
 block, where those marks are code. A URL typed or pasted there is not turned into a link either.
 
+### Long lines
+
+By default a line that is wider than the view wraps. A read-only `RichText` can instead keep
+each line on one line and let its block scroll sideways, while the text around the block still
+wraps:
+
+```kotlin
+RichText(
+    state = state,
+    modifier = Modifier.fillMaxWidth(),
+    codeBlockOverflow = CodeBlockOverflow.Scroll,
+)
+```
+
+`BasicRichText` and the Material and Material3 `RichText` all take `codeBlockOverflow`. With
+`CodeBlockOverflow.Scroll` each block is a single line of the text layout, which is what
+`onTextLayout` and `maxLines` see, and the composable no longer answers intrinsic size queries
+(it measures its width before it lays the blocks out). The editors always wrap.
+
 ### Copy button
 
 A read-only `RichText` can draw an action at the top end corner of each code block. Pass
@@ -90,13 +110,13 @@ indentation included:
 RichText(
     state = state,
     modifier = Modifier.fillMaxWidth(),
-    codeBlockAction = { code, language -> CodeBlockCopyButton(code) },
+    codeBlockAction = { block -> CodeBlockCopyButton(block.code) },
 )
 ```
 
 `BasicRichText` and the Material and Material3 `RichText` all take `codeBlockAction`. It is given
-the code and the language of the block, and nothing is drawn when it is null, which is the
-default.
+a `CodeBlockInfo` with the `code` and the `language` of the block, and nothing is drawn when it
+is null, which is the default.
 
 `CodeBlockCopyButton` can be adjusted:
 
@@ -109,9 +129,9 @@ default.
 | `onCopied` | `() -> Unit` | `{}` | Called after the copy, for example to show a "Copied" message |
 
 ```kotlin
-codeBlockAction = { code, _ ->
+codeBlockAction = { block ->
     CodeBlockCopyButton(
-        code = code,
+        code = block.code,
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
         contentDescription = stringResource(Res.string.copy_code),
         onCopied = { showCopiedMessage() },
@@ -150,7 +170,8 @@ state.config.codeBlockColors = CodeBlockColors(
 )
 ```
 
-`CodeBlockColors.Default` uses mid-tone colours that stay readable on light and dark backgrounds.
+`CodeBlockColors.Default` uses mid-tone colours meant to work on light and on dark backgrounds.
+Set your own for the contrast your theme needs.
 
 ### Turning code blocks off
 
@@ -182,7 +203,7 @@ BasicCodeText(
 | `code` | `String` | required | The code to show |
 | `language` | `CodeLanguage?` | required | The language to colour by, or null to draw the code plain |
 | `modifier` | `Modifier` | `Modifier` | Background, padding and shape come from here |
-| `style` | `TextStyle` | monospace | The text style of the code |
+| `style` | `TextStyle` | `TextStyle.Default` | The text style of the code. The font is monospace unless the style names one |
 | `colors` | `CodeBlockColors` | `CodeBlockColors.Default` | The style of each kind of token |
 | `softWrap` | `Boolean` | `false` | When false, a long line scrolls sideways instead of wrapping |
 | `onTextLayout` | `(TextLayoutResult) -> Unit` | `{}` | Called when the text is laid out |
@@ -192,8 +213,11 @@ BasicCodeText(
 For a `Text` of your own, `highlightCode` returns the coloured `AnnotatedString`:
 
 ```kotlin
-Text(text = highlightCode(code, CodeLanguage.fromName("python")))
+val text = remember(code) { highlightCode(code, CodeLanguage.fromName("python")) }
+Text(text = text)
 ```
+
+`highlightCode` tokenizes the code on every call, so remember its result in a composable.
 
 ## Custom Layouts Such as a Diff View
 
@@ -253,8 +277,8 @@ its language tag on export.
 
 ## Limitations
 
-- A long line in a code block inside `RichText` or an editor wraps. Use `BasicCodeText` when the
-  code should scroll sideways.
+- A long line in a code block inside an editor always wraps. In a read-only `RichText` it wraps
+  unless `codeBlockOverflow` is `CodeBlockOverflow.Scroll`.
 - There is no editor action yet to turn text into a code block or to leave one. A code block
   that was loaded can be edited, and Enter adds a line to it.
 - Only fenced Markdown code is a code block. Code indented by four spaces is not.
@@ -270,7 +294,8 @@ its language tag on export.
 - Text selected in a read-only `RichText` inside a `SelectionContainer` is copied with a space
   between paragraphs, so code selected that way loses its line ends. Copy and cut in the editors
   keep them.
-- `ExpandableBasicRichText` colours the code but draws no background behind it.
+- `ExpandableBasicRichText` colours the code but draws no background behind it, and takes
+  neither `codeBlockAction` nor `codeBlockOverflow`.
 
 ## Related
 

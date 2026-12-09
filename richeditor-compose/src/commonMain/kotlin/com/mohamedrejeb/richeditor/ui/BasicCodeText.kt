@@ -27,7 +27,7 @@ public fun BasicCodeText(
     code: String,
     language: CodeLanguage?,
     modifier: Modifier = Modifier,
-    style: TextStyle = TextStyle(fontFamily = FontFamily.Monospace),
+    style: TextStyle = TextStyle.Default,
     colors: CodeBlockColors = CodeBlockColors.Default,
     softWrap: Boolean = false,
     onTextLayout: (TextLayoutResult) -> Unit = {},
@@ -36,7 +36,7 @@ public fun BasicCodeText(
     BasicText(
         text = text,
         modifier = if (softWrap) modifier else modifier.horizontalScroll(rememberScrollState()),
-        style = style,
+        style = remember(style) { TextStyle(fontFamily = FontFamily.Monospace).merge(style) },
         softWrap = softWrap,
         onTextLayout = onTextLayout,
     )

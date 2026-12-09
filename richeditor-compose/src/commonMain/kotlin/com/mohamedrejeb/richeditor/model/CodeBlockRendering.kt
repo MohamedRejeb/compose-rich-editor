@@ -1,9 +1,13 @@
 package com.mohamedrejeb.richeditor.model
 
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.highlight.CodeBlockColors
 import com.mohamedrejeb.richeditor.highlight.CodeHighlighter
@@ -39,6 +43,20 @@ internal fun TextLayoutResult.linesOf(block: RenderedCodeBlock): IntRange? {
     if (block.range.min > lastOffset) return null
     return getLineForOffset(block.range.min.coerceIn(0, lastOffset))..
         getLineForOffset(block.lastLineOffset.coerceIn(0, lastOffset))
+}
+
+/**
+ * The top and bottom of [block] in this layout, or null when none of it was laid out. A block
+ * that scrolls sideways is one placeholder, and its own rect is its extent: the metrics of the
+ * line around a placeholder only cover the font.
+ */
+internal fun TextLayoutResult.verticalBoundsOf(block: RenderedCodeBlock): ClosedFloatingPointRange<Float>? {
+    val placeholder = layoutInput.placeholders.indexOfFirst {
+        it.start == block.range.min && it.end == block.range.max
+    }
+    placeholderRects.getOrNull(placeholder)?.let { return it.top..it.bottom }
+    val lines = linesOf(block) ?: return null
+    return getLineTop(lines.first)..getLineBottom(lines.last)
 }
 
 /**
@@ -101,6 +119,41 @@ internal fun renderCodeBlocks(
     }
     cache.keepOnlyUsed()
     return blocks
+}
+
+/** The id of the inline content that stands for the code block at [index]. */
+internal fun codeBlockInlineId(index: Int): String = "richeditor-code-block-$index"
+
+/** The code of this block with its token styles, as a text of its own. */
+internal fun RenderedCodeBlock.codeText(): AnnotatedString =
+    AnnotatedString(
+        text = code,
+        spanStyles = styles.mapNotNull { style ->
+            val start = style.start - range.min
+            val end = minOf(style.end - range.min, code.length)
+            if (start in 0 until end) AnnotatedString.Range(style.item, start, end) else null
+        },
+    )
+
+/**
+ * This text with each of [blocks] turned into one paragraph that an inline placeholder stands
+ * for. The characters stay where they are, so offsets in the layout still match the model.
+ */
+internal fun AnnotatedString.withCodeBlockPlaceholders(blocks: List<RenderedCodeBlock>): AnnotatedString {
+    if (blocks.all { it.range.collapsed }) return this
+    val source = this
+    return buildAnnotatedString {
+        var from = 0
+        blocks.forEachIndexed { index, block ->
+            if (block.range.collapsed) return@forEachIndexed
+            append(source.subSequence(from, block.range.min))
+            withStyle(ParagraphStyle()) {
+                appendInlineContent(codeBlockInlineId(index), source.text.substring(block.range.min, block.range.max))
+            }
+            from = block.range.max
+        }
+        append(source.subSequence(from, source.length))
+    }
 }
 
 /** This text with the token styles of [blocks] added after its own styles. */

@@ -36,6 +36,7 @@ import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.sample.common.components.SampleScaffold
 import com.mohamedrejeb.richeditor.ui.BasicCodeText
 import com.mohamedrejeb.richeditor.ui.CodeBlockCopyButton
+import com.mohamedrejeb.richeditor.ui.CodeBlockOverflow
 import com.mohamedrejeb.richeditor.ui.material3.RichText
 
 private val replyMarkdown = """
@@ -113,7 +114,7 @@ fun CodeBlocksSampleScreen(navigateBack: () -> Unit) {
         ) {
             Spacer(Modifier.height(8.dp))
 
-            SectionTitle("Markdown with code blocks", "RichText draws fenced code coloured by its language, with a copy button on each block.")
+            SectionTitle("Markdown with code blocks", "RichText draws fenced code coloured by its language, with a copy button on each block. A long line scrolls sideways.")
             val state = remember(scheme, colors) {
                 RichTextState().apply {
                     config.codeBlockBackgroundColor = scheme.surfaceVariant
@@ -124,7 +125,8 @@ fun CodeBlocksSampleScreen(navigateBack: () -> Unit) {
             RichText(
                 state = state,
                 modifier = Modifier.fillMaxWidth(),
-                codeBlockAction = { code, _ -> CodeBlockCopyButton(code = code, tint = scheme.onSurfaceVariant) },
+                codeBlockAction = { block -> CodeBlockCopyButton(code = block.code, tint = scheme.onSurfaceVariant) },
+                codeBlockOverflow = CodeBlockOverflow.Scroll,
             )
 
             SectionTitle("Code alone", "BasicCodeText needs no state. A long line scrolls sideways.")

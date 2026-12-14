@@ -40,7 +40,6 @@ import com.mohamedrejeb.richeditor.paragraph.type.ListPrefixAlignment
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedListStyleType
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedListStyleType
 import com.mohamedrejeb.richeditor.sample.common.components.SampleScaffold
-import com.mohamedrejeb.richeditor.sample.common.ui.theme.SampleAccents
 import com.mohamedrejeb.richeditor.ui.material3.OutlinedRichTextEditor
 
 private val PresetOrderedStyles: List<Pair<String, OrderedListStyleType>> = listOf(
@@ -127,7 +126,7 @@ fun ListsConfigSampleScreen(navigateBack: () -> Unit) {
 
             HelpCard()
 
-            ConfigCard(title = "Prefix alignment", accent = SampleAccents.Sky) {
+            ConfigCard(title = "Prefix alignment", accent = MaterialTheme.colorScheme.primary) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ListPrefixAlignment.entries.forEach { option ->
                         FilterChip(
@@ -137,7 +136,7 @@ fun ListsConfigSampleScreen(navigateBack: () -> Unit) {
                                 state.config.listPrefixAlignment = option
                             },
                             label = { Text(option.name) },
-                            colors = chipColors(SampleAccents.Sky),
+                            colors = chipColors(MaterialTheme.colorScheme.primary),
                         )
                     }
                 }
@@ -152,7 +151,7 @@ fun ListsConfigSampleScreen(navigateBack: () -> Unit) {
 
             ConfigCard(
                 title = "Ordered list indent - ${orderedIndent.toInt()} sp",
-                accent = SampleAccents.Indigo,
+                accent = MaterialTheme.colorScheme.primary,
             ) {
                 Slider(
                     value = orderedIndent,
@@ -167,7 +166,7 @@ fun ListsConfigSampleScreen(navigateBack: () -> Unit) {
 
             ConfigCard(
                 title = "Unordered list indent - ${unorderedIndent.toInt()} sp",
-                accent = SampleAccents.Indigo,
+                accent = MaterialTheme.colorScheme.primary,
             ) {
                 Slider(
                     value = unorderedIndent,
@@ -180,7 +179,7 @@ fun ListsConfigSampleScreen(navigateBack: () -> Unit) {
                 )
             }
 
-            ConfigCard(title = "Ordered list style type", accent = SampleAccents.Coral) {
+            ConfigCard(title = "Ordered list style type", accent = MaterialTheme.colorScheme.primary) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PresetOrderedStyles.forEachIndexed { index, (label, styleType) ->
                         FilterChip(
@@ -190,13 +189,13 @@ fun ListsConfigSampleScreen(navigateBack: () -> Unit) {
                                 state.config.orderedListStyleType = styleType
                             },
                             label = { Text(label) },
-                            colors = chipColors(SampleAccents.Coral),
+                            colors = chipColors(MaterialTheme.colorScheme.primary),
                         )
                     }
                 }
             }
 
-            ConfigCard(title = "Unordered list style type", accent = SampleAccents.Amber) {
+            ConfigCard(title = "Unordered list style type", accent = MaterialTheme.colorScheme.primary) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PresetUnorderedStyles.forEachIndexed { index, (label, styleType) ->
                         FilterChip(
@@ -206,7 +205,7 @@ fun ListsConfigSampleScreen(navigateBack: () -> Unit) {
                                 state.config.unorderedListStyleType = styleType
                             },
                             label = { Text(label) },
-                            colors = chipColors(SampleAccents.Amber),
+                            colors = chipColors(MaterialTheme.colorScheme.primary),
                         )
                     }
                 }
@@ -237,7 +236,7 @@ private fun HelpCard() {
             text = "Live tuning",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
-            color = SampleAccents.Sky,
+            color = MaterialTheme.colorScheme.primary,
         )
         Spacer(Modifier.height(4.dp))
         Text(

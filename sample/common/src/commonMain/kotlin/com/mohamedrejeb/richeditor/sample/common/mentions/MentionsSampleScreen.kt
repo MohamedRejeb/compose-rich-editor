@@ -39,7 +39,6 @@ import com.mohamedrejeb.richeditor.model.rememberRichTextState
 import com.mohamedrejeb.richeditor.model.trigger.Trigger
 import com.mohamedrejeb.richeditor.sample.common.components.CopyButton
 import com.mohamedrejeb.richeditor.sample.common.components.SampleScaffold
-import com.mohamedrejeb.richeditor.sample.common.ui.theme.SampleAccents
 import com.mohamedrejeb.richeditor.ui.material3.OutlinedRichTextEditor
 import com.mohamedrejeb.richeditor.ui.material3.TriggerSuggestions
 
@@ -71,27 +70,28 @@ fun MentionsSampleScreen(
     navigateBack: () -> Unit,
 ) {
     val state = rememberRichTextState()
+    val scheme = MaterialTheme.colorScheme
 
     LaunchedEffect(Unit) {
         state.registerTrigger(
             Trigger(
                 id = "mention",
                 char = '@',
-                style = { SpanStyle(color = SampleAccents.Sky, fontWeight = FontWeight.Medium) },
+                style = { SpanStyle(color = scheme.primary, fontWeight = FontWeight.Medium) },
             )
         )
         state.registerTrigger(
             Trigger(
                 id = "hashtag",
                 char = '#',
-                style = { SpanStyle(color = SampleAccents.Magenta, fontWeight = FontWeight.Medium) },
+                style = { SpanStyle(color = scheme.tertiary, fontWeight = FontWeight.Medium) },
             )
         )
         state.registerTrigger(
             Trigger(
                 id = "command",
                 char = '/',
-                style = { SpanStyle(color = SampleAccents.Teal, fontFamily = FontFamily.Monospace) },
+                style = { SpanStyle(color = scheme.secondary, fontFamily = FontFamily.Monospace) },
             )
         )
         state.setMarkdown(
@@ -219,13 +219,13 @@ private fun TriggerLegend() {
             text = "Active triggers",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
-            color = SampleAccents.Magenta,
+            color = MaterialTheme.colorScheme.primary,
         )
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TriggerChip("@", "mention", SampleAccents.Sky)
-            TriggerChip("#", "hashtag", SampleAccents.Magenta)
-            TriggerChip("/", "command", SampleAccents.Teal)
+            TriggerChip("@", "mention", MaterialTheme.colorScheme.primary)
+            TriggerChip("#", "hashtag", MaterialTheme.colorScheme.tertiary)
+            TriggerChip("/", "command", MaterialTheme.colorScheme.secondary)
         }
     }
 }

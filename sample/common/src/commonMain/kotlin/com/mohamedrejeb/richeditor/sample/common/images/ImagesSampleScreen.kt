@@ -53,7 +53,6 @@ import com.mohamedrejeb.richeditor.model.LocalImageLoader
 import com.mohamedrejeb.richeditor.model.rememberRichTextState
 import com.mohamedrejeb.richeditor.sample.common.components.CopyButton
 import com.mohamedrejeb.richeditor.sample.common.components.SampleScaffold
-import com.mohamedrejeb.richeditor.sample.common.ui.theme.SampleAccents
 import com.mohamedrejeb.richeditor.ui.material3.RichText
 
 private data class ImagePreset(
@@ -164,13 +163,13 @@ fun ImagesSampleScreen(navigateBack: () -> Unit) {
 
                 ExportCard(
                     title = "HTML source",
-                    accent = SampleAccents.Coral,
+                    accent = MaterialTheme.colorScheme.primary,
                     content = remember(state.annotatedString) { state.toHtml() },
                 )
 
                 ExportCard(
                     title = "Markdown source",
-                    accent = SampleAccents.Amber,
+                    accent = MaterialTheme.colorScheme.primary,
                     content = remember(state.annotatedString) { state.toMarkdown() },
                 )
 
@@ -198,7 +197,7 @@ private fun IntroCard() {
             text = "How it works",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
-            color = SampleAccents.Violet,
+            color = MaterialTheme.colorScheme.primary,
         )
         Spacer(Modifier.height(4.dp))
         Text(
@@ -228,7 +227,7 @@ private fun PresetCard(
             text = "Quick insert",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            color = SampleAccents.Violet,
+            color = MaterialTheme.colorScheme.primary,
         )
         Spacer(Modifier.height(8.dp))
         FlowRow(
@@ -298,7 +297,7 @@ private fun CustomCard(
             text = "Custom URL",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            color = SampleAccents.Violet,
+            color = MaterialTheme.colorScheme.primary,
         )
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
@@ -362,7 +361,7 @@ private fun PreviewCard(state: com.mohamedrejeb.richeditor.model.RichTextState) 
             text = "Preview",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            color = SampleAccents.Indigo,
+            color = MaterialTheme.colorScheme.primary,
         )
         Spacer(Modifier.height(4.dp))
         Text(

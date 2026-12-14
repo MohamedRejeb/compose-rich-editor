@@ -1,13 +1,13 @@
 package com.mohamedrejeb.richeditor.sample.common.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 
 @Composable
 fun RichTextStyleButton(
@@ -25,11 +25,13 @@ fun RichTextStyleButton(
             .focusProperties { canFocus = false },
         onClick = onClick,
         enabled = enabled,
+        shape = RoundedCornerShape(10.dp),
         colors = IconButtonDefaults.iconButtonColors(
+            containerColor = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
             contentColor = if (isSelected) {
-                MaterialTheme.colorScheme.onPrimary
+                MaterialTheme.colorScheme.onSecondaryContainer
             } else {
-                MaterialTheme.colorScheme.onBackground
+                MaterialTheme.colorScheme.onSurfaceVariant
             },
         ),
     ) {
@@ -37,15 +39,6 @@ fun RichTextStyleButton(
             icon,
             contentDescription = icon.name,
             tint = tint ?: LocalContentColor.current,
-            modifier = Modifier
-                .background(
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        Color.Transparent
-                    },
-                    shape = CircleShape
-                )
         )
     }
 }

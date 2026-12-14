@@ -40,7 +40,6 @@ import com.mohamedrejeb.richeditor.model.HeadingStyle
 import com.mohamedrejeb.richeditor.model.rememberRichTextState
 import com.mohamedrejeb.richeditor.sample.common.components.CopyButton
 import com.mohamedrejeb.richeditor.sample.common.components.SampleScaffold
-import com.mohamedrejeb.richeditor.sample.common.ui.theme.SampleAccents
 import com.mohamedrejeb.richeditor.ui.material3.OutlinedRichTextEditor
 
 private val seedHtml = """
@@ -101,13 +100,13 @@ fun HeadingsSampleScreen(navigateBack: () -> Unit) {
 
             ExportCard(
                 title = "HTML output",
-                accent = SampleAccents.Coral,
+                accent = MaterialTheme.colorScheme.primary,
                 content = remember(state.annotatedString) { state.toHtml() },
             )
 
             ExportCard(
                 title = "Markdown output",
-                accent = SampleAccents.Amber,
+                accent = MaterialTheme.colorScheme.primary,
                 content = remember(state.annotatedString) { state.toMarkdown() },
             )
 
@@ -129,7 +128,7 @@ private fun IntroCard() {
             text = "How it works",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
-            color = SampleAccents.Indigo,
+            color = MaterialTheme.colorScheme.primary,
         )
         Spacer(Modifier.height(4.dp))
         Text(
@@ -160,7 +159,7 @@ private fun HeadingPicker(
             text = "Heading level",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            color = SampleAccents.Indigo,
+            color = MaterialTheme.colorScheme.primary,
         )
         Spacer(Modifier.height(8.dp))
         FlowRow(
@@ -175,7 +174,7 @@ private fun HeadingPicker(
                         Text(if (style == HeadingStyle.Normal) "Normal" else "H${style.level}")
                     },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = SampleAccents.Indigo.copy(alpha = 0.18f),
+                        selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
                         selectedLabelColor = MaterialTheme.colorScheme.onSurface,
                     ),
                     modifier = noFocus,

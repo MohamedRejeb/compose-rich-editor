@@ -38,7 +38,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.model.rememberRichTextState
 import com.mohamedrejeb.richeditor.sample.common.components.SampleScaffold
-import com.mohamedrejeb.richeditor.sample.common.ui.theme.SampleAccents
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -134,7 +133,7 @@ private fun DirectionPicker(
             text = "Direction",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
-            color = SampleAccents.Amber,
+            color = MaterialTheme.colorScheme.primary,
         )
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -143,7 +142,7 @@ private fun DirectionPicker(
                 onClick = { onDirectionChange(false) },
                 label = { Text("Rich text → Markdown") },
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = SampleAccents.Amber.copy(alpha = 0.18f),
+                    selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
                     selectedLabelColor = MaterialTheme.colorScheme.onSurface,
                 ),
             )
@@ -152,7 +151,7 @@ private fun DirectionPicker(
                 onClick = { onDirectionChange(true) },
                 label = { Text("Markdown → Rich text") },
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = SampleAccents.Amber.copy(alpha = 0.18f),
+                    selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
                     selectedLabelColor = MaterialTheme.colorScheme.onSurface,
                 ),
             )

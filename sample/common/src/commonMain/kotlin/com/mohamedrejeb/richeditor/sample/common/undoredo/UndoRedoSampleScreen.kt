@@ -43,7 +43,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.model.rememberRichTextState
 import com.mohamedrejeb.richeditor.sample.common.components.SampleScaffold
-import com.mohamedrejeb.richeditor.sample.common.ui.theme.SampleAccents
 import com.mohamedrejeb.richeditor.ui.material3.OutlinedRichTextEditor
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -74,7 +73,7 @@ fun UndoRedoSampleScreen(navigateBack: () -> Unit) {
 
             ToolbarCard(
                 title = "History",
-                accent = SampleAccents.Teal,
+                accent = MaterialTheme.colorScheme.primary,
             ) {
                 ChipAction(
                     label = "Undo",
@@ -101,7 +100,7 @@ fun UndoRedoSampleScreen(navigateBack: () -> Unit) {
 
             ToolbarCard(
                 title = "Formatting",
-                accent = SampleAccents.Indigo,
+                accent = MaterialTheme.colorScheme.primary,
             ) {
                 ChipAction(
                     label = "Bold",
@@ -167,7 +166,7 @@ private fun HelpCard() {
             text = "Keyboard shortcuts",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
-            color = SampleAccents.Teal,
+            color = MaterialTheme.colorScheme.primary,
         )
         Spacer(Modifier.height(4.dp))
         Text(

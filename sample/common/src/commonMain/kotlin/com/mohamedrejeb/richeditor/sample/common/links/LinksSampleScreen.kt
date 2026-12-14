@@ -60,7 +60,6 @@ import com.mohamedrejeb.richeditor.model.rememberRichTextState
 import com.mohamedrejeb.richeditor.sample.common.components.CopyButton
 import com.mohamedrejeb.richeditor.sample.common.components.SampleScaffold
 import com.mohamedrejeb.richeditor.sample.common.components.StatusBadge
-import com.mohamedrejeb.richeditor.sample.common.ui.theme.SampleAccents
 import com.mohamedrejeb.richeditor.ui.material3.OutlinedRichTextEditor
 import com.mohamedrejeb.richeditor.ui.material3.RichText
 
@@ -89,9 +88,10 @@ fun LinksSampleScreen(navigateBack: () -> Unit) {
     val state = rememberRichTextState()
     var showDialog by remember { mutableStateOf(false) }
     var viewMode by remember { mutableStateOf(ViewMode.Editor) }
+    val linkColor = MaterialTheme.colorScheme.primary
 
     LaunchedEffect(Unit) {
-        state.config.linkColor = SampleAccents.Sky
+        state.config.linkColor = linkColor
         state.config.linkTextDecoration = TextDecoration.Underline
         state.setHtml(SeedHtml)
     }
@@ -188,13 +188,13 @@ fun LinksSampleScreen(navigateBack: () -> Unit) {
 
             ExportCard(
                 title = "HTML output",
-                accent = SampleAccents.Coral,
+                accent = MaterialTheme.colorScheme.primary,
                 content = remember(state.annotatedString) { state.toHtml() },
             )
 
             ExportCard(
                 title = "Markdown output",
-                accent = SampleAccents.Amber,
+                accent = MaterialTheme.colorScheme.primary,
                 content = remember(state.annotatedString) { state.toMarkdown() },
             )
 
@@ -239,7 +239,7 @@ private fun IntroCard() {
             text = "How it works",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
-            color = SampleAccents.Sky,
+            color = MaterialTheme.colorScheme.primary,
         )
         Spacer(Modifier.height(4.dp))
         Text(
@@ -268,7 +268,7 @@ private fun ToolbarCard(
             text = if (enabled) "Actions" else "Actions (Editor view only)",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            color = SampleAccents.Sky,
+            color = MaterialTheme.colorScheme.primary,
         )
         Spacer(Modifier.height(8.dp))
         FlowRow(
@@ -297,7 +297,7 @@ private fun QuickInsertCard(
             text = "Quick insert",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            color = SampleAccents.Sky,
+            color = MaterialTheme.colorScheme.primary,
         )
         Spacer(Modifier.height(4.dp))
         Text(
@@ -351,7 +351,7 @@ private fun StatusCard(
                 text = "Caret status",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-                color = SampleAccents.Sky,
+                color = MaterialTheme.colorScheme.primary,
             )
             Spacer(Modifier.width(10.dp))
             when {
@@ -367,8 +367,8 @@ private fun StatusCard(
                 )
                 !selectionCollapsed -> StatusBadge(
                     label = "Selection ready",
-                    background = SampleAccents.Sky.copy(alpha = 0.18f),
-                    contentColor = SampleAccents.Sky,
+                    background = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                    contentColor = MaterialTheme.colorScheme.primary,
                 )
                 else -> StatusBadge(
                     label = "Plain text",
@@ -422,7 +422,7 @@ private fun ViewModePicker(
             text = "View",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            color = SampleAccents.Sky,
+            color = MaterialTheme.colorScheme.primary,
         )
         Spacer(Modifier.height(4.dp))
         Text(
@@ -445,9 +445,9 @@ private fun ViewModePicker(
                         )
                     },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = SampleAccents.Sky.copy(alpha = 0.18f),
+                        selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
                         selectedLabelColor = MaterialTheme.colorScheme.onSurface,
-                        selectedLeadingIconColor = SampleAccents.Sky,
+                        selectedLeadingIconColor = MaterialTheme.colorScheme.primary,
                     ),
                 )
             }
@@ -472,7 +472,7 @@ private fun EditorOrReaderCard(
             text = if (viewMode == ViewMode.Editor) "Editor" else "RichText (read-only)",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            color = SampleAccents.Indigo,
+            color = MaterialTheme.colorScheme.primary,
         )
         Spacer(Modifier.height(12.dp))
         when (viewMode) {
@@ -515,7 +515,7 @@ private fun ProgrammaticDemo(
             text = "Programmatic API",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            color = SampleAccents.Magenta,
+            color = MaterialTheme.colorScheme.primary,
         )
         Spacer(Modifier.height(4.dp))
         Text(

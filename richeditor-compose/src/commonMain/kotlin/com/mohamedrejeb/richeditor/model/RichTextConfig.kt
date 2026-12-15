@@ -16,6 +16,7 @@ import com.mohamedrejeb.richeditor.highlight.CodeTokenizer
 import com.mohamedrejeb.richeditor.paragraph.type.ListMarkerStyleBehavior
 import com.mohamedrejeb.richeditor.paragraph.type.ListPrefixAlignment
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedListStyleType
+import com.mohamedrejeb.richeditor.paragraph.type.SquareMarker
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedListStyleType
 
 public class RichTextConfig internal constructor(
@@ -174,7 +175,7 @@ public class RichTextConfig internal constructor(
      *
      * If the list is nested more than the number of prefixes, the last prefix is used.
      *
-     * The default prefixes are `•`, `◦`, and `▪`.
+     * The default prefixes are `•`, `◦`, and `⬝`.
      */
     public var unorderedListStyleType: UnorderedListStyleType = DefaultUnorderedListStyleType
         set(value) {
@@ -407,7 +408,7 @@ internal const val DefaultListIndent = 38
 internal const val StartTextWidthSentinel = "x"
 
 internal val DefaultUnorderedListStyleType =
-    UnorderedListStyleType.from("•", "◦", "▪")
+    UnorderedListStyleType.from("•", "◦", SquareMarker)
 
 internal val DefaultOrderedListStyleType: OrderedListStyleType =
     OrderedListStyleType.Multiple(

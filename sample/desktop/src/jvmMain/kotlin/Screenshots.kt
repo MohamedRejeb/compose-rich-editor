@@ -2,6 +2,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import com.mohamedrejeb.richeditor.sample.common.codeblocks.CodeBlocksSampleScreen
+import com.mohamedrejeb.richeditor.sample.common.expandable.ExpandableTextSampleScreen
 import com.mohamedrejeb.richeditor.sample.common.headings.HeadingsSampleScreen
 import com.mohamedrejeb.richeditor.sample.common.home.HomeScreen
 import com.mohamedrejeb.richeditor.sample.common.htmleditor.HtmlEditorContent
@@ -11,6 +12,7 @@ import com.mohamedrejeb.richeditor.sample.common.markdowneditor.MarkdownEditorCo
 import com.mohamedrejeb.richeditor.sample.common.mentions.MentionsSampleScreen
 import com.mohamedrejeb.richeditor.sample.common.richeditor.RichEditorScreen
 import com.mohamedrejeb.richeditor.sample.common.ui.theme.ComposeRichEditorTheme
+import com.mohamedrejeb.richeditor.sample.common.undoredo.UndoRedoSampleScreen
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 
@@ -24,6 +26,8 @@ private val screens: Map<String, @Composable () -> Unit> = mapOf(
     "mentions" to { MentionsSampleScreen(navigateBack = {}) },
     "html" to { HtmlEditorContent(navigateBack = {}) },
     "markdown" to { MarkdownEditorContent(navigateBack = {}) },
+    "undo-redo" to { UndoRedoSampleScreen(navigateBack = {}) },
+    "expandable" to { ExpandableTextSampleScreen(navigateBack = {}) },
 )
 
 /**
@@ -45,7 +49,9 @@ fun main(args: Array<String>) {
                 scene.render(frame * 50_000_000L)
                 Thread.sleep(50)
             }
-            val png = scene.render(1_000_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes
+            val png = checkNotNull(scene.render(1_000_000_000L).encodeToData(EncodedImageFormat.PNG)) {
+                "Could not encode $name as PNG"
+            }.bytes
             File(outDir, "$name-${if (dark) "dark" else "light"}.png").writeBytes(png)
             scene.close()
         }

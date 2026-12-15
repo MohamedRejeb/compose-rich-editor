@@ -35,7 +35,7 @@ tasks.register<JavaExec>("renderScreenshots") {
     group = "documentation"
     description = "Renders sample screens to PNG in light and dark theme."
     val main = kotlin.jvm().compilations.getByName("main")
-    classpath = main.output.allOutputs + main.runtimeDependencyFiles!!
+    classpath = main.output.allOutputs + checkNotNull(main.runtimeDependencyFiles)
     mainClass.set("ScreenshotsKt")
     args(layout.buildDirectory.dir("screenshots").get().asFile.absolutePath)
 }

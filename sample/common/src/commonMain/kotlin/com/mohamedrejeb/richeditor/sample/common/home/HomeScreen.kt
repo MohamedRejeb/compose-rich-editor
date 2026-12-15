@@ -49,7 +49,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontStyle
@@ -58,10 +57,10 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.model.rememberRichTextState
 import com.mohamedrejeb.richeditor.sample.common.components.RichTextStyleButton
+import com.mohamedrejeb.richeditor.sample.common.components.SampleEditor
 import com.mohamedrejeb.richeditor.sample.common.components.SampleScaffold
 import com.mohamedrejeb.richeditor.sample.common.lab.EDITOR_LAB_ENABLED
 import com.mohamedrejeb.richeditor.sample.common.navigation.Route
-import com.mohamedrejeb.richeditor.ui.BasicRichTextEditor
 
 private class Demo(
     val title: String,
@@ -202,12 +201,9 @@ private fun TryItCard() {
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-        BasicRichTextEditor(
+        SampleEditor(
             state = state,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             modifier = Modifier
-                .fillMaxWidth()
                 .heightIn(min = 96.dp)
                 .padding(16.dp),
         )

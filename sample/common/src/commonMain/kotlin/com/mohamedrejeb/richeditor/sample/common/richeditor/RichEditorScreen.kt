@@ -1,30 +1,22 @@
 package com.mohamedrejeb.richeditor.sample.common.richeditor
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.rememberRichTextState
 import com.mohamedrejeb.richeditor.sample.common.components.RichTextStyleRow
+import com.mohamedrejeb.richeditor.sample.common.components.SampleColumn
+import com.mohamedrejeb.richeditor.sample.common.components.SampleEditor
 import com.mohamedrejeb.richeditor.sample.common.components.SampleIntro
 import com.mohamedrejeb.richeditor.sample.common.components.SamplePanel
 import com.mohamedrejeb.richeditor.sample.common.components.SampleScaffold
-import com.mohamedrejeb.richeditor.ui.BasicRichTextEditor
 import com.mohamedrejeb.richeditor.ui.material3.OutlinedRichTextEditor
 import com.mohamedrejeb.richeditor.ui.material3.RichText
 import com.mohamedrejeb.richeditor.ui.material3.RichTextEditor
@@ -48,60 +40,32 @@ fun RichEditorScreen(
         title = "Editors",
         navigateBack = navigateBack,
     ) { paddingValues ->
-        LazyColumn(
-            contentPadding = PaddingValues(
-                start = 20.dp,
-                end = 20.dp,
-                top = paddingValues.calculateTopPadding(),
-                bottom = paddingValues.calculateBottomPadding() + 24.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.ime),
-        ) {
-            item {
-                SampleIntro("Three editors with the same toolbar. RichText shows the filled editor's content, read-only.")
+        SampleColumn(paddingValues) {
+            SampleIntro("Three editors with the same toolbar. RichText shows the filled editor's content, read-only.")
+
+            EditorPanel("BasicRichTextEditor", basicRichTextState) {
+                SampleEditor(basicRichTextState, Modifier.heightIn(min = 48.dp))
             }
 
-            item {
-                EditorPanel("BasicRichTextEditor", basicRichTextState) {
-                    BasicRichTextEditor(
-                        state = basicRichTextState,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp),
-                    )
-                }
+            EditorPanel("RichTextEditor", richTextState) {
+                RichTextEditor(
+                    state = richTextState,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
-            item {
-                EditorPanel("RichTextEditor", richTextState) {
-                    RichTextEditor(
-                        state = richTextState,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+            EditorPanel("OutlinedRichTextEditor", outlinedRichTextState) {
+                OutlinedRichTextEditor(
+                    state = outlinedRichTextState,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
-            item {
-                EditorPanel("OutlinedRichTextEditor", outlinedRichTextState) {
-                    OutlinedRichTextEditor(
-                        state = outlinedRichTextState,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-
-            item {
-                SamplePanel(title = "RichText") {
-                    RichText(
-                        state = richTextState,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+            SamplePanel(title = "RichText") {
+                RichText(
+                    state = richTextState,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }

@@ -47,7 +47,7 @@ private val OrderedStyles: List<Pair<String, OrderedListStyleType>> = listOf(
 )
 
 private val UnorderedStyles: List<Pair<String, UnorderedListStyleType>> = listOf(
-    "• ◦ ▪" to UnorderedListStyleType.from("•", "◦", "▪"),
+    "• ◦ ⬝" to UnorderedListStyleType.from("•", "◦", "⬝"),
     "− ∙ ·" to UnorderedListStyleType.from("−", "∙", "·"),
     "▸ ▹ ›" to UnorderedListStyleType.from("▸", "▹", "›"),
     "★ ☆ ✦" to UnorderedListStyleType.from("★", "☆", "✦"),

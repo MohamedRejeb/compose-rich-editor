@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<!--
+  Source of docs/images/screenshots-light.png and screenshots-dark.png. To render them, first draw
+  the sample screens, then take a screenshot of this page in each theme:
+
+  ./gradlew :sample:desktop:renderScreenshots
+  CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+  "$CHROME" --headless --hide-scrollbars --force-device-scale-factor=1 --window-size=2000,1020 \
+    --screenshot=docs/images/screenshots-dark.png "file://$PWD/scripts/screenshots.html"
+  "$CHROME" --headless --hide-scrollbars --force-device-scale-factor=1 --window-size=2000,1020 \
+    --screenshot=docs/images/screenshots-light.png "file://$PWD/scripts/screenshots.html?light"
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Compose Rich Editor screenshots</title>
+<style>
+  :root { --bg: #121418; --edge: #262A33; }
+  .light { --bg: #F4F5F7; --edge: #E2E5EA; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 2000px; height: 1020px; overflow: hidden; }
+  body {
+    background: var(--bg);
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 48px;
+    padding: 80px;
+  }
+  .phone {
+    border: 2px solid var(--edge);
+    border-radius: 36px;
+    overflow: hidden;
+  }
+  .phone img { display: block; width: 100%; }
+</style>
+</head>
+<body>
+  <div class="phone"><img data-screen="headings" alt=""></div>
+  <div class="phone"><img data-screen="code-blocks" alt=""></div>
+  <div class="phone"><img data-screen="mentions" alt=""></div>
+  <div class="phone"><img data-screen="markdown" alt=""></div>
+
+  <script>
+    const theme = location.search.includes("light") ? "light" : "dark";
+    if (theme === "light") document.documentElement.classList.add("light");
+    for (const img of document.querySelectorAll("img")) {
+      img.src = `../sample/desktop/build/screenshots/${img.dataset.screen}-${theme}.png`;
+    }
+  </script>
+</body>
+</html>

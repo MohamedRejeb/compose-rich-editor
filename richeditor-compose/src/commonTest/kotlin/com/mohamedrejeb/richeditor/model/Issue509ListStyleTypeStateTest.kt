@@ -53,7 +53,7 @@ class Issue509ListStyleTypeStateTest {
 
         state.setUnorderedListStyleType(UnorderedListStyleType.Square)
 
-        assertEquals(listOf("▪ ", "▪ "), state.markers())
+        assertEquals(listOf("⬝ ", "⬝ "), state.markers())
     }
 
     @Test
@@ -210,7 +210,7 @@ class Issue509ListStyleTypeStateTest {
 
         state.toggleUnorderedList()
 
-        assertEquals(listOf("▪ ", "▪ "), state.markers())
+        assertEquals(listOf("⬝ ", "⬝ "), state.markers())
     }
 
     @Test
@@ -269,7 +269,7 @@ class Issue509ListStyleTypeStateTest {
 
         val reloaded = RichTextState().apply { setRichTextDocument(state.toRichTextDocument()) }
 
-        assertEquals(listOf("I. ", "▪ ", "", "1. "), reloaded.markers())
+        assertEquals(listOf("I. ", "⬝ ", "", "1. "), reloaded.markers())
         assertEquals(state.toHtml(), reloaded.toHtml())
     }
 

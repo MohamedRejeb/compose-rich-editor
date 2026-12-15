@@ -208,7 +208,7 @@ class Issue509ListStyleTypeHtmlTest {
         val output = state.toHtml()
 
         assertEquals(html, output)
-        assertEquals(listOf("▪ ", "A. ", "B. ", "▪ "), state.markers())
+        assertEquals(listOf("⬝ ", "A. ", "B. ", "⬝ "), state.markers())
     }
 
     @Test

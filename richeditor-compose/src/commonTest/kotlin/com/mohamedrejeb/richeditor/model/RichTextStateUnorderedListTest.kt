@@ -18,9 +18,9 @@ class RichTextStateUnorderedListTest {
     fun testDefaultUnorderedListStyleType() {
         val richTextState = RichTextState()
 
-        // Default style type should be "•", "◦", "▪"
+        // Default style type should be "•", "◦", "⬝"
         assertEquals(
-            UnorderedListStyleType.from("•", "◦", "▪"),
+            UnorderedListStyleType.from("•", "◦", "⬝"),
             richTextState.config.unorderedListStyleType
         )
     }
@@ -88,7 +88,7 @@ class RichTextStateUnorderedListTest {
 
         assertEquals("• ", firstParagraph.type.startRichSpan.text)
         assertEquals("◦ ", secondParagraph.type.startRichSpan.text)
-        assertEquals("▪ ", thirdParagraph.type.startRichSpan.text)
+        assertEquals("⬝ ", thirdParagraph.type.startRichSpan.text)
     }
 
     @Test
@@ -148,7 +148,7 @@ class RichTextStateUnorderedListTest {
 
         // Should use the last available prefix when nesting level exceeds prefix list length
         val paragraph = richTextState.richParagraphList[3]
-        assertEquals("▪ ", paragraph.type.startRichSpan.text)
+        assertEquals("⬝ ", paragraph.type.startRichSpan.text)
     }
 
     @Test

@@ -55,7 +55,7 @@ class RichTextConfigTest {
 
         config.linkColor = Color(0xFF0000FF)
         config.codeSpanPadding = TextPaddingValues(horizontal = 2.sp, vertical = 2.sp)
-        config.unorderedListStyleType = UnorderedListStyleType.from("•", "◦", "▪")
+        config.unorderedListStyleType = UnorderedListStyleType.from("•", "◦", "⬝")
         config.codeSpanCornerRadius = 8.sp
 
         assertEquals(0, counted.rebuilds)

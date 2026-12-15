@@ -1,5 +1,11 @@
 package com.mohamedrejeb.richeditor.paragraph.type
 
+/**
+ * The square list marker, U+2B1D. The more common U+25AA has an emoji form, and Skia on Apple
+ * platforms draws it from the colour emoji font, so it ignores the text colour and stays black.
+ */
+internal const val SquareMarker: String = "\u2B1D"
+
 @ConsistentCopyVisibility
 public data class UnorderedListStyleType private constructor(
     internal val prefixes: List<String>,
@@ -22,7 +28,7 @@ public data class UnorderedListStyleType private constructor(
         )
 
         public val Square: UnorderedListStyleType = UnorderedListStyleType(
-            prefixes = listOf("▪")
+            prefixes = listOf(SquareMarker)
         )
     }
 }

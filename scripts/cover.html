@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<!--
+  Source of docs/images/cover-light.png and cover-dark.png. To render them:
+
+  CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+  "$CHROME" --headless --hide-scrollbars --force-device-scale-factor=1 --window-size=2000,1000 \
+    --screenshot=docs/images/cover-dark.png "file://$PWD/scripts/cover.html"
+  "$CHROME" --headless --hide-scrollbars --force-device-scale-factor=1 --window-size=2000,1000 \
+    --screenshot=docs/images/cover-light.png "file://$PWD/scripts/cover.html?light"
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Compose Rich Editor cover</title>
+<style>
+  :root {
+    --bg: #121418;
+    --card: #1C1F26;
+    --card-edge: #262A33;
+    --tab: #171A20;
+    --text: #F2F3F5;
+    --muted: #9AA1AD;
+    --selected: #2C3039;
+    --accent: #A8BBFF;
+    --keyword: #A8BBFF;
+    --string: #8BE0B5;
+    --number: #F5B83D;
+    --comment: #6B7280;
+    --highlight: rgba(245, 184, 61, 0.28);
+    --token-bg: rgba(168, 187, 255, 0.16);
+    --code-bg: #23272F;
+  }
+  .light {
+    --bg: #F4F5F7;
+    --card: #FFFFFF;
+    --card-edge: #E2E5EA;
+    --tab: #F8F9FA;
+    --text: #16181D;
+    --muted: #5B6270;
+    --selected: #E6E8EC;
+    --accent: #3A5BC7;
+    --keyword: #3A5BC7;
+    --string: #13804F;
+    --number: #A9650A;
+    --comment: #8A909B;
+    --highlight: rgba(245, 184, 61, 0.35);
+    --token-bg: rgba(58, 91, 199, 0.12);
+    --code-bg: #F1F2F4;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 2000px; height: 1000px; overflow: hidden; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Proxima Nova", "Avenir Next", sans-serif;
+    display: grid;
+    grid-template-columns: 1fr 820px;
+    gap: 64px;
+    padding: 96px;
+  }
+  .mono { font-family: "SF Mono", ui-monospace, Menlo, monospace; }
+
+  .intro { display: flex; flex-direction: column; }
+  .brand { display: flex; align-items: center; gap: 28px; }
+  .brand .icon { width: 210px; height: 183px; margin-left: -14px; flex: none; }
+  h1 { font-size: 104px; font-weight: 700; letter-spacing: -0.035em; line-height: 0.98; }
+  .tagline { margin-top: 40px; font-size: 46px; line-height: 1.3; color: var(--muted); max-width: 18em; }
+  .platforms { margin-top: 20px; font-size: 32px; color: var(--muted); }
+
+  .card {
+    background: var(--card);
+    border: 2px solid var(--card-edge);
+    border-radius: 36px;
+    overflow: hidden;
+  }
+  .tab {
+    background: var(--tab);
+    border-bottom: 2px solid var(--card-edge);
+    padding: 22px 40px;
+    font-size: 26px;
+    color: var(--muted);
+  }
+  .source { margin-top: auto; }
+  .source pre { padding: 36px 40px; font-size: 32px; line-height: 1.5; }
+  .kw { color: var(--keyword); }
+  .str { color: var(--string); }
+  .num { color: var(--number); }
+  .cm { color: var(--comment); font-style: italic; }
+
+  .editor { display: flex; flex-direction: column; }
+  .toolbar {
+    display: flex; gap: 10px; align-items: center;
+    padding: 18px 28px;
+    border-bottom: 2px solid var(--card-edge);
+    background: var(--tab);
+  }
+  .toolbar span {
+    width: 58px; height: 58px; border-radius: 14px;
+    display: grid; place-items: center;
+    font-size: 30px; color: var(--muted);
+  }
+  .toolbar .on { background: var(--selected); color: var(--text); }
+  .toolbar .sep { width: 2px; height: 34px; background: var(--card-edge); border-radius: 0; margin: 0 6px; }
+  .doc { padding: 40px 48px 0; font-size: 34px; line-height: 1.5; }
+  .doc h2 { font-size: 52px; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 16px; }
+  .doc p + p, .doc ul, .doc .code { margin-top: 18px; }
+  .doc ul { padding-left: 36px; }
+  .doc li { padding-left: 6px; }
+  .doc a { color: var(--accent); text-decoration: underline; text-underline-offset: 6px; }
+  .doc mark { background: var(--highlight); color: inherit; border-radius: 6px; padding: 0 4px; }
+  .doc .token { color: var(--accent); background: var(--token-bg); border-radius: 8px; padding: 0 6px; }
+  .doc .code {
+    background: var(--code-bg); border-radius: 18px;
+    padding: 26px 32px; font-size: 29px; line-height: 1.55; white-space: pre;
+  }
+  .caret { display: inline-block; width: 3px; height: 1.1em; background: var(--accent); vertical-align: -0.2em; margin-left: 2px; }
+</style>
+</head>
+<body>
+  <section class="intro">
+    <div class="brand">
+      <svg class="icon" viewBox="150 650 3150 2750"><image id="logo" href="../docs/images/logo-large-light.svg" width="8192" height="4000"/></svg>
+      <h1>Compose<br>Rich Editor</h1>
+    </div>
+    <p class="tagline">A rich text editor for Jetpack Compose and Compose Multiplatform.</p>
+    <p class="platforms">Runs on Android, iOS, Desktop and Web.</p>
+
+    <div class="card source">
+      <div class="tab mono">Editor.kt</div>
+      <pre class="mono"><span class="kw">val</span> state = rememberRichTextState()
+
+RichTextEditor(state = state)</pre>
+    </div>
+  </section>
+
+  <section class="card editor">
+    <div class="toolbar mono">
+      <span style="font-weight:700">B</span>
+      <span style="font-style:italic;font-family:Georgia,serif">I</span>
+      <span style="text-decoration:underline">U</span>
+      <span style="text-decoration:line-through">S</span>
+      <span class="sep"></span>
+      <span>H1</span>
+      <span class="on">&#8226;&#8801;</span>
+      <span>1.</span>
+      <span class="sep"></span>
+      <span>&lt;/&gt;</span>
+      <span>&#128279;&#xFE0E;</span>
+    </div>
+    <div class="doc">
+      <h2>Release notes</h2>
+      <p><b>Code blocks</b> are here, with <i>syntax highlighting</i> and a <mark>copy button</mark>. Thanks <span class="token">@sam</span>!</p>
+      <ul>
+        <li>URLs like <a>kotlinlang.org</a> become links</li>
+        <li>Save as HTML, Markdown or JSON</li>
+        <li>Shortcuts like <span class="mono">**bold**</span> work as you type<span class="caret"></span></li>
+      </ul>
+      <div class="code mono"><span class="kw">fun</span> greet(name: String) =
+    println(<span class="str">"Hello, $name!"</span>)</div>
+    </div>
+  </section>
+
+  <script>
+    if (location.search.includes("light")) document.documentElement.classList.add("light");
+    else document.getElementById("logo").setAttribute("href", "../docs/images/logo-large-dark.svg");
+  </script>
+</body>
+</html>

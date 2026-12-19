@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.isSpecified
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.HeadingStyle
+import com.mohamedrejeb.richeditor.model.MarkRichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
@@ -189,7 +190,7 @@ internal object RichTextDocumentEncoder {
         marks += valueRuns(runsSource) { leaf ->
             leaf.richSpanStyle.takeUnless {
                 it is RichSpanStyle.Default || it is RichSpanStyle.Link || it is RichSpanStyle.Code ||
-                    it is RichSpanStyle.Image || it is RichSpanStyle.Token
+                    it is RichSpanStyle.Image || it is RichSpanStyle.Token || it is MarkRichSpanStyle
             }
         }.map { (range, style) -> RichTextSpanMark.Custom(range, style) }
         runsSource.forEach { leaf ->

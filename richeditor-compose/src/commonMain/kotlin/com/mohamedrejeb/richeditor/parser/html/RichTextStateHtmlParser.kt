@@ -1,5 +1,7 @@
 package com.mohamedrejeb.richeditor.parser.html
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.sp
@@ -282,11 +284,12 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                         currentRichSpan = null
                     }
                 } else if (name != BrElement) {
-                    val richSpanStyle = encodeHtmlElementToRichSpanStyle(name, attributes, registry)
+                    val markColor = resolveMarkColor(name, attributes, cssSpanStyle)
+                    val richSpanStyle = encodeMarkOrElementToRichSpanStyle(name, attributes, markColor, registry)
 
                     val currentRichParagraph = richParagraphList.last()
                     val newRichSpan = RichSpan(paragraph = currentRichParagraph)
-                    newRichSpan.spanStyle = cssSpanStyle.customMerge(tagSpanStyle)
+                    newRichSpan.spanStyle = cssSpanStyle.customMerge(tagSpanStyle).withMarkColor(markColor)
                     newRichSpan.richSpanStyle = richSpanStyle
 
                     // Image spans own a single inline-content placeholder char in the
@@ -335,8 +338,9 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                             val cssStyleMap = attributes["style"]?.let { CssEncoder.parseCssStyle(it) } ?: emptyMap()
                             val cssSpanStyle = CssEncoder.parseCssStyleMapToSpanStyle(cssStyleMap)
                             val tagSpanStyle = htmlElementsSpanStyleEncodeMap[name]
-                            val tagWithCssSpanStyle = cssSpanStyle.customMerge(tagSpanStyle)
-                            val richSpanStyle = encodeHtmlElementToRichSpanStyle(name, attributes, registry)
+                            val markColor = resolveMarkColor(name, attributes, cssSpanStyle)
+                            val tagWithCssSpanStyle = cssSpanStyle.customMerge(tagSpanStyle).withMarkColor(markColor)
+                            val richSpanStyle = encodeMarkOrElementToRichSpanStyle(name, attributes, markColor, registry)
 
                             val newRichSpan = RichSpan(
                                 children = mutableListOf(),
@@ -792,8 +796,14 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
         // Get HTML element and attributes
         val spanHtml = decodeHtmlElementFromRichSpanStyle(richSpan.richSpanStyle, registry)
-        val tagName = spanHtml.first
-        val tagAttributes = spanHtml.second
+        // A mark with its own color exports as its own <mark> element (#885).
+        val markColor = richSpan.spanStyle.background.takeIf {
+            richSpan.richSpanStyle is MarkRichSpanStyle && it.isSpecified && it != MarkBackgroundColor
+        }
+        val tagName = if (markColor != null) "mark" else spanHtml.first
+        val tagAttributes =
+            if (markColor != null) mapOf("data-color" to CssDecoder.decodeColorToHex(markColor))
+            else spanHtml.second
 
         // Convert attributes map to HTML string. Values MUST be escaped to avoid producing
         // malformed or XSS-capable HTML when attribute content comes from user data
@@ -811,7 +821,17 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             else
                 richSpan.spanStyle.diff(headingStyle.defaultSpanStyle)
         val htmlStyleFormat = CssDecoder.decodeSpanStyleToHtmlStylingFormat(effectiveSpanStyle)
-        val spanCss = CssDecoder.decodeCssStyleMap(htmlStyleFormat.cssStyleMap)
+        val spanCss =
+            if (markColor != null)
+                (listOf(
+                    "background-color: " +
+                        if (markColor.alpha < 1f) CssDecoder.decodeColorToCss(markColor)
+                        else CssDecoder.decodeColorToHex(markColor)
+                ) +
+                    (htmlStyleFormat.cssStyleMap - "background").map { "${it.key}: ${it.value}" })
+                    .joinToString("; ")
+            else
+                CssDecoder.decodeCssStyleMap(htmlStyleFormat.cssStyleMap)
         val htmlTags = htmlStyleFormat.htmlTags.filter { it !in parentFormattingTags }
 
         val isRequireOpeningTag = tagName != "span" || tagAttributes.isNotEmpty() || spanCss.isNotEmpty()
@@ -874,6 +894,41 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
         return stringBuilder.toString()
     }
+
+    /**
+     * The background of a `<mark>`: its inline `background`/`background-color`, else its
+     * `data-color`. Null for other tags and for a mark without a usable color (#885).
+     */
+    private fun resolveMarkColor(
+        tagName: String,
+        attributes: Map<String, String>,
+        cssSpanStyle: SpanStyle,
+    ): Color? {
+        if (tagName != "mark") return null
+        cssSpanStyle.background.takeIf { it.isSpecified }?.let { return it }
+        // An inline background declaration always wins over data-color (AC2). If it is
+        // unusable (white, transparent, unparseable), the mark has no color and stays yellow (AC7).
+        val declaresInlineBackground = attributes["style"]
+            ?.let { Regex("""(^|;)\s*background(-color)?\s*:""", RegexOption.IGNORE_CASE).containsMatchIn(it) }
+            ?: false
+        if (declaresInlineBackground) return null
+        return attributes["data-color"]?.let { CssEncoder.parseMarkDataColor(it) }
+    }
+
+    private fun SpanStyle.withMarkColor(markColor: Color?): SpanStyle =
+        if (markColor == null) this else copy(background = markColor)
+
+    @OptIn(ExperimentalRichTextApi::class)
+    private fun encodeMarkOrElementToRichSpanStyle(
+        tagName: String,
+        attributes: Map<String, String>,
+        markColor: Color?,
+        registry: RichSpanStyleRegistry,
+    ): RichSpanStyle =
+        if (markColor != null && markColor != MarkBackgroundColor)
+            MarkRichSpanStyle
+        else
+            encodeHtmlElementToRichSpanStyle(tagName, attributes, registry)
 
     /**
      * Encodes HTML elements to [RichSpanStyle].
@@ -976,6 +1031,9 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 )
 
             is RichSpanStyle.Default ->
+                "span" to emptyMap()
+
+            is MarkRichSpanStyle ->
                 "span" to emptyMap()
 
             else -> {

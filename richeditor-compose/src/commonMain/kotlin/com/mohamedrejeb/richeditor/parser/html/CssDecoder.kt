@@ -154,6 +154,15 @@ internal object CssDecoder {
     }
 
     /**
+     * Formats [color] as lowercase `#rrggbb`, or `#rrggbbaa` when it is translucent.
+     */
+    internal fun decodeColorToHex(color: Color): String {
+        fun channel(value: Float) = (value * 255).roundToInt().toString(16).padStart(2, '0')
+        val rgb = channel(color.red) + channel(color.green) + channel(color.blue)
+        return if (color.alpha < 1f) "#$rgb${channel(color.alpha)}" else "#$rgb"
+    }
+
+    /**
      * Decodes the given size and returns a CSS size string.
      *
      * @param size the size to decode.

@@ -33,6 +33,7 @@ internal fun RichSpanStyle.isAllowedBy(features: Set<RichTextFeature>): Boolean 
     is RichSpanStyle.Code -> RichTextFeature.CodeSpan in features
     is RichSpanStyle.Image -> RichTextFeature.Image in features
     is RichSpanStyle.Token -> RichTextFeature.Token in features
+    is MarkRichSpanStyle -> true
     else -> RichTextFeature.CustomSpanStyle in features
 }
 

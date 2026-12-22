@@ -164,6 +164,12 @@ class MarkdownMarkerSpacesTest {
     }
 
     @Test
+    fun `markers with only spaces between them are kept where they are`() {
+        assertTextIsKept("4*** **** **** 1234")
+        assertTextIsKept("12** **34")
+    }
+
+    @Test
     fun `text in brackets that is not a link is corrected`() {
         assertEquals("[**a** b]", correctMarkdownText("[**a **b]"))
     }

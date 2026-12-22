@@ -105,6 +105,9 @@ private class MarkerCorrector(private val chars: CharArray) {
     private var spacesEnd = 0
     private var hasClosedSinceSpaces = false
 
+    // Where something other than spaces and markers was read last.
+    private var lastText = -1
+
     // Spaces at the start of a line are indentation.
     private var isLineStart = true
 
@@ -130,6 +133,7 @@ private class MarkerCorrector(private val chars: CharArray) {
                 else -> {
                     endRun()
                     onText()
+                    lastText = child.startOffset
                     isLineStart = child.type == MarkdownTokenTypes.EOL || child.type == MarkdownTokenTypes.BLOCK_QUOTE
                 }
             }
@@ -170,6 +174,7 @@ private class MarkerCorrector(private val chars: CharArray) {
                 else -> {
                     endRun()
                     onText()
+                    lastText = offset
                     if (char == '\\') offset++
                 }
             }
@@ -225,6 +230,8 @@ private class MarkerCorrector(private val chars: CharArray) {
             if (open.marker != chars[start] || open.length > end - start) continue
             // The parser pairs a closing marker that touches the text, unless the opening one does not.
             if (!isAfterSpaces && open.spaces == 0) continue
+            // There is no text between them: `4*** **** **** 12`.
+            if (lastText < open.start) continue
             if (open.length == 1) {
                 // Two markers never close one: `*a **b` has no pair.
                 if (end - start == 2) continue

@@ -155,9 +155,9 @@ RichTextViewer(
 
 - **Tables** wrap the text of their cells to fit. A table that is still too wide scrolls sideways. The copy button copies it as a Markdown table, with formulas as their source without dollar signs. Images in a cell are at most 240 dp wide.
 - **Code** scrolls sideways when a line is too long. Set `CodeBlockOverflow.Wrap` in `CodeBlockStyle` to wrap instead. On web there is no fixed-width font, so load one and set it in `CodeBlockStyle` and `InlineCodeStyle`.
-- **Images** come from the `imageLoader`, as in [`RichText`](images.md). They are never wider than the viewer. An image without data, also while it loads, is shown as its description.
+- **Images** come from the `imageLoader`, as in [`RichText`](images.md). They are never wider than the viewer. An image without data, also while it loads, is shown as its description. On Android, a paragraph with an image that is taller than its lines does not use the line height of your style, so its lines are closer together.
 - **Tasks** show a checkbox that cannot be tapped.
 - **Links** open with `LocalUriHandler`. Links that start with `javascript:`, `vbscript:` or `data:` are shown as text. Every other scheme opens, `file:` too, so check it in a `UriHandler` of your own when documents come from other people.
 - **Mentions** are shown in the link color. They do not react to taps.
 - **Custom span styles** are drawn, with the default values of `RichTextConfig`. One that adds its own content with `appendCustomContent` is shown as its text.
-- Quotes more than 6 deep and lists more than 9 deep are drawn at that depth. A font size, line height or letter spacing above 200 sp in a document is ignored. The length of a document is not limited, so limit it yourself when it comes from other people.
+- Quotes more than 6 deep and lists more than 9 deep are drawn at that depth. A font size, line height or letter spacing above 200 sp in a document is ignored. The length of a document and the number of its images are not limited. Compose throws when a layout gets too high, which many tall images or thousands of lines of large text can cause, so limit both yourself when a document comes from other people.

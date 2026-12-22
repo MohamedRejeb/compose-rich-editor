@@ -2,6 +2,7 @@ package com.mohamedrejeb.richeditor.parser.html
 
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -58,6 +59,22 @@ class HtmlUnusableValuesTest {
     }
 
     @Test
+    fun `a small size around a huge one does not let it through`() {
+        // A span without text is merged into its child, and the size of the child wins.
+        val huge = "<span style=\"font-size:99999999em\">"
+        val inputs = listOf("0px", "0em", "0.00001em").map { "<span style=\"font-size:$it\">$huge" } +
+            "<span style=\"font-size:0.01em\"><span style=\"font-size:10em\">".repeat(40)
+        inputs.forEach { html ->
+            val state = state("<p>${html}x</p>")
+
+            val factor = state.annotatedString.spanStyles
+                .map { it.item.fontSize }.filter { it.isEm }
+                .fold(1f) { product, size -> product * size.value }
+            assertTrue(factor <= 10f, "$factor for $html")
+        }
+    }
+
+    @Test
     fun `an unusable baseline shift is ignored`() {
         listOf("NaN", "Infinity", "-Infinity%", "1e30", "1000000000%", "-1000000000%").forEach {
             val state = state("<p><span style=\"baseline-shift:$it;color:red\">text</span></p>")
@@ -108,7 +125,7 @@ class HtmlUnusableValuesTest {
     @Test
     fun `a bad character reference in Markdown does not throw`() {
         val state = RichTextState().apply {
-            setMarkdown("a&#xFFFFFFF; <img src=\"a.png\" alt=\"&#xFFFFFFF;\"> b")
+            setMarkdown("a&#xFFFFFFF; <span data-richeditor-kind=\"&#xFFFFFFF;\">b</span>")
         }
 
         assertTrue(state.annotatedString.text.startsWith("a"))
@@ -139,5 +156,15 @@ class HtmlUnusableValuesTest {
         assertEquals(TextUnit.Unspecified, style.fontSize)
         assertEquals(TextUnit.Unspecified, style.letterSpacing)
         assertEquals(null, style.baselineShift)
+    }
+
+    @Test
+    fun `a text indent of a document with one side set is kept`() {
+        listOf(TextIndent(20.sp, TextUnit.Unspecified), TextIndent(TextUnit.Unspecified, 20.sp)).forEach { indent ->
+            val document = RichTextDocument(blocks = listOf(RichTextBlock(text = "text", textIndent = indent)))
+            val state = RichTextState().apply { setRichTextDocument(document) }
+
+            assertEquals(indent, state.toRichTextDocument().blocks.single().textIndent)
+        }
     }
 }

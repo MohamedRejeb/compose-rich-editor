@@ -52,6 +52,7 @@ class UnusableValuesLayoutTest {
             draws("<p><span style=\"font-size:1000px;baseline-shift:$value%\">shift</span></p>")
         }
         draws("<p>" + "<span style=\"font-size:10em\">x".repeat(50) + "nested</p>")
+        draws("<p><span style=\"font-size:0px\"><span style=\"font-size:99999999em\">nested</span></span></p>")
     }
 
     @Test

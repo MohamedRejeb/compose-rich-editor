@@ -3,6 +3,7 @@ package com.mohamedrejeb.richeditor.parser.utils
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.isUnspecified
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichSpan
 import kotlin.math.abs
@@ -35,13 +36,13 @@ internal fun TextUnit.usableLineHeightOrUnspecified(): TextUnit {
 }
 
 internal fun TextIndent.takeIfUsable(): TextIndent? =
-    takeIf { firstLine.isUsable() && restLine.isUsable() }
+    takeIf { (firstLine.isUnspecified || firstLine.isUsable()) && (restLine.isUnspecified || restLine.isUsable()) }
 
 /** This style without the values that cannot be drawn. [parent] is the span it is nested in. */
 @OptIn(ExperimentalRichTextApi::class)
 internal fun SpanStyle.withUsableValues(parent: RichSpan? = null): SpanStyle {
     val usableFontSize =
-        if (fontSize.value >= 0f && fontSize.isUsable(if (fontSize.isEm) parent.fontSize() else BaseFontSize)) fontSize
+        if (fontSize.value >= 0f && fontSize.isUsable(if (fontSize.isEm) parent.largestFontSize() else BaseFontSize)) fontSize
         else TextUnit.Unspecified
     val usableLetterSpacing = if (letterSpacing.isUsable()) letterSpacing else TextUnit.Unspecified
     val usableBaselineShift = baselineShift?.takeIf { abs(it.multiplier) <= MaxBaselineShift }
@@ -70,16 +71,21 @@ internal fun drawableImageSide(size: Float, otherSide: Float): Float =
         },
     )
 
-/** The font size in this span: relative sizes multiply with those of the spans around them. */
+/**
+ * The largest font size that text in this span can get. Relative sizes multiply with those of the
+ * spans around them, and a span without text of its own can later be merged into its child, which
+ * takes the size of the span away. So a size that makes the text smaller does not count.
+ */
 @OptIn(ExperimentalRichTextApi::class)
-private fun RichSpan?.fontSize(): Float {
+private fun RichSpan?.largestFontSize(): Float {
+    var size = BaseFontSize
     var factor = 1f
     var span = this
     while (span != null) {
-        val size = span.spanStyle.fontSize
-        if (size.isSp) return factor * size.value
-        if (size.isEm) factor *= size.value
+        val spanSize = span.spanStyle.fontSize
+        if (spanSize.isSp) size = maxOf(size, spanSize.value)
+        if (spanSize.isEm) factor *= maxOf(1f, spanSize.value)
         span = span.parent
     }
-    return factor * BaseFontSize
+    return factor * size
 }

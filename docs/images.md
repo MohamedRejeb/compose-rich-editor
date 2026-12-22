@@ -93,6 +93,12 @@ state.insertHtml(
 )
 ```
 
+## Very Large Images
+
+A layout cannot measure every size, so the space an image takes up in the text is limited. When one side
+is at most 1,000 sp, the other can be up to 30,000 sp. Otherwise the longer side is limited to 8,000 sp and
+the shorter one to 4,000 sp. The document keeps the size you gave.
+
 ## Container-Width Clamping
 
 When an image's intrinsic width exceeds the `RichText` container width, it is

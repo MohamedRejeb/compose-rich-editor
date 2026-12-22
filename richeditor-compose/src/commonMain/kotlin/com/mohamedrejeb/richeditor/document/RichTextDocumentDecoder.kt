@@ -27,8 +27,10 @@ import com.mohamedrejeb.richeditor.utils.customMerge
 internal object RichTextDocumentDecoder {
 
     fun decode(document: RichTextDocument): List<RichParagraph> {
-        val paragraphs = document.blocks.map { decodeBlock(it) }
-        applyOrderedNumbers(paragraphs, document.blocks)
+        // The editor has no paragraph for a table, a formula or a divider: it shows their text.
+        val blocks = document.blocks.flatMap { it.toTextBlocks() }
+        val paragraphs = blocks.map { decodeBlock(it) }
+        applyOrderedNumbers(paragraphs, blocks)
         return paragraphs
     }
 
@@ -129,7 +131,7 @@ internal object RichTextDocumentDecoder {
                 )
                 is RichTextSpanMark.Link, is RichTextSpanMark.CodeSpan,
                 is RichTextSpanMark.Image, is RichTextSpanMark.Token,
-                is RichTextSpanMark.Unknown, is RichTextSpanMark.Custom -> Unit
+                is RichTextSpanMark.Math, is RichTextSpanMark.Unknown, is RichTextSpanMark.Custom -> Unit
             }
         }
         if (decorations.isNotEmpty()) {
@@ -176,7 +178,8 @@ internal object RichTextDocumentDecoder {
                 is UnorderedList -> {
                     counters.keys.filter { it >= type.level }.forEach(counters::remove)
                 }
-                else -> counters.clear()
+                // A block inside a list item does not end the lists around it.
+                else -> counters.keys.filter { it > blocks[index].listDepth }.forEach(counters::remove)
             }
         }
     }

@@ -1,0 +1,37 @@
+# Upgrading to 1.4
+
+This page lists what behaves differently from 1.3.
+
+## Document model
+
+`RichTextDocument` can hold quotes, alerts, tasks, tables, formulas, dividers and blocks inside a
+list item. See [Document model](rich_text_document.md#block-types). The document API is
+experimental, and these changes can need a change in your code:
+
+- `RichTextBlockType`, `RichTextSpanMark` and `RichTextFeature` have new entries, so a `when` over
+  one of them needs an `else`
+  branch.
+- `RichTextBlock` and `RichTextBlockType.ListItem` have new properties at the end, all with a
+  default. A library that was compiled against 1.3 and uses them has to be compiled again.
+
+```kotlin
+// 1.3
+when (block.type) {
+    is RichTextBlockType.Paragraph -> paragraph(block)
+    is RichTextBlockType.ListItem -> item(block)
+    is RichTextBlockType.CodeBlock -> code(block)
+}
+
+// 1.4
+when (block.type) {
+    is RichTextBlockType.ListItem -> item(block)
+    is RichTextBlockType.CodeBlock -> code(block)
+    else -> paragraph(block)
+}
+```
+
+## JSON
+
+`CURRENT_JSON_SCHEMA_VERSION` is 3. A document that uses the new content is written as version 3,
+which a version before 1.4 rejects with `UnsupportedRichTextJsonVersionException`. Every other
+document is written as before.

@@ -124,6 +124,40 @@ class MarkdownEditorImportTest {
         assertEquals(listOf("https://d.e"), imported("<br>\n[b][c]\n\n[c]: https://d.e").let { state ->
             state.richParagraphList.flatMap { it.children }.mapNotNull { (it.richSpanStyle as? RichSpanStyle.Link)?.url }
         })
+        assertEquals(listOf("b"), texts("<br>\n[b][c]\n\n[c]: https://d.e").filter { it.isNotEmpty() })
+    }
+
+    @Test
+    fun `every form of a line break on its own line is an empty paragraph`() {
+        val expected = texts("a\n\n<br>\n\nb")
+
+        assertEquals(listOf("a", "", "", "b"), expected)
+        listOf("<br/>", "<br />", "<BR>", "<p></p>").forEach { tag ->
+            assertEquals(expected, texts("a\n\n$tag\n\nb"), tag)
+        }
+    }
+
+    @Test
+    fun `a relative size in an HTML paragraph is relative to the text around it`() {
+        val spans = imported("<p style=\"font-size:20px\">a <small>b <small>c</small></small></p>").richParagraphList.single().children.flatMap { it.all() }
+
+        assertEquals(listOf(20f, 16f, 12.8f), listOf("a ", "b ", "c").map { text -> spans.single { it.text == text }.fullSpanStyle.fontSize.value })
+    }
+
+    @Test
+    fun `an HTML list below a Markdown list starts at one`() {
+        val state = imported("1. a\n\n<ol><li>x</li><li>y</li></ol>")
+
+        assertEquals(listOf(1, 1, 2), state.richParagraphList.mapNotNull { (it.type as? OrderedList)?.number })
+    }
+
+    @Test
+    fun `a long address that many links repeat is not repeated without end`() {
+        listOf("https://x.y/", "trigger:x:").forEach { start ->
+            val state = imported("[a]: $start" + "z".repeat(50_000) + "\n\n" + "[a], ".repeat(1_000) + "\n\n<br>\n" + "[a], ".repeat(1_000))
+
+            assertTrue(state.toHtml().length < 400_000, start)
+        }
     }
 
     @Test

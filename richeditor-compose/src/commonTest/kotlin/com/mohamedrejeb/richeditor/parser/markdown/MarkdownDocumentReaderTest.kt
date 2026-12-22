@@ -323,4 +323,33 @@ class MarkdownDocumentReaderTest {
         assertEquals(listOf("[ a", "b \\]"), texts("\\[ a\nb \\\\]"))
         assertEquals(RichTextBlockType.Math("a \\\\\nb"), blocks("\\[ a \\\\\nb \\]").single().type)
     }
+
+    @Test
+    fun `a formula in code behind four spaces is lines of code`() {
+        assertEquals(listOf("a", "$$", "x", "$$"), texts("a\n\n    $$\n    x\n    $$"))
+    }
+
+    @Test
+    fun `an address by reference can have escaped parentheses`() {
+        val link = blocks("[a][1]\n\n[1]: https://b.c/A_\\(b\\)").single().spans.single() as RichTextSpanMark.Link
+
+        assertEquals("https://b.c/A_(b)", link.url)
+    }
+
+    @Test
+    fun `an empty paragraph in HTML is kept`() {
+        assertEquals(listOf("a", "", "b"), texts("a\n\n<br/>\n\nb"))
+        assertEquals(listOf("a", "", "b"), texts("a\n\n<p></p>\n\nb"))
+        assertEquals(listOf("a", "b"), texts("a\n\n</div>\n\nb"))
+        assertEquals(listOf(1, 0), blocks("<h1></h1>\n\nb").map { it.headingLevel })
+        assertEquals(listOf("a"), texts("<div>\n<p>a</p>\n</div>"))
+    }
+
+    @Test
+    fun `text with many addresses and line breaks finds each address`() {
+        val definitions = (0 until 2_000).joinToString("\n") { "[a$it]: b$it" }
+        val blocks = blocks(definitions + "\n\n" + (0 until 2_000).joinToString("\n") { "<br>\n[a$it]" })
+
+        assertEquals("b1999", (blocks.last().spans.single() as RichTextSpanMark.Link).url)
+    }
 }

@@ -57,7 +57,7 @@ internal class InlineLine(
 internal class MarkdownInlineReader(
     private val document: MarkdownDocument,
     private val options: MarkdownReaderOptions,
-    private val references: Map<String, String>,
+    private val references: MarkdownReferences,
     private val formulas: MarkdownFormulas,
     private val registry: RichSpanStyleRegistry,
     private val isInCell: Boolean = false,
@@ -344,7 +344,7 @@ internal class MarkdownInlineReader(
         if (type == MarkdownElementTypes.INLINE_LINK) {
             readMarkdownDestination(findChildOfType(MarkdownElementTypes.LINK_DESTINATION)?.source().orEmpty())
         } else {
-            findChildOfType(MarkdownElementTypes.LINK_LABEL)?.let { references[referenceKey(it.source())] }
+            findChildOfType(MarkdownElementTypes.LINK_LABEL)?.let { references.urlOf(it.source()) }
         }
 
     /** @param endsLine nothing follows the formula on its line. */

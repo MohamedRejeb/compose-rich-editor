@@ -1,7 +1,10 @@
 package com.mohamedrejeb.richeditor.parser.markdown
 
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.util.fastForEach
+import androidx.compose.ui.util.fastForEachIndexed
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextAlert
 import com.mohamedrejeb.richeditor.document.RichTextBlock
@@ -12,6 +15,8 @@ import com.mohamedrejeb.richeditor.document.RichTextTable
 import com.mohamedrejeb.richeditor.document.RichTextTableCell
 import com.mohamedrejeb.richeditor.document.fitsRichTextTable
 import com.mohamedrejeb.richeditor.document.withShiftedRange
+import com.mohamedrejeb.richeditor.model.HeadingStyle
+import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichSpanStyleRegistry
 import com.mohamedrejeb.richeditor.model.withRange
 import com.mohamedrejeb.richeditor.parser.html.RichTextStateHtmlParser
@@ -44,7 +49,7 @@ internal object MarkdownDocumentReader {
 
     /**
      * @param htmlDepth how many HTML blocks with Markdown in them the text is in.
-     * @param references the addresses of links by their name, from the Markdown around those blocks.
+     * @param referencesAround the addresses of links in the Markdown around those blocks.
      */
     internal fun read(
         markdown: String,
@@ -53,11 +58,11 @@ internal object MarkdownDocumentReader {
         options: MarkdownReaderOptions,
         registry: RichSpanStyleRegistry,
         htmlDepth: Int = 0,
-        references: Map<String, String> = emptyMap(),
+        referencesAround: MarkdownReferences? = null,
     ) {
         val (text, formulas) = if (options.readMath) MarkdownFormulas.takeOut(markdown) else markdown to MarkdownFormulas.None
         val document = parseLenientMarkdown(text)
-        MarkdownBlockReader(document, blocks, options, formulas, registry, htmlDepth, references).read(document.tree.children, context)
+        MarkdownBlockReader(document, blocks, options, formulas, registry, htmlDepth, referencesAround).read(document.tree.children, context)
     }
 }
 
@@ -69,11 +74,11 @@ private class MarkdownBlockReader(
     private val formulas: MarkdownFormulas,
     private val registry: RichSpanStyleRegistry,
     private val htmlDepth: Int,
-    referencesAround: Map<String, String>,
+    referencesAround: MarkdownReferences?,
 ) {
-    private val references = readReferences(document, referencesAround)
-    private val inline = MarkdownInlineReader(document, options, references.urls, formulas, registry)
-    private val cellInline = MarkdownInlineReader(document, options, references.urls, formulas, registry, isInCell = true)
+    private val references = MarkdownReferences.read(document, formulas, referencesAround)
+    private val inline = MarkdownInlineReader(document, options, references, formulas, registry)
+    private val cellInline = MarkdownInlineReader(document, options, references, formulas, registry, isInCell = true)
 
     /** What is left to read: a [node], or the end of the list item [item] when the node is null. */
     private class Step(val node: ASTNode?, val context: BlockContext, val item: ItemScope? = null)
@@ -173,7 +178,7 @@ private class MarkdownBlockReader(
     }
 
     private fun ASTNode.isTextInDocument(): Boolean {
-        val label = referenceLabel(document) ?: return true
+        val label = findChildOfType(MarkdownElementTypes.LINK_LABEL)?.source() ?: return true
         return label.startsWith("[^") || (options.keepUnusedReferences && !references.isUsed(label))
     }
 
@@ -248,7 +253,12 @@ private class MarkdownBlockReader(
         var line = ""
         node.children.fastForEach {
             when (it.type) {
-                MarkdownTokenTypes.CODE_LINE -> line = it.source().withoutCodeIndent()
+                MarkdownTokenTypes.CODE_LINE -> {
+                    // A formula in the code was taken out with all of its lines.
+                    val source = it.source().split('\n').map { part -> part.withoutCodeIndent() }
+                    lines += source.dropLast(1)
+                    line = source.last()
+                }
                 MarkdownTokenTypes.EOL -> {
                     lines += line
                     line = ""
@@ -267,7 +277,7 @@ private class MarkdownBlockReader(
         val html = buildString {
             node.children.fastForEach { if (it.type != MarkdownTokenTypes.BLOCK_QUOTE) append(it.source()) }
         }
-        if (html.trimStart().startsWith(LineBreakTag) && htmlDepth < MaxSpanDepth) readLineBreaks(html, context)
+        if (html.lineBreakEnd() > 0 && htmlDepth < MaxSpanDepth) readLineBreaks(html, context)
         else readHtml(html, context)
     }
 
@@ -286,7 +296,7 @@ private class MarkdownBlockReader(
             if (markdown.isBlank()) return
             if (isBelowBreak) blocks.endLine(context)
             if (RichTextStateMarkdownParser.needsHtmlParser(markdown)) readHtml(markdown, context)
-            else MarkdownDocumentReader.read(markdown, context, blocks, options, registry, htmlDepth + 1, references.urls)
+            else MarkdownDocumentReader.read(markdown, context, blocks, options, registry, htmlDepth + 1, references)
         }
 
         var fence: MarkdownFence? = null
@@ -294,11 +304,13 @@ private class MarkdownBlockReader(
             val openFence = fence?.takeIf { !it.endsBefore(line) }
             fence = if (openFence == null) fenceOpenedBy(line) else openFence.takeIf { !it.isClosedBy(line) }
             var text = line
-            if (openFence == null && line.trimStart().startsWith(LineBreakTag)) {
+            var breakEnd = if (openFence == null) line.lineBreakEnd() else 0
+            if (breakEnd > 0) {
                 readPart()
-                while (text.trimStart().startsWith(LineBreakTag)) {
-                    text = text.trimStart().removePrefix(LineBreakTag)
+                while (breakEnd > 0) {
+                    text = line.substring(breakEnd)
                     blocks.addEmptyParagraph(context)
+                    breakEnd = line.lineBreakEnd(breakEnd)
                 }
                 isBelowBreak = text.isBlank()
             }
@@ -309,13 +321,40 @@ private class MarkdownBlockReader(
 
     private fun readHtml(html: String, context: BlockContext) {
         val paragraphs = RichTextStateHtmlParser.encode(html, registry).richParagraphList
-        RichTextDocumentEncoder.encode(paragraphs).blocks
-            .dropWhile { it.isEmptyParagraph() }
-            .dropLastWhile { it.isEmptyParagraph() }
-            .forEachIndexed { index, block ->
-                if (index > 0) blocks.endLine(context, endsItem = true)
-                blocks.add(block.trimmed(), context)
+        paragraphs.fastForEach { paragraph ->
+            // The size of a heading is not one of its text.
+            if (paragraph.headingStyle == HeadingStyle.Normal) resolveRelativeSizes(paragraph.children, TextUnit.Unspecified)
+        }
+        val blocksOfHtml = RichTextDocumentEncoder.encode(paragraphs).blocks
+        // Nothing is left of a tag alone, such as `</div>`.
+        if (blocksOfHtml.all { it.isEmptyParagraph() } && !EmptyParagraphTag.containsMatchIn(html)) return
+        val startedLists = mutableSetOf<Int>()
+        blocksOfHtml.fastForEachIndexed { index, block ->
+            when {
+                block.isEmptyParagraph() -> blocks.addEmptyParagraph(context)
+                else -> {
+                    if (index > 0) blocks.endLine(context, endsItem = true)
+                    blocks.add(block.trimmed().withListStart(startedLists), context)
+                }
             }
+        }
+    }
+
+    /** A block has no spans around it, so the size `0.8.em` in a text of 20 sp has to be 16 sp. */
+    private fun resolveRelativeSizes(spans: List<RichSpan>, around: TextUnit) {
+        spans.fastForEach { span ->
+            val size = span.spanStyle.fontSize
+            if (size.isEm && around.isSpecified) span.spanStyle = span.spanStyle.copy(fontSize = around * size.value)
+            resolveRelativeSizes(span.children, span.spanStyle.fontSize.takeIf { it.isSpecified } ?: around)
+        }
+    }
+
+    /** The first item of a list says its number, or it would go on with the list above the HTML. */
+    private fun RichTextBlock.withListStart(started: MutableSet<Int>): RichTextBlock {
+        val item = type as? RichTextBlockType.ListItem
+        started.removeAll { it >= (if (item?.ordered == true) item.indent + 1 else item?.indent ?: listDepth) }
+        if (item?.ordered != true || !started.add(item.indent) || item.startNumber != null) return this
+        return copy(type = item.copy(startNumber = 1))
     }
 
     private fun RichTextBlock.trimmed(): RichTextBlock {
@@ -333,7 +372,7 @@ private class MarkdownBlockReader(
         )
     }
 
-    private fun RichTextBlock.isEmptyParagraph() = type is RichTextBlockType.Paragraph && text.isEmpty()
+    private fun RichTextBlock.isEmptyParagraph() = type is RichTextBlockType.Paragraph && headingLevel == 0 && text.isEmpty()
 
     private fun readTable(node: ASTNode, context: BlockContext) {
         val header = node.findChildOfType(GFMElementTypes.HEADER)?.cells().orEmpty()
@@ -374,7 +413,12 @@ private class MarkdownBlockReader(
 }
 
 private const val CodeIndent = 4
-private const val LineBreakTag = "<br>"
+
+private val LineBreakTag = Regex("\\s*<br\\s*/?>", RegexOption.IGNORE_CASE)
+private val EmptyParagraphTag = Regex("<(?:p|br)[\\s/>]", RegexOption.IGNORE_CASE)
+
+/** Where the `<br>` ends that is the next thing from [start], or 0. */
+internal fun String.lineBreakEnd(start: Int = 0): Int = LineBreakTag.matchAt(this, start)?.range?.last?.plus(1) ?: 0
 
 /** What only marks the structure around it. */
 private val markerTokens = setOf(
@@ -385,39 +429,3 @@ private val markerTokens = setOf(
     GFMTokenTypes.CHECK_BOX,
     GFMTokenTypes.ALERT_TITLE,
 )
-
-/**
- * The addresses of links that stand apart from them, such as `[name]: https://example.com`.
- *
- * @property urls the addresses by their name.
- * @property used the names that a link has.
- */
-private class MarkdownReferences(val urls: Map<String, String>, private val used: Set<String>) {
-    fun isUsed(label: String): Boolean = referenceKey(label) in used
-}
-
-/** @param around the addresses of the document that this one is a part of. */
-private fun readReferences(document: MarkdownDocument, around: Map<String, String>): MarkdownReferences {
-    val urls = mutableMapOf<String, String>()
-    val used = mutableSetOf<String>()
-    val nodes = mutableListOf(document.tree)
-    while (nodes.isNotEmpty()) {
-        val node = nodes.removeAt(nodes.lastIndex)
-        when (node.type) {
-            MarkdownElementTypes.LINK_DEFINITION -> {
-                val label = node.referenceLabel(document) ?: continue
-                val url = node.findChildOfType(MarkdownElementTypes.LINK_DESTINATION)?.getTextInNode(document.text)?.toString() ?: continue
-                // The first of two counts.
-                if (!label.startsWith("[^")) urls.getOrPut(referenceKey(label)) { readMarkdownDestination(url) }
-                continue
-            }
-            MarkdownElementTypes.FULL_REFERENCE_LINK, MarkdownElementTypes.SHORT_REFERENCE_LINK ->
-                node.referenceLabel(document)?.let { used += referenceKey(it) }
-        }
-        for (index in node.children.indices.reversed()) nodes += node.children[index]
-    }
-    return MarkdownReferences(if (around.isEmpty()) urls else around + urls, used)
-}
-
-private fun ASTNode.referenceLabel(document: MarkdownDocument): String? =
-    findChildOfType(MarkdownElementTypes.LINK_LABEL)?.getTextInNode(document.text)?.toString()

@@ -88,7 +88,10 @@ Import reads more of what Markdown can hold:
 - The rows of a table have ` | ` between their cells.
 - Text between two `<br>` lines, and in front of a `<br>` in an HTML block such as `<p>a<br>b</p>`, is kept. 1.3 dropped it.
 - Lines of only spaces, at the start of a text or next to empty lines, count as one empty line.
-- A tag alone on its line, such as `<b>` or `</div>`, no longer adds an empty paragraph.
+- HTML on lines of its own, such as `<p>a</p>`, no longer adds an empty paragraph above it, and a tag alone, such as `<b>` or `</div>`,
+  adds none. `<p></p>` and `<br/>` still do.
+- The later lines of a quote in a list item no longer start with a `>`.
+- Addresses by reference are repeated up to 100,000 characters in all, or the length of the text when that is more. Links past that stay text.
 
 Export indents a code block above a nested list item like that item, so that the item stays in the list. In 1.3 it came back
 as text. Items below a number of three or more digits are indented by its width, for the same reason.

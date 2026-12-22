@@ -26,6 +26,9 @@ The rules are in `API_GUIDELINES.md` at the root of the repository. Read it firs
 changed by the pull request. If the file is not there, your verdict is `needs Mohamed` for any change to an
 `.api` file and for any changed default, behaviour or output format.
 
+Use the exception for broken or extreme input only when you checked each of its conditions, and say why in the report.
+When you are not sure about one, the verdict is `needs Mohamed`.
+
 Return the report format from that file.
 
 Read section A of `.claude/skills/land-pull-request/past-bugs.md` in the checkout of the base branch, and F

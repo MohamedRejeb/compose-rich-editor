@@ -2,6 +2,7 @@ package com.mohamedrejeb.richeditor.model
 
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import kotlin.math.abs
 
 /**
@@ -23,6 +24,9 @@ import kotlin.math.abs
  *   (the handle may then be anywhere past it). A handle moved vertically from there lands in
  *   the empty space. Not held when the caret was travelling back along the next paragraph's
  *   first line, by a single step or over the last two steps: that is heading for its start.
+ *
+ * Next to a paragraph of the other direction, such as code in a right to left app, the leading
+ * edges are on opposite sides and distances along a line do not compare, so positions do.
  */
 internal fun RichTextState.holdCaretHandleOnParagraphEnd(): Boolean {
     val caret = textFieldState.selection
@@ -52,6 +56,8 @@ internal fun RichTextState.holdCaretHandleOnParagraphEnd(): Boolean {
 private class CaretHandleStep(val from: Int, val to: Int, val before: Int?)
 
 private fun TextLayoutResult.handleIsPastParagraphEnd(step: CaretHandleStep): Boolean {
+    if (isInColumnOfOtherDirectionStart(step)) return false
+
     val paragraphEnd = step.to - 1
     val lastLine = getLineForOffset(paragraphEnd)
     if (step.from <= paragraphEnd && getLineForOffset(step.from) == lastLine)
@@ -71,15 +77,36 @@ private fun TextLayoutResult.isHeadingForStart(step: CaretHandleStep): Boolean {
 }
 
 /** Whether a handle whose caret is at [offset] can be further along than [paragraphEnd] is. */
-private fun TextLayoutResult.canBeRightOf(paragraphEnd: Int, offset: Int): Boolean =
-    offset == getLineEnd(getLineForOffset(offset), visibleEnd = true) ||
+private fun TextLayoutResult.canBeRightOf(paragraphEnd: Int, offset: Int): Boolean {
+    val direction = getParagraphDirection(paragraphEnd)
+    if (getParagraphDirection(offset) != direction)
+        return if (direction == ResolvedTextDirection.Ltr) xOf(offset) > xOf(paragraphEnd)
+        else xOf(offset) < xOf(paragraphEnd)
+
+    return offset == getLineEnd(getLineForOffset(offset), visibleEnd = true) ||
         advanceInLine(offset) > advanceInLine(paragraphEnd)
+}
+
+/**
+ * Whether a handle at [CaretHandleStep.from] that moves straight up or down meets the start of
+ * the paragraph at [CaretHandleStep.to], when the paragraph before it has the other direction.
+ */
+private fun TextLayoutResult.isInColumnOfOtherDirectionStart(step: CaretHandleStep): Boolean {
+    val direction = getParagraphDirection(step.to)
+    if (getParagraphDirection(step.to - 1) == direction) return false
+    val next = (step.to + 1).coerceAtMost(layoutInput.text.length)
+    // An empty paragraph has no first character: the next offset is in the paragraph after it.
+    val isEmpty = getLineForOffset(next) != getLineForOffset(step.to)
+    val firstCharacterEnd = xOf(if (isEmpty) step.to else next)
+    return if (direction == ResolvedTextDirection.Ltr) xOf(step.from) <= firstCharacterEnd
+    else xOf(step.from) >= firstCharacterEnd
+}
+
+private fun TextLayoutResult.xOf(offset: Int): Float =
+    getHorizontalPosition(offset, usePrimaryDirection = true)
 
 /** How far [offset] is from the start of its line, in either text direction. */
 private fun TextLayoutResult.advanceInLine(offset: Int): Float {
     val lineStart = getLineStart(getLineForOffset(offset))
-    return abs(
-        getHorizontalPosition(offset, usePrimaryDirection = true) -
-            getHorizontalPosition(lineStart, usePrimaryDirection = true)
-    )
+    return abs(xOf(offset) - xOf(lineStart))
 }

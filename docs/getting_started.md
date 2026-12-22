@@ -2,12 +2,21 @@
 
 ## Artifacts
 
-Compose Rich Editor has only one artifact, for now, published to `mavenCentral()`:
+Compose Rich Editor is published to `mavenCentral()` as three artifacts that share one version:
 
-* `com.mohamedrejeb.richeditor:richeditor-compose`: The default artifact which includes all the functionalities of the library.
+| Artifact | Contains |
+|---|---|
+| `com.mohamedrejeb.richeditor:richeditor-compose` | The editors, the read-only views, and HTML and Markdown import and export |
+| `com.mohamedrejeb.richeditor:richeditor-compose-coil3` | An image loader for network images, built on Coil 3. See [Images](images.md) |
+| `com.mohamedrejeb.richeditor:richeditor-compose-json` | JSON import and export. See [JSON import/export](json_import_export.md) |
 
-My goal is to move the core functionalities of the library to a separate artifact and keep the default artifact as a wrapper around the core artifact,
-so I can support other targets like Android Views and Compose HTML.
+Add the first one to your module's `build.gradle.kts` (`commonMain` in a multiplatform project), and the others when you need them:
+
+```kotlin
+implementation("com.mohamedrejeb.richeditor:richeditor-compose:1.3.0")
+```
+
+If you work with a coding agent, install the library's skill too. See [Using a coding agent](coding_agents.md).
 
 ## RichTextState
 
@@ -28,6 +37,7 @@ RichTextEditor(
 To start with content, pass an initializer. See [Starting with content](rich_text_state.md#starting-with-content):
 
 ```kotlin
+@OptIn(ExperimentalRichTextApi::class)
 val state = rememberRichTextState { setHtml(html) }
 ```
 
@@ -93,7 +103,7 @@ The styling formats supported by Compose Rich Editor:
 ### Lists and Blocks
 * Ordered List
 * Unordered List
-* Code Spans
+* Code spans and code blocks with syntax highlighting - see [Code Blocks](code_blocks.md)
 
 ### Links
 * Hyperlinks - see [Links](links.md)
@@ -105,6 +115,5 @@ The styling formats supported by Compose Rich Editor:
 There are some formats that are not supported yet, but are planned for future releases:
 
 * Blockquotes
-* Multiline Code Blocks (with syntax highlighting)
 * Checkboxes / task lists
 * Tables

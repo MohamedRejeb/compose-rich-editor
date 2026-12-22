@@ -50,7 +50,9 @@ val currentSpanStyle = richTextState.currentSpanStyle
 // Check common style properties
 val isBold = currentSpanStyle.fontWeight == FontWeight.Bold
 val isItalic = currentSpanStyle.fontStyle == FontStyle.Italic
-val isUnderlined = currentSpanStyle.textDecoration == TextDecoration.Underline
+
+// Underline and strikethrough can be on together, so test with contains
+val isUnderlined = currentSpanStyle.textDecoration?.contains(TextDecoration.Underline) == true
 
 // Check style at specific range
 val rangeStyle = richTextState.getSpanStyle(TextRange(0, 5))
@@ -162,7 +164,7 @@ Here's how different span styles might appear:
 Normal text
 **Bold text**
 *Italic text*
-__Underlined text__
+<u>Underlined text</u>
 ~~Strikethrough text~~
 `Code text`
 ```

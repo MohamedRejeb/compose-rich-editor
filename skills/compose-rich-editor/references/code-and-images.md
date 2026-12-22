@@ -1,0 +1,92 @@
+# Code blocks and images
+
+## Code blocks
+
+A fenced Markdown block or an HTML `<pre>` loads as a code block and is colored by its language. Code blocks are experimental API.
+
+```kotlin
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.model.rememberRichTextState
+import com.mohamedrejeb.richeditor.ui.CodeBlockCopyButton
+import com.mohamedrejeb.richeditor.ui.CodeBlockOverflow
+import com.mohamedrejeb.richeditor.ui.material3.RichText
+
+@OptIn(ExperimentalRichTextApi::class)
+@Composable
+fun AnswerBody(markdown: String) {
+    val state = rememberRichTextState()
+    val codeBackground = MaterialTheme.colorScheme.surfaceVariant
+
+    LaunchedEffect(state, codeBackground) { state.config.codeBlockBackgroundColor = codeBackground }
+    LaunchedEffect(state, markdown) { state.setMarkdown(markdown) }
+
+    RichText(
+        state = state,
+        // The background is as wide as the composable.
+        modifier = Modifier.fillMaxWidth(),
+        codeBlockAction = { block -> CodeBlockCopyButton(block.code) },
+        codeBlockOverflow = CodeBlockOverflow.Scroll,
+    )
+}
+```
+
+- `codeBlockAction` and `codeBlockOverflow` exist on `RichText` and `BasicRichText` only. Editors always wrap and draw no action.
+- No call creates or leaves a code block in the editor. A loaded block can be edited.
+- Change token colors with `config.codeBlockColors = CodeBlockColors.Default.copy(keyword = SpanStyle(...))`.
+- For a language without built-in coloring, set `config.codeBlockTokenizer` to one remembered or top-level `CodeTokenizer`.
+- Built-in languages: Kotlin, Java, JavaScript, TypeScript, Python, Swift, Go, Rust, C, C++, C#, Dart, Shell, SQL, JSON, YAML.
+
+To show only code, use `BasicCodeText`. It needs no state:
+
+```kotlin
+import androidx.compose.runtime.Composable
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.highlight.CodeLanguage
+import com.mohamedrejeb.richeditor.ui.BasicCodeText
+
+@OptIn(ExperimentalRichTextApi::class)
+@Composable
+fun Snippet(code: String, fileName: String) {
+    BasicCodeText(code = code, language = CodeLanguage.fromFileName(fileName))
+}
+```
+
+## Images
+
+Images need an `ImageLoader`. The default one loads nothing, so without this step no image appears. With Coil 3, add `richeditor-compose-coil3` and a Coil network artifact, such as `io.coil-kt.coil3:coil-network-ktor3`, then:
+
+```kotlin
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.coil3.Coil3ImageLoader
+import com.mohamedrejeb.richeditor.model.rememberRichTextState
+import com.mohamedrejeb.richeditor.ui.material3.RichText
+
+@OptIn(ExperimentalRichTextApi::class)
+@Composable
+fun Article(html: String) {
+    val state = rememberRichTextState()
+    LaunchedEffect(html) { state.setHtml(html) }
+
+    RichText(
+        state = state,
+        modifier = Modifier.fillMaxWidth(),
+        imageLoader = Coil3ImageLoader,
+    )
+}
+```
+
+To set it for a whole screen, provide `LocalImageLoader` with `CompositionLocalProvider`.
+
+- Images are drawn in `RichText` only. An editor reserves their space and does not draw them.
+- Images come from `<img>` in HTML or `![alt](url)` in Markdown. To add one to existing content, use `insertHtml` with an `<img>` tag.
+- An image wider than the container is scaled down.
+- `toHtml()` writes `src`, `width` and `height`, not `alt`. Use JSON to keep the description.

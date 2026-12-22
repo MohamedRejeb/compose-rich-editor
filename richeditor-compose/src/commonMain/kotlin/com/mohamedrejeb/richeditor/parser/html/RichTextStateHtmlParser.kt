@@ -298,7 +298,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                     // An image is content, not formatting, and nothing nests in it.
                     val isTooDeep = (currentRichSpan?.depth() ?: 0) >= MaxSpanDepth
                     if (isTooDeep && richSpanStyle !is RichSpanStyle.Image) {
-                        openedTagsWithSpan.removeLast()
+                        openedTagsWithSpan.removeLastOrNull()
                         return@onOpenTag
                     }
 
@@ -383,8 +383,8 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 val closedTag = openedTags.removeLastOrNull()
                 val hasSpan = closedTag == null || openedTagsWithSpan.lastOrNull() === closedTag
                 if (closedTag != null) {
-                    if (hasSpan) openedTagsWithSpan.removeLast()
-                    if (openedFormattingTags.lastOrNull() === closedTag) openedFormattingTags.removeLast()
+                    if (hasSpan) openedTagsWithSpan.removeLastOrNull()
+                    if (openedFormattingTags.lastOrNull() === closedTag) openedFormattingTags.removeLastOrNull()
                 }
 
                 val isExplicitParagraphPair =

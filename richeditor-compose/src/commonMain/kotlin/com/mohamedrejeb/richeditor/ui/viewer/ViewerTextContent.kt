@@ -18,6 +18,7 @@ import com.mohamedrejeb.richeditor.document.RichTextDocumentDecoder
 import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextConfig
+import com.mohamedrejeb.richeditor.ui.DefaultRichTextInlineScope
 import com.mohamedrejeb.richeditor.ui.InlineMathInfo
 import com.mohamedrejeb.richeditor.ui.LinkInfo
 import com.mohamedrejeb.richeditor.ui.RichTextStyle
@@ -86,7 +87,7 @@ internal fun inlineSlotsOf(
     slots: RichTextViewerSlots,
 ): List<InlineSlot> {
     if (!slots.hasInline) return emptyList()
-    val marks = spans.atMostAtOnce(MaxMarksAtOnce).sortedWith(compareBy({ it.range.first }, { -it.range.last }))
+    val marks = spans.atMostAtOnce(MaxMarksAtOnce).sortedWith(compareBy({ it.range.first }, { -it.range.last }, { it !is RichTextSpanMark.Link }))
     if (marks.none { it is RichTextSpanMark.Link || it is RichTextSpanMark.Math }) return emptyList()
 
     val images = imagesOf(spans)
@@ -105,11 +106,11 @@ internal fun inlineSlotsOf(
         val slot = when (mark) {
             is RichTextSpanMark.Math -> slots.inlineMath?.let { entry ->
                 val formula = InlineMathInfo(text.substring(mark.range), styleHere())
-                InlineSlot(mark, formula, entry) { entry(formula) }
+                InlineSlot(mark, formula, entry) { DefaultRichTextInlineScope.entry(formula) }
             }
             is RichTextSpanMark.Link -> if (!slots.hasLinks || !canOpenLink(mark.url)) null else {
                 val link = LinkInfo(mark.url, textWithDescriptions(text, mark.range, images), styleHere())
-                slots.linkFor(link)?.let { entry -> InlineSlot(mark, link, entry) { entry(link) } }
+                slots.linkFor(link)?.let { entry -> InlineSlot(mark, link, entry) { DefaultRichTextInlineScope.entry(link) } }
             }
             else -> null
         }
@@ -121,7 +122,9 @@ internal fun inlineSlotsOf(
 @OptIn(ExperimentalRichTextApi::class)
 private fun TextStyle.mergedWith(marks: List<RichTextSpanMark>): TextStyle {
     val ownSize = fontSizeInSp()
-    val style = with(RichTextDocumentDecoder) { marks.mergedSpanStyle() }.drawable(ownSize)
+    val own = marks.filterIsInstance<RichTextSpanMark.Custom>()
+        .fold(SpanStyle()) { merged, mark -> merged.customMerge(mark.style.getSpanStyle(ViewerSpanConfig)) }
+    val style = own.customMerge(with(RichTextDocumentDecoder) { marks.mergedSpanStyle() }).drawable(ownSize)
     val size = if (style.fontSize.isSpecified) style.fontSize.inSp(ownSize).sp else style.fontSize
     return copy(textIndent = null).merge(style.copy(fontSize = size))
 }
@@ -233,14 +236,18 @@ internal fun viewerTextContent(
     val codeRanges = mutableListOf<TextRange>()
     val customStyles = mutableListOf<Pair<RichSpanStyle, TextRange>>()
     val replacedMarks = slots.mapTo(HashSet()) { it.mark }
-    val slotStarts = slotRanges.mapTo(HashSet()) { it.min }
+    val slotAt = slotRanges.indices.associateBy { slotRanges[it].min }
     val marks = spans.filter { it !in replacedMarks }.atMostAtOnce(MaxMarksAtOnce)
     val openableLinks = marks.filterTo(HashSet()) { it is RichTextSpanMark.Link && canOpenLink(it.url) }
     marks.forEach { mark ->
         val range = rangeOf(mark)
         if (range.collapsed) return@forEach
-        // A mark that is all in a replaced part says how that part looks without an entry.
-        if (range.length == InlineSlotText.length && range.min in slotStarts) return@forEach
+        val replaced = if (range.length == InlineSlotText.length) slotAt[range.min]?.let { slots[it].mark.range } else null
+        if (replaced != null) {
+            // It says how the part looks without an entry. Only a link around it still counts.
+            val isAround = mark.range.first <= replaced.first && mark.range.last >= replaced.last
+            if (mark !is RichTextSpanMark.Link || !isAround) return@forEach
+        }
         when (mark) {
             is RichTextSpanMark.CodeSpan -> codeRanges += range
             is RichTextSpanMark.Custom -> customStyles += mark.style to range

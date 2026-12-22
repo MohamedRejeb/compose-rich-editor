@@ -77,11 +77,11 @@ public sealed interface RichTextViewerScope {
      * for its size too. Compose has no answer to that for a `BoxWithConstraints` or a lazy list and
      * throws, so do not use those here.
      */
-    public fun inlineMath(content: @Composable (formula: InlineMathInfo) -> Unit)
+    public fun inlineMath(content: @Composable RichTextInlineScope.(formula: InlineMathInfo) -> Unit)
 
     /**
      * Replaces the links that [matches] accepts, such as citations, in every text of the document.
-     * The other links stay as they are. When several entries match a link, the last one counts.
+     * The other links stay as they are, and without [matches] every link is replaced. When several entries match a link, the last one counts.
      *
      * The content takes the place of the whole link and is laid out like the one of [inlineMath]. It
      * has to react to a tap itself. A link that would run as code, such as `javascript:`, is not
@@ -89,7 +89,7 @@ public sealed interface RichTextViewerScope {
      */
     public fun link(
         matches: (link: LinkInfo) -> Boolean = { true },
-        content: @Composable (link: LinkInfo) -> Unit,
+        content: @Composable RichTextInlineScope.(link: LinkInfo) -> Unit,
     )
 }
 
@@ -102,6 +102,18 @@ public sealed interface RichTextBlockScope {
     @Composable
     public fun DefaultContent()
 }
+
+/**
+ * The receiver of the content that [RichTextViewerScope.inlineMath] and [RichTextViewerScope.link]
+ * put in a line. It keeps the entries of the viewer out of reach there.
+ */
+@ExperimentalRichTextApi
+@RichTextViewerDsl
+@Stable
+public sealed interface RichTextInlineScope
+
+@OptIn(ExperimentalRichTextApi::class)
+internal data object DefaultRichTextInlineScope : RichTextInlineScope
 
 /**
  * A formula on a line of its own, as a viewer hands it to the `math` entry.
@@ -125,7 +137,7 @@ public class MathBlockInfo internal constructor(
  *
  * @property latex the LaTeX source, without delimiters.
  * @property textStyle the style of the text around the formula, with marks such as bold, a color or a size
- * that cover all of it.
+ * that cover all of it. It does not have the look of inline code.
  */
 @ExperimentalRichTextApi
 @Immutable
@@ -148,7 +160,7 @@ public class InlineMathInfo internal constructor(
  * you open one from a document that other people wrote.
  * @property text the text of the link. An image in it is its description.
  * @property textStyle the style of the text around the link, with marks such as bold, a color or a size that
- * cover all of it. It does not have the color of a link.
+ * cover all of it. It does not have the look of a link or of inline code.
  */
 @ExperimentalRichTextApi
 @Immutable
@@ -208,9 +220,9 @@ internal class RichTextViewerSlots : RichTextViewerScope {
         private set
     var math: (@Composable RichTextBlockScope.(MathBlockInfo) -> Unit)? = null
         private set
-    var inlineMath: (@Composable (InlineMathInfo) -> Unit)? = null
+    var inlineMath: (@Composable RichTextInlineScope.(InlineMathInfo) -> Unit)? = null
         private set
-    private val links = mutableListOf<Pair<(LinkInfo) -> Boolean, @Composable (LinkInfo) -> Unit>>()
+    private val links = mutableListOf<Pair<(LinkInfo) -> Boolean, @Composable RichTextInlineScope.(LinkInfo) -> Unit>>()
     private var anyCodeBlock: (@Composable RichTextBlockScope.(CodeBlockInfo) -> Unit)? = null
     private val codeBlocks = mutableMapOf<String, @Composable RichTextBlockScope.(CodeBlockInfo) -> Unit>()
 
@@ -221,7 +233,7 @@ internal class RichTextViewerSlots : RichTextViewerScope {
 
     val hasInline: Boolean get() = inlineMath != null || hasLinks
 
-    fun linkFor(link: LinkInfo): (@Composable (LinkInfo) -> Unit)? = links.lastOrNull { (matches, _) -> matches(link) }?.second
+    fun linkFor(link: LinkInfo): (@Composable RichTextInlineScope.(LinkInfo) -> Unit)? = links.lastOrNull { (matches, _) -> matches(link) }?.second
 
     override fun heading(content: @Composable RichTextBlockScope.(level: Int) -> Unit) {
         heading = content
@@ -255,11 +267,11 @@ internal class RichTextViewerSlots : RichTextViewerScope {
         math = content
     }
 
-    override fun inlineMath(content: @Composable (formula: InlineMathInfo) -> Unit) {
+    override fun inlineMath(content: @Composable RichTextInlineScope.(formula: InlineMathInfo) -> Unit) {
         inlineMath = content
     }
 
-    override fun link(matches: (link: LinkInfo) -> Boolean, content: @Composable (link: LinkInfo) -> Unit) {
+    override fun link(matches: (link: LinkInfo) -> Boolean, content: @Composable RichTextInlineScope.(link: LinkInfo) -> Unit) {
         links += matches to content
     }
 }

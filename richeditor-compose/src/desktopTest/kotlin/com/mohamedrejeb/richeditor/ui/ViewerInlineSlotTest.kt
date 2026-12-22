@@ -323,6 +323,56 @@ class ViewerInlineSlotTest {
     }
 
     @Test
+    fun `a link around a formula still opens and its own entry comes first`() {
+        val spans = listOf(RichTextSpanMark.Math(4..6), RichTextSpanMark.Link(4..6, "https://a.b"))
+        val linkEntries = listOf<Pair<String, RichTextViewerScope.() -> Unit>>(
+            "formula" to {},
+            "formula" to { link({ it.url.startsWith("cite:") }) { BasicText("link") } },
+            "link" to { link { BasicText("link") } },
+        )
+        linkEntries.forEach { (shown, entries) ->
+            runDesktopComposeUiTest(width = 400, height = 200) {
+                val links = Links()
+                show(RichTextBlock("see x^2 here", spans = spans), links = links) {
+                    inlineMath { BasicText("formula") }
+                    entries()
+                }
+                val center = onNodeWithText(shown, useUnmergedTree = true).getUnclippedBoundsInRoot().let { Offset((it.left + it.right).value / 2, (it.top + it.bottom).value / 2) }
+                onNodeWithTag("viewer").performMouseInput { click(center) }
+                assertEquals(if (shown == "formula") listOf("https://a.b") else emptyList(), links.opened)
+            }
+        }
+    }
+
+    @Test
+    fun `very high content does not crash`() {
+        val spans = listOf(RichTextSpanMark.FontSize(0..1999, 200.sp), RichTextSpanMark.Math(0..1999))
+        listOf(Modifier.width(300.dp), Modifier.width(300.dp).height(IntrinsicSize.Min)).forEach { modifier ->
+            runDesktopComposeUiTest(width = 400, height = 200) {
+                show(RichTextBlock("W".repeat(2000), spans = spans, lineHeight = 200.sp), modifier = modifier) {
+                    inlineMath { BasicText(it.latex, style = it.textStyle) }
+                }
+                onNodeWithText("WWW", substring = true).assertExists()
+            }
+        }
+    }
+
+    @Test
+    fun `a new formula has its room in the frame it appears in`() = runDesktopComposeUiTest(width = 400, height = 200) {
+        var source by mutableStateOf("one \$x\$ two")
+        setContent { BasicRichTextViewer(RichTextDocument(listOf(block(source)))) { inlineMath { Box(Modifier.testTag(it.latex).size(40.dp, 16.dp)) } } }
+        waitForIdle()
+        mainClock.autoAdvance = false
+
+        source = "one \$x\$ two \$y\$ three"
+        mainClock.advanceTimeByFrame()
+
+        val room = layoutOf("three").placeholderRects.last()!!
+        assertEquals(40f, room.width, 1f)
+        assertEquals(room.left, bounds("y").left.value, 1f)
+    }
+
+    @Test
     fun `content is handed the marks that cover all of it`() = runDesktopComposeUiTest(width = 400, height = 200) {
         var style = TextStyle()
         val spans = listOf(

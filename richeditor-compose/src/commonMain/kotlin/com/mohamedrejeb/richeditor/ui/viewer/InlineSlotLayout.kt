@@ -68,7 +68,8 @@ internal fun InlineSlotLayout(
                 key(index) { Box { DisableSelection { slot.content() } } }
             }
             SubcomposeLayout { constraints ->
-                val rooms = state.sizes.map { placeholderOf(it) }
+                // Reading [content] here measures this again in the frame in which a slot is added.
+                val rooms = content.slotRanges.indices.map { placeholderOf(state.sizes.getOrElse(it) { IntSize.Zero }) }
                 val text = subcompose(Unit) { drawText(rooms) { state.textLayout = it } }.map { it.measure(constraints) }
                 layout(text.maxOf { it.width }, text.maxOf { it.height }) { text.forEach { it.place(0, 0) } }
             }
@@ -77,8 +78,14 @@ internal fun InlineSlotLayout(
     )
 }
 
-private fun Density.placeholderOf(size: IntSize): Placeholder =
-    Placeholder(size.width.toSp(), size.height.toSp(), PlaceholderVerticalAlign.TextCenter)
+/** The most room a slot gets in height, in pixels. A layout that is as wide as [MaxContentWidth] cannot be higher. */
+private const val MaxSlotHeight = 8_000
+
+private fun Density.placeholderOf(size: IntSize): Placeholder = Placeholder(
+    width = size.width.coerceAtMost(MaxContentWidth).toSp(),
+    height = size.height.coerceAtMost(MaxSlotHeight).toSp(),
+    placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
+)
 
 /** Measures the slots, which come first, and then the text around them, which is last. */
 private class InlineSlotMeasurePolicy(

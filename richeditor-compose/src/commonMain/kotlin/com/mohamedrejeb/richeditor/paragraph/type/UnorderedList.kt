@@ -152,7 +152,10 @@ internal class UnorderedList private constructor(
         copy(styleTypeOverride = styleTypeOverride)
 
     override fun withChecked(checked: Boolean?): UnorderedList =
-        copy(checked = checked, startTextWidth = 0.sp)
+        copy(
+            checked = checked,
+            startTextWidth = if ((checked == null) == (this.checked == null)) startTextWidth else 0.sp,
+        )
 
     fun copy(
         styleTypeOverride: UnorderedListStyleType? = this.styleTypeOverride,

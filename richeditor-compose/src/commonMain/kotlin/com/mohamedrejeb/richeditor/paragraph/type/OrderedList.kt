@@ -171,7 +171,7 @@ internal class OrderedList private constructor(
         OrderedList(
             number = number + 1,
             initialIndent = indent,
-            startTextWidth = if (checked == true) 0.sp else startTextWidth,
+            startTextWidth = startTextWidth,
             initialLevel = level,
             initialStyleType = styleType,
             initialPrefixAlignment = prefixAlignment,
@@ -183,7 +183,10 @@ internal class OrderedList private constructor(
         copy(startFrom = startFrom)
 
     override fun withChecked(checked: Boolean?): OrderedList =
-        copy(checked = checked, startTextWidth = 0.sp)
+        copy(
+            checked = checked,
+            startTextWidth = if ((checked == null) == (this.checked == null)) startTextWidth else 0.sp,
+        )
 
     /**
      * Full-fidelity copy with a different [startFrom]. Used by range extraction to pin the

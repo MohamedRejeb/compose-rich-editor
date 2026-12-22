@@ -1,5 +1,6 @@
 package com.mohamedrejeb.richeditor.parser.markdown
 
+import com.mohamedrejeb.richeditor.paragraph.type.Checked
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
@@ -37,7 +38,7 @@ class TaskListMarkdownTest {
         val state = stateOf("- [ ] todo\n- [x] done\n- [X] also done")
 
         assertEquals(listOf("o1:todo", "x1:done", "x1:also done"), state.outline())
-        assertEquals("☐ todo ☑ done ☑ also done", state.annotatedString.text)
+        assertEquals("☐ todo $Checked done $Checked also done", state.annotatedString.text)
     }
 
     @Test

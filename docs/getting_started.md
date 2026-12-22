@@ -103,6 +103,7 @@ The styling formats supported by Compose Rich Editor:
 ### Lists and Blocks
 * Ordered List
 * Unordered List
+* Task List - see [Task Lists](task_lists.md)
 * Code spans and code blocks with syntax highlighting - see [Code Blocks](code_blocks.md)
 
 ### Links
@@ -115,5 +116,4 @@ The styling formats supported by Compose Rich Editor:
 There are some formats that are not supported yet, but are planned for future releases:
 
 * Blockquotes
-* Checkboxes / task lists
 * Tables

@@ -60,6 +60,8 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         // The open tags with a span of their own. Closing any other tag must not leave the span
         // that is open: those past MaxSpanDepth, and after a <br> those that add no formatting.
         val openedTagsWithSpan = mutableListOf<OpenedTag>()
+        // The open lists and list items, so that a checkbox does not walk every open tag.
+        val openedListTags = mutableListOf<OpenedTag>()
         var currentListLevel = 0
         // Tracks the next item number per list nesting level for ordered lists.
         // Key = list level (1-based), Value = next number to assign.
@@ -132,6 +134,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 val openedTag = OpenedTag(name, attributes)
                 openedTags.add(openedTag)
                 openedTagsWithSpan.add(openedTag)
+                if (name in ListElements) openedListTags.add(openedTag)
 
                 // Pair paragraph-like opens with their closes so an explicitly empty
                 // element can be told apart from Ksoup's browser-style normalization
@@ -168,7 +171,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                     val paragraph = richParagraphList.lastOrNull()
                     val item = paragraph?.type as? ConfigurableListLevel
                     if (item != null && item.checked == null && paragraph.isBlank() &&
-                        openedTags.lastOrNull { it.name in ListElements }?.name == "li"
+                        openedListTags.lastOrNull()?.name == "li"
                     )
                         paragraph.type = item.withChecked("checked" in attributes)
                     return@onOpenTag
@@ -399,6 +402,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 if (closedTag != null) {
                     if (hasSpan) openedTagsWithSpan.removeLastOrNull()
                     if (openedFormattingTags.lastOrNull() === closedTag) openedFormattingTags.removeLastOrNull()
+                    if (openedListTags.lastOrNull() === closedTag) openedListTags.removeLastOrNull()
                 }
 
                 val isExplicitParagraphPair =

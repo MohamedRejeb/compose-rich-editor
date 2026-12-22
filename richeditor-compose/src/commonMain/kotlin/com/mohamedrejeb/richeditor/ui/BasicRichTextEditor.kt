@@ -408,6 +408,7 @@ public fun BasicRichTextEditor(
                                 awaitPointerEventScope {
                                     // A secondary mouse button opens the context menu.
                                     var isPrimaryPress = false
+                                    var stopsScroll = false
                                     while (true) {
                                         val event = awaitPointerEvent(PointerEventPass.Initial)
                                         val change = event.changes
@@ -423,6 +424,9 @@ public fun BasicRichTextEditor(
                                         if (change.changedToDown()) {
                                             isPrimaryPress =
                                                 change.type != PointerType.Mouse || event.buttons.isPrimaryPressed
+                                            // A press that stops a moving scroll is not a tap. The scroll
+                                            // of a parent has consumed it, the one of the editor still runs.
+                                            stopsScroll = change.isConsumed || state.scrollState.isScrollInProgress
                                             state.onSelectionGesturePointerDown(
                                                 position = change.position,
                                                 uptimeMillis = change.uptimeMillis,
@@ -435,7 +439,7 @@ public fun BasicRichTextEditor(
                                             // Every caret placement the press causes is made by
                                             // the time its release has been dispatched.
                                             awaitPointerEvent(PointerEventPass.Final)
-                                            if (canToggleTasks && isPrimaryPress) {
+                                            if (canToggleTasks && isPrimaryPress && !stopsScroll) {
                                                 state.toggleTaskOnTap(
                                                     releasePosition = change.position,
                                                     uptimeMillis = change.uptimeMillis,

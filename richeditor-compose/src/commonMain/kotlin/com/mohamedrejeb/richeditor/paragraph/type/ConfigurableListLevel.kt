@@ -1,5 +1,7 @@
 package com.mohamedrejeb.richeditor.paragraph.type
 
+import com.mohamedrejeb.richeditor.platform.usesAppleFonts
+
 /** A list item. */
 internal interface ConfigurableListLevel {
 
@@ -8,13 +10,17 @@ internal interface ConfigurableListLevel {
     /** The state of a task, an item with a checkbox, or null for an item without one. */
     val checked: Boolean?
 
-    /** This item with another [checked] state. The width of its marker has to be measured again. */
+    /**
+     * This item with another [checked] state. A box in place of another keeps the width of the marker
+     * until the next layout measures it, so the text does not jump.
+     */
     fun withChecked(checked: Boolean?): ParagraphType
 }
 
 // The two boxes have the same length, so checking an item never moves the text.
 private const val UncheckedBox = "☐ "
-private const val CheckedBox = "☑ "
+// Apple platforms draw ☑ from the colour emoji font, which ignores the text colour. See [SquareMarker].
+private val CheckedBox = if (usesAppleFonts) "☒ " else "☑ "
 
 /** The number of characters the checkbox of a task takes at the end of its marker. */
 internal const val TaskBoxLength: Int = 2

@@ -1,5 +1,7 @@
 package com.mohamedrejeb.richeditor.model
 
+import com.mohamedrejeb.richeditor.paragraph.type.Checked
+import com.mohamedrejeb.richeditor.paragraph.type.UnorderedListStyleType
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
@@ -148,7 +150,7 @@ class TaskListTest {
         state.toggleTaskListItemChecked()
 
         assertEquals(true, state.taskItem(0).checked)
-        assertEquals("☑ buy milk", state.annotatedString.text)
+        assertEquals("$Checked buy milk", state.annotatedString.text)
         assertEquals(TextRange(5), state.selection)
         assertTrue(state.isTaskListItemChecked)
 
@@ -171,7 +173,7 @@ class TaskListTest {
         assertEquals(true, state.taskItem(0).checked)
         assertEquals(true, state.taskItem(1).checked)
         assertIs<UnorderedList>(state.richParagraphList[2].type)
-        assertEquals("☑ a ☑ b • c", state.annotatedString.text)
+        assertEquals("$Checked a $Checked b • c", state.annotatedString.text)
     }
 
     @Test
@@ -226,7 +228,7 @@ class TaskListTest {
 
         assertEquals(true, state.taskItem(0).checked)
         assertEquals(false, state.taskItem(1).checked)
-        assertEquals("☑ a ☐ b", state.annotatedString.text)
+        assertEquals("$Checked a ☐ b", state.annotatedString.text)
     }
 
     @Test
@@ -293,7 +295,7 @@ class TaskListTest {
 
         assertEquals(1, state.taskItem(1).level)
         assertEquals(true, state.taskItem(1).checked)
-        assertEquals("☐ a ☑ b", state.annotatedString.text)
+        assertEquals("☐ a $Checked b", state.annotatedString.text)
     }
 
     @Test
@@ -369,7 +371,7 @@ class TaskListTest {
         state.history.redo()
 
         assertEquals(true, state.taskItem(0).checked)
-        assertEquals("☑ a", state.annotatedString.text)
+        assertEquals("$Checked a", state.annotatedString.text)
     }
 
     @Test
@@ -380,7 +382,7 @@ class TaskListTest {
             typed.forEach { state.insert(it.toString()) }
 
             assertEquals(checked, state.taskItem(0).checked, "typed \"$typed\"")
-            assertEquals(if (checked) "☑ " else "☐ ", state.annotatedString.text, "typed \"$typed\"")
+            assertEquals(if (checked) "$Checked " else "☐ ", state.annotatedString.text, "typed \"$typed\"")
             assertEquals(TextRange(2), state.selection, "typed \"$typed\"")
         }
     }
@@ -407,7 +409,58 @@ class TaskListTest {
 
         assertEquals(2, state.taskItem(1).level)
         assertEquals(true, state.taskItem(1).checked)
-        assertEquals("• a ☑ ", state.annotatedString.text)
+        assertEquals("• a $Checked ", state.annotatedString.text)
+    }
+
+    @Test
+    fun `a box completed from inside its brackets keeps the caret in the item`() {
+        val state = RichTextState()
+        state.setHtml("<ul><li>[]&#32;</li><li>b</li></ul>")
+        state.selection = TextRange(state.annotatedString.text.indexOf("]"))
+
+        state.insert(" ")
+
+        assertEquals("☐  • b", state.annotatedString.text)
+        assertEquals(TextRange(2), state.selection)
+    }
+
+    @Test
+    fun `the style type of a selection counts tasks`() {
+        val state = RichTextState()
+        state.setMarkdown("- [ ] a\n- [ ] b")
+        state.selection = TextRange(0, state.annotatedString.text.length)
+
+        state.setUnorderedListStyleType(UnorderedListStyleType.Square)
+
+        assertEquals(UnorderedListStyleType.Square, state.currentUnorderedListStyleType)
+    }
+
+    @Test
+    fun `changing many paragraphs is one undo step and keeps the selected text`() {
+        val html = "<p>one</p><ol><li>two<br>and</li><li>three<ol><li>four</li></ol></li></ol><p>five</p><ol><li>six</li></ol>"
+        val actions = listOf<Pair<String, RichTextState.() -> Unit>>(
+            "☐ one ☐ two ☐ and ☐ three ☐ four ☐ five 1. six" to { addTaskList() },
+            "• one • two • and • three ◦ four • five 1. six" to { addUnorderedList() },
+            "1. one 2. two 3. and 4. three i. four 5. five 6. six" to { addOrderedList() },
+            "one two and three four five 1. six" to { removeOrderedList() },
+        )
+
+        actions.forEach { (expected, action) ->
+            val state = RichTextState().setHtml(html)
+            val before = state.annotatedString.text
+            state.history.clear()
+            state.selection = TextRange(before.indexOf("ne"), before.indexOf("five") + 2)
+
+            state.action()
+
+            val text = state.annotatedString.text
+            assertEquals(expected, text)
+            assertEquals(TextRange(text.indexOf("ne"), text.indexOf("five") + 2), state.selection, expected)
+            assertEquals(text, RichTextState().setHtml(state.toHtml()).annotatedString.text)
+            state.history.undo()
+            assertEquals(before, state.annotatedString.text)
+            assertFalse(state.history.canUndo)
+        }
     }
 
     @Test
@@ -477,7 +530,7 @@ class TaskListTest {
 
         assertEquals(true, assertTask(copy.richParagraphList[0].type).checked)
         assertEquals(2, assertTask(copy.richParagraphList[1].type).level)
-        assertEquals("☑ a ☐ b", copy.annotatedString.text)
+        assertEquals("$Checked a ☐ b", copy.annotatedString.text)
     }
 
     @Test
@@ -513,13 +566,13 @@ class TaskListTest {
 
         state.insert("\n")
         state.insert("new")
-        assertEquals("1. ☐ a 2. ☐ new 3. ☑ b 4. ☐ c", state.annotatedString.text)
+        assertEquals("1. ☐ a 2. ☐ new 3. $Checked b 4. ☐ c", state.annotatedString.text)
 
         state.selection = TextRange(state.annotatedString.text.length)
         state.increaseListLevel()
-        assertEquals("1. ☐ a 2. ☐ new 3. ☑ b i. ☐ c", state.annotatedString.text)
+        assertEquals("1. ☐ a 2. ☐ new 3. $Checked b i. ☐ c", state.annotatedString.text)
         state.decreaseListLevel()
-        assertEquals("1. ☐ a 2. ☐ new 3. ☑ b 4. ☐ c", state.annotatedString.text)
+        assertEquals("1. ☐ a 2. ☐ new 3. $Checked b 4. ☐ c", state.annotatedString.text)
     }
 
     @Test
@@ -530,7 +583,7 @@ class TaskListTest {
 
         state.removeTaskList()
 
-        assertEquals("a 1. ☑ b 2. ☐ c", state.annotatedString.text)
+        assertEquals("a 1. $Checked b 2. ☐ c", state.annotatedString.text)
     }
 
     @Test
@@ -543,7 +596,7 @@ class TaskListTest {
         assertEquals("1. ☐ a 2. b", state.annotatedString.text)
         state.history.undo()
 
-        assertEquals("1. ☑ a 2. b", state.annotatedString.text)
+        assertEquals("1. $Checked a 2. b", state.annotatedString.text)
     }
 
     @Test
@@ -554,6 +607,6 @@ class TaskListTest {
 
         state.setOrderedListStyleType(OrderedListStyleType.LowerAlpha)
 
-        assertEquals("a. ☑ a b. b", state.annotatedString.text)
+        assertEquals("a. $Checked a b. b", state.annotatedString.text)
     }
 }

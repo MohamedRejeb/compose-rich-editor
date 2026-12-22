@@ -1,5 +1,6 @@
 package com.mohamedrejeb.richeditor.document
 
+import com.mohamedrejeb.richeditor.paragraph.type.Checked
 import androidx.compose.ui.text.TextRange
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextFeature
@@ -45,7 +46,7 @@ class TaskListDocumentTest {
         assertEquals(1, first.level)
         assertEquals(false, second.checked)
         assertEquals(3, second.level)
-        assertEquals("☑ a ☐ b", state.annotatedString.text)
+        assertEquals("$Checked a ☐ b", state.annotatedString.text)
     }
 
     @Test
@@ -89,7 +90,7 @@ class TaskListDocumentTest {
 
         val state = RichTextState().setRichTextDocument(document)
 
-        assertEquals("3. ☑ a 4. ☐ b 5. c", state.annotatedString.text)
+        assertEquals("3. $Checked a 4. ☐ b 5. c", state.annotatedString.text)
         assertEquals(document, state.toRichTextDocument())
     }
 

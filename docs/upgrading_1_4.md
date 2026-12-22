@@ -68,7 +68,11 @@ and `data-richeditor-kind="math"` in HTML.
   1.3 the checkbox was dropped. See [Task Lists](task_lists.md).
 - Typing `[ ] ` or `[x] ` at the start of a paragraph or list item starts a task. Turn off
   `config.listTypingShortcutsEnabled` to keep the typed text, together with the other list shortcuts.
-- `isUnorderedList` is false for a task, `isTaskList` is true.
+- A task is not a bullet item: `isUnorderedList` is false for it, `removeUnorderedList` leaves it, and
+  `toggleUnorderedList` turns it into a bullet item. Use `isTaskList`, `removeTaskList` and `toggleTaskList`.
+- `toText` has the checkbox, `☐` or `☑`, where it had a bullet.
+- JSON with a task has version 3, which 1.3 rejects. A user can now make one by typing. When apps on 1.3 read
+  the same JSON, remove tasks from the features until all of them are on 1.4.
 - An editor without tasks removes them from the features:
 
 ```kotlin

@@ -1,5 +1,6 @@
 package com.mohamedrejeb.richeditor.ui
 
+import com.mohamedrejeb.richeditor.paragraph.type.Checked
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -7,6 +8,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -54,7 +57,7 @@ class TaskListTapTest {
             tap(input, state, state.markerCenter(item = 0))
 
             assertEquals(listOf(true, true, false), state.checkedStates())
-            assertEquals("☑ todo ☑ done ☐ nested", state.annotatedString.text)
+            assertEquals("$Checked todo $Checked done ☐ nested", state.annotatedString.text)
         }
     }
 
@@ -93,7 +96,7 @@ class TaskListTapTest {
 
             val item = state.richParagraphList[1]
             val itemStart = item.type.startRichSpan.textRange.min
-            val itemEnd = itemStart + "☑ done".length
+            val itemEnd = itemStart + "$Checked done".length
             assertTrue(state.selection.collapsed, "selection ${state.selection}")
             assertTrue(state.selection.start in itemStart..itemEnd, "selection ${state.selection}")
         }
@@ -269,8 +272,48 @@ class TaskListTapTest {
                 waitForIdle()
             }
 
-            assertEquals("1. ☑ ! 2. b  end", state.annotatedString.text)
-            assertEquals(TextRange("1. ☑ !".length), state.selection)
+            assertEquals("1. $Checked ! 2. b  end", state.annotatedString.text)
+            assertEquals(TextRange("1. $Checked !".length), state.selection)
+        }
+
+    @Test
+    fun `a box typed with a soft keyboard above an empty line leaves that line empty`() {
+        listOf(
+            "[ ]" to "☐ go  end",
+            "1. [ ]" to "1. ☐ go  end",
+        ).forEach { (typed, expected) ->
+            runEditorTest(markdown = "x") { state ->
+                state.setText("\n\nend")
+                val editor = onNodeWithTag(EDITOR_TAG)
+                editor.requestFocus()
+                state.selection = TextRange.Zero
+                waitForIdle()
+
+                // No key event, like the commits of a soft keyboard.
+                "$typed go".forEach {
+                    editor.performTextInput(it.toString())
+                    waitForIdle()
+                }
+
+                assertEquals(expected, state.annotatedString.text)
+                assertEquals(TextRange(expected.length - "  end".length), state.selection)
+            }
+        }
+    }
+
+    @Test
+    fun `a press that another element used does not check`() =
+        runEditorTest(
+            parentModifier = Modifier.pointerInput(Unit) {
+                awaitPointerEventScope {
+                    // Like a scrolling parent that stops its fling.
+                    while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                }
+            },
+        ) { state ->
+            tap(Input.Touch, state, state.markerCenter(item = 0))
+
+            assertEquals(listOf(false, true, false), state.checkedStates())
         }
 
     /**
@@ -297,29 +340,32 @@ class TaskListTapTest {
         padded: Boolean = false,
         fillDecoration: Boolean = true,
         height: Dp? = null,
+        parentModifier: Modifier = Modifier,
         block: DesktopComposeUiTest.(state: RichTextState) -> Unit,
     ) = runDesktopComposeUiTest(width = 480, height = 480) {
         val state = RichTextState()
         setContent {
-            BasicRichTextEditor(
-                state = state,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(height?.let { Modifier.height(it) } ?: Modifier)
-                    .testTag(EDITOR_TAG),
-                enabled = enabled,
-                readOnly = readOnly,
-                decorationBox = { innerTextField ->
-                    Box(
-                        modifier = Modifier
-                            .then(if (fillDecoration) Modifier.fillMaxWidth() else Modifier)
-                            .then(if (padded) Modifier.padding(DECORATION_PADDING) else Modifier),
-                        propagateMinConstraints = fillDecoration,
-                    ) {
-                        innerTextField()
-                    }
-                },
-            )
+            Box(modifier = parentModifier) {
+                BasicRichTextEditor(
+                    state = state,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(height?.let { Modifier.height(it) } ?: Modifier)
+                        .testTag(EDITOR_TAG),
+                    enabled = enabled,
+                    readOnly = readOnly,
+                    decorationBox = { innerTextField ->
+                        Box(
+                            modifier = Modifier
+                                .then(if (fillDecoration) Modifier.fillMaxWidth() else Modifier)
+                                .then(if (padded) Modifier.padding(DECORATION_PADDING) else Modifier),
+                            propagateMinConstraints = fillDecoration,
+                        ) {
+                            innerTextField()
+                        }
+                    },
+                )
+            }
         }
         state.setMarkdown(markdown)
         waitForIdle()

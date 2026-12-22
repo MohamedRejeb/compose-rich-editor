@@ -1,5 +1,6 @@
 package com.mohamedrejeb.richeditor.parser.html
 
+import com.mohamedrejeb.richeditor.paragraph.type.Checked
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
@@ -48,7 +49,7 @@ class TaskListHtmlTest {
         )
 
         assertEquals(listOf("o1:todo", "x1:done"), state.outline())
-        assertEquals("☐ todo ☑ done", state.annotatedString.text)
+        assertEquals("☐ todo $Checked done", state.annotatedString.text)
     }
 
     @Test

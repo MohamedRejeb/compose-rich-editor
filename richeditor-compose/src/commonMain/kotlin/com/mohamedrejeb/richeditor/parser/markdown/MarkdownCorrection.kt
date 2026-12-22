@@ -117,7 +117,12 @@ private class MarkerCorrector(private val chars: CharArray) {
     private var runStart = -1
     private var runEnd = -1
 
+    // Where the inline text ends: in front of the `]` of a link label.
+    private var textEnd = 0
+
     fun correct(node: ASTNode) {
+        textEnd = node.children.lastOrNull { it.type == MarkdownTokenTypes.RBRACKET }
+            ?.takeIf { node.type == MarkdownElementTypes.LINK_TEXT }?.startOffset ?: node.endOffset
         readChildren(node, from = 0, to = node.children.size)
         endRun()
     }
@@ -127,7 +132,8 @@ private class MarkerCorrector(private val chars: CharArray) {
             val child = node.children[index]
             val markers = child.markerLength()
             when {
-                markers > 0 && child.children.size >= markers * 2 -> readPaired(child, markers)
+                markers > 0 && child.children.size >= markers * 2 ->
+                    if (isBetweenPaddedPhrases(child, markers)) readUnpaired(child, markers) else readPaired(child, markers)
                 child.hasSingleTildes() -> readChildren(child, from = 0, to = child.children.size)
                 child.type == MarkdownTokenTypes.EMPH || child.type == GFMTokenTypes.TILDE ||
                     child.type == MarkdownTokenTypes.TEXT || child.type == MarkdownTokenTypes.WHITE_SPACE ->
@@ -150,6 +156,33 @@ private class MarkerCorrector(private val chars: CharArray) {
         endRun()
         while (!openMarkers.removeAt(openMarkers.lastIndex).isPaired) Unit
         moveInFrontOfSpaces(node.endOffset - length, length)
+    }
+
+    /**
+     * Whether the parser paired the wrong markers: in `a** b **c** d **e`, the ones around `c` close
+     * one phrase and open the next. Formatting inside the same formatting has no meaning otherwise.
+     */
+    private fun isBetweenPaddedPhrases(node: ASTNode, length: Int): Boolean {
+        if (length == 1) return false
+        val holdsPhraseEnds = node.children.any { it.type == node.type && it.markerLength() == length && it.isPadded() }
+        if (holdsPhraseEnds) return true
+        val open = openMarkers.lastOrNull { it.isPaired || (it.marker == chars[node.startOffset] && it.length == length) }
+        return node.isPadded() && open != null && !open.isPaired && !open.isRefused
+    }
+
+    private fun ASTNode.isPadded(): Boolean =
+        chars.getOrNull(startOffset - 1) == ' ' && chars.getOrNull(endOffset) == ' '
+
+    private fun readUnpaired(node: ASTNode, length: Int) {
+        endRun()
+        runStart = node.startOffset
+        runEnd = runStart + length
+        endRun()
+        readChildren(node, from = length, to = node.children.size - length)
+        endRun()
+        runStart = node.endOffset - length
+        runEnd = node.endOffset
+        endRun()
     }
 
     private fun readText(start: Int, end: Int) {
@@ -225,7 +258,7 @@ private class MarkerCorrector(private val chars: CharArray) {
 
     private fun closedMarkerIndex(start: Int, end: Int): Int {
         val isAfterSpaces = spacesEnd > 0
-        val next = chars.getOrNull(start + 1)
+        val next = if (start + 1 < textEnd) chars[start + 1] else null
         for (index in openMarkers.indices.reversed()) {
             val open = openMarkers[index]
             if (open.isPaired) break

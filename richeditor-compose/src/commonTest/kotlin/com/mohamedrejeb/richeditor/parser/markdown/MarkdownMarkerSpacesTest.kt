@@ -173,6 +173,20 @@ class MarkdownMarkerSpacesTest {
     }
 
     @Test
+    fun `text between two phrases with spaces inside their markers stays plain`() {
+        assertEquals("a **b** c **d** e", correctMarkdownText("a** b **c** d **e"))
+        assertEquals("a ~~b~~ c ~~d~~ e", correctMarkdownText("a~~ b ~~c~~ d ~~e"))
+        assertEquals("**Note:** this **is important**", correctMarkdownText("**Note: **this** is important**"))
+        assertEquals("**a** b **c** d", correctMarkdownText("**a **b **c **d"))
+        assertEquals("**a *b* c**", correctMarkdownText("**a *b* c**"))
+    }
+
+    @Test
+    fun `a closing asterisk after a space closes at the end of a link label`() {
+        assertEquals("[*a* ](https://x.y)", correctMarkdownText("[*a *](https://x.y)"))
+    }
+
+    @Test
     fun `text in brackets that is not a link is corrected`() {
         assertEquals("[**a** b]", correctMarkdownText("[**a **b]"))
     }

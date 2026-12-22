@@ -47,6 +47,20 @@ Level 2:
 
 If the level is unclear, use the higher one.
 
+**Broken or extreme input** is the one exception. A fix that changes only what such input does is level 0, although
+behaviour changes. All of this has to be true:
+
+- The input is broken, which means that its format does not allow it, such as a font size that is not a number. Or it
+  is extreme, which means that no real document has it, such as Roman numbers over 3999, a font size over 1000 or
+  hundreds of nested tags. Input that is only unusual, that another editor writes, or that any version of this
+  library wrote is neither.
+- Every other document behaves as before, and a test shows it at the edge, for example with 3999.
+- No public API, default value or written HTML, Markdown or JSON changes.
+- The text of the document is kept.
+- The "Upgrading" page lists the change.
+
+The report says why the input counts as broken or extreme. If that is not certain, the change is level 2.
+
 ### Report format
 
 ```
@@ -55,6 +69,7 @@ Version needed: patch | minor | major
 Added: <declarations>
 Changed or removed: <declarations, with stable or experimental>
 Behaviour or format changes: <list or none>
+Broken or extreme input: <why the input counts as that>, or not used
 Rules broken: <id, file:line, what to change>, or none
 Research: <link or summary, or not needed and why>
 Verdict: pass | changes needed | needs Mohamed: <the question, with a recommended answer>
@@ -204,7 +219,7 @@ compiling but not compiled code from running. The `.api` files show binary break
   these overloads, but it is still experimental and its docs say nothing about composables. Do not use it
   until it is tried on one here.
 - **C3. Behaviour is API.** A changed default, a changed undo step or changed export output can break an app
-  that still compiles. It is level 2, and it is in the release notes and the "Upgrading" page.
+  that still compiles. It is level 2, except for broken or extreme input as section 1 defines it, and it is in the release notes and the "Upgrading" page.
 - **C4. Stored documents outlive releases.** Every version reads all JSON written by earlier versions. The
   schema version goes up when an older reader would lose or misread content. A document that does not use the
   new element is still written with the old version number. HTML and Markdown exports load back to the same

@@ -44,6 +44,8 @@ Options marked E are experimental.
 | `orderedListStyleType`, `unorderedListStyleType` | by nesting level | Numbers and bullets of every list |
 | `listMarkerStyle` (E) | empty | `SpanStyle` of the markers |
 | `exitListOnEmptyItem` | `true` | Enter on an empty item leaves the list |
+| `quoteTypingShortcutEnabled` | `false` | `> ` starts a quote, since 1.4.0 |
+| `quoteStyle` | grey bar | The bar and text color of quotes, since 1.4.0 |
 | `listTypingShortcutsEnabled` | `true` | `- `, `* ` and `1. ` start a list, and since 1.4.0 `[ ] ` and `[x] ` a task |
 | `headingTypingShortcutsEnabled` (E) | `false` | `# ` to `###### ` start a heading |
 | `inlineTypingShortcutsEnabled` (E) | `false` | `**bold**`, `*italic*`, `` `code` ``, `~~strike~~` format while typing |

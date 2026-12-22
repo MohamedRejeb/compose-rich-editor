@@ -8,7 +8,8 @@
 | `richeditor-compose-json`, `RichTextDocument`, `history.group`, `spanStyleRegistry`, `richClipboardEnabled` | 1.1.0 |
 | `config.features`, code blocks, `highlights`, `setAnnotatedString`, `rememberRichTextState { }`, automatic links, Markdown shortcuts for headings and inline text, `headingTextStyles`, `listMarkerStyle`, `preserveSelectionOnFocusLoss` | 1.3.0 |
 | Task lists: `toggleTaskList()`, `isTaskList`, `toggleTaskListItemChecked()` | 1.4.0 |
-| Quotes, tables, formulas and dividers in `RichTextDocument`. The editor, HTML and Markdown do not keep them yet | 1.4.0 |
+| Quotes: `toggleQuote()`, `isQuote`, `config.quoteStyle`. Markdown does not keep them yet | 1.4.0 |
+| Tables, formulas and dividers in `RichTextDocument`. The editor, HTML and Markdown do not keep them yet | 1.4.0 |
 | `RichTextViewer`, `BasicRichTextViewer`, `RichTextStyle`, `TableCopyButton` | 1.4.0 |
 
 | Compose Rich Editor | Kotlin | Compose Multiplatform |
@@ -26,8 +27,9 @@ When the project cannot move to the version that has an API, say so. Do not imit
 
 - `RichTextBlockType`, `RichTextSpanMark` and `RichTextFeature` have new entries, for tasks, quotes, dividers, tables and formulas. A `when` over one of them needs an `else`.
 - `RichTextBlock.text` is empty for `RichTextBlockType.Table`, `Math` and `Divider`. Read a table or a formula from `block.type`.
-- `setJson` and `setRichTextDocument` load that new content as plain text, except tasks, and saving the editor writes that text. Keep the original document when it has such content.
+- `setJson` and `setRichTextDocument` load that new content as plain text, except tasks and quotes, and saving the editor writes that text. Keep the original document when it has such content.
 - List items with a checkbox load as tasks from HTML and Markdown, and typing `[ ] ` starts one. Remove `RichTextFeature.TaskList` from `config.features` when the app does not want tasks.
+- `<blockquote>` in HTML loads as a quote and is exported as one. Remove `RichTextFeature.Quote` from `config.features` when the app does not want quotes, or while apps on 1.3 read its JSON.
 - A custom span with the kind `"math"` throws when it is registered. Rename it to a kind with a prefix, such as `"app:math"`, also in the stored content.
 - `toMarkdown()` escapes text that looks like Markdown, and `setMarkdown` reads escapes and entities. An app that expects the typed Markdown back uses `toText()` with `config.listTypingShortcutsEnabled = false`, because `toText()` writes unordered list items with `•`. Markdown saved by 1.3 with a backslash or an entity in its text can load differently: `C:\_tmp` becomes `C:_tmp`. 1.3 shows the escapes as they are written, so update every reader before writers. Text below a `<br>` line is read as Markdown.
 - `setMarkdown` and the `insertMarkdown` functions drop formatting, links and list levels past 100 levels of nesting, and keep the text.

@@ -2,7 +2,7 @@
 
 Since 1.4.0. Everything on this page is experimental and needs `@OptIn(ExperimentalRichTextApi::class)`.
 
-`RichTextViewer` draws a `RichTextDocument`, each block as its own composable. Use it when the content has tables, quotes, alerts, tasks, formulas or dividers, which a `RichTextState` cannot hold. For the content of a `RichTextState`, or for `maxLines`, use `RichText`.
+`RichTextViewer` draws a `RichTextDocument`, each block as its own composable. Use it when the content has tables, formulas or dividers, which a `RichTextState` cannot hold. For the content of a `RichTextState`, or for `maxLines`, use `RichText`.
 
 ```kotlin
 import androidx.compose.foundation.layout.Column
@@ -49,7 +49,7 @@ fun Answer(document: RichTextDocument) {
 - The entries are `heading`, `quote`, `codeBlock`, `table`, `image`, `divider` and `math`. The last entry of a kind counts, except that `codeBlock` with a language goes before `codeBlock` without one. Text, list items and links have no entry. An `image` entry is given `image` and `linkUrl`, and has to open the link itself unless it calls `DefaultContent()`.
 - Colors and typography are in `RichTextStyle`. `state.config` has no effect.
 - The viewer does not scroll and composes every block. Put it in a scrolling parent or a `LazyColumn` item.
-- It takes a document only. `setMarkdown(...)` or `setJson(...)` followed by `toRichTextDocument()` works, but tables, quotes and tasks are plain text by then. To show them, build the `RichTextDocument` in code.
+- It takes a document only. `setMarkdown(...)` or `setJson(...)` followed by `toRichTextDocument()` works, but tables, formulas and dividers are plain text by then, and quotes from Markdown too. To show them, build the `RichTextDocument` in code.
 - There is no formula renderer in the library. Without a `math` entry the LaTeX source is shown.
 - `javascript:`, `vbscript:` and `data:` links are shown as text. Check other schemes in a custom `UriHandler` for untrusted content, and use an `ImageLoader` that accepts only your own hosts.
 - The length of a document is not limited. Limit it for untrusted content.

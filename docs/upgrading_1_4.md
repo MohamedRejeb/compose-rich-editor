@@ -78,7 +78,7 @@ as text. Items below a number of three or more digits are indented by its width,
 which a version before 1.4 rejects with `UnsupportedRichTextJsonVersionException`. Every other
 document is written as before.
 
-To show the new content, use [`RichTextViewer`](viewer.md). The editor holds tasks and has no form for the
+To show the new content, use [`RichTextViewer`](viewer.md). The editor holds tasks and quotes and has no form for the
 rest yet. `setJson` and `setRichTextDocument` load the rest as plain text, and saving the editor writes that
 text. See [Limitations](rich_text_document.md#limitations).
 
@@ -104,6 +104,20 @@ and `data-richeditor-kind="math"` in HTML.
 
 ```kotlin
 state.config.features = RichTextFeature.All - RichTextFeature.TaskList
+```
+
+## Quotes in the editor
+
+- A `<blockquote>` in HTML, and a quote in JSON or a `RichTextDocument`, now loads as a quote with a bar and is
+  exported as one. In 1.3 its paragraphs loaded without the quote. See [Quotes](quotes.md).
+- `Enter` on an empty line of a quote leaves it, and `Backspace` at its start takes the first paragraph out.
+- An ordered list starts again at the edges of a quote.
+- JSON with a quote has version 3, which 1.3 rejects. Loading HTML with a quote and saving JSON is enough to get one.
+  When apps on 1.3 read the same JSON, remove quotes from the features until all of them are on 1.4.
+- An editor without quotes removes them from the features:
+
+```kotlin
+state.config.features = RichTextFeature.All - RichTextFeature.Quote
 ```
 
 ## HTML

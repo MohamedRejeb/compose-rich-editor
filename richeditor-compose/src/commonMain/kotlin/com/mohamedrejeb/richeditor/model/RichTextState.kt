@@ -7264,9 +7264,8 @@ public class RichTextState internal constructor(
     /**
      * Replaces the editor content with [document]. Undo history is cleared, matching [setHtml].
      *
-     * The editor has no form for tables, formulas, dividers, quotes and unknown blocks yet and
-     * loads them as plain paragraphs, so [toRichTextDocument] does not give
-     * them back. Keep [document] when it has such content.
+     * The editor has no form for tables, formulas, dividers and unknown blocks yet and loads
+     * them as plain paragraphs, so [toRichTextDocument] does not give them back. Keep [document] when it has such content.
      *
      * @param document The [RichTextDocument] to load.
      * @param selection The selection to apply after the load, coerced into the new text bounds.

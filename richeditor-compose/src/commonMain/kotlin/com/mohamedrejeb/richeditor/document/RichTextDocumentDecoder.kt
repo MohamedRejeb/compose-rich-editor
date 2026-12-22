@@ -20,6 +20,9 @@ import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import com.mohamedrejeb.richeditor.paragraph.type.ListStyleTypeKeywords
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedList
+import com.mohamedrejeb.richeditor.parser.utils.takeIfUsable
+import com.mohamedrejeb.richeditor.parser.utils.usableLineHeightOrUnspecified
+import com.mohamedrejeb.richeditor.parser.utils.withUsableValues
 import com.mohamedrejeb.richeditor.utils.InlineContentPlaceholder
 import com.mohamedrejeb.richeditor.utils.customMerge
 
@@ -39,8 +42,8 @@ internal object RichTextDocumentDecoder {
         paragraph.paragraphStyle = ParagraphStyle(
             textAlign = block.textAlign,
             textDirection = block.textDirection,
-            lineHeight = block.lineHeight,
-            textIndent = block.textIndent,
+            lineHeight = block.lineHeight.usableLineHeightOrUnspecified(),
+            textIndent = block.textIndent?.takeIfUsable(),
         )
         paragraph.isFromLineBreak = block.isLineBreak
         val type = block.type
@@ -139,7 +142,7 @@ internal object RichTextDocumentDecoder {
         if (decorations.isNotEmpty()) {
             style = style.copy(textDecoration = TextDecoration.combine(decorations))
         }
-        return style
+        return style.withUsableValues()
     }
 
     /** Precedence when several rich-span marks cover one segment: Image, Token, Link, CodeSpan, Custom. */

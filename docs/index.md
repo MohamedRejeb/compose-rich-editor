@@ -1,43 +1,45 @@
-[![Kotlin](https://img.shields.io/badge/kotlin-2.4.10-blue.svg?logo=kotlin)](http://kotlinlang.org)
-[![Compose](https://img.shields.io/badge/compose-1.11.1-blue.svg?logo=jetpackcompose)](https://www.jetbrains.com/lp/compose-multiplatform)
-[![MohamedRejeb](https://raw.githubusercontent.com/MohamedRejeb/MohamedRejeb/main/badges/mohamedrejeb.svg)](https://github.com/MohamedRejeb)
+# Compose Rich Editor
+
+A rich text editor for Jetpack Compose and Compose Multiplatform, on Android, iOS, desktop and the web.
+
+[![Kotlin](https://img.shields.io/badge/kotlin-2.4.20-blue.svg?logo=kotlin)](http://kotlinlang.org)
+[![Compose](https://img.shields.io/badge/compose-1.12.1-blue.svg?logo=jetpackcompose)](https://www.jetbrains.com/lp/compose-multiplatform)
 [![Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-green.svg)](https://opensource.org/licenses/Apache-2.0)
-[![API](https://img.shields.io/badge/API-23%2B-brightgreen.svg?style=flat)](https://android-arsenal.com/api?level=23)
-[![Maven Central](https://img.shields.io/badge/Maven%20Central-1.3.0-blue)](https://search.maven.org/search?q=g:%22com.mohamedrejeb.richeditor%22%20AND%20a:%22richeditor-compose%22)
+[![Maven Central](https://img.shields.io/maven-central/v/com.mohamedrejeb.richeditor/richeditor-compose)](https://search.maven.org/search?q=g:%22com.mohamedrejeb.richeditor%22%20AND%20a:%22richeditor-compose%22)
 
-![Compose Rich Editor](images/logo-large-light.svg#only-light)
-![Compose Rich Editor](images/logo-large-dark.svg#only-dark)
+![Compose Rich Editor: an editor with a toolbar, a heading, a mention, an automatic link, a list and a code block](images/cover-light.png#only-light)
+![Compose Rich Editor: an editor with a toolbar, a heading, a mention, an automatic link, a list and a code block](images/cover-dark.png#only-dark)
 
-A rich text editor library for both Jetpack Compose and Compose Multiplatform, fully customizable and supports the common rich text editor features
+You keep the document in a `RichTextState` and show it in an editor or a read-only view. Your toolbar calls the state to format text, and the state tells the toolbar what the selection looks like. The same state loads and saves HTML, Markdown and JSON.
 
-- **Multiplatform**: Compose Rich Editor supports Compose Multiplatform (Android, iOS, Desktop, Web).
-- **Easy to use**: Compose Rich Editor's API leverages Kotlin's language features for simplicity and minimal boilerplate.
-- **WYSIWYG**: Compose Rich Editor is a WYSIWYG editor that supports the most common text styling features.
+## Features
 
-## Screenshots
+- **One state, any editor**: edit with `RichTextEditor`, `OutlinedRichTextEditor` or the undecorated `BasicRichTextEditor`, all built on the state-based `BasicTextField`, and show the result read-only with `RichText`. See [RichTextState](rich_text_state.md).
+- **Text and paragraphs**: bold, italic, underline, strikethrough, colours, alignment, [headings](headings.md) H1 to H6, and [numbered and bulleted lists](ordered_unordered_lists.md) with your own markers and indents.
+- **[Code blocks](code_blocks.md)**: syntax highlighting for 16 languages, with colours, shapes and tokenizers you can replace. The read-only `RichText` can also show a copy button and scroll long lines sideways.
+- **[Links](links.md)**: add, edit and remove links. A URL you type or paste becomes a link on its own.
+- **[Images](images.md)**: inline images loaded by an `ImageLoader` you choose, with Coil 3 support in `richeditor-compose-coil3`.
+- **Markdown shortcuts**: `- ` and `1. ` start a list as you type, and you can turn on `# ` for headings and `**bold**` style marks. See [Editor features](features.md).
+- **[Mentions and triggers](mentions_and_triggers.md)**: `@` mentions, `#` tags and `/` commands that become single tokens.
+- **[Highlights](highlights.md)**: draw marks such as search matches over the text without changing the document.
+- **Import and export**: [HTML](html_import_export.md) and [Markdown](markdown_import_export.md) in the core library, and lossless [JSON](json_import_export.md) in `richeditor-compose-json`.
+- **Undo and redo**: an edit history that includes formatting changes.
 
-### Slack Demo
-![Slack Demo](images/screenshot-01.png)
+![Four screens of the sample app: headings, code blocks, mentions and Markdown export](images/screenshots-light.png#only-light)
+![Four screens of the sample app: headings, code blocks, mentions and Markdown export](images/screenshots-dark.png#only-dark)
 
-### Html to Rich Text
-![Slack Demo](images/screenshot-02.png)
+These screens come from the [sample app](https://github.com/MohamedRejeb/compose-rich-editor/tree/main/sample). [Try it in your browser](https://compose-richeditor.netlify.app/).
 
-### Markdown to Rich Text
-![Slack Demo](images/screenshot-03.png)
+## Platform support
 
-## Download
-
-[![Maven Central](https://img.shields.io/badge/Maven%20Central-1.3.0-blue)](https://search.maven.org/search?q=g:%22com.mohamedrejeb.richeditor%22%20AND%20a:%22richeditor-compose%22)
-
-Compose Rich Editor is available on `mavenCentral()`.
-
-```kotlin
-implementation("com.mohamedrejeb.richeditor:richeditor-compose:1.3.0")
-```
+| Platform | Targets |
+|----------|---------|
+| Android  | API 23 and up |
+| iOS      | `iosArm64`, `iosSimulatorArm64` |
+| Desktop  | JVM 17 and up |
+| Web      | `js`, `wasmJs` |
 
 ## Compatibility
-
-[![Maven Central](https://img.shields.io/badge/Maven%20Central-1.3.0-blue)](https://search.maven.org/search?q=g:%22com.mohamedrejeb.richeditor%22%20AND%20a:%22richeditor-compose%22)
 
 | Kotlin version | Compose version | Compose Rich Editor version |
 |----------------|-----------------|-----------------------------|
@@ -45,272 +47,61 @@ implementation("com.mohamedrejeb.richeditor:richeditor-compose:1.3.0")
 | 2.4.10         | 1.12.0          | 1.2.1                       |
 | 2.4.10         | 1.11.1          | 1.1.0                       |
 | 2.4.0          | 1.11.1          | 1.0.0                       |
-| 2.3.21         | 1.10.3          | 1.0.0-rc14                  |
-| 2.1.21         | 1.8.2           | 1.0.0-rc13                  |
-| 2.1.10         | 1.7.3           | 1.0.0-rc11                  |
-| 2.0.21         | 1.7.0           | 1.0.0-rc10                  |
-| 2.0.20         | 1.6.11          | 1.0.0-rc09                  |
-| 2.0.10         | 1.6.11          | 1.0.0-rc06                  |
-| 2.0.0          | 1.6.10          | 1.0.0-rc05-k2               |
-| 1.9.24         | 1.6.10          | 1.0.0-rc05                  |
 
-## Quick Start
+## Quick start
 
-#### RichTextState
+Add the dependency to your module `build.gradle.kts` file (`commonMain` in a multiplatform project):
 
-Use `RichTextEditor` composable to create a rich text editor.
+```kotlin
+implementation("com.mohamedrejeb.richeditor:richeditor-compose:1.3.0")
+```
 
-The `RichTextEditor` composable requires a `RichTextState` to manage the editor's state.
-
-To create a `RichTextState`, use the `rememberRichTextState` function:
+Create a state and give it to an editor:
 
 ```kotlin
 val state = rememberRichTextState()
 
-RichTextEditor(
-    state = state,
-)
+RichTextEditor(state = state)
 ```
 
-#### Styling Spans
-
-To style spans, `RichTextState` provides `toggleSpanStyle` method:
+Format the selection from your toolbar, and read the current format to show which buttons are on:
 
 ```kotlin
-// Toggle a span style.
-richTextState.toggleSpanStyle(SpanStyle(fontWeight = FontWeight.Bold))
+state.toggleSpanStyle(SpanStyle(fontWeight = FontWeight.Bold))
+state.toggleUnorderedList()
+state.setHeadingStyle(HeadingStyle.H2)
+
+val isBold = state.currentSpanStyle.fontWeight == FontWeight.Bold
 ```
 
-To get the current span style of the selection, use `RichTextState.currentSpanStyle`:
+Load and save HTML or Markdown:
 
 ```kotlin
-// Get the current span style.
-val currentSpanStyle = richTextState.currentSpanStyle
-val isBold = currentSpanStyle.fontWeight = FontWeight.Bold
+state.setHtml("<p>Hello <b>world</b></p>")
+val markdown = state.toMarkdown()
 ```
 
-#### Styling Paragraphs
+## Next steps
 
-To style paragraphs, `RichTextState` provides `toggleParagraphStyle` method:
-
-```kotlin
-// Toggle a paragraph style.
-richTextState.toggleParagraphStyle(ParagraphStyle(textAlign = TextAlign.Center))
-```
-
-To get the current paragraph style of the selection, use `RichTextState.currentParagraphStyle`:
-
-```kotlin
-// Get the current paragraph style.
-val currentParagraphStyle = richTextState.currentParagraphStyle
-val isCentered = currentParagraphStyle.textAlign = TextAlign.Center
-```
-
-#### Add links
-
-To add links, `RichTextState` provides `addLink` method:
-
-```kotlin
-// Add link after selection.
-richTextState.addLink(
-    text = "Compose Rich Editor",
-    url = "https://github.com/MohamedRejeb/Compose-Rich-Editor"
-)
-```
-
-To get if the current selection is a link, use `RichTextState.isLink`:
-
-```kotlin
-// Get if the current selection is a link.
-val isLink = richTextState.isLink
-```
-
-By default, links will be opened by your platform's `UriHandler`, if however you want to
-handle the links on your own, you can override the composition local as such:
-
-```kotlin
-val myUriHandler by remember {
-    mutableStateOf(object : UriHandler {
-        override fun openUri(uri: String) {
-            // Handle the clicked link however you want
-        }
-    })
-}
-CompositionLocalProvider(LocalUriHandler provides myUriHandler) {
-    RichText(
-        state = richTextState,
-        modifier = Modifier.fillMaxWidth()
-    )
-}
-```
-
-#### Add Code Blocks
-
-To add code blocks, `RichTextState` provides `toggleCodeSpan` method:
-
-```kotlin
-// Toggle code span.
-richTextState.toggleCodeSpan()
-```
-
-To get if the current selection is a code block, use `RichTextState.isCodeSpan`:
-
-```kotlin
-// Get if the current selection is a code span.
-val isCodeSpan = richTextState.isCodeSpan
-```
-
-#### Ordered and Unordered Lists
-
-You can add ordered and unordered lists using `RichTextState`:
-
-```kotlin
-// Toggle ordered list.
-richTextState.toggleOrderedList()
-
-// Toggle unordered list.
-richTextState.toggleUnorderedList()
-```
-
-You can get if the current selection is an ordered or unordered list, using `RichTextState`:
-
-```kotlin
-// Get if the current selection is an ordered list.
-val isOrderedList = richTextState.isOrderedList
-
-// Get if the current selection is an unordered list.
-val isUnorderedList = richTextState.isUnorderedList
-```
-
-#### Headings
-
-To set the heading level for the current paragraph(s), use `RichTextState.setHeadingStyle`:
-
-```kotlin
-richTextState.setHeadingStyle(HeadingStyle.H2)
-
-// Back to a plain paragraph
-richTextState.setHeadingStyle(HeadingStyle.Normal)
-```
-
-To read the heading level of the paragraph at the caret, use `currentHeadingStyle`:
-
-```kotlin
-val isH1 = richTextState.currentHeadingStyle == HeadingStyle.H1
-```
-
-See [Headings](headings.md) for details.
-
-#### Images
-
-Inline images render through a pluggable `ImageLoader`. For network images, drop in the Coil3 integration:
-
-```kotlin
-implementation("com.mohamedrejeb.richeditor:richeditor-compose-coil3:1.3.0")
-```
-
-```kotlin
-CompositionLocalProvider(LocalImageLoader provides Coil3ImageLoader) {
-    RichText(state = richTextState)
-}
-```
-
-Images are inserted via `setHtml` (or `setMarkdown`) and round-trip through `<img>` tags. See [Images](images.md) for details, including custom loaders and container-width clamping.
-
-#### Mentions, Hashtags, and Slash Commands
-
-Register triggers on the state and drop in a `TriggerSuggestions` popup:
-
-```kotlin
-state.registerTrigger(
-    Trigger(id = "mention", char = '@')
-)
-
-Box {
-    OutlinedRichTextEditor(state = state)
-
-    TriggerSuggestions(
-        state = state,
-        triggerId = "mention",
-        suggestions = { query -> users.filter { it.handle.contains(query, ignoreCase = true) } },
-        onSelect = { user ->
-            RichSpanStyle.Token(triggerId = "mention", id = user.id, label = user.handle)
-        },
-        item = { user -> Text(user.handle) },
-    )
-}
-```
-
-See [Mentions & Triggers](mentions_and_triggers.md) for the full API, including `/commands`, `#hashtags`, token click/hover handlers, and HTML/Markdown round-trip.
-
-#### Customizing the rich text configuration
-
-Some of the rich text editor's features can be customized, such as the color of the links and the code blocks.
-
-```kotlin
-richTextState.config.linkColor = Color.Blue
-richTextState.config.linkTextDecoration = TextDecoration.Underline
-richTextState.config.codeSpanColor = Color.Yellow
-richTextState.config.codeSpanBackgroundColor = Color.Transparent
-richTextState.config.codeSpanStrokeColor = Color.LightGray
-```
-
-#### HTML import and export
-
-To convert HTML to `RichTextState`, use `RichTextState.setHtml` method:
-
-```kotlin
-val html = "<p><b>Compose Rich Editor</b></p>"
-richTextState.setHtml(html)
-```
-
-To insert HTML content at a specific position, use `RichTextState.insertHtml` method:
-
-```kotlin
-val html = "<b>inserted content</b>"
-richTextState.insertHtml(html, position = 5)
-```
-
-To convert `RichTextState` to HTML, use `RichTextState.toHtml` method:
-
-```kotlin
-val html = richTextState.toHtml()
-```
-
-#### Markdown import and export
-
-To convert Markdown to `RichTextState`, use `RichTextState.setMarkdown` method:
-
-```kotlin
-val markdown = "**Compose** *Rich* Editor"
-richTextState.setMarkdown(markdown)
-```
-
-To insert Markdown content at a specific position, use `RichTextState.insertMarkdown` method:
-
-```kotlin
-val markdown = "**inserted** *content*"
-richTextState.insertMarkdown(markdown, position = 5)
-```
-
-To convert `RichTextState` to Markdown, use `RichTextState.toMarkdown` method:
-
-```kotlin
-val markdown = richTextState.toMarkdown()
-```
+- [Getting started](getting_started.md) walks through styling text and paragraphs. [Links](links.md) and [lists](ordered_unordered_lists.md) have their own pages.
+- [Using a coding agent](coding_agents.md) adds a skill that teaches your agent this library.
+- [Upgrading to 1.3](upgrading_1_3.md) lists what changed since 1.2.
+- [The sample code](https://github.com/MohamedRejeb/compose-rich-editor/tree/main/sample/common/src/commonMain/kotlin/com/mohamedrejeb/richeditor/sample/common) has focused demos of most features.
 
 ## License
 
-    Copyright 2023 Mohamed Rejeb
+```markdown
+Copyright 2023 Mohamed Rejeb
 
-    Licensed under the Apache License, Version 2.0 (the "License");
-    you may not use this file except in compliance with the License.
-    You may obtain a copy of the License at
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
 
-       https://www.apache.org/licenses/LICENSE-2.0
+   http://www.apache.org/licenses/LICENSE-2.0
 
-    Unless required by applicable law or agreed to in writing, software
-    distributed under the License is distributed on an "AS IS" BASIS,
-    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-    See the License for the specific language governing permissions and
-    limitations under the License.
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```

@@ -32,6 +32,18 @@ when (val type = block.type) {
 }
 ```
 
+## Markdown
+
+`setMarkdown` and the `insertMarkdown` functions read at most 100 levels of nested quotes, list items, formatting and
+tags, as HTML import does. Deeper text, images and code are kept, without the formatting, links and list levels past the limit.
+Content that nests thousands of levels crashed before.
+
+Formatting with an `<img>`, `<hr>`, `<wbr>` or `<input>` in it now ends at its closing marker. In
+`<u>a <img src="b.png"> c</u> d`, `d` was underlined too. `<br/>` in a line now breaks it, like `<br>`.
+
+Export writes the spaces at the edges of underlined text inside `<u>`, where 1.3 moved them out, and import keeps all of
+them. Bold, italic and struck text still move them out, because Markdown reads no marker next to a space.
+
 ## JSON
 
 `CURRENT_JSON_SCHEMA_VERSION` is 3. A document that uses the new content is written as version 3,
@@ -46,6 +58,52 @@ throws an `IllegalArgumentException`. Use a kind with a namespace, such as `"app
 `"math"` mark in stored JSON or HTML no longer reaches your style: the editor drops it on load and
 keeps its text. Rename it before you load the content: `"k":"math"` marks that have `attrs` in JSON,
 and `data-richeditor-kind="math"` in HTML.
+
+## HTML
+
+`toHtml` writes the size of a heading inside a list item as an inline style and its weight as `<b>`,
+so it still looks like a heading when the HTML is loaded. In 1.3 it came back as plain text. The level itself is
+still not in the HTML. See [Headings](headings.md#html).
+
+## Sizes that cannot be drawn
+
+A negative line height or a huge font size in a document could crash the app, while loading or later in
+layout. `setHtml`, `setMarkdown`, `setJson`, `setRichTextDocument` and the functions that insert HTML or
+Markdown now ignore such a value:
+
+| Value | Ignored |
+| --- | --- |
+| Font size | below 0, or over 1000 sp, also when nested relative sizes multiply to it |
+| Line height | below 0, over 10 when relative (`em`, or without a unit), or over 1000 sp |
+| Letter spacing, text indent | over 1000 sp |
+| Shadow | offset or blur over 1000 pixels |
+| Baseline shift | over 10 times the font size |
+
+An ignored value is gone from the next `toHtml` or `toJson`, also when 1.3 could draw it, such as
+`line-height:16` where `16px` was meant. `rememberRichTextState` saves the content as HTML, so a size over a
+limit that your app sets itself is gone after a restore. Keep the original document if such a value
+matters to you.
+
+A very large image is [drawn smaller](images.md#very-large-images). Its size in the document does not change.
+
+## HTML
+
+- `toHtml` writes image sizes as whole pixels, leaves out an unknown size, and writes `alt`. `setHtml` also
+  reads sizes such as `600.0` and `600px`.
+- `setHtml` nests inline tags 100 deep. Deeper text and images are kept, deeper formatting is dropped. See
+  [Notes](html_import_export.md#notes).
+
+## Code blocks
+
+- Code is laid out left to right in every app. In a right to left app, the code block action is now in the
+  top right corner. A text direction set on a line of a code block no longer changes how it is drawn.
+- A block with `CodeBlockOverflow.Scroll` draws `highlights` and the styles set on its code.
+
+## Roman list numbers
+
+`OrderedListStyleType.LowerRoman` and `UpperRoman` write a number over 3999 as a decimal, `4000`, as
+browsers do. In 1.3 a number got one `M` per thousand, so a list could start with a marker of millions of
+characters.
 
 ## Undo
 

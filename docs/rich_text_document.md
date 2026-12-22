@@ -20,7 +20,7 @@ state.setRichTextDocument(document)
 state.setRichTextDocument(document, selection = TextRange(0, 5))
 ```
 
-`setRichTextDocument` clears undo history, matching `setHtml`. Without an explicit `selection` the caret moves to the end.
+`setRichTextDocument` clears undo history, matching `setHtml`. Without an explicit `selection` the caret moves to the end. Sizes that cannot be drawn, such as a font size over 1000 sp, are left out, with the [same limits as HTML](html_import_export.md).
 
 ## Structure
 

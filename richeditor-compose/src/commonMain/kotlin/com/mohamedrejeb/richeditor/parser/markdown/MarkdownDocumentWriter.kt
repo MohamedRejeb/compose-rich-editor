@@ -11,6 +11,8 @@ import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 import com.mohamedrejeb.richeditor.document.RichTextTable
 import com.mohamedrejeb.richeditor.document.RichTextTableCell
 import com.mohamedrejeb.richeditor.model.withRange
+import com.mohamedrejeb.richeditor.parser.markdown.MarkdownDocumentWriter.withoutCarriageReturns
+import com.mohamedrejeb.richeditor.parser.utils.MaxSpanDepth
 
 /** Writes a document as Markdown that [MarkdownDocumentReader] reads as the same document. */
 @OptIn(ExperimentalRichTextApi::class)
@@ -34,8 +36,9 @@ internal object MarkdownDocumentWriter {
     }
 
     private fun cell(cell: RichTextTableCell): String {
-        val lines = cell.text.split('\n')
-        val marks = marksByLine(lines, cell.spans)
+        val lines = cell.text.withoutCarriageReturns().split('\n')
+        // Before they are split, or a mark for every line on every line would be too many.
+        val marks = marksByLine(lines, MarkdownInlineWriter.writableMarks(cell.spans))
         val lastTagEnd = cell.text.lastIndexOf('>')
         val lastMath = maxOf(cell.text.lastIndexOf('$'), cell.spans.maxOfOrNull { if (it is RichTextSpanMark.Math) it.range.last else -1 } ?: -1)
         var start = 0
@@ -73,6 +76,9 @@ internal object MarkdownDocumentWriter {
         }
         return result
     }
+
+    /** Markdown reads a carriage return alone as a line end. The text stays as long as it is, so that the marks still fit. */
+    fun String.withoutCarriageReturns(): String = replace('\r', ' ')
 
     /** The lines of the formula [latex] on lines of its own. */
     fun formulaLines(latex: String): List<String> {
@@ -137,7 +143,7 @@ private class MarkdownBlockWriter(private val blocks: List<RichTextBlock>) {
     private val RichTextBlock.isText get() = type is RichTextBlockType.Paragraph || type is RichTextBlockType.ListItem
 
     /** How many items the block is in. An item is not in itself. */
-    private val RichTextBlock.depthInLists get() = (type as? RichTextBlockType.ListItem)?.indent ?: listDepth
+    private val RichTextBlock.depthInLists get() = minOf((type as? RichTextBlockType.ListItem)?.indent ?: listDepth, MaxListDepth)
 
     private fun RichTextBlock.isIn(first: RichTextBlock, listDepth: Int): Boolean =
         this.listDepth == listDepth && quote?.depth == first.quote?.depth && quote?.alert == first.quote?.alert &&
@@ -259,7 +265,7 @@ private class MarkdownBlockWriter(private val blocks: List<RichTextBlock>) {
             is RichTextBlockType.Math -> MarkdownDocumentWriter.formulaLines(type.latex)
             is RichTextBlockType.Divider -> listOf("---")
             is RichTextBlockType.CodeBlock -> {
-                val lines = group.flatMap { it.text.split('\n') }
+                val lines = group.flatMap { it.text.lines() }
                 val fence = fenceFor(lines.joinToString("\n"))
                 // A document can have any text here, and a line end or a backtick would end the first line or the fence.
                 val language = type.language.orEmpty().takeWhile { it != '\n' && it != '\r' && it != '`' }
@@ -285,8 +291,8 @@ private class MarkdownBlockWriter(private val blocks: List<RichTextBlock>) {
         val isInOneLine = block.headingLevel > 0
         val lines = group.asReversed().map { line ->
             MarkdownInlineWriter.write(
-                text = line.text.replace('\n', ' '),
-                marks = line.spans,
+                text = line.text.withoutCarriageReturns().replace('\n', ' '),
+                marks = MarkdownInlineWriter.writableMarks(line.spans),
                 isHeading = line.headingLevel > 0,
                 isListItem = isItem,
                 hasTagEndBelow = hasTagEndBelow,
@@ -312,5 +318,8 @@ private class MarkdownBlockWriter(private val blocks: List<RichTextBlock>) {
         // CommonMark reads at most nine digits.
         const val MaxListNumber = 999_999_999
         const val MaxQuoteDepth = 100
+
+        // Import reads no more, and each line starts with the spaces of all of them.
+        const val MaxListDepth = MaxSpanDepth - 1
     }
 }

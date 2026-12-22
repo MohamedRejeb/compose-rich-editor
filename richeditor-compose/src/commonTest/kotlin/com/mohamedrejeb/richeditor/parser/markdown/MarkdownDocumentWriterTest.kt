@@ -92,4 +92,47 @@ class MarkdownDocumentWriterTest {
 
         assertTrue(written(RichTextBlock("a".repeat(2 * count + 2), spans = marks)).length < 3 * count)
     }
+
+    @Test
+    fun `images and mentions and formulas in each other keep the outer one`() {
+        val count = 5_000
+        listOf<(IntRange) -> RichTextSpanMark>(
+            { RichTextSpanMark.Token(it, trigger = "t", id = "x", label = "y") },
+            { RichTextSpanMark.Math(it) },
+            { RichTextSpanMark.Image(it, url = "u") },
+        ).forEach { mark ->
+            val marks = List(count) { mark(it..2 * count - it) }
+            val outer = written(RichTextBlock("a".repeat(2 * count + 1), spans = marks.take(1)))
+
+            assertEquals(outer, written(RichTextBlock("a".repeat(2 * count + 1), spans = marks)))
+        }
+    }
+
+    @Test
+    fun `many marks over many lines of a cell are joined before the lines are split`() {
+        val count = 10_000
+        val cell = RichTextTableCell("a\n".repeat(count) + "a", List(count) { RichTextSpanMark.Bold(0..2 * count) })
+        val lines = MarkdownDocumentWriter.tableLines(RichTextTable(header = listOf(cell), rows = emptyList(), columnAlignments = emptyList()))
+
+        assertEquals("| " + List(count + 1) { "**a**" }.joinToString("<br>") + " |", lines.first())
+    }
+
+    @Test
+    fun `lists deeper than import reads do not get wider lines`() {
+        val lines = written(*Array(3_000) { item("a", indent = it) }).lines()
+
+        assertTrue(lines.maxOf { it.length } < 500)
+    }
+
+    @Test
+    fun `a carriage return cannot end a line`() {
+        val table = RichTextTable(
+            header = listOf(RichTextTableCell("a\r\r# b"), RichTextTableCell("c\r\nd")),
+            rows = emptyList(),
+            columnAlignments = emptyList(),
+        )
+
+        assertTrue('\r' !in MarkdownDocumentWriter.tableLines(table).joinToString())
+        assertTrue('\r' !in written(RichTextBlock("a\r# b"), RichTextBlock("c\rd", type = RichTextBlockType.CodeBlock())))
+    }
 }

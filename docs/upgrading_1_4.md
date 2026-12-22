@@ -70,7 +70,7 @@ A single `*` behind a space no longer closes italics when text follows it direct
 `*` and `~` in code, link addresses and plain text such as `cp ~/a ~/b` stay where they are, where 1.3 moved them.
 
 Export writes the markers of a style once when a span and a span inside it both have it, or two spans in a row: `**abc**`, where 1.3
-wrote `**a**b**c**`. Code with bold text in it is code all over, `` `a`**`b`** ``, where 1.3
+wrote `**a**b**c**`. Text of normal weight inside a bold span is not bold: `**a**b**c**`, where 1.3 wrote `**abc**`. Code with bold text in it is code all over, `` `a`**`b`** ``, where 1.3
 wrote `` `a`**b** ``. A `*`, `_`, `~` or `!` next to text in another color or size is only escaped where it has to be. Code with backticks in it is written between more of them, and import reads such code without its outer backticks. Below a `<br>` line,
 a `<` that could start a tag is written as `&lt;`.
 

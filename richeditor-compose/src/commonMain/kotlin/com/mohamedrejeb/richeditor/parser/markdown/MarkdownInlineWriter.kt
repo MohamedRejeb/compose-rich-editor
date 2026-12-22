@@ -25,7 +25,8 @@ internal object MarkdownInlineWriter {
     /**
      * The marks that Markdown can write. The others would only cut the text in pieces.
      *
-     * No two of the same kind overlap, so however many there are, they nest only a few levels deep.
+     * No two of the same kind overlap, and no two of images, tokens and formulas. So however many there are, they nest
+     * only a few levels deep, and a character is in only a few of them.
      */
     fun writableMarks(marks: List<RichTextSpanMark>): List<RichTextSpanMark> {
         val bold = mutableListOf<IntRange>()
@@ -34,6 +35,7 @@ internal object MarkdownInlineWriter {
         val strikethrough = mutableListOf<IntRange>()
         val code = mutableListOf<IntRange>()
         val links = mutableListOf<RichTextSpanMark.Link>()
+        val atoms = mutableListOf<RichTextSpanMark>()
         val writable = mutableListOf<RichTextSpanMark>()
         marks.fastForEach { mark ->
             when (mark) {
@@ -45,8 +47,8 @@ internal object MarkdownInlineWriter {
                 is RichTextSpanMark.Strikethrough -> strikethrough += mark.range
                 is RichTextSpanMark.CodeSpan -> code += mark.range
                 is RichTextSpanMark.Link -> links += mark
-                is RichTextSpanMark.Math -> writable += RichTextSpanMark.Custom(mark.range, FormulaStyle)
-                is RichTextSpanMark.Image, is RichTextSpanMark.Token -> writable += mark
+                is RichTextSpanMark.Math -> atoms += RichTextSpanMark.Custom(mark.range, FormulaStyle)
+                is RichTextSpanMark.Image, is RichTextSpanMark.Token -> atoms += mark
                 else -> Unit
             }
         }
@@ -55,9 +57,16 @@ internal object MarkdownInlineWriter {
         underline.joined().mapTo(writable) { RichTextSpanMark.Underline(it) }
         strikethrough.joined().mapTo(writable) { RichTextSpanMark.Strikethrough(it) }
         code.joined().mapTo(writable) { RichTextSpanMark.CodeSpan(it) }
+        // Half of one of these means nothing, so what overlaps the one before is left out.
+        var atomEnd = -1
+        atoms.sortedWith(outerFirst).fastForEach { atom ->
+            if (atom.range.isEmpty() || atom.range.first <= atomEnd) return@fastForEach
+            writable += atom
+            atomEnd = atom.range.last
+        }
         // Markdown has no link in a link. The outer one stays, and another one starts behind it.
         var linkEnd = -1
-        links.sortedWith(compareBy({ it.range.first }, { -it.range.last })).fastForEach { link ->
+        links.sortedWith(outerFirst).fastForEach { link ->
             val start = maxOf(link.range.first, linkEnd + 1)
             if (start > link.range.last) return@fastForEach
             writable += link.withRange(start..link.range.last)
@@ -65,6 +74,8 @@ internal object MarkdownInlineWriter {
         }
         return writable
     }
+
+    private val outerFirst = compareBy<RichTextSpanMark>({ it.range.first }, { -it.range.last })
 
     /** The ranges in order, with those that touch or overlap as one. */
     private fun List<IntRange>.joined(): List<IntRange> {
@@ -81,7 +92,7 @@ internal object MarkdownInlineWriter {
     }
 
     /**
-     * Writes a [text] with its [marks].
+     * Writes a [text] with its [marks], which have to come from [writableMarks].
      *
      * @param startsLine the text is at the start of its line, where it could be read as the start of a block.
      * @param readsMath the Markdown is for a reader of formulas, so what only looks like one is escaped.
@@ -98,13 +109,13 @@ internal object MarkdownInlineWriter {
         isBelowBreak: Boolean = false,
         isAboveBreak: Boolean = false,
     ): String = write(
-        spans = RichTextDocumentDecoder.nestedSpans(text, writableMarks(marks)),
+        spans = RichTextDocumentDecoder.nestedSpans(text, marks),
         isHeading = isHeading,
         isListItem = isListItem,
         startsLine = startsLine,
         hasTagEndBelow = hasTagEndBelow,
         readsMath = readsMath,
-        hasMathBelow = hasMathBelow || marks.any { it is RichTextSpanMark.Math },
+        hasMathBelow = hasMathBelow || marks.any { it is RichTextSpanMark.Custom },
         isBelowBreak = isBelowBreak,
         isAboveBreak = isAboveBreak,
     )

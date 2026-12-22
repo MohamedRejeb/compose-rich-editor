@@ -126,17 +126,18 @@ jobs:
     steps:
       - name: Open, update or close the issue
         run: |
-          issue=$(gh issue list --state open --author 'app/github-actions' --limit 100 --json number,title \
-            --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')
+          issues=$(gh api "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
+            --jq '.[] | select(.title == env.TITLE) | .number')
           if [ "$PASSED" = true ]; then
-            if [ -n "$issue" ]; then
+            for issue in $issues; do
               gh issue close "$issue" --comment "Passing again at $GITHUB_SHA: $RUN_URL"
-            fi
+            done
             exit 0
           fi
           body="$GITHUB_SHA failed ($RESULTS): $RUN_URL
 
           Pull requests do not run these platforms, so the cause is a merge since the last run that passed. Fix or revert it before merging anything else."
+          issue=$(head -n 1 <<< "$issues")
           if [ -n "$issue" ]; then
             gh issue comment "$issue" --body "$body"
           else

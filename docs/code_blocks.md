@@ -101,7 +101,7 @@ RichText(
 
 ### Copy button
 
-A read-only `RichText` can draw an action at the top end corner of each code block. Pass
+A read-only `RichText` can draw an action at the top right corner of each code block. Pass
 `CodeBlockCopyButton` to get a button that copies the block's code exactly, line ends and
 indentation included:
 
@@ -248,7 +248,7 @@ BasicCodeText(
 | `code` | `String` | required | The code to show |
 | `language` | `CodeLanguage?` | required | The language to colour by, or null to draw the code plain |
 | `modifier` | `Modifier` | `Modifier` | Background, padding and shape come from here |
-| `style` | `TextStyle` | `TextStyle.Default` | The text style of the code. The font is monospace unless the style names one |
+| `style` | `TextStyle` | `TextStyle.Default` | The text style of the code. The font is monospace and the direction left to right, unless the style names another |
 | `colors` | `CodeBlockColors` | `CodeBlockColors.Default` | The style of each kind of token |
 | `softWrap` | `Boolean` | `false` | When false, a long line scrolls sideways instead of wrapping |
 | `onTextLayout` | `(TextLayoutResult) -> Unit` | `{}` | Called when the text is laid out |
@@ -319,6 +319,12 @@ Tokenizing is linear in the length of the code and never throws, whatever the in
 `CodeLanguage.fromFileName` takes a file name or path. Both return null for a language the
 library does not know. A code block with an unknown language is drawn as plain code and keeps
 its language tag on export.
+
+## Right To Left Apps
+
+Code is laid out left to right in every language: its lines start at the left edge, scroll from
+there, and the action sits at the top right corner. The text around a code block follows the
+layout direction as usual.
 
 ## Limitations
 

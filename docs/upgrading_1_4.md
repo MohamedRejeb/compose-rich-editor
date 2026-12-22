@@ -57,7 +57,8 @@ Markdown now ignore such a value:
 | --- | --- |
 | Font size | below 0, or over 1000 sp, also when nested relative sizes multiply to it |
 | Line height | below 0, over 10 when relative (`em`, or without a unit), or over 1000 sp |
-| Letter spacing, text indent, shadow | over 1000 sp |
+| Letter spacing, text indent | over 1000 sp |
+| Shadow | offset or blur over 1000 pixels |
 | Baseline shift | over 10 times the font size |
 
 An ignored value is gone from the next `toHtml` or `toJson`, also when 1.3 could draw it, such as
@@ -66,6 +67,12 @@ limit that your app sets itself is gone after a restore. Keep the original docum
 matters to you.
 
 A very large image is [drawn smaller](images.md#very-large-images). Its size in the document does not change.
+
+## Roman list numbers
+
+`OrderedListStyleType.LowerRoman` and `UpperRoman` write a number over 3999 as a decimal, `4000`, as
+browsers do. In 1.3 a number got one `M` per thousand, so a list could start with a marker of millions of
+characters.
 
 ## Undo
 

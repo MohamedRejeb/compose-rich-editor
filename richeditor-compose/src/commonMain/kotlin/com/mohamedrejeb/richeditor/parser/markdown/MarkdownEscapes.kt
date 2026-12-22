@@ -1,0 +1,248 @@
+package com.mohamedrejeb.richeditor.parser.markdown
+
+import com.mohamedrejeb.ksoup.entities.KsoupEntities
+
+/** The characters a backslash can escape in Markdown. */
+private const val Punctuation = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
+
+private const val LongestEntityName = 32
+
+/** Reads the escapes and entities in Markdown text: `\*` is `*` and `&amp;` is `&`. */
+internal fun unescapeMarkdown(text: String): String {
+    if ('\\' !in text && '&' !in text) return text
+
+    return buildString(text.length) {
+        var index = 0
+        while (index < text.length) {
+            val char = text[index]
+            val next = text.getOrNull(index + 1)
+            if (char == '\\' && next != null && next in Punctuation) {
+                append(next)
+                index += 2
+                continue
+            }
+            val entity = if (char == '&') text.entityAt(index) else null
+            if (entity != null) {
+                append(KsoupEntities.decodeHtml(entity))
+                index += entity.length
+            } else {
+                append(char)
+                index++
+            }
+        }
+    }
+}
+
+/** The entity that starts at [start], such as `&amp;` or `&#38;`, or null when there is none. */
+private fun String.entityAt(start: Int): String? {
+    var end = start + 1
+    val last = minOf(length - 1, start + 1 + LongestEntityName)
+    while (end <= last && (this[end].isAsciiLetterOrDigit() || (this[end] == '#' && end == start + 1))) end++
+    if (end > last || this[end] != ';' || end < start + 3) return null
+
+    val entity = substring(start, end + 1)
+    val decoded = KsoupEntities.decodeHtml(entity)
+    // An unknown name can start with a known one: `&notit;` reads as `¬it;`.
+    return entity.takeIf { decoded != entity && decoded.length <= 2 }
+}
+
+private fun Char.isAsciiLetterOrDigit(): Boolean =
+    this in 'a'..'z' || this in 'A'..'Z' || this in '0'..'9'
+
+/** Escapes the backslashes and entities in a link destination. */
+internal fun escapeMarkdownDestination(url: String): String {
+    if ('\\' !in url && '&' !in url) return url
+
+    return buildString(url.length) {
+        url.forEachIndexed { index, char ->
+            if (
+                (char == '\\' && url.getOrNull(index + 1)?.let { it in Punctuation } != false) ||
+                (char == '&' && url.entityAt(index) != null)
+            ) append('\\')
+            append(char)
+        }
+    }
+}
+
+/**
+ * Escapes the text of one paragraph where Markdown would read it as syntax, and only there, so that
+ * `2 * 3`, `snake_case` and `cp ~/a ~/b` stay readable.
+ *
+ * The text is given piece by piece, in order, because each span writes its own part of it.
+ *
+ * @param text the plain text of the whole paragraph.
+ */
+internal class MarkdownTextEscaper(
+    private val text: String,
+    isHeading: Boolean = false,
+    isListItem: Boolean = false,
+) {
+    /** The character that would start a block, such as the `#` in `# title`, or -1. */
+    private val blockMarker = if (isHeading) headingQuoteIndex() else blockMarkerIndex(isListItem)
+
+    /** The start of the run of `#` that would close the heading, or -1. */
+    private val closingHeadingMarker = if (isHeading) closingHeadingMarkerIndex() else -1
+
+    /** The last `$` that could end a formula, or -1. */
+    private val lastMathEnd = text.indices.lastOrNull { it > 0 && text[it] == '$' && text[it - 1] != ' ' } ?: -1
+
+    private var position = 0
+
+    /** Passes over text that is written in another way. */
+    fun skip(length: Int) {
+        position += length
+    }
+
+    /**
+     * Escapes the next [length] characters.
+     *
+     * @param isLineStart nothing is written in front of this piece on its line.
+     * @param escapeBrackets the piece is a link label whose brackets do not pair up.
+     */
+    fun escapeNext(length: Int, isLineStart: Boolean, escapeBrackets: Boolean = false): String {
+        val start = position
+        val end = start + length
+        position = end
+
+        return buildString(length) {
+            var index = start
+            while (index < end) {
+                val urlEnd = urlEnd(index, start, end)
+                if (urlEnd > index) {
+                    append(text, index, urlEnd)
+                    index = urlEnd
+                    continue
+                }
+
+                val char = text[index]
+                var runEnd = index + 1
+                if (char == '*' || char == '_' || char == '~')
+                    while (runEnd < end && text[runEnd] == char) runEnd++
+
+                val isEscaped = when (char) {
+                    '`' -> true
+                    '*', '_', '~' -> (char == '~' && index == blockMarker) || isFormatting(index, runEnd, start, end)
+                    '\\' -> index + 1 >= end || text[index + 1] in Punctuation
+                    '&' -> text.entityAt(index) != null
+                    '<' -> text.getOrNull(index + 1)?.let { it.isAsciiLetterOrDigit() || it in "/!?" } == true
+                    // A link can follow this piece, and `![` starts an image.
+                    '!' -> index + 1 < text.length && (index + 1 == end || text[index + 1] == '[')
+                    '$' -> index < lastMathEnd && text[index + 1] != ' '
+                    '[' -> escapeBrackets
+                    ']' -> escapeBrackets || text.getOrNull(index + 1) == '('
+                    else -> false
+                }
+                for (i in index until runEnd) {
+                    if (isEscaped || (i == blockMarker && isLineStart) || i == closingHeadingMarker) append('\\')
+                    append(text[i])
+                }
+                index = runEnd
+            }
+        }
+    }
+
+    /** Whether the run of `*`, `_` or `~` could open or close formatting. */
+    private fun isFormatting(runStart: Int, runEnd: Int, start: Int, end: Int): Boolean {
+        val marker = text[runStart]
+        if (marker == '~' && runEnd - runStart == 1) return false
+
+        // Other markers can stand at the edges of a piece, so only the edges of the paragraph are safe.
+        val before = if (runStart > start) text[runStart - 1] else if (runStart == 0) ' ' else '*'
+        val after = if (runEnd < end) text[runEnd] else if (runEnd == text.length) ' ' else '*'
+        return when {
+            before.isWhitespace() && after.isWhitespace() -> false
+            marker == '_' -> !before.isLetterOrDigit() || !after.isLetterOrDigit()
+            else -> true
+        }
+    }
+
+    /** Where the web address that starts at [index] ends, or [index]. Escapes are not read inside one. */
+    private fun urlEnd(index: Int, start: Int, end: Int): Int {
+        if (text[index].lowercaseChar() !in "hfw") return index
+        if (index > start && text[index - 1].isLetterOrDigit()) return index
+        if (UrlStarts.none { text.startsWith(it, index, ignoreCase = true) }) return index
+        var urlEnd = index
+        while (urlEnd < end && !text[urlEnd].isWhitespace() && text[urlEnd] != '<') urlEnd++
+        return urlEnd
+    }
+
+    /** The parser drops a `>` at the start of a heading. */
+    private fun headingQuoteIndex(): Int = text.indexOfFirst { it != ' ' }.takeIf { it >= 0 && text[it] == '>' } ?: -1
+
+    private fun blockMarkerIndex(isListItem: Boolean): Int {
+        val start = text.indexOfFirst { it != ' ' }
+        if (start < 0) return -1
+
+        fun endsAt(index: Int) = text.getOrNull(index)?.isWhitespace() != false
+        fun runEnd(isInRun: (Char) -> Boolean): Int {
+            var end = start
+            while (end < text.length && isInRun(text[end])) end++
+            return end
+        }
+
+        // The line below the header of a table, such as `-|-`.
+        if ((start until text.length).all { text[it] in "-|: " } && '-' in text) return start
+
+        val char = text[start]
+        val isBlock = when (char) {
+            '>' -> true
+            '#' -> runEnd { it == '#' }.let { it - start <= 6 && endsAt(it) }
+            '-', '+', '*' -> endsAt(start + 1) || isRule(start)
+            // The label of a link definition can start on the line above.
+            ']' -> text.getOrNull(start + 1) == ':'
+            '=', '_' -> isRule(start)
+            '~' -> runEnd { it == '~' } - start >= 3
+            '[' -> {
+                val close = text.indexOf(']', start)
+                close > 0 && (
+                    text.getOrNull(close + 1) == ':' ||
+                        (isListItem && close == start + 2 && text[start + 1] in " xX")
+                    )
+            }
+            in '0'..'9' -> {
+                val end = runEnd { it in '0'..'9' }
+                // The parser also reads `1.[ ]` as a list item.
+                val isNumber = end - start <= 9 && (text.getOrNull(end) == '.' || text.getOrNull(end) == ')') &&
+                    (endsAt(end + 1) || text.getOrNull(end + 1) == '[')
+                // The digit cannot be escaped, the character after it can.
+                return if (isNumber) end else -1
+            }
+            else -> false
+        }
+        return if (isBlock) start else -1
+    }
+
+    /** Whether the text is only a line, such as `---` or `* * *`. */
+    private fun isRule(start: Int): Boolean =
+        (start until text.length).all { text[it] == text[start] || text[it].isWhitespace() }
+
+    private fun closingHeadingMarkerIndex(): Int {
+        val end = text.trimEnd().length
+        var start = end
+        while (start > 0 && text[start - 1] == '#') start--
+        return if (start < end && (start == 0 || text[start - 1].isWhitespace())) start else -1
+    }
+
+    private companion object {
+        val UrlStarts = listOf("http://", "https://", "ftp://", "www.")
+    }
+}
+
+/** Whether the brackets in a link label have to be escaped for the label to end where it should. */
+internal fun hasUnsafeBrackets(label: String): Boolean {
+    var depth = 0
+    label.forEachIndexed { index, char ->
+        if (char == '[') depth++
+        if (char == ']') depth--
+        if (depth < 0 || (char == ']' && label.getOrNull(index + 1) == '(')) return true
+    }
+    return depth != 0
+}
+
+/** Escapes a whole link label, such as the alt text of an image. */
+internal fun escapeMarkdownLabel(label: String): String =
+    MarkdownTextEscaper(label).escapeNext(
+        length = label.length,
+        isLineStart = false,
+        escapeBrackets = hasUnsafeBrackets(label),
+    )

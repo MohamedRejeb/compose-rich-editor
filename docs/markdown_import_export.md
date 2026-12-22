@@ -57,6 +57,14 @@ The following Markdown syntax elements are supported:
 - `` `code` `` - Code spans
 - Fenced code with a language after the opening fence - Code blocks (see [Code Blocks](code_blocks.md))
 
+### Escapes and entities
+- `\*`, `\_`, `\#` and so on - The character itself, not formatting
+- `&amp;`, `&lt;`, `&#42;` and other HTML entities - The character they stand for
+
+Export escapes text that Markdown would read as formatting, and nothing else: the text `*a*` is written as `\*a\*`, while
+`2 * 3` and `snake_case` stay as they are. So Markdown that a user types into the editor as text comes back as text.
+To turn typed Markdown into formatting, pass the text itself to `setMarkdown` instead of the output of `toMarkdown()`.
+
 ### Headings
 - `# Title` through `###### Title` - ATX headings H1..H6 (see [Headings](headings.md))
 

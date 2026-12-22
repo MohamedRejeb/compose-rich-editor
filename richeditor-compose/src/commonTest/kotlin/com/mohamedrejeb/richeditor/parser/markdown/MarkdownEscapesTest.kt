@@ -1,0 +1,191 @@
+package com.mohamedrejeb.richeditor.parser.markdown
+
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontWeight
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.model.HeadingStyle
+import com.mohamedrejeb.richeditor.model.RichSpan
+import com.mohamedrejeb.richeditor.model.RichSpanStyle
+import com.mohamedrejeb.richeditor.model.RichTextState
+import com.mohamedrejeb.richeditor.paragraph.RichParagraph
+import com.mohamedrejeb.richeditor.paragraph.type.DefaultParagraph
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * Escapes and entities were shown as they are written: `\*` with its backslash, `&amp;` as `&amp;`.
+ * Reading them needs export to write them, or the text `*a*` would come back in italics.
+ */
+@OptIn(ExperimentalRichTextApi::class)
+class MarkdownEscapesTest {
+
+    private fun imported(markdown: String) = RichTextState().apply { setMarkdown(markdown) }
+
+    private fun textOf(markdown: String) = imported(markdown).annotatedString.text
+
+    private fun exported(text: String) = RichTextState().apply { setText(text) }.toMarkdown()
+
+    private fun assertRoundTrip(text: String, markdown: String) {
+        assertEquals(markdown, exported(text))
+        assertEquals(text, textOf(markdown))
+        assertTrue(imported(markdown).richParagraphList.single().type is DefaultParagraph)
+    }
+
+    @Test
+    fun `an escaped character is shown without its backslash`() {
+        assertEquals("*a* _b_ # [c](d) `e` ~~f~~", textOf("\\*a\\* \\_b\\_ \\# \\[c\\](d) \\`e\\` \\~\\~f\\~\\~"))
+        assertEquals("5*3", textOf("**5\\*3**"))
+        assertEquals("1. a", textOf("1\\. a"))
+        assertEquals("a*b", textOf("# a\\*b"))
+    }
+
+    @Test
+    fun `a backslash in front of anything else stays`() {
+        assertEquals("C:\\Users \\ a", textOf("C:\\Users \\ a"))
+        assertEquals("a\\b", textOf("a\\\\b"))
+    }
+
+    @Test
+    fun `entities are shown as their character`() {
+        assertEquals("a & b <c> \u00A9 *", textOf("a &amp; b &lt;c&gt; &copy; &#42;"))
+        assertEquals("&lt;", textOf("&amp;lt;"))
+    }
+
+    @Test
+    fun `what only looks like an entity stays`() {
+        assertEquals("AT&T &bogus; &copy &notit; a&b;", textOf("AT&T &bogus; &copy &notit; a&b;"))
+    }
+
+    @Test
+    fun `code keeps its escapes and entities`() {
+        assertEquals("\\* &amp;", textOf("`\\* &amp;`"))
+        assertEquals("`\\* &amp;`", imported("`\\* &amp;`").toMarkdown())
+        assertEquals("```\n\\* &amp;\n```", imported("```\n\\* &amp;\n```").toMarkdown())
+    }
+
+    @Test
+    fun `a formula keeps its backslashes`() {
+        assertEquals("a \\{x\\}\\_1 b", textOf("a $\\{x\\}\\_1$ b"))
+    }
+
+    @Test
+    fun `a lone underscore is not shown as an asterisk`() {
+        assertEquals("a _b", textOf("a _b"))
+    }
+
+    @Test
+    fun `text that is not read as syntax is exported as it is`() {
+        listOf(
+            "2 * 3 = 6", "snake_case", "cp ~/a ~/b", "a - b", "#tag", "1.5 a", "AT&T", "a < b > c", "[a] (b)", "f(x)[1]",
+            "C:\\Users", "https://x.y/a_b_?c=*d*", "Hi! (yes) \"no\" 'maybe'", "a = b", "-5", "a | b", "$5 and $6", "Hi!",
+        ).forEach { assertRoundTrip(it, it) }
+    }
+
+    @Test
+    fun `text that would be read as syntax is escaped`() {
+        assertRoundTrip("*a* **b**", "\\*a\\* \\*\\*b\\*\\*")
+        assertRoundTrip("_a_ __init__", "\\_a\\_ \\_\\_init\\_\\_")
+        assertRoundTrip("~~a~~ `b`", "\\~\\~a\\~\\~ \\`b\\`")
+        assertRoundTrip("[a](b)", "[a\\](b)")
+        assertRoundTrip("<u>a</u>", "\\<u>a\\</u>")
+        assertRoundTrip("&amp; \\*", "\\&amp; \\\\\\*")
+        assertRoundTrip("a\\", "a\\\\")
+        assertRoundTrip("![a]", "\\![a]")
+        assertRoundTrip("$5$", "\\$5$")
+    }
+
+    @Test
+    fun `text that would start a block is escaped`() {
+        assertRoundTrip("# a", "\\# a")
+        assertRoundTrip("- a", "\\- a")
+        assertRoundTrip("+ a", "\\+ a")
+        assertRoundTrip("* a", "\\* a")
+        assertRoundTrip("1. a", "1\\. a")
+        assertRoundTrip("2) a", "2\\) a")
+        assertRoundTrip("> a", "\\> a")
+        assertRoundTrip("---", "\\---")
+        assertRoundTrip("===", "\\===")
+        assertRoundTrip("[a]: b", "\\[a]: b")
+        assertRoundTrip("~~~ a", "\\~\\~\\~ a")
+        assertRoundTrip("|-|-|", "\\|-|-|")
+    }
+
+    @Test
+    fun `a number at the start of bold text is not escaped`() {
+        assertEquals("**1. a** b", imported("**1. a** b").toMarkdown())
+    }
+
+    @Test
+    fun `a heading keeps the number signs at its end`() {
+        val state = imported("# C \\#")
+
+        assertEquals("C #", state.annotatedString.text)
+        assertEquals("# C \\#", state.toMarkdown())
+        assertEquals(HeadingStyle.H1, state.richParagraphList.single().headingStyle)
+    }
+
+    @Test
+    fun `links and images keep their labels and addresses`() {
+        val link = "[a\\]b](https://x.y/?a=1\\&copy;=2)"
+        val style = imported(link).richParagraphList.single().children.single().richSpanStyle
+
+        assertEquals("https://x.y/?a=1&copy;=2", (style as RichSpanStyle.Link).url)
+        assertEquals("a]b", textOf(link))
+        assertEquals(link, imported(link).toMarkdown())
+        assertEquals("[[1]](https://x.y)", imported("[[1]](https://x.y)").toMarkdown())
+        assertEquals("![a\\_ &](https://x.y/z.png)", imported("![a\\_ &amp;](https://x.y/z.png)").toMarkdown())
+    }
+
+    @Test
+    fun `a marker next to formatted text is escaped`() {
+        val state = RichTextState(
+            initialRichParagraphList = listOf(
+                RichParagraph().also {
+                    it.children.add(RichSpan(text = "a *", paragraph = it))
+                    it.children.add(RichSpan(text = "b", paragraph = it, spanStyle = SpanStyle(fontWeight = FontWeight.Bold)))
+                    it.children.add(RichSpan(text = "* c", paragraph = it))
+                },
+            )
+        )
+
+        assertEquals("a \\***b**\\* c", state.toMarkdown())
+        assertEquals("a *b* c", textOf(state.toMarkdown()))
+    }
+
+    @Test
+    fun `an exclamation mark in front of a link does not make it an image`() {
+        val state = imported("Hi\\![a](https://x.y)")
+
+        assertEquals("Hi!a", state.annotatedString.text)
+        assertEquals("Hi\\![a](https://x.y)", state.toMarkdown())
+    }
+
+    @Test
+    fun `a box typed in a list item stays text`() {
+        assertEquals("- \\[ ] a", imported("- \\[ ] a").toMarkdown())
+    }
+
+    @Test
+    fun `any text survives export and import`() {
+        val parts = listOf(
+            "*", "**", "_", "__", "~", "~~", "`", "\\", "&", "&amp;", "&#42;", ";", "[", "]", "(", ")", "<", ">", "<b>",
+            "</b>", "#", "-", "+", "=", "1.", "2)", "!", ":", "|", " ", " ", " ", "a", "b2", "É", " https://x.y/a_b ", "$",
+        )
+        val random = Random(1)
+        repeat(3_000) {
+            val text = buildString { repeat(random.nextInt(1, 10)) { append(parts.random(random)) } }.trim()
+            if (text.isEmpty()) return@repeat
+            val markdown = exported(text)
+            val state = imported(markdown)
+
+            assertEquals(
+                text.replace(Regex(" +"), " "),
+                state.annotatedString.text.replace(Regex(" +"), " "),
+                "exported as $markdown",
+            )
+            assertTrue(state.annotatedString.spanStyles.all { it.item == SpanStyle() || "http" in text }, "styled: $markdown")
+        }
+    }
+}

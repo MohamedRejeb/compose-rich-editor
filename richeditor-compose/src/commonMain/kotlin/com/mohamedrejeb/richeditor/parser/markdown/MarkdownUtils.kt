@@ -44,7 +44,7 @@ private fun encodeMarkdownNodeToRichText(
     onCodeBlock: (language: String?, lines: List<String>) -> Unit,
 ) {
     when (node.type) {
-        MarkdownTokenTypes.TEXT -> onText(node.getTextInNode(markdown).toString())
+        MarkdownTokenTypes.TEXT -> onText(unescapeMarkdown(node.getTextInNode(markdown).toString()))
         MarkdownTokenTypes.WHITE_SPACE -> onText(" ")
         MarkdownTokenTypes.SINGLE_QUOTE -> onText("'")
         MarkdownTokenTypes.DOUBLE_QUOTE -> onText("\"")
@@ -56,7 +56,7 @@ private fun encodeMarkdownNodeToRichText(
         MarkdownTokenTypes.GT -> onText(">")
         MarkdownTokenTypes.COLON -> onText(":")
         MarkdownTokenTypes.EXCLAMATION_MARK -> onText("!")
-        MarkdownTokenTypes.EMPH -> onText("*")
+        MarkdownTokenTypes.EMPH -> onText(node.getTextInNode(markdown).toString())
         GFMTokenTypes.TILDE -> onText("~")
         GFMTokenTypes.EQUALS -> onText("=")
         MarkdownElementTypes.STRONG, GFMElementTypes.STRIKETHROUGH -> {
@@ -110,12 +110,19 @@ private fun encodeMarkdownNodeToRichText(
             onCloseNode(node)
         }
 
+        // A backslash belongs to the formula here.
+        GFMElementTypes.INLINE_MATH, GFMElementTypes.BLOCK_MATH -> {
+            onOpenNode(node)
+            onText(node.getTextInNode(markdown).trim('$').toString())
+            onCloseNode(node)
+        }
+
         MarkdownElementTypes.INLINE_LINK -> {
             onOpenNode(node)
             val linkText = node.findChildOfType(MarkdownElementTypes.LINK_TEXT)
             if (node.parent?.type == MarkdownElementTypes.IMAGE) {
-                // The label of an image is its alt text, taken as written.
-                onText(linkText?.getTextInNode(markdown)?.drop(1)?.dropLast(1)?.toString() ?: "")
+                // The label of an image is its alt text, without formatting.
+                onText(unescapeMarkdown(linkText?.getTextInNode(markdown)?.drop(1)?.dropLast(1)?.toString().orEmpty()))
             } else {
                 // The label of a link is inline content: an image, bold, code and so on.
                 val children = linkText?.children.orEmpty().toMutableList()

@@ -518,8 +518,15 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             // imply bold/font-size/etc., so suppress redundant ** formatting on heading-implied
             // attributes.
             val isHeading = richParagraph.headingStyle != HeadingStyle.Normal
-            richParagraph.children.fastForEach { richSpan ->
-                builder.append(decodeRichSpanToMarkdown(richSpan, isHeading = isHeading))
+            val escaper = MarkdownTextEscaper(
+                text = buildString { richParagraph.children.fastForEach { appendSpanText(it) } },
+                isHeading = isHeading,
+                isListItem = richParagraph.type.isList(),
+            )
+            richParagraph.children.fastForEachIndexed { spanIndex, richSpan ->
+                builder.append(
+                    decodeRichSpanToMarkdown(richSpan, escaper, isHeading = isHeading, isLineStart = spanIndex == 0)
+                )
             }
 
             // Append line break if needed
@@ -560,15 +567,29 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
     private fun ParagraphType.isList(): Boolean =
         this is OrderedList || this is UnorderedList
 
+    private fun StringBuilder.appendSpanText(richSpan: RichSpan) {
+        append(richSpan.text)
+        richSpan.children.fastForEach { appendSpanText(it) }
+    }
+
+    /**
+     * @param isLineStart nothing is written in front of the span on its line.
+     */
     @OptIn(ExperimentalRichTextApi::class)
     private fun decodeRichSpanToMarkdown(
         richSpan: RichSpan,
+        escaper: MarkdownTextEscaper,
         isHeading: Boolean = false,
+        isLineStart: Boolean = false,
+        escapeBrackets: Boolean = false,
     ): String {
         val stringBuilder = StringBuilder()
 
         // Check if span is empty
-        if (richSpan.isEmpty()) return ""
+        if (richSpan.isEmpty()) {
+            escaper.skip(buildString { appendSpanText(richSpan) }.length)
+            return ""
+        }
 
         // Check if span is blank
         val isBlank = richSpan.isBlank()
@@ -600,19 +621,40 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             markdownClose += "</u>"
         }
 
+        val richSpanStyle = richSpan.richSpanStyle
+        val isLink = richSpanStyle is RichSpanStyle.Link
+        val isTextFirst = isLineStart && markdownOpen.isEmpty() && !isLink
+        val hasUnsafeBrackets = escapeBrackets ||
+            (isLink && hasUnsafeBrackets(buildString { appendSpanText(richSpan) }))
+
+        // Code and the labels of images and tokens are not written from the text as it is.
+        val text =
+            if (richSpanStyle is RichSpanStyle.Code || richSpanStyle is RichSpanStyle.Image || richSpanStyle is RichSpanStyle.Token) {
+                escaper.skip(richSpan.text.length)
+                richSpan.text
+            } else {
+                escaper.escapeNext(richSpan.text.length, isLineStart = isTextFirst, escapeBrackets = hasUnsafeBrackets)
+            }
+
         val childrenMarkdown = buildString {
-            richSpan.children.fastForEach { child ->
-                append(decodeRichSpanToMarkdown(child, isHeading = isHeading))
+            richSpan.children.fastForEachIndexed { index, child ->
+                append(
+                    decodeRichSpanToMarkdown(
+                        richSpan = child,
+                        escaper = escaper,
+                        isHeading = isHeading,
+                        isLineStart = isTextFirst && index == 0 && richSpan.text.isEmpty(),
+                        escapeBrackets = hasUnsafeBrackets,
+                    )
+                )
             }
         }
 
         // A link's label is everything inside it, so its children go between the brackets.
-        if (richSpan.richSpanStyle is RichSpanStyle.Link) {
-            stringBuilder.append(
-                decodeMarkdownElementFromRichSpan(richSpan.text + childrenMarkdown, richSpan.richSpanStyle)
-            )
+        if (isLink) {
+            stringBuilder.append(decodeMarkdownElementFromRichSpan(text + childrenMarkdown, richSpanStyle))
         } else {
-            stringBuilder.append(decodeMarkdownElementFromRichSpan(richSpan.text, richSpan.richSpanStyle))
+            stringBuilder.append(decodeMarkdownElementFromRichSpan(text, richSpanStyle))
             stringBuilder.append(childrenMarkdown)
         }
 
@@ -701,6 +743,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                     .findChildOfType(MarkdownElementTypes.LINK_DESTINATION)
                     ?.getTextInNode(markdown)
                     ?.toString()
+                    ?.let(::unescapeMarkdown)
                     .orEmpty()
 
                 val linkLabel = node
@@ -708,6 +751,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                     ?.getTextInNode(markdown)
                     ?.toString()
                     ?.removeSurrounding("[", "]")
+                    ?.let(::unescapeMarkdown)
                     .orEmpty()
 
                 val token = parseTokenDestination(destination, linkLabel)
@@ -755,12 +799,13 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         richSpanStyle: RichSpanStyle,
     ): String {
         return when (richSpanStyle) {
-            is RichSpanStyle.Link -> "[$text](${richSpanStyle.url})"
+            is RichSpanStyle.Link -> "[$text](${escapeMarkdownDestination(richSpanStyle.url)})"
             is RichSpanStyle.Code -> "`$text`"
             is RichSpanStyle.Token -> {
                 // Pseudo-link syntax: [label](trigger:triggerId:id)
-                val label = richSpanStyle.label.ifEmpty { text }
-                "[$label]($TokenDestinationPrefix${richSpanStyle.triggerId}:${richSpanStyle.id})"
+                val label = escapeMarkdownLabel(richSpanStyle.label.ifEmpty { text })
+                val destination = "$TokenDestinationPrefix${richSpanStyle.triggerId}:${richSpanStyle.id}"
+                "[$label](${escapeMarkdownDestination(destination)})"
             }
             is RichSpanStyle.Image -> {
                 // Standard Markdown image syntax `![alt](url)`. Only models
@@ -771,8 +816,8 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 // output.
                 val model = richSpanStyle.model
                 if (model is String) {
-                    val alt = richSpanStyle.contentDescription.orEmpty()
-                    "![$alt]($model)"
+                    val alt = escapeMarkdownLabel(richSpanStyle.contentDescription.orEmpty())
+                    "![$alt](${escapeMarkdownDestination(model)})"
                 } else {
                     ""
                 }

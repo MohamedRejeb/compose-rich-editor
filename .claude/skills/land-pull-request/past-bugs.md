@@ -115,6 +115,10 @@ Read for performance and for security, whenever code loops over text, spans or p
   and every new path have a limit, such as `MaxSpanDepth`? (#911)
 - **C3. A crash instead of a skipped value.** A malformed number, colour, size or attribute from a document must be
   ignored. (#809)
+- **C4. A value that loads and cannot be drawn.** A number is well formed, but negative, not finite, huge, or multiplied
+  by the values around it, and Compose throws when the style is made or later in layout, where no app can catch it.
+  Is every number a document can carry limited before it reaches a style or a placeholder, in HTML, Markdown and JSON,
+  and is there a test that draws it and does not only load it? (#901)
 
 ## Compatibility (A)
 

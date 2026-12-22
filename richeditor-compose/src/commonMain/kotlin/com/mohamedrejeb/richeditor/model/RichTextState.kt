@@ -1036,12 +1036,12 @@ public class RichTextState internal constructor(
     public val isLink: Boolean get() = currentAppliedRichSpanStyle::class == RichSpanStyle.Link::class
 
     /**
-     * Returns the selected link text.
+     * Returns the whole text of the selected link, the one of [selectedLinkUrl].
      */
     public val selectedLinkText: String?
         get() =
             if (isLink)
-                getRichSpanByTextIndex(textIndex = selection.min - 1)?.text
+                getSelectedLinkRichSpans().joinToString("") { it.linkText() }
             else
                 null
 
@@ -1737,9 +1737,7 @@ public class RichTextState internal constructor(
             url = url,
         )
 
-        val richSpan = getSelectedLinkRichSpan() ?: return@recordHistory
-
-        richSpan.richSpanStyle = linkStyle
+        getSelectedLinkRichSpans().fastForEach { it.setLinkStyle(linkStyle) }
 
         updateTextFieldValue(textFieldValue)
     }
@@ -1750,9 +1748,7 @@ public class RichTextState internal constructor(
     public fun removeLink(): Unit = recordHistory(CommitTrigger.Formatting) {
         if (!isLink) return@recordHistory
 
-        val richSpan = getSelectedLinkRichSpan() ?: return@recordHistory
-
-        richSpan.richSpanStyle = RichSpanStyle.Default
+        getSelectedLinkRichSpans().fastForEach { it.setLinkStyle(RichSpanStyle.Default) }
 
         updateTextFieldValue(textFieldValue)
     }
@@ -2373,10 +2369,76 @@ public class RichTextState internal constructor(
                 ?: DefaultParagraph()
         }
 
-    private fun getSelectedLinkRichSpan(): RichSpan? {
-        val richSpan = getRichSpanByTextIndex(selection.min - 1)
+    /**
+     * The spans of the link that [selectedLinkUrl] names. There can be several, because a link that
+     * is partly bold can be made of spans next to each other. They count as one link, also when only
+     * one of them is selected. Links to other addresses in the selection are left out.
+     */
+    private fun getSelectedLinkRichSpans(): List<RichSpan> {
+        val richSpans =
+            if (selection.collapsed) listOfNotNull(getRichSpanByTextIndex(selection.min - 1))
+            else getRichSpanListByTextRange(selection)
 
-        return getLinkRichSpan(richSpan)
+        val url = selectedLinkUrl ?: return emptyList()
+        val selected = richSpans.toSet()
+        val links = linkedSetOf<RichSpan>()
+
+        val adjacent = mutableListOf<RichSpan>()
+        var isSelected = false
+        fun endLink() {
+            if (isSelected) links += adjacent
+            adjacent.clear()
+            isSelected = false
+        }
+
+        // The outermost link to the address counts: styling a part of a link puts a second link to
+        // the same address inside it. A link to another address inside it is not part of it.
+        fun visit(span: RichSpan, outer: RichSpan?) {
+            val link = when {
+                span.richSpanStyle !is RichSpanStyle.Link -> outer
+                span.isLinkTo(url) -> outer ?: span
+                else -> null
+            }
+            if (span.text.isNotEmpty()) {
+                if (link == null) {
+                    endLink()
+                } else {
+                    adjacent += link
+                    if (span in selected) isSelected = true
+                }
+            }
+            span.children.fastForEach { visit(it, link) }
+        }
+        richSpans.map { it.paragraph }.distinct().fastForEach { paragraph ->
+            paragraph.children.fastForEach { visit(it, null) }
+            endLink()
+        }
+        // The span of a link whose text was deleted is empty, and still has the link for what is typed next.
+        return links.toList().ifEmpty { richSpans.mapNotNull(::getLinkRichSpan).filter { it.isLinkTo(url) }.distinct() }
+    }
+
+    private fun RichSpan.isLinkTo(url: String): Boolean =
+        (richSpanStyle as? RichSpanStyle.Link)?.url == url
+
+    /** Gives this link [style]. The links to the same address inside it become part of it. */
+    private fun RichSpan.setLinkStyle(style: RichSpanStyle) {
+        val url = (richSpanStyle as? RichSpanStyle.Link)?.url ?: return
+        fun unlink(span: RichSpan) {
+            if (span.isLinkTo(url)) span.richSpanStyle = RichSpanStyle.Default
+            else if (span.richSpanStyle is RichSpanStyle.Link) return
+            span.children.fastForEach(::unlink)
+        }
+        children.fastForEach(::unlink)
+        richSpanStyle = style
+    }
+
+    /** The text of this link, without the links to other addresses inside it. */
+    private fun RichSpan.linkText(): String {
+        val url = (richSpanStyle as? RichSpanStyle.Link)?.url ?: return text
+        fun textOf(span: RichSpan): String =
+            if (span.richSpanStyle is RichSpanStyle.Link && !span.isLinkTo(url)) ""
+            else span.text + span.children.joinToString("", transform = ::textOf)
+        return textOf(this)
     }
 
     /**
@@ -4771,7 +4833,6 @@ public class RichTextState internal constructor(
                 middleText = middleText,
                 afterText = afterText,
                 startIndex = startIndex,
-                richSpanFullSpanStyle = richSpanFullSpanStyle,
                 newSpanStyle = newSpanStyle,
                 newRichSpanStyle = newRichSpanStyle,
             )
@@ -4961,7 +5022,6 @@ public class RichTextState internal constructor(
      * @param middleText The text to remove the styles from.
      * @param afterText The text after removing the styles.
      * @param startIndex The start index of the text to remove the styles from.
-     * @param richSpanFullSpanStyle The [SpanStyle] of the [RichSpan].
      * @param newSpanStyle The new [SpanStyle] to apply to the [RichSpan].
      * @param newRichSpanStyle The new [RichSpanStyle] to apply to the [RichSpan].
      */
@@ -4971,136 +5031,137 @@ public class RichTextState internal constructor(
         middleText: String,
         afterText: String,
         startIndex: Int,
-        richSpanFullSpanStyle: SpanStyle,
         newSpanStyle: SpanStyle,
         newRichSpanStyle: RichSpanStyle,
     ) {
-        richSpan.text = beforeText
-        val parentRichSpan = richSpan.getClosestRichSpan(newSpanStyle, newRichSpanStyle)
-        val newRichSpan = RichSpan(
+        // A span that only holds others has no text to change. They are handled on their own, and
+        // it may already have left the tree with them.
+        if (middleText.isEmpty()) return
+
+        // A list marker is in the selection too, but it is not one of the paragraph's spans.
+        if (richSpan === richSpan.paragraph.type.startRichSpan) return
+
+        // Everything of the paragraph that follows the removed style and sits inside a span that has
+        // it moves out next to the new span, in the order of the text. Every span keeps only its own
+        // style: a relative font size that an outer span has too would multiply.
+        val parentRichSpan = richSpan.parent?.getClosestRichSpan(newSpanStyle, newRichSpanStyle)
+        val afterIndex = startIndex + middleText.length
+
+        // A span that its parent or paragraph does not hold has no place to move out to.
+        val movedOutOf = generateSequence(richSpan) { it.parent }.takeWhile { it !== parentRichSpan }
+        if (movedOutOf.any { span -> (span.parent?.children ?: span.paragraph.children).none { it === span } }) return
+
+        var middle = RichSpan(
             paragraph = richSpan.paragraph,
-            parent = parentRichSpan,
             text = middleText,
-            textRange = TextRange(
-                startIndex,
-                startIndex + middleText.length
-            ),
-            spanStyle = newSpanStyle.unmerge(parentRichSpan?.spanStyle),
+            textRange = TextRange(startIndex, afterIndex),
+            spanStyle = parentRichSpan?.let { newSpanStyle.diff(it.fullSpanStyle) } ?: newSpanStyle,
             richSpanStyle = newRichSpanStyle,
         )
-        val afterRichSpan = RichSpan(
-            paragraph = richSpan.paragraph,
-            parent = parentRichSpan,
-            text = afterText,
-            textRange = TextRange(
-                startIndex + middleText.length,
-                startIndex + middleText.length + afterText.length
-            ),
-            spanStyle = richSpanFullSpanStyle,
-            richSpanStyle = richSpan.richSpanStyle,
-        )
+        var after = listOf(
+            RichSpan(
+                paragraph = richSpan.paragraph,
+                text = afterText,
+                textRange = TextRange(afterIndex, afterIndex + afterText.length),
+                spanStyle = richSpan.spanStyle,
+                richSpanStyle = richSpan.richSpanStyle.takeUnless { it.isAtomic && afterText.isEmpty() }
+                    ?: RichSpanStyle.Default,
+            ).also { it.adoptChildrenOf(richSpan) }
+        ).withoutPlainWrapper()
 
-        val toShiftRichSpanList: MutableList<RichSpan> = mutableListOf()
-        var previousRichSpan: RichSpan?
-        var currentRichSpan: RichSpan? = richSpan
+        richSpan.text = beforeText
+        richSpan.children.clear()
 
-        toShiftRichSpanList.add(newRichSpan)
-        if (afterRichSpan.text.isNotEmpty())
-            toShiftRichSpanList.add(afterRichSpan)
-
+        var topRichSpan = richSpan
         while (true) {
-            previousRichSpan = currentRichSpan
-            currentRichSpan = currentRichSpan?.parent
+            val container = topRichSpan.parent
+            if (container == null || container === parentRichSpan) break
 
-            if (currentRichSpan == null || currentRichSpan == parentRichSpan) {
-                break
+            val index = container.children.indexOf(topRichSpan)
+            val following = container.children.drop(index + 1)
+            container.children.subList(index + 1, container.children.size).clear()
+            if (topRichSpan.hasNoText()) container.children.removeAt(index)
+
+            // Text inside a link stays in that link when it loses a style such as bold. An image or
+            // a token that holds other text is not repeated around it.
+            val style = container.richSpanStyle.takeUnless { it.isAtomic } ?: RichSpanStyle.Default
+            if (style !is RichSpanStyle.Default && toRemoveRichSpanStyleKClass == RichSpanStyle.Default::class)
+                middle = middle.wrappedIn(style)
+
+            val wrapper = RichSpan(
+                paragraph = richSpan.paragraph,
+                textRange = TextRange(afterIndex),
+                spanStyle = container.spanStyle,
+                richSpanStyle = style,
+            )
+            (after + following).fastForEach {
+                it.parent = wrapper
+                wrapper.children += it
+            }
+            after = listOf(wrapper).withoutPlainWrapper()
+
+            topRichSpan = container
+        }
+
+        val siblings = parentRichSpan?.children ?: richSpan.paragraph.children
+        val index = siblings.indexOf(topRichSpan)
+        val isTopLeftEmpty = topRichSpan.hasNoText()
+        if (isTopLeftEmpty) siblings.removeAt(index)
+
+        val moved = mutableListOf(middle)
+        after.fastForEach { span ->
+            val last = moved.last()
+            if (
+                last.children.isEmpty() &&
+                last.spanStyle == span.spanStyle &&
+                last.richSpanStyle is RichSpanStyle.Default &&
+                span.richSpanStyle is RichSpanStyle.Default
+            ) {
+                last.text += span.text
+                last.adoptChildrenOf(span)
             } else {
-                val index = currentRichSpan.children.indexOf(previousRichSpan)
-                if (index in 0 until currentRichSpan.children.lastIndex) {
-                    val currentRichSpanFullSpanStyle = currentRichSpan.fullSpanStyle
-                    ((index + 1)..currentRichSpan.children.lastIndex).forEach {
-                        val childRichSpan = currentRichSpan.children[it]
-
-                        // Ignore shifting empty RichSpan.
-                        if (childRichSpan.text.isEmpty() && childRichSpan.children.isEmpty()) {
-                            return@forEach
-                        }
-
-                        // Merge RichSpan span style with parent RichSpan span style.
-                        childRichSpan.spanStyle =
-                            currentRichSpanFullSpanStyle.merge(childRichSpan.spanStyle)
-
-                        // Lookup for RichSpan with the same span style and merge them to optimize the RichSpan tree.
-                        val lastChild = toShiftRichSpanList.lastOrNull()
-                        if (lastChild != null && lastChild.spanStyle == childRichSpan.spanStyle) {
-                            if (lastChild.children.isEmpty()) {
-                                lastChild.text += childRichSpan.text
-                                lastChild.adoptChildrenOf(childRichSpan)
-                            } else {
-                                lastChild.children.add(childRichSpan)
-                                childRichSpan.parent = lastChild
-                                childRichSpan.spanStyle = RichSpanStyle.DefaultSpanStyle
-                                for (i in childRichSpan.children.lastIndex downTo 0) {
-                                    val child = childRichSpan.children[i]
-                                    child.parent = lastChild
-                                    childRichSpan.children.removeAt(i)
-                                    lastChild.children.add(child)
-                                }
-                            }
-                        } else {
-                            childRichSpan.parent = parentRichSpan
-                            toShiftRichSpanList.add(childRichSpan)
-                        }
-                    }
-
-                    // Remove shifted RichSpan from parent RichSpan.
-                    currentRichSpan.children.removeRange(index + 1, currentRichSpan.children.size)
-
-                    // Remove empty RichSpan.
-                    if (previousRichSpan?.isEmpty() == true) {
-                        currentRichSpan.children.removeAt(index)
-                    }
-                }
+                moved += span
             }
         }
+        moved.fastForEach { it.parent = parentRichSpan }
+        siblings.addAll(if (isTopLeftEmpty) index else index + 1, moved)
+    }
 
-        if (parentRichSpan == null || currentRichSpan == null) {
-            val index = richSpan.paragraph.children.indexOf(previousRichSpan)
-            if (index in 0..richSpan.paragraph.children.lastIndex) {
-                richSpan.paragraph.children.addAll(
-                    index + 1,
-                    toShiftRichSpanList
-                )
+    /** Unlike [RichSpan.isEmpty], also true for what is left of an image or a token once its text moved out. */
+    private fun RichSpan.hasNoText(): Boolean = text.isEmpty() && children.all { it.isEmpty() }
 
-                // Remove empty RichSpan. Guarded by the index check: previousRichSpan may
-                // be nested rather than a direct child, in which case indexOf returns -1.
-                if (previousRichSpan?.isEmpty() == true) {
-                    richSpan.paragraph.children.removeAt(index)
-                }
-            }
-        } else {
-            val index = parentRichSpan.children.indexOf(previousRichSpan)
-            if (index in 0..parentRichSpan.children.lastIndex) {
-                parentRichSpan.children.addAll(
-                    index + 1,
-                    toShiftRichSpanList
-                )
-
-                // Remove empty RichSpan. Guarded by the index check, same as above.
-                if (previousRichSpan?.isEmpty() == true) {
-                    parentRichSpan.children.removeAt(index)
-                }
+    /**
+     * Replaces a single span without text or a [RichSpanStyle] of its own by its children, which
+     * take over its style. A span with one keeps its children together, and an empty one is dropped.
+     */
+    private fun List<RichSpan>.withoutPlainWrapper(): List<RichSpan> {
+        val wrapper = single()
+        return when {
+            wrapper.isEmpty() -> emptyList()
+            wrapper.text.isNotEmpty() || wrapper.richSpanStyle !is RichSpanStyle.Default -> this
+            else -> wrapper.children.filterNot { it.isEmpty() }.onEach {
+                it.parent = null
+                it.spanStyle = wrapper.spanStyle.customMerge(it.spanStyle)
             }
         }
+    }
 
-        if (richSpan.text.isEmpty() && richSpan.children.isEmpty()) {
-            val parent = richSpan.parent
-            if (parent != null) {
-                parent.children.remove(richSpan)
-            } else {
-                richSpan.paragraph.children.remove(richSpan)
-            }
+    private fun RichSpan.wrappedIn(style: RichSpanStyle): RichSpan {
+        if (richSpanStyle == style) return this
+        if (richSpanStyle is RichSpanStyle.Default) {
+            richSpanStyle = style
+            return this
         }
+        val wrapper = RichSpan(
+            paragraph = paragraph,
+            textRange = TextRange(textRange.min),
+            spanStyle = spanStyle,
+            richSpanStyle = style,
+        )
+        spanStyle = SpanStyle()
+        parent = wrapper
+        wrapper.children += this
+        return wrapper
     }
 
     private fun addRichSpanAtPosition(
@@ -5113,7 +5174,9 @@ public class RichTextState internal constructor(
 
         // If there is no active rich span, add the rich span to the last paragraph
         if (activeRichSpan == null) {
-            richParagraphList.last().children.addAll(richSpan)
+            val lastParagraph = richParagraphList.last()
+            richSpan.forEach { it.paragraph = lastParagraph }
+            lastParagraph.children.addAll(richSpan)
             return
         }
 
@@ -6546,14 +6609,19 @@ public class RichTextState internal constructor(
         val joinsFollowingText = newParagraphs.size == 1 &&
             firstNewParagraph.type is CodeBlock && targetParagraphSecondHalf.isNotEmpty()
 
-        if (
-            targetCodeBlock == null &&
+        val takesFirstType = targetCodeBlock == null &&
             !joinsFollowingText &&
             targetParagraphFirstHalf.isEmpty() &&
             (firstNewParagraph.isNotEmpty() || firstNewParagraph.type is CodeBlock)
-        ) {
+        // One heading in front of text joins that text and does not turn it into a heading.
+        val takesHeading = takesFirstType &&
+            firstNewParagraph.headingStyle != HeadingStyle.Normal &&
+            (newParagraphs.size > 1 || targetParagraphSecondHalf.isEmpty())
+
+        if (takesFirstType) {
             targetParagraphFirstHalf.paragraphStyle = firstNewParagraph.paragraphStyle
             targetParagraphFirstHalf.type = firstNewParagraph.type
+            if (takesHeading) targetParagraphFirstHalf.headingStyle = firstNewParagraph.headingStyle
         }
 
         if (newParagraphs.size == 1) {
@@ -6606,6 +6674,10 @@ public class RichTextState internal constructor(
                 richParagraphList.add(lastIndex, lastNewParagraph)
             }
         }
+
+        if (takesHeading) cutLineBreakLinksAcrossHeadingLevels(targetParagraphFirstHalf)
+        // The line below the insertion can continue the last inserted paragraph.
+        if (newParagraphs.size > 1) cutLineBreakLinksAcrossHeadingLevels(newParagraphs.last())
 
         // Update the state
         updateRichParagraphList()
@@ -7013,6 +7085,10 @@ public class RichTextState internal constructor(
 
     /**
      * Replaces the editor content with [document]. Undo history is cleared, matching [setHtml].
+     *
+     * The editor has no form for tables, formulas, dividers, quotes, tasks and unknown blocks yet
+     * and loads them as plain paragraphs and list items, so [toRichTextDocument] does not give
+     * them back. Keep [document] when it has such content.
      *
      * @param document The [RichTextDocument] to load.
      * @param selection The selection to apply after the load, coerced into the new text bounds.

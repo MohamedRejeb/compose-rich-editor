@@ -77,6 +77,8 @@ richTextState.config.orderedListStyleType = OrderedListStyleType.Multiple(
 )
 ```
 
+Roman numbers go up to 3999. A larger number is written as a decimal, as in browsers.
+
 ### Unordered Lists
 
 You can customize the style of unordered lists using different bullet types:

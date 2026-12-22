@@ -28,6 +28,7 @@ When the project cannot move to the version that has an API, say so. Do not imit
 - A custom span with the kind `"math"` throws when it is registered. Rename it to a kind with a prefix, such as `"app:math"`, also in the stored content.
 - `setMarkdown` and the `insertMarkdown` functions drop formatting, links and list levels past 100 levels of nesting, and keep the text.
 - Loading drops sizes that cannot be drawn, such as a font size over 1000 sp or a relative line height over 10, and a later export does not have them. Keep the original when such a value matters.
+- Roman list numbers over 3999 are written as decimals, as in browsers.
 - A library compiled against 1.3 that constructs or copies `RichTextBlock` or `RichTextBlockType.ListItem` must be compiled again.
 - `toHtml` writes the size of a heading inside a list item as a style and its weight as `<b>`. The level is still not in the HTML, so store JSON when it has to stay a heading.
 - `insertHtml` and `insertMarkdown` add one undo step per call. Create a state that only displays a streamed answer with `historyLimit = 0`.

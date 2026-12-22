@@ -90,6 +90,16 @@ class OrderedListStyleTypeTest {
     }
 
     @Test
+    fun testRomanFormatOfLargeNumbers() {
+        assertEquals("mmmcmxcix", OrderedListStyleType.LowerRoman.format(3999, 1))
+        assertEquals("MMMCMXCIX", OrderedListStyleType.UpperRoman.format(3999, 1))
+        listOf(4000, 999_999_999, Int.MAX_VALUE).forEach { number ->
+            assertEquals(number.toString(), OrderedListStyleType.LowerRoman.format(number, 1))
+            assertEquals(number.toString(), OrderedListStyleType.UpperRoman.format(number, 1))
+        }
+    }
+
+    @Test
     fun testDefaultSuffix() {
         val styleTypes = listOf(
             OrderedListStyleType.Decimal,

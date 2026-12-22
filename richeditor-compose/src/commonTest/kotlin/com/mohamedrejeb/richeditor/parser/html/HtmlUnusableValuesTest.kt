@@ -59,6 +59,14 @@ class HtmlUnusableValuesTest {
     }
 
     @Test
+    fun `a relative font size around an absolute one does not count`() {
+        val state = state("<h1><span style=\"font-size:300px\">a<span style=\"font-size:2em\">b</span></span></h1>")
+
+        val offset = state.annotatedString.text.indexOf("b")
+        assertEquals(2.em, state.annotatedString.spanStyles.last { offset in it.start until it.end }.item.fontSize)
+    }
+
+    @Test
     fun `a small size around a huge one does not let it through`() {
         // A span without text is merged into its child, and the size of the child wins.
         val huge = "<span style=\"font-size:99999999em\">"

@@ -10,7 +10,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.sp
-import com.mohamedrejeb.richeditor.paragraph.MaxWrittenQuoteDepth
 import com.mohamedrejeb.richeditor.paragraph.isQuoteEdge
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.HeadingStyle
@@ -175,9 +174,8 @@ internal object RichTextDocumentDecoder {
 
     private fun applyOrderedNumbers(paragraphs: List<RichParagraph>, blocks: List<RichTextBlock>) {
         // Mirrors RichTextStateHtmlParser's ordered list counter semantics.
-        val counters = mutableMapOf<Int, Int>()
-        // The counters around each open quote, outermost first.
-        val outerCounters = mutableListOf<Map<Int, Int>>()
+        val quoteCounters = QuoteCounters()
+        val counters = quoteCounters.counters
         // The editor starts every list again after a paragraph that is not a list item. The next
         // item of a list that goes on carries its number as the start of that new run.
         val interruptedLevels = mutableSetOf<Int>()
@@ -187,25 +185,13 @@ internal object RichTextDocumentDecoder {
             if (paragraph.type is ConfigurableListLevel) interruptedDepth = null
             val previous = paragraphs.getOrNull(index - 1)
             if (paragraph.quote != null && previous == null || paragraphs.isQuoteEdge(index)) {
-                // A quote numbers its own lists. The list around it goes on after it only when the quote is in
-                // one of its items.
-                val quoteDepth = minOf(paragraph.quote?.depth ?: 0, MaxWrittenQuoteDepth)
-                val isNewQuote = previous?.quote?.depth == paragraph.quote?.depth
-                val keptDepth = if (isNewQuote) quoteDepth - 1 else quoteDepth
-                if (outerCounters.size > keptDepth) {
-                    counters.clear()
-                    counters += outerCounters[keptDepth]
-                    while (outerCounters.size > keptDepth) outerCounters.removeAt(outerCounters.lastIndex)
-                }
-                if (outerCounters.size < quoteDepth) {
-                    val openItems = (previous?.type as? ConfigurableListLevel)?.level
-                        ?: blocks.getOrNull(index - 1)?.listDepth ?: 0
-                    val nesting = (blocks[index].type as? RichTextBlockType.ListItem)?.indent ?: blocks[index].listDepth
-                    counters.keys.retainAll { it <= minOf(openItems, nesting) }
-                    // One copy for all of them: a stored document can open many quotes in many levels, many times.
-                    val outer = counters.toMap()
-                    while (outerCounters.size < quoteDepth) outerCounters += outer
-                }
+                quoteCounters.crossEdge(
+                    previous = previous?.quote,
+                    quote = paragraph.quote,
+                    openItems = (previous?.type as? ConfigurableListLevel)?.level
+                        ?: blocks.getOrNull(index - 1)?.listDepth ?: 0,
+                    nesting = (blocks[index].type as? RichTextBlockType.ListItem)?.indent ?: blocks[index].listDepth,
+                )
                 interruptedLevels += counters.keys
             }
             when (val type = paragraph.type) {

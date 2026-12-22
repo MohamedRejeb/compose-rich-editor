@@ -355,7 +355,7 @@ public class RichTextConfig internal constructor(
      * The conversion is its own undo step: one undo restores the typed marker. Nothing is
      * converted while quotes are left out of [features].
      *
-     * Default is `false`.
+     * Default is `false`. It is not part of the document.
      */
     @ExperimentalRichTextApi
     public var quoteTypingShortcutsEnabled: Boolean = false

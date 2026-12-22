@@ -907,22 +907,22 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         }
         // A class has no spaces.
         val kind = escapeHtmlAttribute(alert.name.trim().replace(WhitespaceRegex, "-"))
-        val title = alert.defaultTitle()
         append("<div class=\"$AlertClass $AlertKindClassPrefix$kind\">")
-        append("<p class=\"$AlertTitleClass\">${encodeHtmlText(title)}</p>")
+        alert.defaultTitle()?.let { append("<p class=\"$AlertTitleClass\">$it</p>") }
     }
 
-    private fun RichTextAlert.defaultTitle(): String =
-        QuoteStyle.DefaultAlerts[this]?.title ?: name.replaceFirstChar { it.uppercase() }
+    /** Null for a kind the library does not know: its name can be any text, and the editor does not show it. */
+    private fun RichTextAlert.defaultTitle(): String? = QuoteStyle.DefaultAlerts[this]?.title
 
     private fun RichParagraph.isDefaultTitleOf(alert: RichTextAlert): Boolean {
+        val defaultTitle = alert.defaultTitle() ?: return false
         val title = StringBuilder()
         fun add(span: RichSpan) {
             title.append(span.text)
             span.children.fastForEach(::add)
         }
         children.fastForEach(::add)
-        return title.trim().toString().equals(alert.defaultTitle(), ignoreCase = true)
+        return title.trim().toString().equals(defaultTitle, ignoreCase = true)
     }
 
     /**

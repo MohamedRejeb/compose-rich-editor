@@ -3954,11 +3954,13 @@ public class RichTextState internal constructor(
     private fun leaveQuoteOnBackspace(minRemoveIndex: Int, maxRemoveIndex: Int): Boolean {
         if (renderedQuotes.isEmpty() || isRemovedByCode || singleParagraphMode) return false
         if (maxRemoveIndex - minRemoveIndex != 1 || textFieldValue.selection != TextRange(maxRemoveIndex)) return false
-        val paragraph = getRichParagraphByTextIndex(minRemoveIndex) ?: return false
-        if (paragraph.quote == null || paragraph.type.startText.isNotEmpty()) return false
-        val index = richParagraphList.indexOf(paragraph)
-        if (index <= 0 || !paragraph.startsQuote(previous = richParagraphList[index - 1])) return false
-        if (paragraph.getFirstNonEmptyChild()?.textRange?.min != maxRemoveIndex) return false
+        // An empty line has no text to look it up by, so take the paragraph that is drawn from the caret on.
+        val ranges = annotatedString.paragraphStyles
+        if (ranges.size != richParagraphList.size) return false
+        val index = ranges.binarySearch { it.start.compareTo(maxRemoveIndex) }
+        if (index <= 0) return false
+        val paragraph = richParagraphList[index]
+        if (paragraph.type.startText.isNotEmpty() || !paragraph.startsQuote(previous = richParagraphList[index - 1])) return false
 
         val endIndex = lastLineBreakLineIndex(index)
         clearLineBreakContinuations(paragraph, index)
@@ -3996,6 +3998,8 @@ public class RichTextState internal constructor(
         // Check deleted paragraphs
         val minParagraphIndex = richParagraphList.indexOf(minRichSpan.paragraph)
         val maxParagraphIndex = richParagraphList.indexOf(maxRichSpan.paragraph)
+        val minParagraph = minRichSpan.paragraph
+        val firstQuote = minParagraph.quote
 
         // Remove paragraphs between the min and max paragraphs
         if (minParagraphIndex < maxParagraphIndex - 1 && !singleParagraphMode) {
@@ -4247,6 +4251,16 @@ public class RichTextState internal constructor(
             (richParagraphList.getOrNull(1)?.type as? CodeBlock)?.isBlockStart != false
         ) {
             firstParagraph.type = DefaultParagraph()
+        }
+
+        // The quote starts at the line that takes the place of its first one, or it joins a quote above.
+        val nextParagraph = richParagraphList.getOrNull(minParagraphIndex)
+        val nextQuote = nextParagraph?.quote
+        if (
+            firstQuote?.isQuoteStart == true && nextQuote != null && nextParagraph !== minParagraph &&
+            nextQuote.depth == firstQuote.depth && nextQuote.alert == firstQuote.alert
+        ) {
+            nextParagraph.quote = firstQuote
         }
 
         // A removal across a paragraph break or into a marker can strand the items nested below.
@@ -7110,7 +7124,7 @@ public class RichTextState internal constructor(
             // If only the trailing separator is in range (content itself is before range),
             // include an empty paragraph to represent the line break
             if (rangeStart in contentEnd..<paragraphEndWithSep) {
-                resultParagraphs.add(RichParagraph())
+                resultParagraphs.add(RichParagraph().also { it.quote = paragraph.quote })
                 return@fastForEachIndexed
             }
 

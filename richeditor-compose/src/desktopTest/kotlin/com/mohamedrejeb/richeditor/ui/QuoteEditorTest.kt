@@ -50,6 +50,17 @@ class QuoteEditorTest {
     }
 
     @Test
+    fun `Backspace on the empty first line of a quote leaves it`() =
+        editorTest("<p>a</p><blockquote><p></p><p>b</p></blockquote>") { state ->
+            state.selection = TextRange(2)
+            waitForIdle()
+            press(Key.Backspace)
+            assertEquals("<p>a</p><p><br></p><blockquote><p>b</p></blockquote>", state.toHtml())
+            press(Key.Backspace)
+            assertEquals("<p>a</p><blockquote><p>b</p></blockquote>", state.toHtml())
+        }
+
+    @Test
     fun `Backspace before the first character leaves the quote there`() =
         editorTest("<blockquote><p>a</p></blockquote>") { state ->
             state.selection = TextRange.Zero

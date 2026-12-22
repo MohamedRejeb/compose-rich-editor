@@ -153,14 +153,21 @@ internal fun renderQuotes(
     val ranges = annotated.paragraphStyles
     if (ranges.size != paragraphs.size || paragraphs.none { it.quote != null }) return emptyList()
     val groups = paragraphs.quoteGroups(MaxQuoteDepth)
+    // Paragraphs in the same quotes share the list of them, so they share the colors too.
+    var coloredQuotes = emptyList<QuoteGroup>()
+    var barColors = emptyList<Color>()
     // The kind of an outer quote can come from a paragraph further down.
     return groups.mapIndexedNotNull { index, open ->
         if (open.isEmpty()) return@mapIndexedNotNull null
+        if (open !== coloredQuotes) {
+            coloredQuotes = open
+            barColors = open.map { group -> group.alert?.let { style.alerts[it]?.color } ?: style.barColor }
+        }
         val range = ranges[index]
         RenderedQuote(
             start = range.start,
             lastOffset = maxOf(range.start, range.end - 1),
-            barColors = open.map { group -> group.alert?.let { style.alerts[it]?.color } ?: style.barColor },
+            barColors = barColors,
         )
     }
 }

@@ -17,6 +17,7 @@ import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
+import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import com.mohamedrejeb.richeditor.paragraph.type.ListStyleTypeKeywords
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedList
@@ -31,13 +32,20 @@ internal object RichTextDocumentEncoder {
     fun encode(state: RichTextState): RichTextDocument = encode(state.richParagraphList)
 
     fun encode(paragraphs: List<RichParagraph>): RichTextDocument {
-        val orderedCounters = mutableMapOf<Int, Int>()
+        val quoteCounters = QuoteCounters()
         return RichTextDocument(
             blocks = paragraphs
                 .mapIndexed { index, paragraph ->
-                    // A list starts again in a quote and after it.
-                    if (paragraphs.isQuoteEdge(index)) orderedCounters.clear()
-                    encodeParagraph(paragraph, orderedCounters)
+                    val previous = paragraphs.getOrNull(index - 1)
+                    if (paragraph.quote != null && previous == null || paragraphs.isQuoteEdge(index)) {
+                        quoteCounters.crossEdge(
+                            previous = previous?.quote,
+                            quote = paragraph.quote,
+                            openItems = (previous?.type as? ConfigurableListLevel)?.level ?: 0,
+                            nesting = (paragraph.type as? ConfigurableListLevel)?.let { it.level - 1 } ?: 0,
+                        )
+                    }
+                    encodeParagraph(paragraph, quoteCounters.counters)
                 }
                 .ifEmpty { listOf(RichTextBlock(text = "")) },
         )

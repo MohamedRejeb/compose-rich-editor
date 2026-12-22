@@ -387,6 +387,58 @@ class QuoteTest {
         assertEquals(listOf(0, 10, 20, 30, 40), starts(0, 90))
     }
 
+    @Test
+    fun `Backspace on the empty first line of a quote leaves it`() {
+        val state = quoted("a", "").apply { selection = TextRange(2); toggleQuote() }
+        state.backspace()
+        assertEquals("a ", state.text())
+        assertEquals(listOf(0, 0), state.depths())
+    }
+
+    @Test
+    fun `numbers below a quoted nested item are the same in a document`() {
+        for (nested in listOf("<ol><li>b</li></ol>", "<ul><li>b</li></ul>")) {
+            val state = RichTextState().setHtml("<ol><li>a$nested</li><li>c</li></ol>")
+            state.selection = TextRange(state.text().indexOf("b"))
+            state.toggleQuote()
+            assertTrue(state.text().endsWith("1. c"))
+            assertEquals(state.text(), RichTextState().setRichTextDocument(state.toRichTextDocument()).text())
+        }
+    }
+
+    @Test
+    fun `cutting a line of a quote and pasting it back changes nothing`() {
+        val html = "<blockquote><p>a</p><p>b</p></blockquote>"
+        val state = RichTextState().setHtml(html)
+        val copied = state.toHtml(TextRange(1, 3))
+        state.selection = TextRange(1, 3)
+        state.removeSelectedText()
+        state.insertHtml(copied, position = 1)
+        assertEquals(html, state.toHtml())
+    }
+
+    @Test
+    fun `removing the first line of a quote keeps it apart from the quote above`() {
+        val state = RichTextState()
+            .setHtml("<blockquote><p>p</p></blockquote><blockquote><p>a</p><p>b</p></blockquote>")
+        state.selection = TextRange(2, 4)
+        state.removeSelectedText()
+        assertEquals("<blockquote><p>p</p></blockquote><blockquote><p>b</p></blockquote>", state.toHtml())
+    }
+
+    @Test
+    fun `the name of an unknown alert is not written as text`() {
+        val alert = RichTextQuote(alert = RichTextAlert("i agree"))
+        val state = RichTextState().setRichTextDocument(RichTextDocument(listOf(RichTextBlock("a", quote = alert))))
+        assertEquals("<div class=\"markdown-alert markdown-alert-i-agree\"><p>a</p></div>", state.toHtml())
+        assertEquals(
+            "Danger a",
+            RichTextState().setHtml(
+                "<div class=\"markdown-alert markdown-alert-danger\"><p class=\"markdown-alert-title\">Danger</p><p>a</p></div>",
+            ).text(),
+        )
+    }
+
     private fun quotedNested() =
         RichTextState().setHtml("<blockquote><p>a</p><blockquote><p>b</p></blockquote><p>c</p></blockquote>")
 

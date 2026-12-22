@@ -61,7 +61,7 @@ A quote exports as a `<blockquote>`, and quotes inside quotes nest. An alert exp
 <div class="markdown-alert markdown-alert-note"><p class="markdown-alert-title">Note</p><p>A note</p></div>
 ```
 
-Import reads both forms. The title of an alert is not read as content when it only repeats the kind, such as `Note`. Another title stays as a paragraph in the alert, and without the feature every title stays as text. A numbered list goes on after a quote in one of its items. A quote more than 100 deep is written and read at that depth.
+Import reads both forms. The title of an alert is not read as content when it only repeats the kind, such as `Note`. Another title stays as a paragraph in the alert, and without the feature every title stays as text. Export writes the default title of the kind above it, and none for a kind that GitHub does not have. A numbered list goes on after a quote in one of its items. A quote more than 100 deep is written and read at that depth.
 
 ## Document Model and JSON
 
@@ -102,10 +102,10 @@ richTextState.config.features = RichTextFeature.All - RichTextFeature.Quote
 
 ## Limitations
 
-- Markdown import and export do not keep quotes yet: their text is kept without the quote, and a numbered list right below a quoted one goes on with its numbers.
+- Markdown does not have quotes yet: `>` lines load without the quote, and export writes only the text of a quote. A `<blockquote>` inside the Markdown loads as a quote. In both directions a numbered list right below a quoted one goes on with its numbers.
 - There is no function that makes an alert or adds a level to a quote. Load them from HTML or a document.
 - When a quote is the first thing in the editor, `Backspace` leaves it only if the keyboard sends a key event at the start of the text. Some on-screen keyboards may not. A toolbar button with `toggleQuote()` always works.
-- `toText()` has the text of a quote without a marker.
+- `toText()` and `toMarkdown()` have the text of a quote without a marker, and neither the kind nor the default title of an alert.
 - The bar and its room are measured like text, so they grow with the font size that the user sets for the device.
 
 ## Related

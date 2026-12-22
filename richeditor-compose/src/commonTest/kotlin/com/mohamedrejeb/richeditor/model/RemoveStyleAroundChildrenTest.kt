@@ -167,6 +167,22 @@ class RemoveStyleAroundChildrenTest {
     }
 
     @Test
+    fun `everything typed without bold inside a bold part of a link is not bold`() {
+        val html = "<p><a href=\"https://a.b\">a<b>bcd</b>e</a> f</p>"
+        for (caret in 2..4) {
+            val state = RichTextState().setHtml(html)
+            state.selection = TextRange(caret)
+            state.toggleSpanStyle(bold)
+            for (typed in listOf("X", "Y", "Z")) state.addTextAfterSelection(typed)
+
+            val before = RichTextState().setHtml(html).characters()
+            val added = listOf("X", "Y", "Z").map { "$it [link https://a.b] []" }
+            assertEquals(before.take(caret) + added + before.drop(caret), state.characters(), "caret at $caret")
+            assertEquals(1, state.toHtml().split("<a ").size - 1, state.toHtml())
+        }
+    }
+
+    @Test
     fun `text loses bold when its list marker is selected with it`() {
         val state = RichTextState().setHtml("<ol><li><b>one <a href=\"https://a.b\">two</a> three</b></li></ol>")
         val text = state.annotatedString.text

@@ -5044,7 +5044,14 @@ public class RichTextState internal constructor(
         // Everything of the paragraph that follows the removed style and sits inside a span that has
         // it moves out next to the new span, in the order of the text. Every span keeps only its own
         // style: a relative font size that an outer span has too would multiply.
-        val parentRichSpan = richSpan.parent?.getClosestRichSpan(newSpanStyle, newRichSpanStyle)
+        val parentRichSpan =
+            if (toRemoveRichSpanStyleKClass == RichSpanStyle.Default::class && newRichSpanStyle is RichSpanStyle.Default)
+                // The text keeps the link or code it is in, so it can stay inside that span.
+                generateSequence(richSpan.parent) { it.parent }.firstOrNull {
+                    !it.richSpanStyle.isAtomic && newSpanStyle.isSpecifiedFieldsEquals(it.fullSpanStyle, strict = true)
+                }
+            else
+                richSpan.parent?.getClosestRichSpan(newSpanStyle, newRichSpanStyle)
         val afterIndex = startIndex + middleText.length
 
         // A span that its parent or paragraph does not hold has no place to move out to.

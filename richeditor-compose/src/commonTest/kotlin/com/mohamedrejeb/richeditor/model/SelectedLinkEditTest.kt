@@ -100,6 +100,49 @@ class SelectedLinkEditTest {
         assertEquals("onetwo", state.annotatedString.text)
     }
 
+    @Test
+    fun `a link to another address inside the link stays`() {
+        val state = stateOf(plain)
+        state.addLinkToTextRange("https://e.f", TextRange(5, 7))
+        state.selection = TextRange(5)
+        assertEquals("https://a.b", state.selectedLinkUrl)
+        assertFalse("in" in state.selectedLinkText.orEmpty(), state.selectedLinkText)
+        state.updateLink("https://c.d")
+        state.selection = TextRange(5, 7)
+        assertEquals("https://e.f", state.selectedLinkUrl)
+        assertEquals("in", state.selectedLinkText)
+    }
+
+    @Test
+    fun `a link whose text was deleted can be edited`() {
+        fun emptied() = RichTextState().setHtml("<p>$plain</p>").also {
+            it.selection = TextRange(0, 4)
+            it.removeSelectedText()
+            assertTrue(it.isLink)
+        }
+        val updated = emptied()
+        updated.updateLink("https://c.d")
+        assertEquals("https://c.d", updated.selectedLinkUrl)
+        val removed = emptied()
+        removed.removeLink()
+        assertFalse(removed.isLink)
+    }
+
+    @Test
+    fun `a link added right after another can be edited`() {
+        val state = RichTextState().setHtml("<p>a</p><p>b</p>")
+        state.selection = TextRange(state.annotatedString.text.length)
+        state.addLink("one", "https://a.b")
+        state.addLink("two", "https://e.f")
+        val start = state.annotatedString.text.indexOf("two")
+        state.selection = TextRange(start, start + 3)
+        assertEquals("two", state.selectedLinkText)
+        state.updateLink("https://c.d")
+        assertEquals("https://c.d", state.selectedLinkUrl)
+        state.removeLink()
+        assertFalse(state.isLink)
+    }
+
     private fun addresses(state: RichTextState) =
         Regex("href=\"([^\"]*)\"").findAll(state.toHtml()).map { it.groupValues[1] }.toList()
 

@@ -1041,7 +1041,7 @@ public class RichTextState internal constructor(
     public val selectedLinkText: String?
         get() =
             if (isLink)
-                getSelectedLinkRichSpans().joinToString("") { it.fullText() }
+                getSelectedLinkRichSpans().joinToString("") { it.linkText() }
             else
                 null
 
@@ -2391,12 +2391,16 @@ public class RichTextState internal constructor(
             isSelected = false
         }
 
-        // The outermost link to the address counts: styling a part of a link puts
-        // a second link to the same address inside it.
+        // The outermost link to the address counts: styling a part of a link puts a second link to
+        // the same address inside it. A link to another address inside it is not part of it.
         fun visit(span: RichSpan, outer: RichSpan?) {
-            val link = outer ?: span.takeIf { it.isLinkTo(url) }
+            val link = when {
+                span.richSpanStyle !is RichSpanStyle.Link -> outer
+                span.isLinkTo(url) -> outer ?: span
+                else -> null
+            }
             if (span.text.isNotEmpty()) {
-                if (link == null || getLinkRichSpan(span)?.isLinkTo(url) != true) {
+                if (link == null) {
                     endLink()
                 } else {
                     adjacent += link
@@ -2409,7 +2413,8 @@ public class RichTextState internal constructor(
             paragraph.children.fastForEach { visit(it, null) }
             endLink()
         }
-        return links.toList()
+        // The span of a link whose text was deleted is empty, and still has the link for what is typed next.
+        return links.toList().ifEmpty { richSpans.mapNotNull(::getLinkRichSpan).filter { it.isLinkTo(url) }.distinct() }
     }
 
     private fun RichSpan.isLinkTo(url: String): Boolean =
@@ -2420,13 +2425,21 @@ public class RichTextState internal constructor(
         val url = (richSpanStyle as? RichSpanStyle.Link)?.url ?: return
         fun unlink(span: RichSpan) {
             if (span.isLinkTo(url)) span.richSpanStyle = RichSpanStyle.Default
+            else if (span.richSpanStyle is RichSpanStyle.Link) return
             span.children.fastForEach(::unlink)
         }
         children.fastForEach(::unlink)
         richSpanStyle = style
     }
 
-    private fun RichSpan.fullText(): String = text + children.joinToString("") { it.fullText() }
+    /** The text of this link, without the links to other addresses inside it. */
+    private fun RichSpan.linkText(): String {
+        val url = (richSpanStyle as? RichSpanStyle.Link)?.url ?: return text
+        fun textOf(span: RichSpan): String =
+            if (span.richSpanStyle is RichSpanStyle.Link && !span.isLinkTo(url)) ""
+            else span.text + span.children.joinToString("", transform = ::textOf)
+        return textOf(this)
+    }
 
     /**
      * The items of every list a selected paragraph of a kind accepted by [isListKind]

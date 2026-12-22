@@ -2141,104 +2141,7 @@ public class RichTextState internal constructor(
         if (!canIncreaseListLevel(paragraphs))
             return@recordHistory
 
-        // Increase list level
-        val levelNumberMap = mutableMapOf<Int, Int>()
-        var minParagraphLevel = Int.MAX_VALUE
-        var minParagraphLevelOrderedListNumber = -1
-        var startParagraphIndex = -1
-        var startParagraphLevel = -1
-        var endParagraphIndex = -1
-        var processedParagraphCount = 0
-
-        val firstSelectedParagraph = paragraphs.first()
-
-        for (i in richParagraphList.indices) {
-            val paragraph = richParagraphList[i]
-            val type = paragraph.type
-
-            // Skip paragraphs before the selected paragraphs
-            if (startParagraphIndex == -1) {
-                if (paragraph == firstSelectedParagraph) {
-                    startParagraphIndex = i
-                    startParagraphLevel =
-                        if (type is ConfigurableListLevel)
-                            type.level
-                        else
-                            0
-                } else {
-                    if (type is ConfigurableListLevel) {
-                        levelNumberMap.keys.toList().fastForEach { level ->
-                            if (level > type.level)
-                                levelNumberMap.remove(level)
-                        }
-
-                        if (type is OrderedList)
-                            levelNumberMap[type.level] = type.number
-
-                        if (type is UnorderedList)
-                            levelNumberMap.remove(type.level)
-                    } else {
-                        levelNumberMap.clear()
-                    }
-
-                    continue
-                }
-            }
-
-            if (processedParagraphCount >= paragraphs.size) {
-                if (
-                    type !is ConfigurableListLevel ||
-                    type.level <= minParagraphLevel
-                ) {
-                    endParagraphIndex = i - 1
-                    break
-                }
-            }
-
-            if (type is ConfigurableListLevel) {
-                if (type.level < minParagraphLevel) {
-                    minParagraphLevel = type.level
-                    minParagraphLevelOrderedListNumber =
-                        if (type is OrderedList)
-                            type.number - 1
-                        else
-                            -1
-                }
-
-                type.level++
-            } else {
-                if (minParagraphLevel != Int.MAX_VALUE && minParagraphLevelOrderedListNumber != -1)
-                    levelNumberMap[minParagraphLevel] = minParagraphLevelOrderedListNumber
-
-                minParagraphLevel = Int.MAX_VALUE
-                minParagraphLevelOrderedListNumber = -1
-            }
-
-            processedParagraphCount++
-        }
-
-        if (minParagraphLevel != Int.MAX_VALUE) {
-            if (minParagraphLevelOrderedListNumber != -1)
-                levelNumberMap[minParagraphLevel] = minParagraphLevelOrderedListNumber
-            else if (minParagraphLevel !in levelNumberMap)
-                // The first item moved was a bullet with no numbered item before it: the next one starts a list.
-                levelNumberMap[minParagraphLevel] = 0
-        }
-
-        // A nested item cannot ride inside the item it continued.
-        paragraphs.fastForEach { clearLineBreakContinuations(it) }
-
-        // Adjust ordered list numbers
-        val newTextFieldValue = adjustOrderedListsNumbers(
-            startParagraphIndex = startParagraphIndex,
-            startNumber = levelNumberMap[startParagraphLevel + 1]?.plus(1) ?: 1,
-            textFieldValue = textFieldValue,
-            initialLevelNumberMap = levelNumberMap,
-        )
-
-        updateTextFieldValue(
-            newTextFieldValue = newTextFieldValue,
-        )
+        moveListLevel(paragraphs, levels = 1)
     }
 
     /**
@@ -2260,97 +2163,41 @@ public class RichTextState internal constructor(
         if (!canDecreaseListLevel(paragraphs))
             return@recordHistory
 
-        // Decrease list level
-        val levelNumberMap = mutableMapOf<Int, Int>()
-        var minParagraphLevel = Int.MAX_VALUE
-        var minParagraphLevelOrderedListNumber = -1
-        var startParagraphIndex = -1
-        var endParagraphIndex = -1
-        var startParagraphLevel = -1
-        var processedParagraphCount = 0
-
-        val firstSelectedParagraph = paragraphs.first()
-
-        for (i in richParagraphList.indices) {
-            val paragraph = richParagraphList[i]
-            val type = paragraph.type
-
-            // Skip paragraphs before the selected paragraphs
-            if (startParagraphIndex == -1) {
-                if (paragraph == firstSelectedParagraph) {
-                    startParagraphIndex = i
-                    startParagraphLevel =
-                        if (type is ConfigurableListLevel)
-                            type.level
-                        else
-                            0
-                } else {
-                    if (type is ConfigurableListLevel) {
-                        levelNumberMap.keys.toList().fastForEach { level ->
-                            if (level > type.level)
-                                levelNumberMap.remove(level)
-                        }
-
-                        if (type is OrderedList)
-                            levelNumberMap[type.level] = type.number
-
-                        if (type is UnorderedList)
-                            levelNumberMap.remove(type.level)
-                    } else {
-                        levelNumberMap.clear()
-                    }
-
-                    continue
-                }
-            }
-
-            if (processedParagraphCount >= paragraphs.size) {
-                if (
-                    type !is ConfigurableListLevel ||
-                    type.level <= minParagraphLevel
-                ) {
-                    endParagraphIndex = i - 1
-                    break
-                }
-            }
-
-            if (type is ConfigurableListLevel) {
-                if (type.level <= minParagraphLevel) {
-                    minParagraphLevel = type.level
-                    minParagraphLevelOrderedListNumber =
-                        if (type is OrderedList)
-                            type.number - 1
-                        else
-                            -1
-                }
-
-                type.level = (type.level - 1).coerceAtLeast(1)
-            } else {
-                minParagraphLevel = Int.MAX_VALUE
-                minParagraphLevelOrderedListNumber = -1
-            }
-
-            processedParagraphCount++
-        }
-
-        paragraphs.fastForEach { clearLineBreakContinuations(it) }
-
-        // Adjust ordered list numbers
-        val newTextFieldValue = adjustOrderedListsNumbers(
-            startParagraphIndex = startParagraphIndex,
-            startNumber = levelNumberMap[startParagraphLevel - 1]?.plus(1) ?: 1,
-            textFieldValue = textFieldValue,
-            initialLevelNumberMap = levelNumberMap,
-        )
-
-        updateTextFieldValue(
-            newTextFieldValue = newTextFieldValue,
-        )
+        moveListLevel(paragraphs, levels = -1)
     }
 
     /**
      * Private/Internal methods
      */
+
+    /** Moves the [selected] items, and the items nested under them, [levels] deeper. */
+    private fun moveListLevel(selected: List<RichParagraph>, levels: Int) {
+        val firstIndex = richParagraphList.indexOf(selected.first())
+        val minLevel = selected.minOf { (it.type as? ConfigurableListLevel)?.level ?: Int.MAX_VALUE }
+        var lastIndex = richParagraphList.indexOf(selected.last())
+        while (true) {
+            val next = richParagraphList.getOrNull(lastIndex + 1)?.type as? ConfigurableListLevel ?: break
+            if (next.level <= minLevel) break
+            lastIndex++
+        }
+        val endIndex = lastLineBreakLineIndex(lastIndex)
+
+        for (i in firstIndex..lastIndex) {
+            val type = richParagraphList[i].type
+            if (type is ConfigurableListLevel) type.level = (type.level + levels).coerceAtLeast(1)
+        }
+
+        // A nested item cannot ride inside the item it continued.
+        selected.fastForEach { clearLineBreakContinuations(it) }
+
+        // The first item counts on from the list it joins, also when it had a start number of its own.
+        val first = richParagraphList[firstIndex]
+        (first.type as? OrderedList)?.let { first.type = it.copy(startFrom = 1) }
+
+        tempTextFieldValue = textFieldValue
+        checkOrderedListsNumbers(startParagraphIndex = firstIndex - 1, endParagraphIndex = endIndex + 1)
+        updateTextFieldValue()
+    }
 
     /**
      * Returns the [ParagraphType] of the text at the specified text range.
@@ -2564,19 +2411,9 @@ public class RichTextState internal constructor(
             styleTypeOverride = (getListItemAbove(index, listLevel) as? UnorderedList)?.styleTypeOverride,
         )
 
-        val newTextFieldValue = adjustOrderedListsNumbers(
-            startParagraphIndex = index,
-            startNumber = 1,
-            textFieldValue = updateParagraphType(
-                paragraph = paragraph,
-                newType = newType,
-                textFieldValue = textFieldValue,
-            ),
-        )
-
-        updateTextFieldValue(
-            newTextFieldValue = newTextFieldValue
-        )
+        tempTextFieldValue = textFieldValue
+        changeListType(paragraph, newType)
+        updateTextFieldValue()
     }
 
     private fun removeUnorderedList(paragraph: RichParagraph) {
@@ -2594,59 +2431,22 @@ public class RichTextState internal constructor(
         if (index == -1)
             return
 
-        var orderedListNumber = 1
-
         val listLevel =
             if (paragraphType is ConfigurableListLevel)
                 paragraphType.level
             else
                 1
 
-        for (i in index - 1 downTo 0) {
-            val prevParagraph = richParagraphList[i]
-            val prevParagraphType = prevParagraph.type
-
-            if (prevParagraphType is ConfigurableListLevel && prevParagraphType.level < listLevel)
-                break
-
-            // A bullet nested deeper belongs to the item above it; one of this level ends the
-            // numbered run, as it does for every renumbering pass and every export.
-            if (prevParagraphType is ConfigurableListLevel && prevParagraphType !is OrderedList) {
-                if (prevParagraphType.level == listLevel) break
-                continue
-            }
-
-            if (prevParagraphType !is OrderedList)
-                break
-
-            if (prevParagraphType.level > listLevel)
-                continue
-
-            orderedListNumber = prevParagraphType.number + 1
-
-            break
-        }
-
         val newType = OrderedList(
-            number = orderedListNumber,
+            number = 1,
             config = config,
             initialLevel = listLevel,
             styleTypeOverride = (getListItemAbove(index, listLevel) as? OrderedList)?.styleTypeOverride,
         )
 
-        val newTextFieldValue = adjustOrderedListsNumbers(
-            startParagraphIndex = index,
-            startNumber = orderedListNumber,
-            textFieldValue = updateParagraphType(
-                paragraph = paragraph,
-                newType = newType,
-                textFieldValue = textFieldValue,
-            ),
-        )
-
-        updateTextFieldValue(
-            newTextFieldValue = newTextFieldValue,
-        )
+        tempTextFieldValue = textFieldValue
+        changeListType(paragraph, newType)
+        updateTextFieldValue()
     }
 
     private fun removeOrderedList(paragraph: RichParagraph) {
@@ -2654,16 +2454,25 @@ public class RichTextState internal constructor(
     }
 
     private fun removeFromList(paragraph: RichParagraph) {
+        tempTextFieldValue = textFieldValue
+        changeListType(paragraph, DefaultParagraph())
+        updateTextFieldValue()
+    }
+
+    /** Gives [paragraph] a type that joins, changes or leaves a list, and numbers it and the items below it. */
+    private fun changeListType(paragraph: RichParagraph, newType: ParagraphType) {
         val index = richParagraphList.indexOf(paragraph)
         if (index == -1) return
 
+        // The lines after its line breaks become paragraphs of their own.
+        val lastIndex = lastLineBreakLineIndex(index)
+
         tempTextFieldValue = updateParagraphType(
             paragraph = paragraph,
-            newType = DefaultParagraph(),
-            textFieldValue = textFieldValue,
+            newType = newType,
+            textFieldValue = tempTextFieldValue,
         )
-        renumberListBelow(index)
-        updateTextFieldValue()
+        checkOrderedListsNumbers(startParagraphIndex = index - 1, endParagraphIndex = lastIndex + 1)
     }
 
     /**
@@ -4010,7 +3819,8 @@ public class RichTextState internal constructor(
                         minParagraphOldType.level -= 1
                         tempTextFieldValue = updateParagraphType(
                             paragraph = minRichSpan.paragraph,
-                            newType = minParagraphOldType,
+                            // A copy, because the marker is only built when the type is made.
+                            newType = (minParagraphOldType as ParagraphType).copy(),
                             textFieldValue = tempTextFieldValue,
                         )
                     }
@@ -4038,7 +3848,7 @@ public class RichTextState internal constructor(
                 paragraphFirstChildMinIndex = maxParagraphFirstChildMinIndex,
             )
 
-            renumberListBelow(maxParagraphIndex)
+            checkOrderedListsNumbers(startParagraphIndex = maxParagraphIndex, endParagraphIndex = maxParagraphIndex)
         } else if (
             minParagraphIndex != maxParagraphIndex &&
             minRemoveIndex < minParagraphFirstChildMinIndex &&
@@ -4059,7 +3869,7 @@ public class RichTextState internal constructor(
             }
             maxRichSpan.paragraph.type = DefaultParagraph()
 
-            renumberListBelow(maxParagraphIndex)
+            checkOrderedListsNumbers(startParagraphIndex = maxParagraphIndex, endParagraphIndex = maxParagraphIndex)
         }
 
         // Remove spans from the max paragraph
@@ -4350,12 +4160,10 @@ public class RichTextState internal constructor(
         startParagraphIndex: Int,
         startNumber: Int,
         textFieldValue: TextFieldValue,
-        initialLevelNumberMap: Map<Int, Int> = emptyMap(),
     ): TextFieldValue {
         var newTextFieldValue = textFieldValue
         // The map to store the list number of each list level, level -> number
         val levelNumberMap = mutableMapOf<Int, Int>()
-        levelNumberMap.putAll(initialLevelNumberMap)
 
         // Update the paragraph type of the paragraphs after the new paragraph
         for (i in (startParagraphIndex)..(richParagraphList.lastIndex)) {
@@ -4435,11 +4243,6 @@ public class RichTextState internal constructor(
 
             type.level = open.last().second
         }
-    }
-
-    /** Numbers the items below the paragraph at [index], which left its list: they are a list of their own now. */
-    private fun renumberListBelow(index: Int) {
-        checkOrderedListsNumbers(startParagraphIndex = index, endParagraphIndex = index)
     }
 
     private fun checkOrderedListsNumbers(
@@ -4608,13 +4411,11 @@ public class RichTextState internal constructor(
                     )
 
                     // Exit list by removing list formatting
-                    tempTextFieldValue = updateParagraphType(
-                        paragraph = richSpan.paragraph,
-                        newType = DefaultParagraph(),
-                        textFieldValue = tempTextFieldValue,
-                    )
-
-                    renumberListBelow(paragraphIndex)
+                    // The items below start again at 1, also one that had a start number of its own.
+                    richParagraphList.getOrNull(lastLineBreakLineIndex(paragraphIndex) + 1)?.let { below ->
+                        (below.type as? OrderedList)?.let { below.type = it.copy(startFrom = 1) }
+                    }
+                    changeListType(richSpan.paragraph, DefaultParagraph())
                     newParagraphFirstRichSpan.spanStyle = SpanStyle()
                     newParagraphFirstRichSpan.richSpanStyle = RichSpanStyle.Default
 
@@ -4687,6 +4488,9 @@ public class RichTextState internal constructor(
                     startNumber = newParagraphType.number,
                     textFieldValue = tempTextFieldValue,
                 )
+            } else if (richSpan.paragraph.isFromLineBreak) {
+                // The new paragraph ends the list that went on below the line break.
+                checkOrderedListsNumbers(paragraphIndex + 1, paragraphIndex + 1)
             }
 
             // Remove one from the index to continue searching for paragraphs
@@ -5597,6 +5401,13 @@ public class RichTextState internal constructor(
     /** A `<br>` line the HTML encoder writes inside the block above it: in a list item it is part of the item. */
     private fun isLineBreakLine(paragraph: RichParagraph): Boolean =
         paragraph.isFromLineBreak && paragraph.type !is ConfigurableListLevel && paragraph.isNotEmpty()
+
+    /** The index of the last `<br>` line of the paragraph at [index], or [index] when it has none. */
+    private fun lastLineBreakLineIndex(index: Int): Int {
+        var last = index
+        while (richParagraphList.getOrNull(last + 1)?.isFromLineBreak == true) last++
+        return last
+    }
 
     /**
      * Clears [RichParagraph.isFromLineBreak] on the given paragraph and all

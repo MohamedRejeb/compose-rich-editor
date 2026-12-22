@@ -5,7 +5,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** When an item leaves its list, or moves a level deeper, the items below show the numbers the export writes. */
+/** When an item joins, leaves or moves in a list, the items below show the numbers the export writes. */
 class ListNumbersBelowLeftItemTest {
 
     private fun stateOf(markdown: String, caretAfter: String): RichTextState =
@@ -77,12 +77,33 @@ class ListNumbersBelowLeftItemTest {
     }
 
     @Test
-    fun `an item below keeps the number it was given`() {
-        val state = stateOf("1. a\n5. c", caretAfter = "a")
+    fun `items below an item that leaves with its line break are numbered`() {
+        fun state() = RichTextState().apply {
+            setHtml("<ol><li>a</li><li>b<br>c</li><li>d</li></ol>")
+            selection = TextRange(annotatedString.text.indexOf("b") + 1)
+        }
 
-        state.pressEnterTwice()
+        assertText("1. a b c 1. d", state().apply { toggleOrderedList() })
+        assertText("1. a 2. b  c 1. d", state().apply { pressEnterTwice() })
+        assertText("1. a i. b c 1. d", state().apply { increaseListLevel() })
+    }
 
-        assertText("1. a  5. c", state)
+    @Test
+    fun `an item below keeps its own number unless Enter leaves the list`() {
+        assertText("a 5. c 6. d", stateOf("1. a\n5. c\n6. d", caretAfter = "a").apply { toggleOrderedList() })
+        assertText("1. a  1. c 2. d", stateOf("1. a\n5. c\n6. d", caretAfter = "a").apply { pressEnterTwice() })
+    }
+
+    @Test
+    fun `an item moved with its own number does not count for the items below`() {
+        val state = RichTextState().setHtml("<ol><li>a</li><li value=\"5\">b</li><li>c</li></ol>")
+        state.selection = TextRange(state.annotatedString.text.indexOf("b") + 1)
+
+        state.increaseListLevel()
+        assertText("1. a i. b 2. c", state)
+
+        state.decreaseListLevel()
+        assertText("1. a 2. b 3. c", state)
     }
 
     @Test
@@ -98,9 +119,51 @@ class ListNumbersBelowLeftItemTest {
             "• a ◦ b i. c 1. d",
             moved("<ul><li>a</li><li>b</li></ul><ol><li>c</li><li>d</li></ol>"),
         )
-        assertEquals(
+        assertText(
             "1. a ◦ b i. c 2. d",
-            moved("<ol><li>a</li></ol><ul><li>b</li></ul><ol><li>c</li><li>d</li></ol>").annotatedString.text,
+            moved("<ol><li>a</li></ol><ul><li>b</li></ul><ol><li>c</li><li>d</li></ol>"),
         )
+    }
+
+    @Test
+    fun `changing the kind of an item with a line break numbers the items below`() {
+        fun state(html: String) = RichTextState().apply {
+            setHtml(html)
+            selection = TextRange(annotatedString.text.indexOf("b") + 1)
+        }
+
+        assertText(
+            "1. a • b c 1. d",
+            state("<ol><li>a</li><li>b<br>c</li><li>d</li></ol>").apply { toggleUnorderedList() },
+        )
+        assertText(
+            "1. a 2. b c 1. d",
+            state("<ol><li>a</li></ol><ul><li>b<br>c</li></ul><ol><li>d</li></ol>").apply { toggleOrderedList() },
+        )
+    }
+
+    @Test
+    fun `Enter in the line after a line break numbers the items below`() {
+        fun state(caret: Int) = RichTextState().apply {
+            setHtml("<ol><li>a</li><li>b<br>cx</li><li>d</li></ol>")
+            val index = annotatedString.text.indexOf("cx") + caret
+            val text = annotatedString.text
+            onTextFieldValueChange(TextFieldValue(text.replaceRange(index, index, "\n"), TextRange(index + 1)))
+        }
+
+        assertText("1. a 2. b c x 1. d", state(caret = 1))
+        assertText("1. a 2. b  cx 1. d", state(caret = 0))
+    }
+
+    @Test
+    fun `Backspace on the marker of a nested item shows the marker of its new level`() {
+        val state = RichTextState().setHtml("<ul><li>a<ul><li>b<ol><li>c</li></ol></li></ul></li></ul>")
+        assertEquals("• a ◦ b a. c", state.annotatedString.text)
+        val text = state.annotatedString.text
+        val marker = text.indexOf("a. c")
+
+        state.onTextFieldValueChange(TextFieldValue(text.removeRange(marker, marker + 1), TextRange(marker)))
+
+        assertText("• a ◦ b i. c", state)
     }
 }

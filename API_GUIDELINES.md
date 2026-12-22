@@ -186,7 +186,8 @@ What the current comparison (December 2026) says about the shape to aim for:
 ## 5. Compatibility
 
 A stable declaration keeps working for apps that are compiled again (source) and for libraries that are not
-(binary) in every 1.x release. The `.api` files show binary breaks only.
+(binary) in every 1.x release. The one exception is a deprecation raised to `ERROR` under D3, which stops source from
+compiling but not compiled code from running. The `.api` files show binary breaks only.
 
 - **C1. Never in a minor or patch release, for stable API:** remove or rename it, change a parameter or
   return type (a narrower return type too), reorder parameters, add an abstract member to an interface an app
@@ -195,7 +196,8 @@ A stable declaration keeps working for apps that are compiled again (source) and
 - **C2. Adding an optional parameter to a stable function** breaks compiled code unless the old signature stays:
   1. Put the new parameter last, or just before a trailing lambda, with a default.
   2. Keep the old signature as `@Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)`
-     and let it call the new one. `BasicRichText` shows how.
+     and let it call the new one. `BasicRichText` shows how to keep the old
+     signature. Its new parameters use experimental types, which is older than E3 and not an example to follow.
   3. The `.api` diff must still have the old line. It may only gain `synthetic`.
 
   Do not use `@JvmOverloads`, which does not help Kotlin callers. `@IntroducedAt` from Kotlin 2.4 generates
@@ -206,7 +208,7 @@ A stable declaration keeps working for apps that are compiled again (source) and
 - **C4. Stored documents outlive releases.** Every version reads all JSON written by earlier versions. The
   schema version goes up when an older reader would lose or misread content. A document that does not use the
   new element is still written with the old version number. HTML and Markdown exports load back to the same
-  document.
+  document, except for what the docs say the format cannot carry.
 - **C5. The `.api` files are changed on purpose.** Run `./gradlew updateKotlinAbi` and commit the result in the same pull
   request. Each line removed from an `.api` file is explained in the description.
 

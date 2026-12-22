@@ -36,6 +36,7 @@ import kotlin.math.roundToInt
 /** What the measure pass of an [InlineSlotLayout] hands to the text in it. */
 private class InlineSlotState {
     var sizes: List<IntSize> by mutableStateOf(emptyList())
+    var swapped: Map<String, String> by mutableStateOf(emptyMap())
     var textLayout: TextLayoutResult? by mutableStateOf(null)
 }
 
@@ -47,8 +48,10 @@ private class InlineSlotState {
  * needs. The text is then right in the first frame. A layout that composes while it measures cannot
  * answer a parent that asks for its size, so this measures the text with a [TextMeasurer] for that.
  *
- * @param otherPlaceholders the inline content of the text that is not from [slots].
+ * @param otherPlaceholders the inline content of the text that is not from [slots], with its id as the tag.
  * @param maxSlotWidth the most width one of [slots] gets, in pixels.
+ * @param drawText draws the text, with the room for each of [slots]. In the place of the inline
+ * content with an id in `swapped`, it draws the one with the id that belongs to it there.
  */
 @Composable
 internal fun InlineSlotLayout(
@@ -57,7 +60,7 @@ internal fun InlineSlotLayout(
     textStyle: TextStyle,
     otherPlaceholders: List<AnnotatedString.Range<Placeholder>>,
     maxSlotWidth: Int,
-    drawText: @Composable (rooms: List<Placeholder>, onLayout: (TextLayoutResult) -> Unit) -> Unit,
+    drawText: @Composable (rooms: List<Placeholder>, swapped: Map<String, String>, onLayout: (TextLayoutResult) -> Unit) -> Unit,
 ) {
     val state = remember { InlineSlotState() }
     val textMeasurer = rememberTextMeasurer(cacheSize = 2)
@@ -74,7 +77,7 @@ internal fun InlineSlotLayout(
             SubcomposeLayout { constraints ->
                 // Reading [content] here measures this again in the frame in which a slot is added.
                 val rooms = content.slotRanges.indices.map { placeholderOf(state.sizes.getOrElse(it) { IntSize.Zero }) }
-                val text = subcompose(Unit) { drawText(rooms) { state.textLayout = it } }.map { it.measure(constraints) }
+                val text = subcompose(Unit) { drawText(rooms, state.swapped) { state.textLayout = it } }.map { it.measure(constraints) }
                 layout(text.maxOf { it.width }, text.maxOf { it.height }) { text.forEach { it.place(0, 0) } }
             }
         },
@@ -106,19 +109,23 @@ private class InlineSlotMeasurePolicy(
         val slotConstraints = Constraints(maxWidth = slotWidth(constraints.maxWidth))
         val slots = measurables.dropLast(1).map { it.measure(slotConstraints) }
         val sizes = slots.map { IntSize(it.width, it.height) }
-        val order = slotOrder(sizes, constraints.maxWidth)
-        state.sizes = order.map { sizes[it] }
+        val swapped = swappedContent(sizes, constraints.maxWidth)
+        state.sizes = sizes
+        state.swapped = swapped
         val text = measurables.last().measure(constraints)
 
         return layout(text.width, text.height) {
             text.place(0, 0)
             val textLayout = state.textLayout ?: return@layout
-            val rooms = HashMap<Int, Int>()
-            textLayout.layoutInput.placeholders.forEachIndexed { index, placeholder -> rooms[placeholder.start] = index }
-            order.forEachIndexed { index, slotIndex ->
-                val slot = slots[slotIndex]
-                val start = content.slotRanges.getOrNull(index)?.min
-                val room = rooms[start]?.let { textLayout.placeholderRects.getOrNull(it) }
+            val rectAt = HashMap<Int, Int>()
+            textLayout.layoutInput.placeholders.forEachIndexed { index, placeholder -> rectAt[placeholder.start] = index }
+            val roomOf = swapped.entries.associate { (room, id) -> id to room }
+            val startOf = HashMap<String, Int>()
+            otherPlaceholders.forEach { startOf[it.tag] = it.start }
+            content.slotRanges.forEachIndexed { index, range -> startOf[inlineSlotId(index)] = range.min }
+            slots.forEachIndexed { index, slot ->
+                val id = inlineSlotId(index)
+                val room = rectAt[startOf[roomOf[id] ?: id]]?.let { textLayout.placeholderRects.getOrNull(it) }
                 if (room != null) slot.place(room.left.roundToInt(), room.top.roundToInt())
             }
         }
@@ -156,7 +163,9 @@ private class InlineSlotMeasurePolicy(
     /** The text as it is laid out in [width], when the slots have these [sizes]. */
     private fun Density.textIn(width: Int, sizes: List<IntSize>, layoutDirection: LayoutDirection): TextLayoutResult {
         val lineWidth = lineWidth(width)
-        val rooms = content.slotRanges.zip(sizes) { range, size -> AnnotatedString.Range(placeholderOf(size), range.min, range.max) }
+        val rooms = content.slotRanges.zip(sizes).mapIndexed { index, (range, size) ->
+            AnnotatedString.Range(placeholderOf(size), range.min, range.max, inlineSlotId(index))
+        }
         // In text order, because the text engines outside Android take them one after the other.
         val placeholders = (otherPlaceholders.map { it.fitIn(lineWidth, this) } + rooms).sortedBy { it.start }
         return textMeasurer.measure(
@@ -172,44 +181,50 @@ private class InlineSlotMeasurePolicy(
     }
 
     /**
-     * Which slot goes in each room of the text. Outside Android the rooms on a line are given out from
-     * left to right, also where the text goes from right to left. There the first slot of a line would
-     * be drawn, with its width, in the place of the last one, so they swap rooms.
+     * The id of the inline content that belongs in the place of another, by the id of that other.
+     *
+     * Outside Android, what is inline on a line gets its place from left to right in text order, also
+     * where the text goes from right to left. The first one of such a line would be drawn in the place
+     * of the last. So each one is handed over, with its size, in the place that it belongs in.
      */
-    private fun MeasureScope.slotOrder(sizes: List<IntSize>, width: Int): List<Int> {
-        val order = sizes.indices.toMutableList()
-        if (currentPlatform.isAndroid || sizes.size < 2 || !canHaveRightToLeft(layoutDirection)) return order
+    private fun MeasureScope.swappedContent(sizes: List<IntSize>, width: Int): Map<String, String> {
+        if (currentPlatform.isAndroid || sizes.size + otherPlaceholders.size < 2 || !canHaveRightToLeft(layoutDirection)) return emptyMap()
 
         val layout = textIn(width, sizes, layoutDirection)
-        val starts = layout.layoutInput.placeholders.map { it.start }
-        // The closest characters around each room that are text themselves, which are where they belong.
+        val inline = layout.layoutInput.placeholders
+        // The closest characters around each one that are text themselves.
         val before = HashMap<Int, Int>()
-        starts.forEach { before[it] = before[it - 1] ?: (it - 1) }
+        inline.forEach { before[it.start] = before[it.start - 1] ?: (it.start - 1) }
         val after = HashMap<Int, Int>()
-        starts.asReversed().forEach { after[it] = after[it + 1] ?: (it + 1) }
+        inline.asReversed().forEach { after[it.start] = after[it.start + 1] ?: (it.start + 1) }
 
-        fun placeOf(start: Int): Pair<Float, Int> {
-            val line = layout.getLineForOffset(start)
-            val direction = layout.getBidiRunDirection(start)
-            val isRtl = direction == ResolvedTextDirection.Rtl
-            fun isUsable(offset: Int) = offset in layout.getLineStart(line) until layout.getLineEnd(line) &&
-                layout.getBidiRunDirection(offset) == direction
-            val previous = before.getValue(start)
-            val next = after.getValue(start)
-            return when {
-                isUsable(previous) -> layout.getBoundingBox(previous).let { if (isRtl) it.left to previous - start else it.right to start - previous }
-                isUsable(next) -> layout.getBoundingBox(next).let { if (isRtl) it.right to next - start else it.left to start - next }
-                else -> 0f to if (isRtl) -start else start
-            }
+        val swapped = HashMap<String, String>()
+        inline.groupBy { layout.getLineForOffset(it.start) }.forEach { (line, onLine) ->
+            if (onLine.size < 2) return@forEach
+            val places = onLine.associateWith { layout.placeOf(it.start, line, before.getValue(it.start), after.getValue(it.start)) }
+            val fromLeft = onLine.sortedWith(compareBy({ places.getValue(it).first }, { places.getValue(it).second }))
+            onLine.forEachIndexed { index, room -> if (room.tag != fromLeft[index].tag) swapped[room.tag] = fromLeft[index].tag }
         }
-        sizes.indices.filter { it < content.slotRanges.size }
-            .groupBy { layout.getLineForOffset(content.slotRanges[it].min) }
-            .values.forEach { onLine ->
-                val places = onLine.associateWith { placeOf(content.slotRanges[it].min) }
-                val fromLeft = onLine.sortedWith(compareBy({ places.getValue(it).first }, { places.getValue(it).second }))
-                onLine.forEachIndexed { index, room -> order[room] = fromLeft[index] }
-            }
-        return order
+        return swapped
+    }
+
+    /**
+     * Where the inline content at [start] belongs on its [line], next to the closest text [before] or
+     * [after] it, and how far it is from there, to order the ones at the same text.
+     */
+    private fun TextLayoutResult.placeOf(start: Int, line: Int, before: Int, after: Int): Pair<Float, Int> {
+        val direction = getBidiRunDirection(start)
+        val isRtl = direction == ResolvedTextDirection.Rtl
+        val offsets = getLineStart(line) until getLineEnd(line)
+        return when {
+            before in offsets && getBidiRunDirection(before) == direction ->
+                if (isRtl) getBoundingBox(before).left to before - start else getBoundingBox(before).right to start - before
+            after in offsets && getBidiRunDirection(after) == direction ->
+                if (isRtl) getBoundingBox(after).right to after - start else getBoundingBox(after).left to start - after
+            // Between text of the other direction and an end of the line, so it is at that end.
+            (before in offsets) != isRtl -> getLineRight(line) to if (isRtl) -start else start
+            else -> getLineLeft(line) to if (isRtl) -start else start
+        }
     }
 
     private fun canHaveRightToLeft(layoutDirection: LayoutDirection): Boolean =

@@ -73,7 +73,8 @@ public sealed interface RichTextViewerScope {
      * never given more width than the text has, or than 240 dp in a table cell. It cannot be selected, and a selection that is copied
      * has the character `U+FFFC` in its place.
      *
-     * In a table cell, and under a parent that asks for the size of the viewer, the content is asked
+     * In a table cell, and under a parent that asks for the size of the viewer, such as one
+     * with `IntrinsicSize` or a row that scrolls sideways, the content is asked
      * for its size too. Compose has no answer to that for a `BoxWithConstraints` or a lazy list and
      * throws, so do not use those here.
      */
@@ -87,6 +88,7 @@ public sealed interface RichTextViewerScope {
      * The content takes the place of the whole link and is laid out like the one of [inlineMath]. It
      * has to react to a tap itself. A link that would run as code, such as `javascript:`, is not
      * handed to an entry. An image that is a paragraph of its own goes to [image], also when it is a link.
+     * A link with a line break in a list item is handed over once for each line, with the text of that line.
      */
     public fun link(
         matches: (link: LinkInfo) -> Boolean = { true },

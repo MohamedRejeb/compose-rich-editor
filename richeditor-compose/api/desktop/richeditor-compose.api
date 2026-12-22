@@ -1470,7 +1470,7 @@ public final class com/mohamedrejeb/richeditor/ui/material3/TriggerSuggestionsKt
 public final class com/mohamedrejeb/richeditor/ui/viewer/ComposableSingletons$ViewerTextKt {
 	public static final field INSTANCE Lcom/mohamedrejeb/richeditor/ui/viewer/ComposableSingletons$ViewerTextKt;
 	public fun <init> ()V
-	public final fun getLambda$-120642294$com_mohamedrejeb_richeditor_richeditor_compose ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda$895079582$com_mohamedrejeb_richeditor_richeditor_compose ()Lkotlin/jvm/functions/Function3;
 }
 
 public final class com/mohamedrejeb/richeditor/utils/FloatUtilsKt {

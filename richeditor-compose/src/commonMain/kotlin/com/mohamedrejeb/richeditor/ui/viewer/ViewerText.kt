@@ -138,7 +138,7 @@ internal fun TextStyle.isAlignedInItsWidth(): Boolean =
 private fun Color.takeOrElseColor(other: Color): Color = if (this == Color.Unspecified) other else this
 
 private fun checkboxPlaceholders(range: TextRange?): List<AnnotatedString.Range<Placeholder>> =
-    listOfNotNull(range?.let { AnnotatedString.Range(CheckboxPlaceholder, it.min, it.max) })
+    listOfNotNull(range?.let { AnnotatedString.Range(CheckboxPlaceholder, it.min, it.max, CheckboxId) })
 
 /** Where the checkbox is in the text of this marker. */
 private val ListMarker.checkboxRange: TextRange?
@@ -209,8 +209,10 @@ internal fun ViewerText(
     }
     val loaded = inlineImages.map { it != null }
     val fontSize = textStyle.fontSizeInSp()
-    val content = remember(text, spans, style, uriHandler, prefix, images, loaded, fontSize, slots) {
-        viewerTextContent(text, spans, style, uriHandler, images, { loaded[it] }, prefix, fontSize, slots)
+    // An entry that captures a value is a new one each time, and the text only needs to know what is replaced.
+    val replaced = slots.map { it.mark }
+    val content = remember(text, spans, style, uriHandler, prefix, images, loaded, fontSize, replaced) {
+        viewerTextContent(text, spans, style, uriHandler, images, { loaded[it] }, prefix, fontSize, replaced)
     }
     var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
     val naturalWidth =
@@ -225,8 +227,11 @@ internal fun ViewerText(
     }
     val tallestImage = inlineImages.maxOfOrNull { it?.content?.placeholder?.height?.value ?: 0f } ?: 0f
 
-    // The room for each of [slots], and what to do with the finished layout.
-    val drawText: @Composable (List<Placeholder>, (TextLayoutResult) -> Unit) -> Unit = { rooms, onLayout ->
+    // The room for each of [slots], what is drawn in the place of what, and what to do with the layout.
+    val drawText: @Composable (List<Placeholder>, Map<String, String>, (TextLayoutResult) -> Unit) -> Unit = { rooms, swapped, onLayout ->
+        val inline = prefixContent +
+            inlineImages.mapIndexedNotNull { index, image -> image?.let { inlineImageId(index) to it.content } } +
+            rooms.mapIndexed { index, room -> inlineSlotId(index) to InlineTextContent(room) {} }
         val tallest = maxOf(tallestImage, rooms.maxOfOrNull { it.height.value } ?: 0f)
         BasicText(
             text = content.text,
@@ -235,9 +240,7 @@ internal fun ViewerText(
                 layoutResult = it
                 onLayout(it)
             },
-            inlineContent = prefixContent +
-                inlineImages.mapIndexedNotNull { index, image -> image?.let { inlineImageId(index) to it.content } } +
-                rooms.mapIndexed { index, room -> inlineSlotId(index) to InlineTextContent(room) {} },
+            inlineContent = if (swapped.isEmpty()) inline else inline.mapValues { (id, own) -> inline[swapped[id]] ?: own },
             modifier = modifier
                 .then(indentModifier)
                 .then(if (naturalWidth == null) Modifier else NaturalWidthModifier(naturalWidth, widestImage))
@@ -252,14 +255,14 @@ internal fun ViewerText(
         )
     }
     if (slots.isEmpty()) {
-        drawText(emptyList()) {}
+        drawText(emptyList(), emptyMap()) {}
     } else {
         InlineSlotLayout(
             slots = slots,
             content = content,
             textStyle = textStyle,
             otherPlaceholders = checkboxPlaceholders(checkboxRange) + content.imageRanges.mapNotNull { (index, range) ->
-                inlineImages[index]?.atLimit?.let { AnnotatedString.Range(it, range.min, range.max) }
+                inlineImages[index]?.atLimit?.let { AnnotatedString.Range(it, range.min, range.max, inlineImageId(index)) }
             },
             maxSlotWidth = imageLimit,
             drawText = drawText,

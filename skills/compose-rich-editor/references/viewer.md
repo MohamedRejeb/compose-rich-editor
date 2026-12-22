@@ -57,6 +57,6 @@ fun Answer(document: RichTextDocument, onCitation: (url: String) -> Unit) {
 - The viewer does not scroll and composes every block. Put it in a scrolling parent or a `LazyColumn` item.
 - It takes a document only. `setMarkdown(...)` or `setJson(...)` followed by `toRichTextDocument()` works, but tables, quotes and tasks are plain text by then. To show them, build the `RichTextDocument` in code.
 - There is no formula renderer in the library. Without a `math` or `inlineMath` entry the LaTeX source is shown.
-- `javascript:`, `vbscript:` and `data:` links are shown as text. Check other schemes in a custom `UriHandler` for untrusted content, and use an `ImageLoader` that accepts only your own hosts.
+- `javascript:`, `vbscript:` and `data:` links are shown as text. Check other schemes in a custom `UriHandler` for untrusted content, and in a `link` entry before it opens `link.url`, and use an `ImageLoader` that accepts only your own hosts.
 - The length of a document and the number of its images are not limited, and a layout that gets too high crashes. Limit both for untrusted content.
 - Mentions are drawn but do not react to taps.

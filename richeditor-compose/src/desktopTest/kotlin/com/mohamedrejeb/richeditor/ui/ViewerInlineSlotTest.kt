@@ -71,7 +71,6 @@ import com.mohamedrejeb.richeditor.document.RichTextTable
 import com.mohamedrejeb.richeditor.document.RichTextTableCell
 import com.mohamedrejeb.richeditor.model.ImageData
 import com.mohamedrejeb.richeditor.model.ImageLoader
-import com.mohamedrejeb.richeditor.ui.viewer.InlineSlot
 import com.mohamedrejeb.richeditor.ui.viewer.inlineSlotsOf
 import com.mohamedrejeb.richeditor.ui.viewer.viewerTextContent
 import java.awt.datatransfer.DataFlavor
@@ -225,6 +224,54 @@ class ViewerInlineSlotTest {
                     val around = listOf(start - 1, start + 1).filter { layout.getLineForOffset(it) == line }.map { layout.getBoundingBox(it).center.x }
                     around.forEach { assertTrue(kotlin.math.abs(it - center) <= content.width.value / 2 + 6, "$tag at $center, $around in $case") }
                 }
+            }
+        }
+    }
+
+    @Test
+    fun `content between a word of the other direction and an end of the line stays at that end`() {
+        val word = "\u05D0\u05D1\u05D2"
+        // The paragraphs go from left to right, and the content is in the order it is read in.
+        listOf("one [1](cite:1) two $word[22](cite:2)[333](cite:3)", "[1](cite:1)$word one [22](cite:2) two [333](cite:3) end").forEach { source ->
+            runDesktopComposeUiTest(width = 400, height = 200) {
+                show(block(source)) { link { Box(Modifier.testTag(it.text).size((it.text.length * 15).dp, 16.dp)) } }
+
+                assertTrue(bounds("1").right <= bounds("22").left, source)
+                assertTrue(bounds("22").right <= bounds("333").left + 1.dp, source)
+            }
+        }
+    }
+
+    @Test
+    fun `content keeps its place beside a checkbox and an image in right to left text`() {
+        val words = listOf("\u05D0\u05D1\u05D2", "\u05D3\u05D4\u05D5", "\u05D6\u05D7\u05D8", "\u05D9\u05DB\u05DC")
+        val text = "${words[0]} 1 ${words[1]} \uFFFC ${words[2]} 22 ${words[3]}"
+        val one = RichTextSpanMark.Link(4..4, "cite:1")
+        val image = RichTextSpanMark.Image(10..10, "a.png", width = 30.sp, height = 30.sp)
+        val two = RichTextSpanMark.Link(16..17, "cite:2")
+        listOf(listOf(one), listOf(one, two), listOf(one, image), listOf(one, image, two)).forEach { spans ->
+            runDesktopComposeUiTest(width = 400, height = 200) {
+                show(
+                    RichTextBlock(text, RichTextBlockType.ListItem(ordered = false, checked = false), spans),
+                    direction = LayoutDirection.Rtl,
+                    modifier = Modifier.width(380.dp),
+                ) {
+                    link { Box(Modifier.testTag(it.text).size((it.text.length * 25).dp, 16.dp)) }
+                }
+                val layout = layoutOf(words[0])
+                val shown = layout.layoutInput.text.text
+                val left = onNodeWithText(words[0], substring = true).getUnclippedBoundsInRoot().left
+                fun rightOf(word: Int) = layout.getBoundingBox(shown.indexOf(words[word])).right
+                fun leftOf(word: Int) = layout.getBoundingBox(shown.indexOf(words[word]) + 2).left
+
+                val first = bounds("1")
+                assertTrue((first.right - left).value <= leftOf(0) && (first.left - left).value >= rightOf(1), "$spans $first")
+                if (two in spans) {
+                    val second = bounds("22")
+                    assertTrue((second.right - left).value <= leftOf(2) && (second.left - left).value >= rightOf(3), "$spans $second")
+                }
+                if (image in spans) assertEquals(30f + 8f, leftOf(1) - rightOf(2), 4f)
+                assertTrue(layout.size.width - layout.getBoundingBox(shown.indexOf(words[0])).right in 15f..40f, "room for the checkbox")
             }
         }
     }
@@ -442,8 +489,7 @@ class ViewerInlineSlotTest {
     @Test
     fun `marks inside a replaced link are not drawn behind the content`() {
         val spans = listOf(RichTextSpanMark.Link(2..4, "cite:1"), RichTextSpanMark.CodeSpan(2..4), RichTextSpanMark.CodeSpan(6..6))
-        val slot = InlineSlot(spans[0], "", "") {}
-        val content = viewerTextContent("a xyz b", spans, RichTextStyle(), Links(), slots = listOf(slot))
+        val content = viewerTextContent("a xyz b", spans, RichTextStyle(), Links(), replaced = listOf(spans[0]))
 
         assertEquals("a \uFFFC b", content.text.text)
         assertEquals(listOf(TextRange(4, 5)), content.codeRanges)

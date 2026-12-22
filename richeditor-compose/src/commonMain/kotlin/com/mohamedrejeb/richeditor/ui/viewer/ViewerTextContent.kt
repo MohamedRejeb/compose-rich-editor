@@ -168,7 +168,7 @@ internal fun imagesOf(spans: List<RichTextSpanMark>): List<RichTextSpanMark.Imag
 /**
  * [prefix] followed by [text] with [spans] applied. The image at an index in [images] is inline
  * content when [isImageLoaded] says so and its description when not. The text around the marks is
- * [fontSize] sp large. Each of [slots] is inline content too, and no image is in one of them.
+ * [fontSize] sp large. Each of [replaced], in text order, is inline content too, and no image is in one of them.
  */
 @OptIn(ExperimentalRichTextApi::class)
 internal fun viewerTextContent(
@@ -180,7 +180,7 @@ internal fun viewerTextContent(
     isImageLoaded: (index: Int) -> Boolean = { false },
     prefix: AnnotatedString = AnnotatedString(""),
     fontSize: Float = DefaultFontSize.value,
-    slots: List<InlineSlot> = emptyList(),
+    replaced: List<RichTextSpanMark> = emptyList(),
 ): ViewerTextContent {
     val builder = AnnotatedString.Builder()
     builder.append(prefix)
@@ -195,12 +195,12 @@ internal fun viewerTextContent(
     }
     val slotRanges = mutableListOf<TextRange>()
     fun appendSlotsUntil(end: Int) {
-        while (slotRanges.size < slots.size && slots[slotRanges.size].mark.range.first < end) {
-            val replaced = slots[slotRanges.size].mark.range
-            appendTextUntil(replaced.first)
+        while (slotRanges.size < replaced.size && replaced[slotRanges.size].range.first < end) {
+            val range = replaced[slotRanges.size].range
+            appendTextUntil(range.first)
             val start = builder.length
-            for (offset in replaced) offsets[offset] = start
-            position = replaced.last + 1
+            for (offset in range) offsets[offset] = start
+            position = range.last + 1
             builder.appendInlineContent(inlineSlotId(slotRanges.size), InlineSlotText)
             slotRanges += TextRange(start, builder.length)
         }
@@ -235,17 +235,17 @@ internal fun viewerTextContent(
     )
     val codeRanges = mutableListOf<TextRange>()
     val customStyles = mutableListOf<Pair<RichSpanStyle, TextRange>>()
-    val replacedMarks = slots.mapTo(HashSet()) { it.mark }
+    val replacedMarks = replaced.toHashSet()
     val slotAt = slotRanges.indices.associateBy { slotRanges[it].min }
     val marks = spans.filter { it !in replacedMarks }.atMostAtOnce(MaxMarksAtOnce)
     val openableLinks = marks.filterTo(HashSet()) { it is RichTextSpanMark.Link && canOpenLink(it.url) }
     marks.forEach { mark ->
         val range = rangeOf(mark)
         if (range.collapsed) return@forEach
-        val replaced = if (range.length == InlineSlotText.length) slotAt[range.min]?.let { slots[it].mark.range } else null
-        if (replaced != null) {
+        val slot = if (range.length == InlineSlotText.length) slotAt[range.min]?.let { replaced[it].range } else null
+        if (slot != null) {
             // It says how the part looks without an entry. Only a link around it still counts.
-            val isAround = mark.range.first <= replaced.first && mark.range.last >= replaced.last
+            val isAround = mark.range.first <= slot.first && mark.range.last >= slot.last
             if (mark !is RichTextSpanMark.Link || !isAround) return@forEach
         }
         when (mark) {

@@ -166,4 +166,39 @@ class ListNumbersBelowLeftItemTest {
 
         assertText("• a ◦ b i. c", state)
     }
+
+    @Test
+    fun `the caret and the selection stay on their text when an item changes`() {
+        val html = "<ol><li>a</li><li>b</li><li>cde</li><li>f</li><li></li><li>g</li></ol>"
+        val actions = listOf<Pair<String, RichTextState.() -> Unit>>(
+            "increase" to { increaseListLevel() },
+            "increase and decrease" to { increaseListLevel(); decreaseListLevel() },
+            "bullet" to { toggleUnorderedList() },
+            "bullet and number" to { toggleUnorderedList(); toggleOrderedList() },
+            "off" to { toggleOrderedList() },
+            "off and on" to { toggleOrderedList(); toggleOrderedList() },
+        )
+
+        actions.forEach { (name, action) ->
+            // An item in the middle, with the caret or a selection in its text.
+            for ((start, end) in listOf(0 to 0, 1 to 1, 3 to 3, 0 to 3, 1 to 2)) {
+                val state = RichTextState().setHtml(html)
+                val before = state.annotatedString.text.indexOf("cde")
+                state.selection = TextRange(before + start, before + end)
+                state.action()
+                val after = state.annotatedString.text.indexOf("cde")
+                assertEquals(TextRange(after + start, after + end), state.selection, "$name $start..$end")
+            }
+
+            // The empty item: its text starts before the separator and the marker of the last item.
+            val state = RichTextState().setHtml(html)
+            state.selection = TextRange(state.richParagraphList[4].getFirstNonEmptyChild()!!.textRange.min)
+            state.action()
+            assertEquals(
+                TextRange(state.richParagraphList[4].getFirstNonEmptyChild()!!.textRange.min),
+                state.selection,
+                "$name on the empty item",
+            )
+        }
+    }
 }

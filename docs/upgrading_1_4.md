@@ -108,6 +108,13 @@ A very large image is [drawn smaller](images.md#very-large-images). Its size in 
 browsers do. In 1.3 a number got one `M` per thousand, so a list could start with a marker of millions of
 characters.
 
+## List numbers after an edit
+
+- When an item joins, leaves or moves in a list, the items below are numbered as `toHtml` writes them. Before,
+  some kept their old number in the editor, and `toMarkdown` and the JSON wrote it.
+- When a numbered item is turned off, an item below that was loaded with its own number, such as `5.`, keeps
+  it. Leaving the list with Enter still starts the items below at `1.`.
+
 ## Undo
 
 `insertHtml`, `insertMarkdown` and their `AfterSelection` forms are one undo step per call. In 1.3

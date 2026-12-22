@@ -2182,6 +2182,11 @@ public class RichTextState internal constructor(
         }
         val endIndex = lastLineBreakLineIndex(lastIndex)
 
+        // The first item counts on from the list it joins, also when it had a start number of its own.
+        // Copied before the level changes, so its marker is still the one in the text.
+        val first = richParagraphList[firstIndex]
+        (first.type as? OrderedList)?.let { first.type = it.copy(startFrom = 1) }
+
         for (i in firstIndex..lastIndex) {
             val type = richParagraphList[i].type
             if (type is ConfigurableListLevel) type.level = (type.level + levels).coerceAtLeast(1)
@@ -2189,10 +2194,6 @@ public class RichTextState internal constructor(
 
         // A nested item cannot ride inside the item it continued.
         selected.fastForEach { clearLineBreakContinuations(it) }
-
-        // The first item counts on from the list it joins, also when it had a start number of its own.
-        val first = richParagraphList[firstIndex]
-        (first.type as? OrderedList)?.let { first.type = it.copy(startFrom = 1) }
 
         tempTextFieldValue = textFieldValue
         checkOrderedListsNumbers(startParagraphIndex = firstIndex - 1, endParagraphIndex = endIndex + 1)

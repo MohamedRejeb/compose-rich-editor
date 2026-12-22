@@ -1,7 +1,11 @@
 package com.mohamedrejeb.richeditor.parser
 
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.document.RichTextDocument
+import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
@@ -10,6 +14,7 @@ import com.mohamedrejeb.richeditor.utils.InlineContentPlaceholder
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -144,6 +149,20 @@ class ImageSerializationTest {
     }
 
     @Test
+    fun savedStateKeepsImageSizeAndAlt() {
+        val state = imageState(widthSp = 600, heightSp = 300, contentDescription = "A chart")
+
+        @Suppress("UNCHECKED_CAST")
+        val saver = RichTextState.Saver as Saver<RichTextState, Any>
+        val saved = assertNotNull(with(saver) { SaverScope { true }.save(state) })
+        val image = findImageSpan(assertNotNull(saver.restore(saved)))
+
+        assertEquals(600.sp, image.width)
+        assertEquals(300.sp, image.height)
+        assertEquals("A chart", image.contentDescription)
+    }
+
+    @Test
     fun setHtml_readsImageSizes() {
         val expected = mapOf(
             "600" to 600f,
@@ -169,6 +188,31 @@ class ImageSerializationTest {
         }
 
         assertEquals(expected, actual)
+    }
+
+    @Test
+    fun imageWithNegativeSizesIsLoadedWithoutThem() {
+        val image = """<img src="https://example.com/negative.png" width="-1" height="-1">"""
+        val document = RichTextState().apply { setHtml("<p>$image</p>") }.toRichTextDocument()
+        val negative = RichTextDocument(
+            document.blocks.map { block ->
+                block.copy(
+                    spans = block.spans.map { (it as RichTextSpanMark.Image).copy(width = (-1).sp, height = (-1).sp) },
+                )
+            },
+        )
+
+        val states = listOf(
+            RichTextState().apply { setHtml("<p>$image</p>") },
+            RichTextState().apply { setMarkdown(image) },
+            RichTextState().apply { setRichTextDocument(negative) },
+        )
+
+        states.forEach { state ->
+            val loaded = findImageSpan(state)
+            assertEquals(0.sp, loaded.width)
+            assertEquals(0.sp, loaded.height)
+        }
     }
 
     @Test

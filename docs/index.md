@@ -84,6 +84,7 @@ val markdown = state.toMarkdown()
 ## Next steps
 
 - [Getting started](getting_started.md) walks through styling text and paragraphs. [Links](links.md) and [lists](ordered_unordered_lists.md) have their own pages.
+- [Using a coding agent](coding_agents.md) adds a skill that teaches your agent this library.
 - [Upgrading to 1.3](upgrading_1_3.md) lists what changed since 1.2.
 - [The sample code](https://github.com/MohamedRejeb/compose-rich-editor/tree/main/sample/common/src/commonMain/kotlin/com/mohamedrejeb/richeditor/sample/common) has focused demos of most features.
 

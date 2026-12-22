@@ -99,6 +99,8 @@ val markdown = state.toMarkdown()
 
 Learn more about [the state](https://mohamedrejeb.github.io/compose-rich-editor/rich_text_state/), [code blocks](https://mohamedrejeb.github.io/compose-rich-editor/code_blocks/), [links](https://mohamedrejeb.github.io/compose-rich-editor/links/), [mentions](https://mohamedrejeb.github.io/compose-rich-editor/mentions_and_triggers/) and [import and export](https://mohamedrejeb.github.io/compose-rich-editor/html_import_export/) in the [documentation](https://mohamedrejeb.github.io/compose-rich-editor/).
 
+Using a coding agent? The [agent skill](https://mohamedrejeb.github.io/compose-rich-editor/coding_agents/) teaches it how to use this library.
+
 ## Contribution
 
 If you have found an error in this library, please file an [issue](https://github.com/MohamedRejeb/compose-rich-editor/issues).

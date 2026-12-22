@@ -1,8 +1,10 @@
 package com.mohamedrejeb.richeditor.ui
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
@@ -12,6 +14,8 @@ import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.unit.LayoutDirection
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.holdCaretHandleOnParagraphEnd
 import kotlin.test.Test
@@ -244,6 +248,102 @@ class Issue304CaretHandleParagraphEndTest {
 
         assertEquals(TextRange(2), state.selection)
     }
+
+    private fun runRightToLeftEditor(markdown: String, block: DesktopComposeUiTest.(RichTextState) -> Unit) =
+        runDesktopComposeUiTest(width = 400, height = 300) {
+            val state = RichTextState().apply { setMarkdown(markdown) }
+            setContent {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    BasicRichTextEditor(state = state, modifier = Modifier.fillMaxWidth())
+                }
+            }
+            waitForIdle()
+            block(state)
+        }
+
+    @Test
+    fun `a handle moved up from right to left text into the empty space after code is put on the code end`() =
+        runRightToLeftEditor("```\nreturn x\n```\n\n${"\u0627".repeat(20)}") { state ->
+            val codeEnd = "return x".length
+            placeCaret(state, codeEnd + 1 + 3)
+
+            assertTrue(caretHandleStep(state, TextRange(codeEnd + 1)))
+
+            assertEquals(TextRange(codeEnd), state.selection)
+        }
+
+    @Test
+    fun `a handle moved up from the end of right to left text to a code line above it is not held`() =
+        runRightToLeftEditor("```\n${"x".repeat(20)}\n```\n\n${"\u0627".repeat(90)}") { state ->
+            val layout = checkNotNull(state.textLayoutResult)
+            val codeEnd = 20
+            val from = state.annotatedString.text.length
+            assertTrue(layout.getCursorRect(from).left < layout.getCursorRect(codeEnd).left, "the text must end left of the code end")
+            placeCaret(state, from)
+
+            assertFalse(caretHandleStep(state, TextRange(codeEnd + 1)))
+        }
+
+    @Test
+    fun `a handle moved down from the left end of right to left text reaches the start of the code`() =
+        runRightToLeftEditor("```\ncode\n```") { state ->
+            var tried = 0
+            // Every length whose end is above the first character of the code, up to a full line.
+            for (letters in 1..200) {
+                state.setMarkdown("\u0627".repeat(letters) + "\n\n```\ncode\n```")
+                waitForIdle()
+                val layout = checkNotNull(state.textLayoutResult)
+                if (layout.getLineForOffset(letters) > 0) break
+                if (layout.getCursorRect(letters).left > layout.getCursorRect(letters + 1).left) continue
+                tried++
+                placeCaret(state, letters)
+
+                assertFalse(caretHandleStep(state, TextRange(letters + 1)), "$letters letters")
+            }
+            assertTrue(tried > 1, "$tried lengths end above the code")
+        }
+
+    @Test
+    fun `a handle moved up along the left edge of code reaches its first line`() =
+        runRightToLeftEditor("${"\u0627".repeat(5)}\n\n```\nab\ncd\n```") { state ->
+            placeCaret(state, 9)
+
+            assertFalse(caretHandleStep(state, TextRange(6)))
+
+            assertEquals(TextRange(6), state.selection)
+        }
+
+    @Test
+    fun `a handle moved up along the right edge of right to left text below code reaches its first line`() =
+        runRightToLeftEditor("```\nab\n```\n\n${"\u0627 ".repeat(120)}") { state ->
+            val secondLine = checkNotNull(state.textLayoutResult).getLineStart(2)
+            placeCaret(state, secondLine)
+
+            assertFalse(caretHandleStep(state, TextRange(3)))
+
+            assertEquals(TextRange(3), state.selection)
+        }
+
+    @Test
+    fun `a handle dragged past the end of right to left text above code stays on its end`() =
+        runRightToLeftEditor("${"\u0627".repeat(5)}\n\n```\ncode\n```") { state ->
+            placeCaret(state, 4)
+
+            assertTrue(caretHandleStep(state, TextRange(6)))
+
+            assertEquals(TextRange(5), state.selection)
+        }
+
+    @Test
+    fun `a handle dragged past the end of right to left text stays there when the code below starts empty`() =
+        runRightToLeftEditor("${"\u0627".repeat(5)}\n\n```\n\n```\n\n${"\u0627".repeat(5)}") { state ->
+            assertEquals(ResolvedTextDirection.Ltr, checkNotNull(state.textLayoutResult).getParagraphDirection(6))
+            placeCaret(state, 4)
+
+            assertTrue(caretHandleStep(state, TextRange(6)))
+
+            assertEquals(TextRange(5), state.selection)
+        }
 
     /** The middle of the empty space right of "Hi", and the left edge of the line below. */
     private fun RichTextState.emptySpaceAfterFirstParagraph(): Offset {

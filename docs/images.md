@@ -83,6 +83,16 @@ val image = RichSpanStyle.Image(
 At least one of `width` / `height` must be specified; both must be finite and
 non-negative.
 
+`addRichSpan(image, textRange)` replaces the text in the range with the image. To add an image
+without replacing text, insert it as HTML:
+
+```kotlin
+state.insertHtml(
+    html = """<img src="https://picsum.photos/id/1015/600/400" width="600" height="400">""",
+    position = state.selection.max,
+)
+```
+
 ## Container-Width Clamping
 
 When an image's intrinsic width exceeds the `RichText` container width, it is
@@ -168,7 +178,7 @@ Images import and export through `<img>`:
 | `src`  | ✅ becomes `model` |
 | `width`  | ✅ initial placeholder width |
 | `height`  | ✅ initial placeholder height |
-| `alt`  | ✅ becomes `contentDescription` |
+| `alt`  | Import only: becomes `contentDescription`. `toHtml()` does not write it. JSON and Markdown keep it |
 
 ```kotlin
 state.setHtml("""<p><img src="https://.../hero.png" width="600" height="400" alt="Hero" /></p>""")

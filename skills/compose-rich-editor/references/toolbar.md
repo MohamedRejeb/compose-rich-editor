@@ -128,9 +128,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.ui.material3.RichText
 
+@OptIn(ExperimentalRichTextApi::class)
 @Composable
 fun SafeLinks(state: RichTextState) {
     val platformHandler = LocalUriHandler.current

@@ -1,6 +1,6 @@
 # JSON import/export
 
-The `richeditor-compose-json` module serializes editor content to a stable, versioned JSON format built on the [document model](rich_text_document.md). Unlike HTML or Markdown, the JSON format is lossless for everything the editor supports, canonical (the same content always produces the same string), and safe to store, compare, and migrate.
+The `richeditor-compose-json` module serializes editor content to a stable, versioned JSON format built on the [document model](rich_text_document.md). Unlike HTML or Markdown, the JSON format is lossless for everything the [document model](rich_text_document.md) represents (a font family is not part of it), canonical (the same content always produces the same string), and safe to store, compare, and migrate.
 
 ## Installation
 

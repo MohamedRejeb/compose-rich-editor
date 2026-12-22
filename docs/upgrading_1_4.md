@@ -32,6 +32,15 @@ when (val type = block.type) {
 }
 ```
 
+## Markdown
+
+`setMarkdown` and the `insertMarkdown` functions read at most 100 levels of nested quotes, list items, formatting and
+tags, as HTML import does. Deeper text, images and code are kept, without the formatting, links and list levels past the limit.
+Content that nests thousands of levels crashed before.
+
+Formatting with an `<img>`, `<hr>`, `<wbr>` or `<input>` in it now ends at its closing marker. In
+`<u>a <img src="b.png"> c</u> d`, `d` was underlined too. `<br/>` in a line now breaks it, like `<br>`.
+
 ## JSON
 
 `CURRENT_JSON_SCHEMA_VERSION` is 3. A document that uses the new content is written as version 3,

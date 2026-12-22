@@ -2,6 +2,7 @@ package com.mohamedrejeb.richeditor.parser.html
 
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.ksoup.entities.KsoupEntities
 import com.mohamedrejeb.ksoup.html.parser.KsoupHtmlHandler
@@ -26,6 +27,7 @@ import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.fastForEachIndexed
 import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import com.mohamedrejeb.richeditor.utils.diff
+import kotlin.math.roundToInt
 
 internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
@@ -918,8 +920,8 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             "img" ->
                 RichSpanStyle.Image(
                     model = attributes["src"].orEmpty(),
-                    width = (attributes["width"]?.toIntOrNull() ?: 0).sp,
-                    height = (attributes["height"]?.toIntOrNull() ?: 0).sp,
+                    width = parseImageDimension(attributes["width"]).sp,
+                    height = parseImageDimension(attributes["height"]).sp,
                     contentDescription = attributes["alt"] ?: ""
                 )
 
@@ -944,6 +946,24 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             else ->
                 RichSpanStyle.Default
         }
+
+    /**
+     * The value of an `<img>` size attribute, or 0 when it is missing or not a pixel size, which
+     * leaves the size to the loaded image. Versions up to 1.3 wrote sizes such as `600.0`.
+     */
+    private fun parseImageDimension(value: String?): Float {
+        val number = value?.trim()?.removeSuffix("px")?.trimEnd().orEmpty()
+        val size = number.toIntOrNull()?.toFloat()
+            ?: number.takeIf { DecimalNumberRegex.matches(it) }?.toFloatOrNull()
+        return size?.takeIf { it.isFinite() && it >= 0f } ?: 0f
+    }
+
+    /**
+     * An image size as an `<img>` attribute, which HTML defines as a whole number of pixels.
+     * Null for a size that is not known, so a browser uses the size of the image itself.
+     */
+    private fun imageDimensionAttribute(size: TextUnit): String? =
+        size.value.takeIf { it.isFinite() && it > 0f }?.roundToInt()?.coerceAtLeast(1)?.toString()
 
     /**
      * Resolves a custom span through [registry]. HTML import is lenient by design (foreign
@@ -985,11 +1005,12 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
             is RichSpanStyle.Image ->
                 if (richSpanStyle.model is String)
-                    "img" to mapOf(
-                        "src" to richSpanStyle.model,
-                        "width" to richSpanStyle.width.value.toString(),
-                        "height" to richSpanStyle.height.value.toString(),
-                    )
+                    "img" to buildMap {
+                        put("src", richSpanStyle.model)
+                        imageDimensionAttribute(richSpanStyle.width)?.let { put("width", it) }
+                        imageDimensionAttribute(richSpanStyle.height)?.let { put("height", it) }
+                        richSpanStyle.contentDescription?.takeIf { it.isNotEmpty() }?.let { put("alt", it) }
+                    }
                 else
                     "span" to emptyMap()
 
@@ -1079,6 +1100,8 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
     /** Escape code for `<pre>`, where spaces are kept as they are and must not become entities. */
     private fun escapeCodeText(text: String): String =
         text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+    private val DecimalNumberRegex = Regex("[0-9]+\\.[0-9]+")
 
     private val SpaceRunRegex = Regex(" {2,}")
 

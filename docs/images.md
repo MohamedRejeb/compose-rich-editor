@@ -175,6 +175,9 @@ state.setHtml("""<p><img src="https://.../hero.png" width="600" height="400" alt
 val roundTripped = state.toHtml()
 ```
 
+Sizes are read as pixels (`600`, `600.0` or `600px`) and written as whole pixels. A size that is
+not known yet, and an empty description, are left out of the exported tag.
+
 ## Markdown Round-Trip
 
 Standard Markdown image syntax is supported on import and export:

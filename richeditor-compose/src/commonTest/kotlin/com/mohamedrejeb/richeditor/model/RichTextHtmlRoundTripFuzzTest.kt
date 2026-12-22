@@ -22,7 +22,7 @@ class RichTextHtmlRoundTripFuzzTest {
 
     @Test
     fun `html export round trip must preserve text and be idempotent`() {
-        val scenarios = 400
+        val scenarios = 1000
         val stepsPerScenario = 12
 
         for (seed in 0 until scenarios) {
@@ -44,7 +44,7 @@ class RichTextHtmlRoundTripFuzzTest {
                 )
 
             try {
-                when (random.nextInt(7)) {
+                when (random.nextInt(8)) {
                     0 -> state.setText("plain text content here")
                     1 -> state.setMarkdown("- item one\n- item two")
                     2 -> state.setMarkdown("1. first\n2. second\n3. third")
@@ -54,6 +54,10 @@ class RichTextHtmlRoundTripFuzzTest {
                     5 -> state.setMarkdown(
                         "intro line\n\n1. first title\ncontinuation text here\n\n" +
                             "2. second title\n\n3. third title\nmore continuation",
+                    )
+                    // Items with a line break, which the editor keeps as paragraphs of their own
+                    7 -> state.setHtml(
+                        "<ol><li>aa</li><li>bb<br>cc</li><li>dd</li></ol><ul><li>ee<br>ff</li></ul><ol><li>gg</li></ol>",
                     )
                     // #736 shape: nested list levels (built via the level API below)
                     6 -> {

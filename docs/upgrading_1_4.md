@@ -100,7 +100,7 @@ document is written as before.
 An image, a mention or code inside a link is written with the link next to it, and loads with it. 1.3 lost the link of
 such content in JSON. It reads the new JSON, but shows code in a link as only a link.
 
-The editor has no form for the new content yet. `setJson` and `setRichTextDocument` load it as plain
+To show the new content, use [`RichTextViewer`](viewer.md). The editor has no form for it yet. `setJson` and `setRichTextDocument` load it as plain
 text, and saving the editor writes that text, so `toJson` does not write version 3 yet. See [Limitations](rich_text_document.md#limitations).
 
 The span kind `"math"` now belongs to the library. Registering a custom span style with that kind
@@ -128,6 +128,7 @@ Markdown now ignore such a value:
 | Letter spacing, text indent | over 1000 sp |
 | Shadow | offset or blur over 1000 pixels |
 | Baseline shift | over 10 times the font size |
+| Font weight in a `RichTextDocument` | below 1, or over 1000 |
 
 An ignored value is gone from the next `toHtml` or `toJson`, also when 1.3 could draw it, such as
 `line-height:16` where `16px` was meant. `rememberRichTextState` saves the content as HTML, so a size over a
@@ -154,6 +155,14 @@ A very large image is [drawn smaller](images.md#very-large-images). Its size in 
 `OrderedListStyleType.LowerRoman` and `UpperRoman` write a number over 3999 as a decimal, `4000`, as
 browsers do. In 1.3 a number got one `M` per thousand, so a list could start with a marker of millions of
 characters.
+
+## List numbers after an edit
+
+- When a list function, Enter or Backspace changes an item, the items below are numbered as `toHtml` writes
+  them. Before, some kept their old number in the editor, and `toMarkdown` and the JSON wrote it. An item made
+  by typing `1. ` or `- ` still leaves the numbers below as they are.
+- When a numbered item is turned off or its marker is deleted, an item below that was loaded with its own
+  number, such as `5.`, keeps it. Leaving the list with Enter still starts the items below at `1.`.
 
 ## Undo
 

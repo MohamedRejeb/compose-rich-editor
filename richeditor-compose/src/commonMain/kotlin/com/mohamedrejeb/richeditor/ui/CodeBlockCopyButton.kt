@@ -25,7 +25,7 @@ import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 private const val CopyCodeDescription: String = "Copy code"
 
 /** A mid-tone grey that stays visible on light and dark backgrounds. */
-private val DefaultTint: Color = Color(0xFF8A8F98)
+internal val CopyButtonTint: Color = Color(0xFF8A8F98)
 
 /**
  * A small button that copies [code] to the clipboard exactly as it is, line ends and
@@ -42,9 +42,27 @@ private val DefaultTint: Color = Color(0xFF8A8F98)
 public fun CodeBlockCopyButton(
     code: String,
     modifier: Modifier = Modifier,
-    tint: Color = DefaultTint,
+    tint: Color = CopyButtonTint,
     contentDescription: String = CopyCodeDescription,
     onCopied: () -> Unit = {},
+) {
+    CopyButton(
+        text = { code },
+        modifier = modifier,
+        tint = tint,
+        contentDescription = contentDescription,
+        onCopied = onCopied,
+    )
+}
+
+/** Copies what [text] returns when it is clicked, so a text that takes work is only made then. */
+@Composable
+internal fun CopyButton(
+    text: () -> String,
+    modifier: Modifier,
+    tint: Color,
+    contentDescription: String,
+    onCopied: () -> Unit,
 ) {
     // The suspending LocalClipboard needs a ClipEntry, which has no common constructor.
     @Suppress("DEPRECATION")
@@ -56,7 +74,7 @@ public fun CodeBlockCopyButton(
             .size(20.dp)
             .clip(RoundedCornerShape(4.dp))
             .clickable(onClickLabel = contentDescription, role = Role.Button) {
-                clipboard.setText(AnnotatedString(code))
+                clipboard.setText(AnnotatedString(text()))
                 onCopied()
             },
     ) {

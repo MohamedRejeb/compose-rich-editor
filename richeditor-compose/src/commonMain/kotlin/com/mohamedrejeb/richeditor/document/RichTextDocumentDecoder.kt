@@ -120,7 +120,10 @@ internal object RichTextDocumentDecoder {
         }
     }
 
-    /** The spans of [text] from [start] to [end]. What covers more of the text is around what covers less. */
+    /**
+     * The spans of [text] from [start] to [end]. What covers more of the text is around what covers less. Of two marks
+     * that overlap, one is cut in two, but never a link: that would make two links of it.
+     */
     private fun nestedSpans(
         text: String,
         start: Int,
@@ -131,6 +134,7 @@ internal object RichTextDocumentDecoder {
     ): List<RichSpan> {
         val spans = mutableListOf<RichSpan>()
         val sorted = marks.sortedBy { it.start }
+        val links = sorted.filter { it.mark is RichTextSpanMark.Link }
         var next = 0
         // The marks that start here, or that go on here.
         var open = mutableListOf<SpanMark>()
@@ -144,9 +148,12 @@ internal object RichTextDocumentDecoder {
                 continue
             }
 
-            val spanEnd = open.maxOf { it.end }
-            val (outer, inner) = open.partition { it.end == spanEnd }.let { (outer, inner) -> outer to inner.toMutableList() }
-            open = mutableListOf()
+            val openEnd = open.maxOf { it.end }
+            val lastLink = links.getOrNull(links.binarySearch { if (it.start < openEnd) -1 else 1 }.inv() - 1)
+            val spanEnd = if (lastLink != null && lastLink.start > position && lastLink.end > openEnd) lastLink.start else openEnd
+            val outer = open.filter { it.end >= spanEnd }
+            val inner = open.filterTo(mutableListOf()) { it.end < spanEnd }
+            open = outer.mapNotNullTo(mutableListOf()) { if (it.end > spanEnd) it.with(start = spanEnd) else null }
             while (next < sorted.size && sorted[next].start < spanEnd) {
                 val mark = sorted[next++]
                 inner += mark.with(end = minOf(mark.end, spanEnd))
@@ -202,13 +209,15 @@ internal object RichTextDocumentDecoder {
         this is RichTextSpanMark.CodeSpan || this is RichTextSpanMark.Image ||
             this is RichTextSpanMark.Token || this is RichTextSpanMark.Custom
 
-    private fun List<RichTextSpanMark>.mergedSpanStyle(): SpanStyle {
+    internal fun List<RichTextSpanMark>.mergedSpanStyle(): SpanStyle {
         var style = SpanStyle()
         val decorations = mutableListOf<TextDecoration>()
         forEach { mark ->
             when (mark) {
                 is RichTextSpanMark.Bold -> style = style.copy(fontWeight = FontWeight.Bold)
-                is RichTextSpanMark.FontWeight -> style = style.copy(fontWeight = FontWeight(mark.weight))
+                is RichTextSpanMark.FontWeight ->
+                    // Compose throws on any other weight.
+                    if (mark.weight in 1..1000) style = style.copy(fontWeight = FontWeight(mark.weight))
                 is RichTextSpanMark.Italic -> style = style.copy(fontStyle = FontStyle.Italic)
                 is RichTextSpanMark.Underline -> decorations += TextDecoration.Underline
                 is RichTextSpanMark.Strikethrough -> decorations += TextDecoration.LineThrough

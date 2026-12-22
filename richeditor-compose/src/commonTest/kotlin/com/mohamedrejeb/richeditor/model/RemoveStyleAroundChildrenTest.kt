@@ -6,6 +6,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import com.mohamedrejeb.richeditor.model.trigger.Trigger
+import androidx.compose.ui.unit.isSpecified
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -61,6 +62,37 @@ class RemoveStyleAroundChildrenTest {
         assertOnlyBoldChanges("<p><b>a <a href=\"https://a.b\">b<i>c</i>d</a> e</b></p>")
         assertOnlyBoldChanges("<p><b>a <a href=\"https://a.b\">b<code>c</code>d</a> e</b></p>")
         assertOnlyBoldChanges("<p><a href=\"https://a.b\">a<b>b<i>c</i> d</b> e</a> f</p>")
+    }
+
+    /** A relative font size inside the same one is drawn at twice the size. */
+    private fun assertNoNestedFontSize(span: RichSpan, outer: Boolean, message: String) {
+        val hasSize = span.spanStyle.fontSize.isSpecified
+        assertEquals(false, outer && hasSize, message)
+        span.children.forEach { assertNoNestedFontSize(it, outer || hasSize, message) }
+    }
+
+    @Test
+    fun `text in a heading keeps its size when it loses a style`() {
+        val italic = SpanStyle(fontStyle = FontStyle.Italic)
+        for (html in listOf(
+            heading,
+            "<h1>x <a href=\"https://a.b\">a<i>bcd</i>e</a> f</h1>",
+            "<h1><a href=\"https://a.b\">a<code>bcd</code>e</a> f</h1>",
+            "<h1>a <i>bcd</i> e</h1>",
+        )) {
+            val length = RichTextState().setHtml(html).annotatedString.text.length
+            for (style in listOf(bold, italic)) for (start in 0 until length) for (end in start + 1..length) {
+                val state = RichTextState().setHtml(html)
+                state.removeSpanStyle(style, TextRange(start, end))
+                val message = "$html without $style in $start..$end"
+                val paragraph = state.richParagraphList.single()
+                paragraph.children.forEach { assertNoNestedFontSize(it, false, message) }
+
+                state.selection = TextRange(0)
+                state.setHeadingStyle(HeadingStyle.Normal)
+                paragraph.children.forEach { assertNoNestedFontSize(it, true, "$message, then no heading") }
+            }
+        }
     }
 
     @Test

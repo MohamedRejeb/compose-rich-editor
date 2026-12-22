@@ -4771,7 +4771,6 @@ public class RichTextState internal constructor(
                 middleText = middleText,
                 afterText = afterText,
                 startIndex = startIndex,
-                richSpanFullSpanStyle = richSpanFullSpanStyle,
                 newSpanStyle = newSpanStyle,
                 newRichSpanStyle = newRichSpanStyle,
             )
@@ -4961,7 +4960,6 @@ public class RichTextState internal constructor(
      * @param middleText The text to remove the styles from.
      * @param afterText The text after removing the styles.
      * @param startIndex The start index of the text to remove the styles from.
-     * @param richSpanFullSpanStyle The [SpanStyle] of the [RichSpan].
      * @param newSpanStyle The new [SpanStyle] to apply to the [RichSpan].
      * @param newRichSpanStyle The new [RichSpanStyle] to apply to the [RichSpan].
      */
@@ -4971,7 +4969,6 @@ public class RichTextState internal constructor(
         middleText: String,
         afterText: String,
         startIndex: Int,
-        richSpanFullSpanStyle: SpanStyle,
         newSpanStyle: SpanStyle,
         newRichSpanStyle: RichSpanStyle,
     ) {
@@ -4983,7 +4980,8 @@ public class RichTextState internal constructor(
         if (richSpan === richSpan.paragraph.type.startRichSpan) return
 
         // Everything of the paragraph that follows the removed style and sits inside a span that has
-        // it moves out next to the new span, in the order of the text.
+        // it moves out next to the new span, in the order of the text. Every span keeps only its own
+        // style: a relative font size that an outer span has too would multiply.
         val parentRichSpan = richSpan.parent?.getClosestRichSpan(newSpanStyle, newRichSpanStyle)
         val afterIndex = startIndex + middleText.length
 
@@ -4995,7 +4993,7 @@ public class RichTextState internal constructor(
             paragraph = richSpan.paragraph,
             text = middleText,
             textRange = TextRange(startIndex, afterIndex),
-            spanStyle = newSpanStyle.unmerge(parentRichSpan?.spanStyle),
+            spanStyle = parentRichSpan?.let { newSpanStyle.diff(it.fullSpanStyle) } ?: newSpanStyle,
             richSpanStyle = newRichSpanStyle,
         )
         var after = listOf(
@@ -5003,7 +5001,7 @@ public class RichTextState internal constructor(
                 paragraph = richSpan.paragraph,
                 text = afterText,
                 textRange = TextRange(afterIndex, afterIndex + afterText.length),
-                spanStyle = richSpanFullSpanStyle,
+                spanStyle = richSpan.spanStyle,
                 richSpanStyle = richSpan.richSpanStyle.takeUnless { it.isAtomic && afterText.isEmpty() }
                     ?: RichSpanStyle.Default,
             ).also { it.adoptChildrenOf(richSpan) }
@@ -5017,7 +5015,6 @@ public class RichTextState internal constructor(
             val container = topRichSpan.parent
             if (container == null || container === parentRichSpan) break
 
-            val containerFullSpanStyle = container.fullSpanStyle
             val index = container.children.indexOf(topRichSpan)
             val following = container.children.drop(index + 1)
             container.children.subList(index + 1, container.children.size).clear()
@@ -5032,7 +5029,7 @@ public class RichTextState internal constructor(
             val wrapper = RichSpan(
                 paragraph = richSpan.paragraph,
                 textRange = TextRange(afterIndex),
-                spanStyle = containerFullSpanStyle,
+                spanStyle = container.spanStyle,
                 richSpanStyle = style,
             )
             (after + following).fastForEach {
@@ -5093,7 +5090,13 @@ public class RichTextState internal constructor(
             richSpanStyle = style
             return this
         }
-        val wrapper = RichSpan(paragraph = paragraph, textRange = TextRange(textRange.min), richSpanStyle = style)
+        val wrapper = RichSpan(
+            paragraph = paragraph,
+            textRange = TextRange(textRange.min),
+            spanStyle = spanStyle,
+            richSpanStyle = style,
+        )
+        spanStyle = SpanStyle()
         parent = wrapper
         wrapper.children += this
         return wrapper

@@ -46,9 +46,9 @@ internal object MarkdownDocumentWriter {
                 startsLine = false,
                 isBelowBreak = index > 0,
                 isAboveBreak = index < lines.lastIndex,
-                hasTagEndBelow = lastTagEnd >= start,
+                hasTagEndBelow = lastTagEnd >= start + line.length,
                 readsMath = true,
-                hasMathBelow = lastMath >= start,
+                hasMathBelow = lastMath >= start + line.length,
             )
             start += line.length + 1
             // A bar ends the cell, also in code and in a formula.

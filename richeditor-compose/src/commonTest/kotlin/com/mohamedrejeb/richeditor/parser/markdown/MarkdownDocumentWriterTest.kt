@@ -58,12 +58,12 @@ class MarkdownDocumentWriterTest {
     @Test
     fun `tables`() {
         val table = RichTextTable(
-            header = listOf(RichTextTableCell("a"), RichTextTableCell("b|c")),
+            header = listOf(RichTextTableCell("$5"), RichTextTableCell("b|c")),
             rows = listOf(listOf(RichTextTableCell("d\ne", listOf(RichTextSpanMark.Bold(0..0))), RichTextTableCell(""))),
             columnAlignments = listOf(TextAlign.Unspecified, TextAlign.End),
         )
 
-        assertEquals("| a | b\\|c |\n| --- | ---: |\n| **d**<br>e |  |", written(RichTextBlock(type = RichTextBlockType.Table(table))))
+        assertEquals("| $5 | b\\|c |\n| --- | ---: |\n| **d**<br>e |  |", written(RichTextBlock(type = RichTextBlockType.Table(table))))
     }
 
     @Test

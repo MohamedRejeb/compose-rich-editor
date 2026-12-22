@@ -28,7 +28,7 @@ internal class MarkdownFence(
 private fun String.withoutFencePrefix(): String = trimStart(' ', '\t', '>')
 
 /** Where the text after the list markers at the start of the line begins, or 0 without a list marker. */
-private fun String.listContentStart(): Int {
+internal fun String.listContentStart(): Int {
     var start = 0
     var index = indexOfFirst { it != ' ' && it != '\t' && it != '>' }
     while (index in indices) {

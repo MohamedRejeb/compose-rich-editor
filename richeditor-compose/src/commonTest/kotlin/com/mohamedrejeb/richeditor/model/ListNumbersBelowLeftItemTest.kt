@@ -14,6 +14,14 @@ class ListNumbersBelowLeftItemTest {
             selection = TextRange(annotatedString.text.indexOf(caretAfter) + caretAfter.length)
         }
 
+    private fun RichTextState.pressEnterTwice() = repeat(2) {
+        val text = annotatedString.text
+        val caret = selection.min
+        onTextFieldValueChange(
+            TextFieldValue(text.replaceRange(caret, caret, "\n"), TextRange(caret + 1)),
+        )
+    }
+
     private fun assertText(expected: String, state: RichTextState) {
         assertEquals(expected, state.annotatedString.text)
         assertEquals(expected, RichTextState().setHtml(state.toHtml()).annotatedString.text)
@@ -40,13 +48,8 @@ class ListNumbersBelowLeftItemTest {
     @Test
     fun `leaving the list with Enter numbers the outer items below`() {
         val state = stateOf("1. a\n    1. b\n    2. c\n2. d", caretAfter = "b")
-        repeat(2) {
-            val text = state.annotatedString.text
-            val caret = state.selection.min
-            state.onTextFieldValueChange(
-                TextFieldValue(text.replaceRange(caret, caret, "\n"), TextRange(caret + 1)),
-            )
-        }
+
+        state.pressEnterTwice()
 
         assertText("1. a i. b  i. c 1. d", state)
     }
@@ -60,5 +63,44 @@ class ListNumbersBelowLeftItemTest {
         state.increaseListLevel()
 
         assertText("1. a i. b ii. c 2. d", state)
+    }
+
+    @Test
+    fun `items below an item with a line break are numbered too`() {
+        fun state() = RichTextState().apply {
+            setHtml("<ol><li>a</li><li>b<br>c</li><li>d</li></ol>")
+            selection = TextRange(annotatedString.text.indexOf("a") + 1)
+        }
+
+        assertText("a 1. b c 2. d", state().apply { toggleOrderedList() })
+        assertText("1. a  1. b c 2. d", state().apply { pressEnterTwice() })
+    }
+
+    @Test
+    fun `an item below keeps the number it was given`() {
+        val state = stateOf("1. a\n5. c", caretAfter = "a")
+
+        state.pressEnterTwice()
+
+        assertText("1. a  5. c", state)
+    }
+
+    @Test
+    fun `moving a bullet and a numbered item deeper numbers the item below`() {
+        fun moved(html: String): RichTextState = RichTextState().apply {
+            setHtml(html)
+            val text = annotatedString.text
+            selection = TextRange(text.indexOf("b"), text.indexOf("c") + 1)
+            increaseListLevel()
+        }
+
+        assertText(
+            "• a ◦ b i. c 1. d",
+            moved("<ul><li>a</li><li>b</li></ul><ol><li>c</li><li>d</li></ol>"),
+        )
+        assertEquals(
+            "1. a ◦ b i. c 2. d",
+            moved("<ol><li>a</li></ol><ul><li>b</li></ul><ol><li>c</li><li>d</li></ol>").annotatedString.text,
+        )
     }
 }

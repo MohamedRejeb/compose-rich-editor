@@ -2217,8 +2217,13 @@ public class RichTextState internal constructor(
             processedParagraphCount++
         }
 
-        if (minParagraphLevel != Int.MAX_VALUE && minParagraphLevelOrderedListNumber != -1)
-            levelNumberMap[minParagraphLevel] = minParagraphLevelOrderedListNumber
+        if (minParagraphLevel != Int.MAX_VALUE) {
+            if (minParagraphLevelOrderedListNumber != -1)
+                levelNumberMap[minParagraphLevel] = minParagraphLevelOrderedListNumber
+            else if (minParagraphLevel !in levelNumberMap)
+                // The first item moved was a bullet with no numbered item before it: the next one starts a list.
+                levelNumberMap[minParagraphLevel] = 0
+        }
 
         // A nested item cannot ride inside the item it continued.
         paragraphs.fastForEach { clearLineBreakContinuations(it) }
@@ -4518,7 +4523,7 @@ public class RichTextState internal constructor(
             }
 
             if (
-                currentParagraphType !is ConfigurableListLevel ||
+                (currentParagraphType !is ConfigurableListLevel && !isLineBreakLine(currentParagraph)) ||
                 (currentParagraphType is UnorderedList && currentParagraphType.level == 1)
             ) {
                 // Break if we reach the end paragraph index

@@ -1,6 +1,8 @@
 package com.mohamedrejeb.richeditor.model
 
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -66,6 +68,40 @@ class SelectedLinkEditTest {
         state.removeLink()
         assertFalse("<a" in state.toHtml())
     }
+
+    @Test
+    fun `a link with a part styled in the editor is one link`() {
+        fun styled(part: TextRange) = stateOf(plain).also {
+            it.addSpanStyle(SpanStyle(fontWeight = FontWeight.Bold), part)
+        }
+        for (part in listOf(TextRange(6, 8), TextRange(5, 7), TextRange(4, 6))) for (selection in selections) {
+            val state = styled(part)
+            state.selection = selection
+            assertEquals("link", state.selectedLinkText, "$part $selection")
+            state.updateLink("https://c.d")
+            assertFalse("a.b" in state.toHtml(), "$part $selection ${state.toHtml()}")
+            assertEquals("link", state.selectedLinkText, "$part $selection")
+            state.removeLink()
+            assertFalse("<a" in state.toHtml(), "$part $selection ${state.toHtml()}")
+            assertEquals("See link now", state.annotatedString.text)
+        }
+    }
+
+    @Test
+    fun `a link to another address in the selection stays`() {
+        val state = RichTextState().setHtml("<p><a href=\"https://a.b\">one</a><a href=\"https://e.f\">two</a></p>")
+        state.selection = TextRange(0, 6)
+        assertEquals("https://a.b", state.selectedLinkUrl)
+        assertEquals("one", state.selectedLinkText)
+        state.updateLink("https://c.d")
+        assertEquals(listOf("https://c.d", "https://e.f"), addresses(state))
+        state.removeLink()
+        assertEquals(listOf("https://e.f"), addresses(state))
+        assertEquals("onetwo", state.annotatedString.text)
+    }
+
+    private fun addresses(state: RichTextState) =
+        Regex("href=\"([^\"]*)\"").findAll(state.toHtml()).map { it.groupValues[1] }.toList()
 
     @Test
     fun `an update of a selected link can be undone`() {

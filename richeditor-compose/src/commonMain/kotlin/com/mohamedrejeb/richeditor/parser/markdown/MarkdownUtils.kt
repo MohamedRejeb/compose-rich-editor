@@ -7,12 +7,10 @@ import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.ast.findChildOfType
 import org.intellij.markdown.ast.getTextInNode
 import org.intellij.markdown.flavours.gfm.GFMElementTypes
-import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
 import org.intellij.markdown.flavours.gfm.GFMTokenTypes
-import org.intellij.markdown.parser.MarkdownParser
 
 internal fun encodeMarkdownToRichText(
-    markdown: String,
+    document: MarkdownDocument,
     onOpenNode: (node: ASTNode) -> Unit,
     onCloseNode: (node: ASTNode) -> Unit,
     onText: (text: String) -> Unit,
@@ -20,10 +18,8 @@ internal fun encodeMarkdownToRichText(
     onHtmlBlock: (html: String) -> Unit,
     onCodeBlock: (language: String?, lines: List<String>) -> Unit,
 ) {
-
-    val parser = MarkdownParser(GFMFlavourDescriptor())
-    val tree = parser.buildMarkdownTreeFromString(markdown)
-    tree.children.fastForEach { node ->
+    val markdown = document.text
+    document.tree.children.fastForEach { node ->
         encodeMarkdownNodeToRichText(
             node = node,
             markdown = markdown,
@@ -35,208 +31,6 @@ internal fun encodeMarkdownToRichText(
             onCodeBlock = onCodeBlock,
         )
     }
-}
-
-internal fun correctMarkdownText(text: String): String {
-    var newText = StringBuilder()
-
-    var pendingSpaces = 0
-
-    var pendingTag = ""
-    val lastOpenedTags = mutableListOf<String>()
-
-    fun isCloseTag(tag: String = pendingTag) =
-        tag == lastOpenedTags.lastOrNull()
-
-    fun addPendingSpaces() {
-        if (pendingSpaces > 0)
-            newText.append(" ".repeat(pendingSpaces))
-
-        pendingSpaces = 0
-    }
-
-    fun onTag(tag: String = pendingTag) {
-        if (tag.isEmpty())
-            return
-
-        if (isCloseTag(tag)) {
-            // On close tag
-
-            lastOpenedTags.removeLastOrNull()
-        } else {
-            // On open tag
-
-            addPendingSpaces()
-
-            lastOpenedTags.add(tag)
-        }
-
-        newText.append(tag)
-
-        if (tag == pendingTag)
-            pendingTag = ""
-    }
-
-    fun onPendingTag() {
-        while (pendingTag.isNotEmpty()) {
-            val lastOpenedTag = lastOpenedTags.lastOrNull()
-
-            if (
-                lastOpenedTag == null ||
-                pendingTag.first() != lastOpenedTag.first() ||
-                pendingTag.length < lastOpenedTag.length
-            ) {
-                // Handle open tag
-
-                val tag =
-                    if (pendingTag.length >= 3)
-                        pendingTag.substring(0, 3)
-                    else
-                        pendingTag
-
-                val newPendingTag =
-                    if (pendingTag.length >= 3)
-                        pendingTag.substring(3)
-                    else
-                        ""
-
-                onTag(tag)
-
-                pendingTag = newPendingTag
-            } else {
-                // Handle close tag
-
-                val tag = lastOpenedTag
-
-                val newPendingTag =
-                    pendingTag.substring(tag.length)
-
-                onTag(tag)
-
-                pendingTag = newPendingTag
-            }
-        }
-    }
-
-    fun onTextChar(char: Char) {
-        onTag()
-
-        if (pendingTag.isEmpty() || isCloseTag())
-            addPendingSpaces()
-
-        newText.append(char)
-    }
-
-    // The run of equal markers read last, so that its ends are looked up once and not once per marker.
-    var runStart = 0
-    var runEnd = -1
-
-    // A run of markers with whitespace on both sides is text, as in CommonMark, unless it closes
-    // the tag that is open.
-    fun isTextMarker(index: Int): Boolean {
-        if (pendingTag.isNotEmpty()) return false
-
-        val marker = text[index]
-        if (index > runEnd) {
-            runStart = index
-            while (runStart > 0 && text[runStart - 1] == marker) runStart--
-            runEnd = index
-            while (runEnd < text.lastIndex && text[runEnd + 1] == marker) runEnd++
-        }
-
-        val isBetweenSpaces =
-            text.getOrNull(runStart - 1)?.isWhitespace() != false &&
-                text.getOrNull(runEnd + 1)?.isWhitespace() != false
-        val openTag = lastOpenedTags.lastOrNull()
-        val closesOpenTag =
-            openTag != null && openTag.first() == marker && runEnd - runStart + 1 >= openTag.length
-
-        return isBetweenSpaces && !closesOpenTag
-    }
-
-    var isLineStart = false
-    var isTwoSpaceIndent = false
-    var isReachedFirstIndent = false
-    var spaces = 0
-    // Tracks whether any non-whitespace content has been emitted on the current
-    // line. A `*` is a bullet-list marker (not an emphasis delimiter) when it
-    // appears before any other content on its line and is followed by a space,
-    // newline, or end-of-input. See #637.
-    var hasLineContent = false
-
-    text.forEachIndexed { i, char ->
-        // Change indent from 2 spaces to 4 spaces
-        if (char == '\n') {
-            isLineStart = true
-            hasLineContent = false
-        } else if (isLineStart) {
-            if (char == ' ') {
-                spaces++
-            } else if (!isReachedFirstIndent) {
-                isLineStart = false
-                if (spaces == 2) {
-                    newText.append("  ")
-                    isTwoSpaceIndent = true
-                } else {
-                    isTwoSpaceIndent = false
-                }
-
-                isReachedFirstIndent = spaces >= 2
-
-                spaces = 0
-            } else {
-                isLineStart = false
-                if (isTwoSpaceIndent && spaces >= 2) {
-                    newText.append(" ".repeat(spaces))
-                }
-
-                spaces = 0
-            }
-        }
-
-        // Extract edge spaces from tags
-        if (char == '*' || char == '~') {
-            val nextChar = text.getOrNull(i + 1)
-            val isBulletMarker =
-                char == '*' &&
-                    !hasLineContent &&
-                    pendingTag.isEmpty() &&
-                    (nextChar == null || nextChar == ' ' || nextChar == '\n')
-
-            if (isBulletMarker || isTextMarker(i)) {
-                // Emit the star verbatim as a list-item marker without folding the
-                // surrounding spaces into a paired emphasis delimiter.
-                addPendingSpaces()
-                newText.append(char)
-                hasLineContent = true
-            } else {
-                if (!pendingTag.all { it == char })
-                    onPendingTag()
-
-                pendingTag += char
-
-                if (pendingTag.length > 2)
-                    onPendingTag()
-
-                hasLineContent = true
-            }
-        } else if (char == ' ') {
-            if (isCloseTag())
-                onTag()
-
-            pendingSpaces++
-        } else {
-            onTextChar(char)
-            if (char != '\n') {
-                hasLineContent = true
-            }
-        }
-    }
-
-    onTag()
-    addPendingSpaces()
-
-    return newText.toString()
 }
 
 private fun encodeMarkdownNodeToRichText(

@@ -42,6 +42,7 @@ Markdown import reads backslash escapes and entities, and export writes them. Se
   whose items `toText()` writes with `•`.
 - Markdown that 1.3 saved can load differently. 1.3 did not escape, so a saved `C:\_tmp` is now read as `C:_tmp`, and
   `&amp;` as `&`, in text and in the addresses of links and images. Convert such content once, for example by loading it with 1.3 and storing it as JSON.
+- At the end of bold, italic or struck text, `*` and `~` are written as entities, such as `**5&#42;**`.
 - A web address in plain text that needs an escape is written as `https\://x.y/a\*b\*`. It loads as text and not as a link.
   Links, and addresses that need no escape, are written as before.
 - 1.3 shows the escapes that 1.4 writes as they are, so update every app that reads the content first.

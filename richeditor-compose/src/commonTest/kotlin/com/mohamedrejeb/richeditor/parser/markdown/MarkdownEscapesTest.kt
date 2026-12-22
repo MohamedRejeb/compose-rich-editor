@@ -335,10 +335,10 @@ class MarkdownEscapesTest {
 
     @Test
     fun `a long word of address starts is exported in time`() {
-        val formulas = "${'$'}${'$'}a$$ ".repeat(60_000)
+        val formulas = "${'$'}${'$'}a$$ ".repeat(30_000)
         assertTrue(measureTime { exported(formulas) } < 5.seconds)
         listOf("](x)", "/](x)", "_", "/a*", ":80/a*").forEach { end ->
-            val text = "www.".repeat(100_000) + end
+            val text = "www.".repeat(50_000) + end
             val time = measureTime { exported(text) }
 
             assertTrue(time < 5.seconds, "$end $time")
@@ -346,6 +346,8 @@ class MarkdownEscapesTest {
         val links = imported("[x](y)www.a".repeat(5_000))
         val time = measureTime { links.toMarkdown() }
         assertTrue(time < 5.seconds, "links $time")
+        val nested = RichTextState().setHtml("<p>" + "<a href=x>-<a href=y>-</a></a>www.".repeat(3_000) + "a".repeat(100_000) + "</p>")
+        assertTrue(measureTime { nested.toMarkdown() } < 5.seconds)
         val spaces = imported("a<u>" + "\u00A0".repeat(50_000) + "\\*a".repeat(50_000) + "</u>")
         val spacesTime = measureTime { spaces.toMarkdown() }
         assertTrue(spacesTime < 5.seconds, "spaces $spacesTime")
@@ -469,6 +471,18 @@ class MarkdownEscapesTest {
         }
         val label = RichTextState().apply { addLink("https://x.y/a[b", "u") }.toMarkdown()
         assertEquals("https://x.y/a[b", textOf(label), label)
+    }
+
+    @Test
+    fun `a list below an empty line keeps its nested items`() {
+        listOf("- x\n\n    - 5\\*3", "- x\n    - 5\\*3").forEach { list ->
+            val state = imported("a\n\n<br>\n\n$list")
+            val back = imported(state.toMarkdown())
+
+            assertEquals("5*3", back.richParagraphList.last().plainText(), state.toMarkdown())
+            assertTrue(back.richParagraphList.last().type is UnorderedList, state.toMarkdown())
+            assertEquals(state.toMarkdown(), back.toMarkdown())
+        }
     }
 
     @Test

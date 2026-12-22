@@ -568,7 +568,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             // Import drops the spaces a paragraph starts with, but reads four of them as code. Below
             // the first line it can also double two of them. In front of the text of an item they count
             // as its marker, and what is nested in it would have to be indented further.
-            val keepsIndent = isBlank || (!richParagraph.type.isList() && content.length - text.length < (if (index == 0) 4 else 2) &&
+            val keepsIndent = !richParagraph.type.isList() && (isBlank || content.length - text.length < (if (index == 0) 4 else 2) &&
                 '\t' !in content.take(content.length - text.length))
             builder.append(if (keepsIndent) content else text)
 
@@ -596,8 +596,8 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 ) {
                     builder.appendLine()
                 }
-                // A <br> line is an HTML block that would run on into the fence without a blank line.
-                if ((!isBlank || isLineBreak) && nextParagraph.type is CodeBlock) {
+                // A <br> line is an HTML block that would run on into the fence or the list without a blank line.
+                if ((!isBlank || isLineBreak) && nextParagraph.type is CodeBlock || isLineBreak && nextParagraph.type.isList()) {
                     builder.appendLine()
                 }
             }

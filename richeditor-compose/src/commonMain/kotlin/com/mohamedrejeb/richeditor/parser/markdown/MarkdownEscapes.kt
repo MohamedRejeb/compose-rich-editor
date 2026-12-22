@@ -145,7 +145,10 @@ internal class MarkdownTextEscaper(
 
     // Where the link label ends that is read, or the paragraph.
     private var partEnd = text.length
-    private var isInLink = false
+
+    // HTML can hold a link in a link. Only the outer one is written around its label.
+    private var linkDepth = 0
+    private val isInLink get() = linkDepth > 0
 
     // Where the web address read last ends, which can be in a later piece.
     private var addressEnd = 0
@@ -303,14 +306,14 @@ internal class MarkdownTextEscaper(
 
     /** The next [length] characters are the label of a link, where an address ends. */
     fun startLink(length: Int) {
+        if (linkDepth++ > 0) return
         wordBeforeLink = listOf(wordEnd, lastUnsafe, hostEnd, portEnd, lastAt, lastBracket, lastSpecial)
         startPart(end = position + length)
-        isInLink = true
     }
 
     fun endLink() {
+        if (--linkDepth > 0) return
         startPart(end = text.length)
-        isInLink = false
         if (wordBeforeLink[0] <= position) return
         wordEnd = wordBeforeLink[0]
         lastUnsafe = wordBeforeLink[1]

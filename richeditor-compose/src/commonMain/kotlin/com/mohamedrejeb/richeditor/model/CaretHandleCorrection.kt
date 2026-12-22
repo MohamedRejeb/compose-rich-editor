@@ -56,10 +56,12 @@ internal fun RichTextState.holdCaretHandleOnParagraphEnd(): Boolean {
 private class CaretHandleStep(val from: Int, val to: Int, val before: Int?)
 
 private fun TextLayoutResult.handleIsPastParagraphEnd(step: CaretHandleStep): Boolean {
+    if (isInColumnOfOtherDirectionStart(step)) return false
+
     val paragraphEnd = step.to - 1
     val lastLine = getLineForOffset(paragraphEnd)
     if (step.from <= paragraphEnd && getLineForOffset(step.from) == lastLine)
-        return step.from > getLineStart(lastLine) && !isAboveStartOfOtherDirection(step)
+        return step.from > getLineStart(lastLine)
 
     return !isHeadingForStart(step) && canBeRightOf(paragraphEnd, step.from)
 }
@@ -86,16 +88,18 @@ private fun TextLayoutResult.canBeRightOf(paragraphEnd: Int, offset: Int): Boole
 }
 
 /**
- * Whether a handle at [CaretHandleStep.from] that moves straight down meets the first character
- * of the next paragraph, because that paragraph starts where the one above it ends.
+ * Whether a handle at [CaretHandleStep.from] that moves straight up or down meets the start of
+ * the paragraph at [CaretHandleStep.to], when the paragraph before it has the other direction.
  */
-private fun TextLayoutResult.isAboveStartOfOtherDirection(step: CaretHandleStep): Boolean {
-    if (getParagraphDirection(step.from) == getParagraphDirection(step.to)) return false
-    val firstCharacterEnd = (step.to + 1).coerceAtMost(layoutInput.text.length)
+private fun TextLayoutResult.isInColumnOfOtherDirectionStart(step: CaretHandleStep): Boolean {
+    val direction = getParagraphDirection(step.to)
+    if (getParagraphDirection(step.to - 1) == direction) return false
+    val next = (step.to + 1).coerceAtMost(layoutInput.text.length)
     // An empty paragraph has no first character: the next offset is in the paragraph after it.
-    val isEmpty = getLineForOffset(firstCharacterEnd) != getLineForOffset(step.to)
-    val width = if (isEmpty) 0f else abs(xOf(firstCharacterEnd) - xOf(step.to))
-    return abs(xOf(step.from) - xOf(step.to)) <= width
+    val isEmpty = getLineForOffset(next) != getLineForOffset(step.to)
+    val firstCharacterEnd = xOf(if (isEmpty) step.to else next)
+    return if (direction == ResolvedTextDirection.Ltr) xOf(step.from) <= firstCharacterEnd
+    else xOf(step.from) >= firstCharacterEnd
 }
 
 private fun TextLayoutResult.xOf(offset: Int): Float =

@@ -287,18 +287,41 @@ class Issue304CaretHandleParagraphEndTest {
     @Test
     fun `a handle moved down from the left end of right to left text reaches the start of the code`() =
         runRightToLeftEditor("```\ncode\n```") { state ->
-            // Text that ends right above the first character of the code.
-            val letters = (1..200).first { count ->
-                state.setMarkdown("\u0627".repeat(count) + "\n\n```\ncode\n```")
+            var tried = 0
+            // Every length whose end is above the first character of the code, up to a full line.
+            for (letters in 1..200) {
+                state.setMarkdown("\u0627".repeat(letters) + "\n\n```\ncode\n```")
                 waitForIdle()
                 val layout = checkNotNull(state.textLayoutResult)
-                layout.getCursorRect(count).left <= layout.getCursorRect(count + 1).left
+                if (layout.getLineForOffset(letters) > 0) break
+                if (layout.getCursorRect(letters).left > layout.getCursorRect(letters + 1).left) continue
+                tried++
+                placeCaret(state, letters)
+
+                assertFalse(caretHandleStep(state, TextRange(letters + 1)), "$letters letters")
             }
-            placeCaret(state, letters)
+            assertTrue(tried > 1, "$tried lengths end above the code")
+        }
 
-            assertFalse(caretHandleStep(state, TextRange(letters + 1)))
+    @Test
+    fun `a handle moved up along the left edge of code reaches its first line`() =
+        runRightToLeftEditor("${"\u0627".repeat(5)}\n\n```\nab\ncd\n```") { state ->
+            placeCaret(state, 9)
 
-            assertEquals(TextRange(letters + 1), state.selection)
+            assertFalse(caretHandleStep(state, TextRange(6)))
+
+            assertEquals(TextRange(6), state.selection)
+        }
+
+    @Test
+    fun `a handle moved up along the right edge of right to left text below code reaches its first line`() =
+        runRightToLeftEditor("```\nab\n```\n\n${"\u0627 ".repeat(120)}") { state ->
+            val secondLine = checkNotNull(state.textLayoutResult).getLineStart(2)
+            placeCaret(state, secondLine)
+
+            assertFalse(caretHandleStep(state, TextRange(3)))
+
+            assertEquals(TextRange(3), state.selection)
         }
 
     @Test

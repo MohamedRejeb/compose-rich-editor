@@ -4,11 +4,32 @@ public abstract interface annotation class com/mohamedrejeb/richeditor/annotatio
 public abstract interface annotation class com/mohamedrejeb/richeditor/annotation/InternalRichTextApi : java/lang/annotation/Annotation {
 }
 
+public final class com/mohamedrejeb/richeditor/document/RichTextAlert {
+	public static final field $stable I
+	public static final field Companion Lcom/mohamedrejeb/richeditor/document/RichTextAlert$Companion;
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/mohamedrejeb/richeditor/document/RichTextAlert$Companion {
+	public final fun getCaution ()Lcom/mohamedrejeb/richeditor/document/RichTextAlert;
+	public final fun getImportant ()Lcom/mohamedrejeb/richeditor/document/RichTextAlert;
+	public final fun getNote ()Lcom/mohamedrejeb/richeditor/document/RichTextAlert;
+	public final fun getTip ()Lcom/mohamedrejeb/richeditor/document/RichTextAlert;
+	public final fun getWarning ()Lcom/mohamedrejeb/richeditor/document/RichTextAlert;
+}
+
 public final class com/mohamedrejeb/richeditor/document/RichTextBlock {
 	public static final field $stable I
-	public synthetic fun <init> (Ljava/lang/String;Lcom/mohamedrejeb/richeditor/document/RichTextBlockType;Ljava/util/List;IIIJLandroidx/compose/ui/text/style/TextIndent;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Ljava/lang/String;Lcom/mohamedrejeb/richeditor/document/RichTextBlockType;Ljava/util/List;IIIJLandroidx/compose/ui/text/style/TextIndent;ZLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> ()V
+	public synthetic fun <init> (Ljava/lang/String;Lcom/mohamedrejeb/richeditor/document/RichTextBlockType;Ljava/util/List;IIIJLandroidx/compose/ui/text/style/TextIndent;ZLcom/mohamedrejeb/richeditor/document/RichTextQuote;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcom/mohamedrejeb/richeditor/document/RichTextBlockType;Ljava/util/List;IIIJLandroidx/compose/ui/text/style/TextIndent;ZLcom/mohamedrejeb/richeditor/document/RichTextQuote;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Lcom/mohamedrejeb/richeditor/document/RichTextQuote;
+	public final fun component11 ()I
 	public final fun component2 ()Lcom/mohamedrejeb/richeditor/document/RichTextBlockType;
 	public final fun component3 ()Ljava/util/List;
 	public final fun component4 ()I
@@ -17,11 +38,13 @@ public final class com/mohamedrejeb/richeditor/document/RichTextBlock {
 	public final fun component7-XSAIIZE ()J
 	public final fun component8 ()Landroidx/compose/ui/text/style/TextIndent;
 	public final fun component9 ()Z
-	public final fun copy-g33h39Y (Ljava/lang/String;Lcom/mohamedrejeb/richeditor/document/RichTextBlockType;Ljava/util/List;IIIJLandroidx/compose/ui/text/style/TextIndent;Z)Lcom/mohamedrejeb/richeditor/document/RichTextBlock;
-	public static synthetic fun copy-g33h39Y$default (Lcom/mohamedrejeb/richeditor/document/RichTextBlock;Ljava/lang/String;Lcom/mohamedrejeb/richeditor/document/RichTextBlockType;Ljava/util/List;IIIJLandroidx/compose/ui/text/style/TextIndent;ZILjava/lang/Object;)Lcom/mohamedrejeb/richeditor/document/RichTextBlock;
+	public final fun copy-S79j7fU (Ljava/lang/String;Lcom/mohamedrejeb/richeditor/document/RichTextBlockType;Ljava/util/List;IIIJLandroidx/compose/ui/text/style/TextIndent;ZLcom/mohamedrejeb/richeditor/document/RichTextQuote;I)Lcom/mohamedrejeb/richeditor/document/RichTextBlock;
+	public static synthetic fun copy-S79j7fU$default (Lcom/mohamedrejeb/richeditor/document/RichTextBlock;Ljava/lang/String;Lcom/mohamedrejeb/richeditor/document/RichTextBlockType;Ljava/util/List;IIIJLandroidx/compose/ui/text/style/TextIndent;ZLcom/mohamedrejeb/richeditor/document/RichTextQuote;IILjava/lang/Object;)Lcom/mohamedrejeb/richeditor/document/RichTextBlock;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getHeadingLevel ()I
 	public final fun getLineHeight-XSAIIZE ()J
+	public final fun getListDepth ()I
+	public final fun getQuote ()Lcom/mohamedrejeb/richeditor/document/RichTextQuote;
 	public final fun getSpans ()Ljava/util/List;
 	public final fun getText ()Ljava/lang/String;
 	public final fun getTextAlign-e0LSkKk ()I
@@ -52,17 +75,27 @@ public final class com/mohamedrejeb/richeditor/document/RichTextBlockType$CodeBl
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/mohamedrejeb/richeditor/document/RichTextBlockType$Divider : com/mohamedrejeb/richeditor/document/RichTextBlockType {
+	public static final field $stable I
+	public static final field INSTANCE Lcom/mohamedrejeb/richeditor/document/RichTextBlockType$Divider;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/mohamedrejeb/richeditor/document/RichTextBlockType$ListItem : com/mohamedrejeb/richeditor/document/RichTextBlockType {
 	public static final field $stable I
-	public fun <init> (ZILjava/lang/Integer;Ljava/lang/String;)V
-	public synthetic fun <init> (ZILjava/lang/Integer;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (ZILjava/lang/Integer;Ljava/lang/String;Ljava/lang/Boolean;)V
+	public synthetic fun <init> (ZILjava/lang/Integer;Ljava/lang/String;Ljava/lang/Boolean;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Z
 	public final fun component2 ()I
 	public final fun component3 ()Ljava/lang/Integer;
 	public final fun component4 ()Ljava/lang/String;
-	public final fun copy (ZILjava/lang/Integer;Ljava/lang/String;)Lcom/mohamedrejeb/richeditor/document/RichTextBlockType$ListItem;
-	public static synthetic fun copy$default (Lcom/mohamedrejeb/richeditor/document/RichTextBlockType$ListItem;ZILjava/lang/Integer;Ljava/lang/String;ILjava/lang/Object;)Lcom/mohamedrejeb/richeditor/document/RichTextBlockType$ListItem;
+	public final fun component5 ()Ljava/lang/Boolean;
+	public final fun copy (ZILjava/lang/Integer;Ljava/lang/String;Ljava/lang/Boolean;)Lcom/mohamedrejeb/richeditor/document/RichTextBlockType$ListItem;
+	public static synthetic fun copy$default (Lcom/mohamedrejeb/richeditor/document/RichTextBlockType$ListItem;ZILjava/lang/Integer;Ljava/lang/String;Ljava/lang/Boolean;ILjava/lang/Object;)Lcom/mohamedrejeb/richeditor/document/RichTextBlockType$ListItem;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChecked ()Ljava/lang/Boolean;
 	public final fun getIndent ()I
 	public final fun getListStyleType ()Ljava/lang/String;
 	public final fun getOrdered ()Z
@@ -71,10 +104,38 @@ public final class com/mohamedrejeb/richeditor/document/RichTextBlockType$ListIt
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/mohamedrejeb/richeditor/document/RichTextBlockType$Math : com/mohamedrejeb/richeditor/document/RichTextBlockType {
+	public static final field $stable I
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLatex ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/mohamedrejeb/richeditor/document/RichTextBlockType$Paragraph : com/mohamedrejeb/richeditor/document/RichTextBlockType {
 	public static final field $stable I
 	public static final field INSTANCE Lcom/mohamedrejeb/richeditor/document/RichTextBlockType$Paragraph;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/mohamedrejeb/richeditor/document/RichTextBlockType$Table : com/mohamedrejeb/richeditor/document/RichTextBlockType {
+	public static final field $stable I
+	public fun <init> (Lcom/mohamedrejeb/richeditor/document/RichTextTable;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getTable ()Lcom/mohamedrejeb/richeditor/document/RichTextTable;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/mohamedrejeb/richeditor/document/RichTextBlockType$Unknown : com/mohamedrejeb/richeditor/document/RichTextBlockType {
+	public static final field $stable I
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRawJson ()Ljava/lang/String;
+	public final fun getType ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -94,6 +155,19 @@ public final class com/mohamedrejeb/richeditor/document/RichTextDocument {
 
 public final class com/mohamedrejeb/richeditor/document/RichTextDocument$Companion {
 	public final fun empty ()Lcom/mohamedrejeb/richeditor/document/RichTextDocument;
+}
+
+public final class com/mohamedrejeb/richeditor/document/RichTextQuote {
+	public static final field $stable I
+	public fun <init> ()V
+	public fun <init> (ILcom/mohamedrejeb/richeditor/document/RichTextAlert;Z)V
+	public synthetic fun <init> (ILcom/mohamedrejeb/richeditor/document/RichTextAlert;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAlert ()Lcom/mohamedrejeb/richeditor/document/RichTextAlert;
+	public final fun getDepth ()I
+	public fun hashCode ()I
+	public final fun isQuoteStart ()Z
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/mohamedrejeb/richeditor/document/RichTextSpanMark {
@@ -255,6 +329,15 @@ public final class com/mohamedrejeb/richeditor/document/RichTextSpanMark$Link : 
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/mohamedrejeb/richeditor/document/RichTextSpanMark$Math : com/mohamedrejeb/richeditor/document/RichTextSpanMark {
+	public static final field $stable I
+	public fun <init> (Lkotlin/ranges/IntRange;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getRange ()Lkotlin/ranges/IntRange;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/mohamedrejeb/richeditor/document/RichTextSpanMark$Shadow : com/mohamedrejeb/richeditor/document/RichTextSpanMark {
 	public static final field $stable I
 	public fun <init> (Lkotlin/ranges/IntRange;JFFF)V
@@ -343,6 +426,30 @@ public final class com/mohamedrejeb/richeditor/document/RichTextSpanMark$Unknown
 	public final fun getKind ()Ljava/lang/String;
 	public fun getRange ()Lkotlin/ranges/IntRange;
 	public final fun getRawJson ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/mohamedrejeb/richeditor/document/RichTextTable {
+	public static final field $stable I
+	public fun <init> (Ljava/util/List;Ljava/util/List;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColumnAlignments ()Ljava/util/List;
+	public final fun getColumnCount ()I
+	public final fun getHeader ()Ljava/util/List;
+	public final fun getRows ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/mohamedrejeb/richeditor/document/RichTextTableCell {
+	public static final field $stable I
+	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSpans ()Ljava/util/List;
+	public final fun getText ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -675,6 +782,7 @@ public final class com/mohamedrejeb/richeditor/model/RichTextFeature : java/lang
 	public static final field CodeSpan Lcom/mohamedrejeb/richeditor/model/RichTextFeature;
 	public static final field Companion Lcom/mohamedrejeb/richeditor/model/RichTextFeature$Companion;
 	public static final field CustomSpanStyle Lcom/mohamedrejeb/richeditor/model/RichTextFeature;
+	public static final field Divider Lcom/mohamedrejeb/richeditor/model/RichTextFeature;
 	public static final field FontSize Lcom/mohamedrejeb/richeditor/model/RichTextFeature;
 	public static final field FontWeight Lcom/mohamedrejeb/richeditor/model/RichTextFeature;
 	public static final field Heading Lcom/mohamedrejeb/richeditor/model/RichTextFeature;
@@ -683,10 +791,14 @@ public final class com/mohamedrejeb/richeditor/model/RichTextFeature : java/lang
 	public static final field Italic Lcom/mohamedrejeb/richeditor/model/RichTextFeature;
 	public static final field LetterSpacing Lcom/mohamedrejeb/richeditor/model/RichTextFeature;
 	public static final field Link Lcom/mohamedrejeb/richeditor/model/RichTextFeature;
+	public static final field Math Lcom/mohamedrejeb/richeditor/model/RichTextFeature;
 	public static final field OrderedList Lcom/mohamedrejeb/richeditor/model/RichTextFeature;
 	public static final field ParagraphStyle Lcom/mohamedrejeb/richeditor/model/RichTextFeature;
+	public static final field Quote Lcom/mohamedrejeb/richeditor/model/RichTextFeature;
 	public static final field Shadow Lcom/mohamedrejeb/richeditor/model/RichTextFeature;
 	public static final field Strikethrough Lcom/mohamedrejeb/richeditor/model/RichTextFeature;
+	public static final field Table Lcom/mohamedrejeb/richeditor/model/RichTextFeature;
+	public static final field TaskList Lcom/mohamedrejeb/richeditor/model/RichTextFeature;
 	public static final field TextColor Lcom/mohamedrejeb/richeditor/model/RichTextFeature;
 	public static final field Token Lcom/mohamedrejeb/richeditor/model/RichTextFeature;
 	public static final field Underline Lcom/mohamedrejeb/richeditor/model/RichTextFeature;

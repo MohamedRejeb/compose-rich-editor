@@ -14,7 +14,7 @@ Rules for these formats:
 - `toHtml`, `toMarkdown`, `toText` and `toRichTextDocument` take an optional `TextRange`, for example `state.toHtml(state.selection)`.
 - In Markdown, `__text__` is bold. Underline is written as `<u>text</u>`.
 - HTML import reads inline `style` attributes. It ignores `<style>` blocks and CSS classes.
-- Tables, block quotes and task lists are not supported. Their text is kept without the structure, and the cells of a table row run together.
+- The editor does not support tables, block quotes and task lists. `RichTextDocument` can hold them since 1.4.0, see [upgrading.md](upgrading.md). In HTML and Markdown their text is kept without the structure, and the cells of a table row run together.
 - `setJson` throws `MalformedRichTextJsonException` or `UnsupportedRichTextJsonVersionException`. Both are `IllegalArgumentException`. `setHtml` and `setMarkdown` can throw too, see [Content from other people](#content-from-other-people).
 - When you stream an answer into a read-only state with `insertMarkdownAfterSelection`, create the state with `historyLimit = 0`. Every insert is an undo step that keeps copies of the document.
 - An empty editor does not export an empty HTML string. Use `state.toText().isBlank()` to check for no text.

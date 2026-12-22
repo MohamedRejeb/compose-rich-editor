@@ -7,6 +7,7 @@ import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 import com.mohamedrejeb.richeditor.json.MalformedRichTextJsonException
 import com.mohamedrejeb.richeditor.model.RichSpanStyleRegistry
 import com.mohamedrejeb.richeditor.model.RichTextFormat
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -109,6 +110,8 @@ internal fun decodeMark(json: JsonObject, registry: RichSpanStyleRegistry): Rich
         "underline" -> RichTextSpanMark.Underline(range)
         "strike" -> RichTextSpanMark.Strikethrough(range)
         "code" -> RichTextSpanMark.CodeSpan(range)
+        // Up to 1.3 an app could register its own "math" kind, which always has attributes.
+        "math" if "attrs" !in json -> RichTextSpanMark.Math(range)
         "link" -> RichTextSpanMark.Link(range, url = json.requireString("url", kind))
         "color" -> RichTextSpanMark.TextColor(range, argb = json.requireString("argb", kind).parseArgbHex())
         "highlight" -> RichTextSpanMark.Highlight(range, argb = json.requireString("argb", kind).parseArgbHex())
@@ -148,9 +151,16 @@ internal fun decodeMark(json: JsonObject, registry: RichSpanStyleRegistry): Rich
             ?: RichTextSpanMark.Unknown(
                 range = range,
                 kind = kind,
-                rawJson = Json.encodeToString(JsonObject.serializer(), json),
+                rawJson = json.toRawJson(),
             )
     }
+}
+
+/** This object as text to keep. A number that JSON cannot write again, such as 1e999, is malformed. */
+internal fun JsonObject.toRawJson(): String = try {
+    Json.encodeToString(JsonObject.serializer(), this)
+} catch (e: SerializationException) {
+    throw MalformedRichTextJsonException(e.message ?: "Invalid JSON", e)
 }
 
 /**
@@ -215,6 +225,7 @@ internal fun RichTextSpanMark.kindName(): String = when (this) {
     is RichTextSpanMark.Underline -> "underline"
     is RichTextSpanMark.Strikethrough -> "strike"
     is RichTextSpanMark.CodeSpan -> "code"
+    is RichTextSpanMark.Math -> "math"
     is RichTextSpanMark.Link -> "link"
     is RichTextSpanMark.TextColor -> "color"
     is RichTextSpanMark.Highlight -> "highlight"

@@ -112,7 +112,7 @@ RichTextViewer(document = document) {
 - There is no `DefaultContent()` for them.
 - The content can have any size and can change it later. It sits in the line, centered on the text, and is never wider than the text, or than 240 dp in a table cell. On Android, content that is taller than the lines brings the other lines closer together, as an image does.
 - Do not use `BoxWithConstraints`, a lazy list or another `SubcomposeLayout` in the content. A table, a parent with `IntrinsicSize` and a row that scrolls sideways ask the content for its size, and Compose throws when such a layout is asked.
-- The content has to react to taps itself. When several `link` entries match, the last one counts, and links that match none stay as they are. A link with a line break in a list item is replaced once for each line.
+- The content has to react to taps itself. When several `link` entries match, the last one counts, so put one without `matches` first, unlike `codeBlock`, and links that match none stay as they are. A link with a line break in a list item is replaced once for each line.
 - `javascript:`, `vbscript:` and `data:` links are never handed to an entry. Check every other scheme before you open it when documents come from other people.
 - The content cannot be selected. A selection that is copied has the character `U+FFFC` in its place, so offer a copy button for the whole answer if that matters.
 

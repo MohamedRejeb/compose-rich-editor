@@ -22,6 +22,7 @@ import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -39,18 +40,24 @@ import kotlin.math.roundToInt
  * What a text draws in the place of what.
  *
  * @property swapped the id of the inline content that is drawn in the place of another, by the id of that other.
- * @property gaps the pixels added after a character, by its offset.
+ * @property gaps the pixels added after the characters in a range of the text.
+ * @property widened the pixels added to the room of a slot, by its id. The slot stays on the side the line starts.
  */
 internal data class InlineOrder(
     val swapped: Map<String, String> = emptyMap(),
-    private val gaps: Map<Int, Float> = emptyMap(),
+    private val gaps: Map<TextRange, Float> = emptyMap(),
+    val widened: Map<String, Int> = emptyMap(),
 ) {
     fun textOf(text: AnnotatedString, density: Density): AnnotatedString =
         if (gaps.isEmpty()) text
         else buildAnnotatedString {
             append(text)
-            gaps.forEach { (offset, gap) -> addStyle(SpanStyle(letterSpacing = with(density) { gap.toSp() }), offset, offset + 1) }
+            gaps.forEach { (range, gap) -> addStyle(SpanStyle(letterSpacing = with(density) { gap.toSp() }), range.min, range.max) }
         }
+
+    fun roomsFor(sizes: List<IntSize>): List<IntSize> =
+        if (widened.isEmpty()) sizes
+        else sizes.mapIndexed { index, size -> IntSize(size.width + (widened[inlineSlotId(index)] ?: 0), size.height) }
 }
 
 /** What the measure pass of an [InlineSlotLayout] hands to the text in it. */
@@ -107,6 +114,12 @@ internal fun InlineSlotLayout(
 /** The most room a slot gets in height, in pixels. A layout that is as wide as [MaxContentWidth] cannot be higher. */
 private const val MaxSlotHeight = 8_000
 
+/** More characters than this do not make up one that is drawn, such as an emoji of a family. */
+private const val MaxCharactersInOne = 32
+
+private val AttachedCategories =
+    setOf(CharCategory.NON_SPACING_MARK, CharCategory.COMBINING_SPACING_MARK, CharCategory.ENCLOSING_MARK, CharCategory.FORMAT)
+
 private fun Density.placeholderOf(size: IntSize): Placeholder = Placeholder(
     width = size.width.coerceAtMost(MaxContentWidth).toSp(),
     height = size.height.coerceAtMost(MaxSlotHeight).toSp(),
@@ -129,7 +142,7 @@ private class InlineSlotMeasurePolicy(
         val slots = measurables.dropLast(1).map { it.measure(slotConstraints) }
         val sizes = slots.map { IntSize(it.width, it.height) }
         val order = inlineOrder(sizes, constraints.maxWidth)
-        state.sizes = sizes
+        state.sizes = order.roomsFor(sizes)
         state.order = order
         val text = measurables.last().measure(constraints)
 
@@ -145,7 +158,8 @@ private class InlineSlotMeasurePolicy(
             slots.forEachIndexed { index, slot ->
                 val id = inlineSlotId(index)
                 val room = rectAt[startOf[roomOf[id] ?: id]]?.let { textLayout.placeholderRects.getOrNull(it) }
-                if (room != null) slot.place(room.left.roundToInt(), room.top.roundToInt())
+                // What is added to a room is at the end of a line, which is on the left where the order is changed.
+                if (room != null) slot.place(room.left.roundToInt() + (order.widened[id] ?: 0), room.top.roundToInt())
             }
         }
     }
@@ -187,7 +201,7 @@ private class InlineSlotMeasurePolicy(
         order: InlineOrder = InlineOrder(),
     ): TextLayoutResult {
         val lineWidth = lineWidth(width)
-        val rooms = content.slotRanges.zip(sizes).mapIndexed { index, (range, size) ->
+        val rooms = content.slotRanges.zip(order.roomsFor(sizes)).mapIndexed { index, (range, size) ->
             AnnotatedString.Range(placeholderOf(size), range.min, range.max, inlineSlotId(index))
         }
         // In text order, because the text engines outside Android take them one after the other.
@@ -235,27 +249,54 @@ private class InlineSlotMeasurePolicy(
         }
         if (swapped.isEmpty()) return InlineOrder()
 
-        // A line that starts with something narrower than before could move that up to the end of the line
-        // above. So what is missing there is added to the end of that line, where it is not seen.
-        val gaps = HashMap<Int, Float>()
+        // Some text engines do not add a gap after a letter with accents, so there is a second way. Without
+        // one that keeps the lines, two in the wrong order are better than one on the wrong line.
+        return listOf(true, false).firstNotNullOfOrNull { isGapInText ->
+            keepLines(layout, swapped, isGapInText).takeIf { order ->
+                val result = textIn(width, sizes, layoutDirection, order)
+                inline.all { result.getLineForOffset(it.start) == layout.getLineForOffset(it.start) }
+            }
+        } ?: InlineOrder()
+    }
+
+    /**
+     * [swapped] with what keeps the lines of [layout]. A line that starts with something narrower than
+     * before could move that up to the end of the line above. So what is missing there is added to the end
+     * of that line, where it is not seen: after its last character when [isGapInText], or else to the
+     * inline content that is closest to the end.
+     */
+    private fun MeasureScope.keepLines(layout: TextLayoutResult, swapped: Map<String, String>, isGapInText: Boolean): InlineOrder {
+        val inline = layout.layoutInput.placeholders
+        val starts = inline.mapTo(HashSet()) { it.start }
+        val rects = inline.indices.associate { inline[it].tag to layout.placeholderRects.getOrNull(it) }
+        val gaps = HashMap<TextRange, Float>()
+        val widened = HashMap<String, Int>()
+        val firstOnLine = HashMap<Int, String>()
+        inline.forEach { firstOnLine.getOrPut(layout.getLineForOffset(it.start)) { it.tag } }
         inline.forEach { room ->
             val line = layout.getLineForOffset(room.start)
             val end = room.start - 1
             if (line == 0 || room.start != layout.getLineStart(line) || content.text[end] == '\n') return@forEach
             val narrower = (rects[room.tag]?.width ?: 0f) - (rects[swapped[room.tag] ?: room.tag]?.width ?: 0f)
             if (narrower <= 0f) return@forEach
-            val gap = if (content.text[end].isWhitespace()) narrower else {
-                // Not a space, which the line does not count. The gap has to fit in what the line has left.
-                val indent = textStyle.textIndent?.let { if (line == 1) it.firstLine else it.restLine }?.indentIn(this, textStyle) ?: 0f
-                val free = layout.size.width - (layout.getLineRight(line - 1) - layout.getLineLeft(line - 1)) - indent
-                (free - (rects[swapped[room.tag]]?.width ?: 0f) + 1f).coerceIn(0f, narrower)
+            if (content.text[end].isWhitespace()) {
+                gaps[TextRange(end, end + 1)] = narrower + ownSpacing()
+                return@forEach
             }
-            if (gap > 0f) gaps[end] = gap + (if (textStyle.letterSpacing.isSp) textStyle.letterSpacing.toPx() else 0f)
+            // Not a space, which the line does not count. The gap has to fit in what the line has left.
+            val indent = textStyle.textIndent?.let { if (line == 1) it.firstLine else it.restLine }?.indentIn(this, textStyle) ?: 0f
+            val free = layout.size.width - (layout.getLineRight(line - 1) - layout.getLineLeft(line - 1)) - indent
+            val gap = (free - (rects[swapped[room.tag]]?.width ?: 0f) + 1f).coerceIn(0f, narrower)
+            if (gap == 0f) return@forEach
+            if (end in starts || !isGapInText) {
+                // The one on the left is the first one in the text.
+                val first = firstOnLine[line - 1] ?: return@forEach
+                widened[swapped[first] ?: first] = ceil(gap).toInt()
+            } else {
+                gaps[TextRange(layout.visibleStart(end, layout.getLineStart(line - 1)), end + 1)] = gap + ownSpacing()
+            }
         }
-        val order = InlineOrder(swapped, gaps)
-        // Two in the wrong order are better than one on a line that it does not belong on.
-        val result = textIn(width, sizes, layoutDirection, order)
-        return if (inline.all { result.getLineForOffset(it.start) == layout.getLineForOffset(it.start) }) order else InlineOrder()
+        return InlineOrder(swapped, gaps, widened)
     }
 
     /**
@@ -266,16 +307,41 @@ private class InlineSlotMeasurePolicy(
         val direction = getBidiRunDirection(start)
         val isRtl = direction == ResolvedTextDirection.Rtl
         val offsets = getLineStart(line) until getLineEnd(line)
+        fun sideOf(before: Int) = getBoundingBox(visibleStart(before, offsets.first)).let {
+            if (isRtl) it.left to before - start else it.right to start - before
+        }
         return when {
             before in offsets && getBidiRunDirection(before) == direction ->
-                if (isRtl) getBoundingBox(before).left to before - start else getBoundingBox(before).right to start - before
+                sideOf(before)
             after in offsets && getBidiRunDirection(after) == direction ->
                 if (isRtl) getBoundingBox(after).right to after - start else getBoundingBox(after).left to start - after
+            // Between two texts of the other direction, such as numbers.
+            before in offsets && after in offsets ->
+                sideOf(before)
             // Between text of the other direction and an end of the line, so it is at that end.
             (before in offsets) != isRtl -> getLineRight(line) to if (isRtl) -start else start
             else -> getLineLeft(line) to if (isRtl) -start else start
         }
     }
+
+    /**
+     * Where what is drawn for the character at [offset], before inline content, starts. An emoji and a
+     * letter with accents are several characters, and the last ones report the box of what comes next.
+     */
+    private fun TextLayoutResult.visibleStart(offset: Int, lineStart: Int): Int {
+        val next = getBoundingBox(offset + 1)
+        var start = offset
+        while (start > lineStart && offset - start < MaxCharactersInOne && (isInsideOne(start) || getBoundingBox(start) == next)) start--
+        return start
+    }
+
+    /** Whether the character at [offset] is drawn as one with the one before it. */
+    private fun isInsideOne(offset: Int): Boolean {
+        val text = content.text
+        return text[offset].isLowSurrogate() || text[offset].category in AttachedCategories || text[offset - 1] == '\u200D'
+    }
+
+    private fun Density.ownSpacing(): Float = if (textStyle.letterSpacing.isSp) textStyle.letterSpacing.toPx() else 0f
 
     private fun canHaveRightToLeft(layoutDirection: LayoutDirection): Boolean =
         layoutDirection == LayoutDirection.Rtl ||

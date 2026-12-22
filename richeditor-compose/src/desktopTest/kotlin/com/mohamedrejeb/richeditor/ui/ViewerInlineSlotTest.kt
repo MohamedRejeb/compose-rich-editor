@@ -205,6 +205,7 @@ class ViewerInlineSlotTest {
             "$aleph one [1](cite:1) $dalet two [22](cite:2) three $zayin",
             "one [1](cite:1) $aleph [22](cite:2) $dalet [333](cite:3) $zayin two",
             "one [1](cite:1) two [22](cite:2) three",
+            "$aleph 5[1](cite:1)3 $dalet [22](cite:2) $zayin",
         )
         for (text in texts) for (direction in LayoutDirection.entries) for (width in listOf(390, 110)) {
             runDesktopComposeUiTest(width = 400, height = 400) {
@@ -231,18 +232,29 @@ class ViewerInlineSlotTest {
     @Test
     fun `content of any width stays on the line of its words in right to left text`() {
         val words = listOf("\u05D0\u05D1", "\u05D2\u05D3\u05D4", "\u05D5\u05D6", "\u05D7\u05D8\u05D9", "\u05DB\u05DC", "\u05DE\u05E0\u05E1")
-        fun source(separator: String) =
-            words.mapIndexed { index, word -> "$word$separator[${"4142133"[index]}$index](cite:$index)" }.joinToString(" ")
-        for (separator in listOf(" ", "")) for (width in 70..250 step 9) {
+        fun link(index: Int) = "[${"414213"[index]}$index](cite:$index)"
+        val texts = mapOf(
+            "a space before" to words.indices.joinToString(" ") { "${words[it]} ${link(it)}" },
+            "nothing before" to words.indices.joinToString(" ") { "${words[it]}${link(it)}" },
+            "an emoji before" to words.indices.joinToString(" ") { "${words[it]}\uD83D\uDE00${link(it)}" },
+            "a family before" to words.indices.joinToString(" ") { "${words[it]}\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67${link(it)}" },
+            "a heart before" to words.indices.joinToString(" ") { "${words[it]}\u2764\uFE0F${link(it)}" },
+            "an accent before" to words.indices.joinToString(" ") { "${words[it]}\u05B8${link(it)}" },
+            "Arabic accents before" to words.indices.joinToString(" ") { "\u0643\u062A\u0627\u0628\u0651\u064C${link(it)}" }.let { "${words[0]} $it" },
+            "two in a row" to words.indices.joinToString(" ") { if (it % 2 == 0) "${words[it]} ${link(it)}${link(it + 1)}" else words[it] },
+            "all in a row" to words[0] + words.indices.joinToString("") { link(it) } + words[1],
+            "numbers around" to words.indices.joinToString(" ") { "${words[it]} 5${link(it)}3" },
+        )
+        for ((kind, source) in texts) for (width in 90..250 step 8) {
             runDesktopComposeUiTest(width = 400, height = 600) {
-                val block = block(source(separator))
+                val block = block(source)
                 show(block, modifier = Modifier.width(width.dp), direction = LayoutDirection.Rtl) {
                     link { Box(Modifier.testTag(it.text).size((it.text.first().digitToInt() * 15).dp, 16.dp)) }
                 }
                 val first = words[0]
                 val origin = onNodeWithText(first, substring = true).getUnclippedBoundsInRoot()
                 val layout = layoutOf(first)
-                val case = "'$separator' $width"
+                val case = "$kind $width"
                 val lines = layout.layoutInput.placeholders.map { it.start }.zip(block.spans.map { block.text.substring(it.range) }).map { (start, tag) ->
                     val content = bounds(tag)
                     val line = layout.getLineForOffset(start)

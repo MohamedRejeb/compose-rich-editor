@@ -3873,6 +3873,7 @@ public class RichTextState internal constructor(
                     startIndex = startTypeIndex,
                     richSpanFullSpanStyle = activeRichSpanFullSpanStyle,
                     newSpanStyle = newSpanStyle,
+                    isTyped = true,
                 )
             }
         } else {
@@ -4787,6 +4788,7 @@ public class RichTextState internal constructor(
      * @param startIndex The start index of the text to apply the styles to.
      * @param richSpanFullSpanStyle The [SpanStyle] of the [RichSpan].
      * @param newSpanStyle The new [SpanStyle] to apply to the [RichSpan].
+     * @param isTyped Whether [middleText] is typed now, not text that was there.
      */
     private fun handleUpdatingRichSpan(
         richSpan: RichSpan,
@@ -4808,6 +4810,7 @@ public class RichTextState internal constructor(
                 else ->
                     richSpan.richSpanStyle
             },
+        isTyped: Boolean = false,
     ) {
         // Reference comparison: a same-class rich span style with a different value (or a
         // re-applied equal instance carrying a new payload) must still replace the stored one.
@@ -4835,6 +4838,7 @@ public class RichTextState internal constructor(
                 startIndex = startIndex,
                 newSpanStyle = newSpanStyle,
                 newRichSpanStyle = newRichSpanStyle,
+                isTyped = isTyped,
             )
         }
     }
@@ -5024,6 +5028,7 @@ public class RichTextState internal constructor(
      * @param startIndex The start index of the text to remove the styles from.
      * @param newSpanStyle The new [SpanStyle] to apply to the [RichSpan].
      * @param newRichSpanStyle The new [RichSpanStyle] to apply to the [RichSpan].
+     * @param isTyped Whether [middleText] is typed now, not text that was there.
      */
     private fun handleRemovingStyleFromRichSpan(
         richSpan: RichSpan,
@@ -5033,6 +5038,7 @@ public class RichTextState internal constructor(
         startIndex: Int,
         newSpanStyle: SpanStyle,
         newRichSpanStyle: RichSpanStyle,
+        isTyped: Boolean,
     ) {
         // A span that only holds others has no text to change. They are handled on their own, and
         // it may already have left the tree with them.
@@ -5041,21 +5047,21 @@ public class RichTextState internal constructor(
         // A list marker is in the selection too, but it is not one of the paragraph's spans.
         if (richSpan === richSpan.paragraph.type.startRichSpan) return
 
+        // Typed text stays inside its link. In a link of its own, nothing typed after it would join it.
+        val linkAroundTypedText = generateSequence(richSpan.parent) { it.parent }.firstOrNull {
+            isTyped &&
+                newRichSpanStyle === richSpan.richSpanStyle &&
+                !richSpan.fullStyle.acceptsNewTextAtEdges &&
+                !it.richSpanStyle.isAtomic &&
+                it.fullStyle == richSpan.fullStyle &&
+                newSpanStyle.isSpecifiedFieldsEquals(it.fullSpanStyle, strict = true)
+        }
+
         // Everything of the paragraph that follows the removed style and sits inside a span that has
         // it moves out next to the new span, in the order of the text. Every span keeps only its own
         // style: a relative font size that an outer span has too would multiply.
         val parentRichSpan =
-            if (
-                toRemoveRichSpanStyleKClass == RichSpanStyle.Default::class &&
-                newRichSpanStyle is RichSpanStyle.Default &&
-                !richSpan.fullStyle.acceptsNewTextAtEdges
-            )
-                // The text stays inside its link. In a link of its own, nothing typed after it would join it.
-                generateSequence(richSpan.parent) { it.parent }.firstOrNull {
-                    !it.richSpanStyle.isAtomic && newSpanStyle.isSpecifiedFieldsEquals(it.fullSpanStyle, strict = true)
-                }
-            else
-                richSpan.parent?.getClosestRichSpan(newSpanStyle, newRichSpanStyle)
+            linkAroundTypedText ?: richSpan.parent?.getClosestRichSpan(newSpanStyle, newRichSpanStyle)
         val afterIndex = startIndex + middleText.length
 
         // A span that its parent or paragraph does not hold has no place to move out to.
@@ -5067,7 +5073,7 @@ public class RichTextState internal constructor(
             text = middleText,
             textRange = TextRange(startIndex, afterIndex),
             spanStyle = parentRichSpan?.let { newSpanStyle.diff(it.fullSpanStyle) } ?: newSpanStyle,
-            richSpanStyle = newRichSpanStyle,
+            richSpanStyle = if (linkAroundTypedText == null) newRichSpanStyle else RichSpanStyle.Default,
         )
         var after = listOf(
             RichSpan(

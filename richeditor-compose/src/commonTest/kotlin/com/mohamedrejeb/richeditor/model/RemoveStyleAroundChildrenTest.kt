@@ -169,8 +169,12 @@ class RemoveStyleAroundChildrenTest {
     @Test
     fun `everything typed without bold inside a bold part of a link is not bold`() {
         val html = "<p><a href=\"https://a.b\">a<b>bcd</b>e</a> f</p>"
-        for (caret in 2..4) {
-            val state = RichTextState().setHtml(html)
+        fun loaded() = RichTextState().setHtml(html)
+        fun styledInEditor() = RichTextState().setHtml(html.replace("<b>", "").replace("</b>", ""))
+            .also { it.addSpanStyle(bold, TextRange(1, 4)) }
+        // After a part styled in the editor (caret 4) new text is not bold, so the toggle would switch it on.
+        for ((create, carets) in listOf(::loaded to 2..4, ::styledInEditor to 2..3)) for (caret in carets) {
+            val state = create()
             state.selection = TextRange(caret)
             state.toggleSpanStyle(bold)
             for (typed in listOf("X", "Y", "Z")) state.addTextAfterSelection(typed)
@@ -178,8 +182,27 @@ class RemoveStyleAroundChildrenTest {
             val before = RichTextState().setHtml(html).characters()
             val added = listOf("X", "Y", "Z").map { "$it [link https://a.b] []" }
             assertEquals(before.take(caret) + added + before.drop(caret), state.characters(), "caret at $caret")
-            assertEquals(1, state.toHtml().split("<a ").size - 1, state.toHtml())
+            state.selection = TextRange(caret + 1)
+            state.updateLink("https://c.d")
+            assertEquals(false, "a.b" in state.toHtml(), state.toHtml())
         }
+    }
+
+    @Test
+    fun `text that replaces plain text before a link with a bold start is plain`() {
+        val state = RichTextState().setHtml("<p>See <a href=\"https://a.b\"><b>my</b> link</a></p>")
+        state.selection = TextRange(0, 4)
+        state.onTextFieldValueChange(TextFieldValue("Qmy link", TextRange(1)))
+        assertEquals("Q [] []", state.characters().first())
+    }
+
+    @Test
+    fun `a link can be removed from text that lost bold inside it`() {
+        val state = RichTextState().setHtml("<p><a href=\"https://a.b\">a<b>bcd</b>e</a></p>")
+        state.selection = TextRange(1, 4)
+        state.toggleSpanStyle(bold)
+        state.clearRichSpans()
+        assertEquals(listOf("b [] []", "c [] []", "d [] []"), state.characters().subList(1, 4))
     }
 
     @Test

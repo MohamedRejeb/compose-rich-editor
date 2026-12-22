@@ -911,11 +911,15 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             hasEdgeSpaces -> "<u>" + wrapInMarkers(content, open, close) + "</u>"
             else -> "$open<u>$content</u>$close"
         }
-        // Spaces at the edges are outside the markers.
+        // The markers in a link or an underline are behind its bracket or tag, and not at the edge.
+        val areInnerAtEdge = !isLink && !isUnderlined
+        val opens = if (areInnerAtEdge) markers + spans.opens else markers
+        val closes = if (areInnerAtEdge) markers + spans.closes else markers
         return SpanMarkdown(
             text = markdown,
-            opens = if (!content.first().isWhitespace() && markdown.startsWith(open)) markers + (if (isUnderlined) emptyList() else spans.opens) else emptyList(),
-            closes = if (!content.last().isWhitespace() && markdown.endsWith(close)) markers + (if (isUnderlined) emptyList() else spans.closes) else emptyList(),
+            // Spaces at the edges are outside the markers.
+            opens = if (markdown.startsWith(opens.joinToString(""))) opens else emptyList(),
+            closes = if (markdown.endsWith(closes.reversed().joinToString(""))) closes else emptyList(),
         )
     }
 

@@ -70,6 +70,14 @@ class MarkdownNestedFormattingTest {
     }
 
     @Test
+    fun `a link next to formatted text keeps its brackets and address`() {
+        val url = "https://x.y"
+        assertExported("**[a*b*]($url)*c***", "<p><a href=\"$url\" style=\"font-weight:bold\">a<i>b</i></a><b><i>c</i></b></p>")
+        assertExported("***c*[*a*b]($url)**", "<p><b><i>c</i></b><a href=\"$url\" style=\"font-weight:bold\"><i>a</i>b</a></p>")
+        assertExported("**[a](j)b**", "<p><a href=\"j\" style=\"font-weight:bold\">a</a><b>b</b></p>")
+    }
+
+    @Test
     fun `two struck code spans in a row do not join their backticks`() {
         val paragraph = RichParagraph()
         // Equal spans in a row are joined by the state itself, so they have a color each.

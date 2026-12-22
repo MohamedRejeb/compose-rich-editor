@@ -29,7 +29,9 @@ When the project cannot move to the version that has an API, say so. Do not imit
 - `toMarkdown()` escapes text that looks like Markdown, and `setMarkdown` reads escapes and entities. An app that expects the typed Markdown back uses `toText()` with `config.listTypingShortcutsEnabled = false`, because `toText()` writes list items with `•`. Markdown saved by 1.3 with a backslash or an entity in its text can load differently: `C:\_tmp` becomes `C:_tmp`. 1.3 shows the escapes as they are written, so update every reader before writers. Text below a `<br>` line is read as Markdown.
 - `setMarkdown` and the `insertMarkdown` functions drop formatting, links and list levels past 100 levels of nesting, and keep the text.
 - Loading drops sizes that cannot be drawn, such as a font size over 1000 sp or a relative line height over 10, and a later export does not have them. Keep the original when such a value matters.
+- Roman list numbers over 3999 are written as decimals, as in browsers.
 - A library compiled against 1.3 that constructs or copies `RichTextBlock` or `RichTextBlockType.ListItem` must be compiled again.
+- `toHtml` writes the size of a heading inside a list item as a style and its weight as `<b>`. The level is still not in the HTML, so store JSON when it has to stay a heading.
 - `insertHtml` and `insertMarkdown` add one undo step per call. Create a state that only displays a streamed answer with `historyLimit = 0`.
 - `suggestions` of `TriggerSuggestions` can run several times per query. Start the loading outside it, and remove a `key(results)` around the call.
 - `onDone` in `KeyboardActions` runs in a single line editor that sets no `imeAction`, and the keyboard then no longer hides by itself.

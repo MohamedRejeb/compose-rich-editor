@@ -83,14 +83,14 @@ internal fun drawableImageSide(size: Float, otherSide: Float): Float =
  */
 @OptIn(ExperimentalRichTextApi::class)
 private fun RichSpan?.largestFontSize(): Float {
-    var size = BaseFontSize
+    var largest = 0f
     var factor = 1f
     var span = this
     while (span != null) {
         val spanSize = span.spanStyle.fontSize
-        if (spanSize.isSp) size = maxOf(size, spanSize.value)
+        if (spanSize.isSp) largest = maxOf(largest, factor * spanSize.value)
         if (spanSize.isEm) factor *= maxOf(1f, spanSize.value)
         span = span.parent
     }
-    return factor * size
+    return maxOf(largest, factor * BaseFontSize)
 }

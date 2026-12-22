@@ -80,11 +80,25 @@ internal class CodeBlockTokenCache {
         used += key
         return tokens.getOrPut(key) {
             // A token from outside the library is not trusted to lie inside the code.
-            tokenizer?.tokenize(code, language)?.filter { it.start >= 0 && it.start < it.end && it.end <= code.length }
+            tokenizer?.tokenizeOrNull(code, language)?.filter { it.start >= 0 && it.start < it.end && it.end <= code.length }
                 ?: language?.let { CodeLanguage.fromName(it) }?.let { CodeHighlighter.tokenize(code, it) }
                 ?: emptyList()
         }
     }
+
+    /**
+     * This runs in the middle of a rebuild of the state, where an exception would leave the text,
+     * the selection and the undo history out of step. Colours are not worth that.
+     */
+    private fun CodeTokenizer.tokenizeOrNull(code: String, language: String?): List<CodeToken>? =
+        try {
+            tokenize(code, language)
+        } catch (e: Throwable) {
+            // What JavaScript throws is no Exception, so this rules out Error instead.
+            if (e is Error) throw e
+            e.printStackTrace()
+            null
+        }
 
     /** Forgets every block that was not asked for since the last call. */
     fun keepOnlyUsed() {

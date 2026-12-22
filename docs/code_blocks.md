@@ -217,6 +217,8 @@ plain code.
 - The tokenizer runs while the text is built, so it has to be fast. Its result is kept until
   the code of the block or its language changes.
 - A token that does not lie inside the code is ignored.
+- An exception from the tokenizer does not stop the editor: it is printed, and the library
+  colours the block as if the tokenizer had returned null.
 
 ### Turning code blocks off
 

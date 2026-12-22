@@ -3,6 +3,14 @@ on:
   push:
     branches:
       - main
+    paths:
+      - 'docs/**'
+      - 'mkdocs.yml'
+      - '.github/workflows/mkdocs.yml'
+  workflow_dispatch:
+# Two merges close together used to push to gh-pages at the same time, and one of them failed.
+concurrency:
+  group: mkdocs
 permissions:
   contents: write
 jobs:

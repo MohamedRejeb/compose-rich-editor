@@ -3114,10 +3114,9 @@ public class RichTextState internal constructor(
         val inheritRich = replaced.richSpanStyle.acceptsNewTextAtEdges && !replaced.richSpanStyle.isAtomic
         val spanDiffers = currentSpanStyle != replaced.spanStyle
         val richDiffers = inheritRich && currentRichSpanStyle != replaced.richSpanStyle
-        // A captured opaque family can only be set, not cleared: a child span cannot hide an
-        // inherited family.
-        val familyDiffers =
-            replaced.cssFontFamily != null && insertedSpan.fullCssFontFamily != replaced.cssFontFamily
+        // A null captured family counts too: the typed text must not keep the family of the
+        // span it joined.
+        val familyDiffers = insertedSpan.fullCssFontFamily != replaced.cssFontFamily
         if (!spanDiffers && !richDiffers && !familyDiffers) return
 
         val wasSuppressed = suppressHistoryRecording
@@ -3142,30 +3141,75 @@ public class RichTextState internal constructor(
     }
 
     /**
-     * Sets the opaque CSS `font-family` on exactly [range]. The range is first isolated into
-     * its own span by the regular range styling path, tagged with a temporary marker style,
-     * and the marker is removed again once the family is set.
+     * Sets, or clears when [family] is null, the opaque CSS `font-family` on exactly [range].
+     * A child span cannot hide an inherited family, so the outermost span that carries one is
+     * split at the range bounds. Span styles and rich span styles are left as they are.
      */
     private fun applyOpaqueFontFamilyToRange(family: String?, range: TextRange) {
-        if (family == null || range.collapsed) return
-        val marker = SpanStyle(letterSpacing = 0.00123.sp)
-        val oldToAdd = toAddSpanStyle
-        val oldToRemove = toRemoveSpanStyle
-        try {
-            toAddSpanStyle = marker
-            toRemoveSpanStyle = SpanStyle()
-            applyRichSpanStyleToTextRange(range)
-        } finally {
-            toAddSpanStyle = oldToAdd
-            toRemoveSpanStyle = oldToRemove
-        }
-        for (span in getRichSpanListByTextRange(range)) {
-            if (span.spanStyle.letterSpacing == marker.letterSpacing) {
-                span.cssFontFamily = family
-                span.spanStyle = span.spanStyle.copy(letterSpacing = TextUnit.Unspecified)
+        if (range.collapsed) return
+
+        // The lookup also refreshes the text range of every span, which the split relies on.
+        val roots = getRichSpanListByTextRange(range)
+            .filter { it.fullCssFontFamily != family }
+            .map { span ->
+                generateSequence(span) { it.parent }
+                    .lastOrNull { it.cssFontFamily != null }
+                    ?: span
+            }
+            .distinct()
+
+        roots
+            .filter { root -> generateSequence(root.parent) { it.parent }.none { it in roots } }
+            .forEach { root ->
+                val siblings = root.parent?.children ?: root.paragraph.children
+                val index = siblings.indexOf(root)
+                if (index < 0) return@forEach
+
+                val middle = root.sliceByTextRange(range.min, range.max)?.also {
+                    it.clearDescendantsCssFontFamily()
+                    it.cssFontFamily = family
+                }
+                val parts = listOfNotNull(
+                    root.sliceByTextRange(0, range.min),
+                    middle,
+                    root.sliceByTextRange(range.max, Int.MAX_VALUE),
+                )
+                siblings.removeAt(index)
+                siblings.addAll(index, parts)
+            }
+
+        updateTextFieldValue(textFieldValue)
+    }
+
+    /**
+     * A copy of this span's subtree that holds only the text in `[from, to)`, or null when
+     * there is none. The copy of this span has the same parent as this span.
+     */
+    private fun RichSpan.sliceByTextRange(from: Int, to: Int): RichSpan? {
+        val start = textRange.min
+        val localFrom = (from - start).coerceIn(0, text.length)
+        val localTo = (to - start).coerceIn(localFrom, text.length)
+        val slice = copy(
+            children = mutableListOf(),
+            text = text.substring(localFrom, localTo),
+            textRange = TextRange(start + localFrom, start + localTo),
+        )
+        children.fastForEach { child ->
+            child.sliceByTextRange(from, to)?.let {
+                it.parent = slice
+                slice.children.add(it)
             }
         }
-        updateTextFieldValue(textFieldValue)
+        val isKept = slice.text.isNotEmpty() || slice.children.isNotEmpty() ||
+                (richSpanStyle.isAtomic && start >= from && start < to)
+        return slice.takeIf { isKept }
+    }
+
+    private fun RichSpan.clearDescendantsCssFontFamily() {
+        children.fastForEach {
+            it.cssFontFamily = null
+            it.clearDescendantsCssFontFamily()
+        }
     }
 
     /**

@@ -6,6 +6,8 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.applyChangeList
 import com.mohamedrejeb.richeditor.model.reconcileBufferWithModel
@@ -207,6 +209,89 @@ class HtmlFontFamilyRoundTripTest {
         assertEquals("abXef", Regex("<[^>]*>").replace(html, ""), html)
         assertEquals(1, count(html, "font-family: Arial"), html)
         assertTrue(html.indexOf("font-family: Arial") < html.indexOf("abXef".take(2)), html)
+    }
+
+    private class StyledChar(val char: Char, val family: String?, val style: SpanStyle)
+
+    /** The effective opaque family and span style of every character of the span tree. */
+    private fun RichTextState.styledChars(): List<StyledChar> {
+        val result = mutableListOf<StyledChar>()
+
+        fun visit(span: RichSpan) {
+            span.text.forEach { result.add(StyledChar(it, span.fullCssFontFamily, span.fullSpanStyle)) }
+            span.children.forEach(::visit)
+        }
+
+        richParagraphList.forEach { paragraph -> paragraph.children.forEach(::visit) }
+        return result
+    }
+
+    private fun reimported(html: String): List<StyledChar> {
+        val state = RichTextState()
+        state.setHtml(html)
+        return state.styledChars()
+    }
+
+    // AC8: typing over a selection starting in text without a family gives no family
+    @Test
+    fun `typing over a selection starting outside a family gives the typed text no family`() {
+        val html = typeOver(
+            """<p><span style="font-family: Arial">abc</span>def</p>""",
+            from = 3,
+            to = 5,
+            typed = "X",
+        )
+        val chars = reimported(html)
+
+        assertEquals("abcXf", chars.map { it.char }.joinToString(""), html)
+        assertEquals(listOf("Arial", "Arial", "Arial", null, null), chars.map { it.family }, html)
+        assertEquals(1, count(html, "font-family"), html)
+    }
+
+    // AC8: the family is cleared even when it is inherited through a nested tree
+    @Test
+    fun `typing over a selection after a nested family span gives the typed text no family`() {
+        val html = typeOver(
+            """<p><span style="font-family: Arial">ab<b>c</b></span>def</p>""",
+            from = 3,
+            to = 5,
+            typed = "X",
+        )
+        val chars = reimported(html)
+
+        assertEquals("abcXf", chars.map { it.char }.joinToString(""), html)
+        assertEquals(listOf("Arial", "Arial", "Arial", null, null), chars.map { it.family }, html)
+        assertEquals(
+            listOf(null, null, FontWeight.Bold, null, null),
+            chars.map { it.style.fontWeight },
+            html,
+        )
+    }
+
+    // AC9: setting the family on the typed text keeps its letter-spacing
+    @Test
+    fun `typing over a selection keeps the letter-spacing together with the family`() {
+        val state = RichTextState()
+        state.setHtml(
+            """<p><span style="font-family: Arial">abc</span>""" +
+                """<span style="font-family: Georgia; letter-spacing: 2px">def</span></p>""",
+        )
+        state.selection = TextRange(3, 5)
+        state.imeBatch {
+            replace(3, 5, "X")
+            selection = TextRange(4)
+        }
+        val chars = state.styledChars()
+
+        assertEquals("abcXf", chars.map { it.char }.joinToString(""))
+        assertEquals(
+            listOf("Arial", "Arial", "Arial", "Georgia", "Georgia"),
+            chars.map { it.family },
+        )
+        assertEquals(2.sp, chars[4].style.letterSpacing)
+        assertEquals(2.sp, chars[3].style.letterSpacing)
+        assertEquals(2.sp, state.currentSpanStyle.letterSpacing)
+        assertEquals(chars.map { it.family }, reimported(state.toHtml()).map { it.family })
     }
 
     // AC7: siblings moved to the new paragraph keep the family inherited from their old parent

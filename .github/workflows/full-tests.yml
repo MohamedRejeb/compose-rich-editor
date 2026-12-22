@@ -1,0 +1,144 @@
+name: Full tests
+
+# Every platform. Pull requests only run the quick checks in gradle.yml, so this is where a
+# failure on iOS, in the browser or on Android shows up: after the merge, and again before a
+# release, which deploy.yml does not publish unless this passes.
+on:
+  push:
+    branches: [ "main" ]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'mkdocs.yml'
+      - '.claude/**'
+  # A change to this workflow is the one pull request that runs it.
+  pull_request:
+    branches: [ "main" ]
+    paths:
+      - '.github/workflows/full-tests.yml'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# One run at a time on main. When several pull requests merge while a run is going, only the
+# newest commit waits for the next run, and that run covers all of them.
+concurrency:
+  group: full-tests-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Also fills the caches that the same jobs read on pull requests.
+  checks:
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/gradle.yml
+
+  # Android host tests, browser tests, and the sample apps for desktop and web.
+  # iOS tests are skipped by Gradle here, because they need a Mac.
+  android-and-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6.4.1
+
+      - name: Run tests
+        run: ./gradlew allTests --continue
+
+  # iOS, and the desktop tests again because keyboard shortcuts and fonts differ on macOS.
+  ios-and-macos:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6.4.1
+
+      - name: Run tests
+        run: ./gradlew iosSimulatorArm64Test desktopTest --continue
+
+  snapshot:
+    if: github.event_name == 'push'
+    needs: [checks, android-and-web, ios-and-macos]
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6.4.1
+
+      - name: Deploy snapshot
+        env:
+          VERSION: 1.4.0-SNAPSHOT
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.OSSRH_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.OSSRH_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyId: ${{ secrets.OSSRH_GPG_SECRET_KEY_ID }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.OSSRH_GPG_SECRET_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.OSSRH_GPG_SECRET_KEY_PASSWORD }}
+        run: ./gradlew publish --no-configuration-cache
+
+  # A failure after the merge has no pull request to show up on, so it gets an issue. The next
+  # run that passes closes it.
+  report:
+    if: ${{ !cancelled() && github.event_name == 'push' }}
+    needs: [checks, android-and-web, ios-and-macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: Full tests are failing on main
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      PASSED: ${{ needs.checks.result == 'success' && needs.android-and-web.result == 'success' && needs.ios-and-macos.result == 'success' }}
+      RESULTS: "checks: ${{ needs.checks.result }}, android-and-web: ${{ needs.android-and-web.result }}, ios-and-macos: ${{ needs.ios-and-macos.result }}"
+    steps:
+      - name: Open, update or close the issue
+        run: |
+          issue=$(gh issue list --state open --author 'app/github-actions' --limit 100 --json number,title \
+            --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')
+          if [ "$PASSED" = true ]; then
+            if [ -n "$issue" ]; then
+              gh issue close "$issue" --comment "Passing again at $GITHUB_SHA: $RUN_URL"
+            fi
+            exit 0
+          fi
+          body="$GITHUB_SHA failed ($RESULTS): $RUN_URL
+
+          Pull requests do not run these platforms, so the cause is a merge since the last run that passed. Fix or revert it before merging anything else."
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "$body"
+          else
+            gh issue create --title "$TITLE" --body "$body"
+          fi

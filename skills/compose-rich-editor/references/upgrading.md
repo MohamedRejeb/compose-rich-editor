@@ -37,5 +37,6 @@ Tutorials and generated code often use these. They do not compile, or have no ef
 |---|---|
 | `RichTextValue`, `value`, `onValueChange` | `RichTextState`, `state`, observe `annotatedString` |
 | `toggleCode()`, `addCode()`, `removeCode()`, `isCode` | `toggleCodeSpan()`, `addCodeSpan()`, `removeCodeSpan()`, `isCodeSpan` |
-| `state.setConfig(...)` | Properties on `state.config` |
 | `visualTransformation` on the decoration box composables | The overload without it |
+
+`state.setConfig(...)` still works in 1.3.0 but is deprecated, and it clears the undo history. Set the properties on `state.config` instead.

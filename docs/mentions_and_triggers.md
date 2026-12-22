@@ -296,7 +296,8 @@ Committed tokens are serialized as `<span>` elements carrying `data-trigger`
 and `data-id` attributes. On `setHtml` they become tokens again, even when
 no trigger with that id is registered. An unregistered token is drawn in
 `config.linkColor`, because its style comes from the trigger, so call
-`registerTrigger(...)` **before** loading content that contains tokens.
+`registerTrigger(...)` **before** loading content that contains tokens, or call
+`state.invalidateStyles()` after registering it.
 
 ### Markdown
 

@@ -15,7 +15,7 @@ Rules for these formats:
 - In Markdown, `__text__` is bold. Underline is written as `<u>text</u>`.
 - HTML import reads inline `style` attributes. It ignores `<style>` blocks and CSS classes.
 - Tables, block quotes and task lists are not supported. Their text is kept without the structure, and the cells of a table row run together.
-- `setJson` throws `MalformedRichTextJsonException` or `UnsupportedRichTextJsonVersionException`. Both are `IllegalArgumentException`. `setHtml` and `setMarkdown` do not throw on bad input.
+- `setJson` throws `MalformedRichTextJsonException` or `UnsupportedRichTextJsonVersionException`. Both are `IllegalArgumentException`. `setHtml` and `setMarkdown` accept most broken markup, but in 1.3.0 an image with a negative width and height throws `IllegalArgumentException`, and thousands of nested tags overflow the stack. For content from other people, limit its length and nesting on your server, and catch the exception around the call.
 - An empty editor does not export an empty HTML string. Use `state.toText().isBlank()` to check for no text.
 
 ## Start with content
@@ -101,6 +101,8 @@ fun rememberThemedRichTextState(): RichTextState {
     return state
 }
 ```
+
+Registering a trigger does not redraw mentions that are already in the content. If a trigger has its own `style`, call `state.invalidateStyles()` (experimental) after `registerTrigger` in the effect. Until then they are drawn in `config.linkColor`.
 
 A custom span style is lost in that restore, because the HTML is read before you can register its descriptor. When the document uses custom spans, keep the `RichTextState` in a `ViewModel`: `RichTextState()` is a public constructor.
 

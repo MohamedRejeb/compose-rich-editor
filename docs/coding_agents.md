@@ -7,7 +7,7 @@ The repository ships an [agent skill](https://agentskills.io) that teaches codin
 Run this in your project. It needs Node.js:
 
 ```bash
-npx skills add MohamedRejeb/compose-rich-editor
+npx skills add MohamedRejeb/compose-rich-editor --skill compose-rich-editor
 ```
 
 The [`skills` command](https://github.com/vercel-labs/skills) asks which agents to install for, and supports Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, Junie and many others. Commit the installed files so that your whole team gets them.

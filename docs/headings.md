@@ -157,8 +157,8 @@ val html = state.toHtml()
 On import, recognized tags (`h1`..`h6`) become the matching `HeadingStyle`;
 other block tags stay as `Normal` paragraphs.
 
-A heading inside a list item, such as `- # Title`, is written as an `<li>` with the level's size and
-weight as inline styles. It keeps its look, but loads as a `Normal` list item, and `headingTextStyles`
+A heading inside a list item, such as `- # Title`, is written as an `<li>` with the level's size as
+an inline style and its bold as `<b>`. It keeps its look, but loads as a `Normal` list item, and `headingTextStyles`
 no longer applies to it. Store the content as JSON when it has to stay a heading.
 
 ### Markdown

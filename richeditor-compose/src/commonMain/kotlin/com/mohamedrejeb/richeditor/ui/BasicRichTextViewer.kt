@@ -38,6 +38,7 @@ import com.mohamedrejeb.richeditor.ui.viewer.viewerEntries
  * To let the user select text across blocks, put the viewer in a `SelectionContainer`.
  *
  * @param textStyle the style of the text. Headings, code and links are derived from it.
+ * On Android, a paragraph with an image that is taller than its lines does not use its line height.
  * @param style the space between the blocks and the look of each kind of block.
  * @param imageLoader loads the images of the document. An image it has no data for is shown as its
  * description.

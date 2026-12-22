@@ -95,7 +95,7 @@ private class TableLines(val columns: List<Int>, val rows: List<Int>)
 @Composable
 private fun TableGrid(table: RichTextTable, context: ViewerContext, room: TableRoom, modifier: Modifier) {
     val style = context.style.table
-    val headerTextStyle = remember(context.textStyle, style) { context.textStyle.merge(style.headerTextStyle) }
+    val headerTextStyle = remember(context.textStyle, style) { context.textStyle.mergeSized(style.headerTextStyle) }
     var lines by remember { mutableStateOf<TableLines?>(null) }
     val imageLimit = with(LocalDensity.current) { MaxColumnWidth.roundToPx() }
     val measurePolicy = remember(table.columnCount) { TableMeasurePolicy(table.columnCount, room) { lines = it } }

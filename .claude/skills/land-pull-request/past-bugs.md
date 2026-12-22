@@ -104,6 +104,10 @@ Read when a composable, a modifier, drawing, a gesture or the clipboard changes.
 - **U10. The same text drawn a second way.** Code that draws part of the text on its own, as a scrolling code block
   does, starts without the highlights, span styles, links, semantics and selection of the main text. Is each carried
   over, or named in the docs as missing? (#874)
+- **U11. A desktop test that only passes on Linux.** Pull requests run on Ubuntu, and `main` also runs the desktop tests
+  on a Mac. There the shortcut key is Cmd and not Ctrl, the square list marker is another character (`SquareMarker`),
+  and the fonts have other widths. Does the test read these from the platform or the layout, and not write them
+  down? (#933)
 
 ## Cost and hostile input (C)
 

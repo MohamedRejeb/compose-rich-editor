@@ -174,7 +174,8 @@ public class InlineCodeStyle(
  * @property shape the shape of that background.
  * @property contentPadding the space between the edge of the background and the code.
  * @property textStyle the style of the code. The font is monospace unless it names one, and the
- * token styles of [colors] are applied over it.
+ * token styles of [colors] are applied over it. A font size in `em` is relative to the text around
+ * the code.
  * @property colors the style of each kind of token.
  * @property overflow what happens to a line that is wider than the block: it scrolls sideways or
  * it wraps.
@@ -301,7 +302,7 @@ public class AlertStyle(
  * @property borderColor the colour of the lines around and between the cells.
  * @property headerBackground the colour behind the first row.
  * @property headerTextStyle the style of the text in the first row, applied over the style of the
- * text around the table.
+ * text around the table. A font size in `em` is relative to that text.
  * @property cellPadding the space between the lines and the text of a cell.
  * @property showCopyButton whether a [TableCopyButton] is drawn below the table.
  */

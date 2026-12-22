@@ -6554,6 +6554,12 @@ public class RichTextState internal constructor(
         ) {
             targetParagraphFirstHalf.paragraphStyle = firstNewParagraph.paragraphStyle
             targetParagraphFirstHalf.type = firstNewParagraph.type
+            // One heading in front of text joins that text and does not turn it into a heading.
+            if (
+                firstNewParagraph.headingStyle != HeadingStyle.Normal &&
+                (newParagraphs.size > 1 || targetParagraphSecondHalf.isEmpty())
+            )
+                targetParagraphFirstHalf.headingStyle = firstNewParagraph.headingStyle
         }
 
         if (newParagraphs.size == 1) {

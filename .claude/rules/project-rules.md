@@ -3,7 +3,8 @@
 A rich text library for Compose Multiplatform, published to Maven Central. The repository is public.
 
 - Every pull request goes through the `land-pull-request` skill, which reviews it and decides whether it can
-  merge without Mohamed.
+  merge without Mohamed. Follow the skill and the reviewer files as they are on `origin/main` now, not as your session
+  loaded them. They change often.
 - Every bug improves the reviews that follow. A bug fix records the kind of bug in
   `.claude/skills/land-pull-request/past-bugs.md` when it is new, and closes the gap that let it through, see section 6
   of that skill. Look at the list before you change an area it covers.

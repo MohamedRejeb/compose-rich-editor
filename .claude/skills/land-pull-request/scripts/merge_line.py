@@ -2,6 +2,7 @@
 """Says whether a pull request may merge without Mohamed, and which reviewers it needs.
 
     merge_line.py NUMBER [--out DIR]     reads the pull request with `gh api`
+    merge_line.py NUMBER --check DIR     checks the reports saved in DIR/reports/, and prints the line for the description
     merge_line.py --same-change REVIEWED HEAD
     merge_line.py --self-test
 
@@ -15,8 +16,10 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[4]
 REPO = "MohamedRejeb/compose-rich-editor"
 OWNER = "MohamedRejeb"
 DEPENDABOT = "dependabot[bot]"
@@ -208,10 +211,9 @@ def usages(diff):
     for line in diff.splitlines():
         if line.startswith(("+", "-", "@@")) and len(line) < 500:
             names += DECLARATION.findall(line)
-    root = Path(__file__).resolve().parents[4]
     out = []
     for name in list(dict.fromkeys(names))[:60]:
-        hits = subprocess.run(["git", "grep", "-nwF", "-e", name, "--", "*.kt"], cwd=root,
+        hits = subprocess.run(["git", "grep", "-nwF", "-e", name, "--", "*.kt"], cwd=ROOT,
                               capture_output=True, text=True).stdout.splitlines()
         if hits:
             out.append(f"## {name}: {len(hits)} lines" + (", first 25" if len(hits) > 25 else ""))
@@ -239,6 +241,64 @@ def same_change(reviewed, head, cwd=None, main="origin/main"):
     return commit == reviewed
 
 
+def stale():
+    """Whether the rules and reviewers of this checkout differ from the ones on main."""
+    tree = {entry["path"]: entry["sha"] for entry in json.loads(gh(f"repos/{REPO}/git/trees/main"))["tree"]}
+    def here(path):
+        return subprocess.run(["git", "rev-parse", f"HEAD:{path}"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    return any(here(path) != tree[path] for path in (".claude", "API_GUIDELINES.md", "DOCS_GUIDELINES.md") if path in tree)
+
+
+def prompts(result, out):
+    """What to tell each reviewer. A session keeps the agents it started with, so this points to the files on main."""
+    agents = f"{ROOT}/.claude/agents"
+    outside = f"Follow {agents}/review-outside.md first, and as it says also " if result["untrusted_text"] else "Follow "
+    return {name: f"Do the {name} review. {outside}{agents}/{name}.md, which is newer than any instructions "
+                  f"you started with. Pull request folder: {out.resolve()}. Checkout of the base branch: {ROOT}. "
+                  f"Begin your report with the line: Reviewed commit: {result['head']}"
+            for name in result["reviewers"]}
+
+
+def check_reports(result, reports, same=same_change):
+    """Problems with the reports of the reviewers, and when there are none, the line for the description and who merges."""
+    problems = ["fix first: " + "; ".join(result["fix"])] if result["decision"] == "fix first" else []
+    done, notes, kept_finding, waits = [], [], False, result["decision"] != "may merge alone"
+    for name in result["reviewers"]:
+        text, short = reports.get(name), name.removeprefix("review-")
+        if text is None:
+            problems.append(f"{name}: no report")
+            continue
+        commit = re.search(r"^\W*Reviewed commit:\W*([0-9a-f]{40})\b", text, re.M)
+        verdict = re.search(r"^\W*Verdict:\W*(pass|changes needed|needs Mohamed)\b", text, re.M)
+        wrong = re.search(r"^Kept finding: (\S.*)$", text, re.M)
+        older = re.search(rf"^Kept at {result['head']}: (\S.*)$", text, re.M)
+        if result["untrusted_text"]:
+            wrong = older = None  # The session may not read the change, so it cannot judge the review either.
+        if name != "review-docs" and not re.search(r"^\W*(Past bugs checked:\W*\w|none apply)", text, re.M | re.I):
+            problems.append(f"{name}: no 'Past bugs checked' line, so it ran with old instructions or skipped the list")
+        if not commit:
+            problems.append(f"{name}: no 'Reviewed commit' line")
+        elif commit[1] != result["head"] and not same(commit[1], result["head"]):
+            if older:
+                notes.append(f"The {short} review saw {commit[1][:7]}: {older[1]}")
+            else:
+                problems.append(f"{name}: it reviewed {commit[1][:7]}, not {result['head'][:7]}")
+        if not verdict:
+            problems.append(f"{name}: no verdict")
+        elif verdict[1] == "changes needed":
+            if wrong:
+                kept_finding = True
+                notes.append(f"A blocking {short} finding was judged wrong: {wrong[1]}")
+            else:
+                problems.append(f"{name}: changes needed")
+        elif verdict[1] == "needs Mohamed":
+            waits = True
+            notes.append(f"The {short} review needs Mohamed's answer.")
+        done.append(short)
+    line = f"Reviewed at {result['head']}: {', '.join(done)}." + ("" if kept_finding else " No blocking findings.")
+    return problems, " ".join([line, *notes]), "only after Mohamed approves" if waits else "may merge alone"
+
+
 def pages(path):
     items, page = [], 1
     while True:
@@ -251,8 +311,21 @@ def pages(path):
 
 def load(number):
     path = f"repos/{REPO}/pulls/{number}"
-    pr, commits = json.loads(gh(path)), pages(path + "/commits")
+    for attempt in range(7):
+        if attempt:
+            time.sleep(10)
+        pr, commits = json.loads(gh(path)), pages(path + "/commits")
+        if settled(pr, commits):
+            break
     return pr, pages(path + "/files"), commits
+
+
+def settled(pr, commits):
+    """Right after a push, GitHub can list old commits, or not know yet whose they are. Then ours look like a stranger's."""
+    if pr["user"]["login"] != OWNER or ((pr["head"].get("repo") or {}).get("full_name") or "").lower() != REPO.lower():
+        return True
+    return (commits and commits[-1]["sha"] == pr["head"]["sha"] and len(commits) == pr["commits"]
+            and all((c.get("author") or {}).get("login") for c in commits))
 
 
 def same_change_test():
@@ -370,6 +443,42 @@ def self_test():
         assert not alone([{"filename": CATALOG, "patch": f'-{name} = "{old}"\n+{name} = "{new}"'}], author=DEPENDABOT)
     assert run([{"filename": "richeditor-compose/src/commonMain/kotlin/parser/html/A.kt"}])["reviewers"] == [
         "review-correctness", "review-security", "review-api"]
+
+    result = {"head": "a" * 40, "reviewers": ["review-correctness", "review-docs"], "decision": "may merge alone", "fix": [],
+              "untrusted_text": False}
+    good = f"Reviewed commit: {'a' * 40}\nPast bugs checked: T1, T3\n\n**Verdict: pass**\n"
+    docs = f"Reviewed commit: {'a' * 40}\nVerdict: pass\n"
+
+    def check(correctness, same=False, **changes):
+        reports = {"review-correctness": correctness, "review-docs": docs}
+        return check_reports({**result, **changes}, {k: v for k, v in reports.items() if v}, lambda *_: same)
+
+    def problems(*args, **kw):
+        return check(*args, **kw)[0]
+
+    assert problems(good) == [] and problems(good.replace("Past bugs checked: T1, T3", "none apply")) == []
+    old = good.replace("a" * 40, "b" * 40)
+    assert problems(old, same=True) == [] and problems(old + f"Kept at {'a' * 40}: only a comment changed.\n") == []
+    wrong = good.replace("pass", "changes needed")
+    assert problems(wrong + "Kept finding: the caller checks it.\n") == []
+    assert "No blocking" in check(good)[1] and "No blocking" not in check(wrong + "Kept finding: the caller checks it.\n")[1]
+    assert check(good)[2] == "may merge alone" and "Mohamed" in check(good, decision="needs Mohamed")[2]
+    assert check(good.replace("pass", "needs Mohamed: is it extreme?"))[0::2] == ([], "only after Mohamed approves")
+    assert problems(good, decision="fix first", fix=["a"])
+    assert problems(good, untrusted_text=True) == []
+    assert problems(wrong + "Kept finding: a reason.\n", untrusted_text=True)
+    assert problems(old + f"Kept at {'a' * 40}: a reason.\n", untrusted_text=True)
+    assert "review-outside.md" in prompts({**result, "untrusted_text": True}, Path("/x"))["review-docs"]
+    assert "review-outside.md" not in prompts(result, Path("/x"))["review-docs"]
+    for bad in (None, "", old, good.replace("Past bugs checked: T1, T3", ""), wrong,
+                good.replace("Past bugs checked: T1, T3", "") + "Kept finding: a reason.\n", old + "Kept finding: a reason.\n",
+                old + f"Kept at {'b' * 40}: a reason.\n", wrong + f"Kept at {'a' * 40}: a reason.\n", good.replace("Verdict: pass", "")):
+        assert problems(bad), bad
+
+    sha = {"sha": "x", "author": {"login": OWNER}}
+    pr = {"user": {"login": OWNER}, "commits": 1, "head": {"sha": "x", "repo": {"full_name": REPO}}}
+    assert settled(pr, [sha]) and settled({**pr, "user": {"login": "someone"}}, [])
+    assert not settled(pr, []) and not settled(pr, [{**sha, "sha": "y"}]) and not settled(pr, [{**sha, "author": None}])
     print("ok")
 
 
@@ -381,7 +490,15 @@ if __name__ == "__main__":
         print("same change" if same_change(*sys.argv[2:4]) else "review again")
         sys.exit()
     number = int(sys.argv[1])
+    if stale():
+        sys.exit(f"The rules or the reviewers changed on main. Update {ROOT} first: "
+                 f"git fetch origin main && git -C {ROOT} checkout --detach origin/main")
     pr, files, commits = load(number)
+    result = classify(pr, files, commits)
+    if "--check" in sys.argv:
+        folder = Path(sys.argv[sys.argv.index("--check") + 1]) / "reports"
+        problems, line, merge = check_reports(result, {p.stem: p.read_text() for p in folder.glob("*.md")})
+        sys.exit("Not ready:\n- " + "\n- ".join(problems) if problems else print(f"{line}\nMerge: {merge}"))
     if "--out" in sys.argv:
         out = Path(sys.argv[sys.argv.index("--out") + 1])
         out.mkdir(parents=True, exist_ok=True)
@@ -389,4 +506,6 @@ if __name__ == "__main__":
         (out / "diff.patch").write_text(diff)
         (out / "usages.txt").write_text(usages(diff))
         (out / "pr.md").write_text(f"# {pr['title']}\n\n{pr['body'] or ''}\n")
-    print(json.dumps(classify(pr, files, commits), indent=2))
+        (out / "reports").mkdir(exist_ok=True)
+        result["prompts"] = prompts(result, out)
+    print(json.dumps(result, indent=2))

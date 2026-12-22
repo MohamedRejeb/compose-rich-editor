@@ -112,13 +112,15 @@ internal object RichTextDocumentDecoder {
         return paragraph
     }
 
-    private fun List<RichTextSpanMark>.mergedSpanStyle(): SpanStyle {
+    internal fun List<RichTextSpanMark>.mergedSpanStyle(): SpanStyle {
         var style = SpanStyle()
         val decorations = mutableListOf<TextDecoration>()
         forEach { mark ->
             when (mark) {
                 is RichTextSpanMark.Bold -> style = style.copy(fontWeight = FontWeight.Bold)
-                is RichTextSpanMark.FontWeight -> style = style.copy(fontWeight = FontWeight(mark.weight))
+                is RichTextSpanMark.FontWeight ->
+                    // Compose throws on any other weight.
+                    if (mark.weight in 1..1000) style = style.copy(fontWeight = FontWeight(mark.weight))
                 is RichTextSpanMark.Italic -> style = style.copy(fontStyle = FontStyle.Italic)
                 is RichTextSpanMark.Underline -> decorations += TextDecoration.Underline
                 is RichTextSpanMark.Strikethrough -> decorations += TextDecoration.LineThrough

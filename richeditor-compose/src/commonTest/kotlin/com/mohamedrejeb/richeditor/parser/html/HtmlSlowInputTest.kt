@@ -1,26 +1,43 @@
 package com.mohamedrejeb.richeditor.parser.html
 
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.document.FontRunStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
+import com.mohamedrejeb.richeditor.model.richSpanStyleDescriptor
+import com.mohamedrejeb.richeditor.parser.utils.MaxSpanDepth
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.measureTime
 
 /** Short content that took seconds or minutes to load. */
 @OptIn(ExperimentalRichTextApi::class)
 class HtmlSlowInputTest {
 
+    /** Counts the work instead of timing it: the time depends on the machine and the platform. */
     @Test
-    fun `many line breaks inside many open tags load in time`() {
-        val html = "<p>" + "<b style=\"color:red\">".repeat(20_000) + "a<br>".repeat(1000) + "end</p>"
+    fun `a line break opens a limited number of tags again`() {
+        val tags = 1000
+        val lineBreaks = 100
+        var readTags = 0
         val state = RichTextState()
+        state.spanStyleRegistry.register(
+            richSpanStyleDescriptor<FontRunStyle>(
+                kind = "app:font",
+                encode = { style -> mapOf("slug" to style.slug) },
+                decode = {
+                    readTags++
+                    FontRunStyle(slug = "a")
+                },
+            )
+        )
 
-        val time = measureTime { state.setHtml(html) }
+        state.setHtml(
+            "<p>" + "<span data-richeditor-kind=\"app:font\">".repeat(tags) + "a<br>".repeat(lineBreaks) + "end</p>"
+        )
 
         assertTrue(state.annotatedString.text.endsWith("end"))
-        assertTrue(time < LoadTime, "took $time")
+        assertTrue(readTags >= tags, "the decoder ran $readTags times")
+        assertTrue(readTags <= tags + lineBreaks * MaxSpanDepth, "the decoder ran $readTags times")
     }
 
     @Test
@@ -59,10 +76,5 @@ class HtmlSlowInputTest {
         states.forEach { assertTrue(it.annotatedString.text.length < 100, "${it.annotatedString.text.length}") }
         assertTrue("2147483001. b" in states.first().annotatedString.text)
         assertTrue("999999999. x" in states[2].annotatedString.text)
-    }
-
-    private companion object {
-        /** Far more than a load needs, on a slow machine too. */
-        val LoadTime = 20.seconds
     }
 }

@@ -3779,6 +3779,7 @@ public class RichTextState internal constructor(
                     startIndex = startTypeIndex,
                     richSpanFullSpanStyle = activeRichSpanFullSpanStyle,
                     newSpanStyle = newSpanStyle,
+                    isTyped = true,
                 )
             }
         } else {
@@ -4743,6 +4744,7 @@ public class RichTextState internal constructor(
      * @param startIndex The start index of the text to apply the styles to.
      * @param richSpanFullSpanStyle The [SpanStyle] of the [RichSpan].
      * @param newSpanStyle The new [SpanStyle] to apply to the [RichSpan].
+     * @param isTyped Whether [middleText] is typed now, not text that was there.
      */
     private fun handleUpdatingRichSpan(
         richSpan: RichSpan,
@@ -4764,6 +4766,7 @@ public class RichTextState internal constructor(
                 else ->
                     richSpan.richSpanStyle
             },
+        isTyped: Boolean = false,
     ) {
         // Reference comparison: a same-class rich span style with a different value (or a
         // re-applied equal instance carrying a new payload) must still replace the stored one.
@@ -4791,6 +4794,7 @@ public class RichTextState internal constructor(
                 startIndex = startIndex,
                 newSpanStyle = newSpanStyle,
                 newRichSpanStyle = newRichSpanStyle,
+                isTyped = isTyped,
             )
         }
     }
@@ -4980,6 +4984,7 @@ public class RichTextState internal constructor(
      * @param startIndex The start index of the text to remove the styles from.
      * @param newSpanStyle The new [SpanStyle] to apply to the [RichSpan].
      * @param newRichSpanStyle The new [RichSpanStyle] to apply to the [RichSpan].
+     * @param isTyped Whether [middleText] is typed now, not text that was there.
      */
     private fun handleRemovingStyleFromRichSpan(
         richSpan: RichSpan,
@@ -4989,6 +4994,7 @@ public class RichTextState internal constructor(
         startIndex: Int,
         newSpanStyle: SpanStyle,
         newRichSpanStyle: RichSpanStyle,
+        isTyped: Boolean,
     ) {
         // A span that only holds others has no text to change. They are handled on their own, and
         // it may already have left the tree with them. The span of a blank line has the style for
@@ -4998,10 +5004,22 @@ public class RichTextState internal constructor(
         // A list marker is in the selection too, but it is not one of the paragraph's spans.
         if (richSpan === richSpan.paragraph.type.startRichSpan) return
 
+        // Typed text stays inside its link. In a link of its own, nothing typed after it would join it.
+        val linkAroundTypedText = generateSequence(richSpan.parent) { it.parent }.firstOrNull {
+            isTyped &&
+                toRemoveRichSpanStyleKClass == RichSpanStyle.Default::class &&
+                newRichSpanStyle === richSpan.richSpanStyle &&
+                !richSpan.fullStyle.acceptsNewTextAtEdges &&
+                !it.richSpanStyle.isAtomic &&
+                it.fullStyle == richSpan.fullStyle &&
+                newSpanStyle.isSpecifiedFieldsEquals(it.fullSpanStyle, strict = true)
+        }
+
         // Everything of the paragraph that follows the removed style and sits inside a span that has
         // it moves out next to the new span, in the order of the text. Every span keeps only its own
         // style: a relative font size that an outer span has too would multiply.
-        val parentRichSpan = richSpan.parent?.getClosestRichSpan(newSpanStyle, newRichSpanStyle)
+        val parentRichSpan =
+            linkAroundTypedText ?: richSpan.parent?.getClosestRichSpan(newSpanStyle, newRichSpanStyle)
         val afterIndex = startIndex + middleText.length
 
         // A span that its parent or paragraph does not hold has no place to move out to.
@@ -5013,7 +5031,7 @@ public class RichTextState internal constructor(
             text = middleText,
             textRange = TextRange(startIndex, afterIndex),
             spanStyle = parentRichSpan?.let { newSpanStyle.diff(it.fullSpanStyle) } ?: newSpanStyle,
-            richSpanStyle = newRichSpanStyle,
+            richSpanStyle = if (linkAroundTypedText == null) newRichSpanStyle else RichSpanStyle.Default,
         )
         var after = listOf(
             RichSpan(
@@ -5042,7 +5060,11 @@ public class RichTextState internal constructor(
             // Text inside a link stays in that link when it loses a style such as bold. An image or
             // a token that holds other text is not repeated around it.
             val style = container.richSpanStyle.takeUnless { it.isAtomic } ?: RichSpanStyle.Default
-            if (style !is RichSpanStyle.Default && toRemoveRichSpanStyleKClass == RichSpanStyle.Default::class)
+            if (
+                style !is RichSpanStyle.Default &&
+                toRemoveRichSpanStyleKClass == RichSpanStyle.Default::class &&
+                linkAroundTypedText == null
+            )
                 middle = middle.wrappedIn(style)
 
             val wrapper = RichSpan(
@@ -7015,6 +7037,11 @@ public class RichTextState internal constructor(
     /**
      * Decodes the [RichTextState] to a markdown string.
      *
+     * Text that Markdown would read as formatting is escaped: `**a**` typed as text is written as
+     * `\*\*a\*\*`. When the content is only typed Markdown, pass its [toText] to [setMarkdown] to turn it
+     * into formatting. That replaces the content. Turn off [RichTextConfig.listTypingShortcutsEnabled]
+     * there, because [toText] writes the items of an unordered list with `•`.
+     *
      * @return The markdown string.
      */
     public fun toMarkdown(): String {
@@ -7022,7 +7049,8 @@ public class RichTextState internal constructor(
     }
 
     /**
-     * Decodes a specific range of the [RichTextState] to a markdown string.
+     * Decodes a specific range of the [RichTextState] to a markdown string. Text that Markdown would
+     * read as formatting is escaped, see [toMarkdown].
      *
      * @param range The [TextRange] to convert to markdown.
      * @return The markdown string for the specified range.

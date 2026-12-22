@@ -11,6 +11,15 @@ import kotlin.test.assertFalse
 class RichTextDocumentLoadTest {
 
     @Test
+    fun `a font weight that cannot be drawn is left out`() {
+        val spans = listOf(RichTextSpanMark.FontWeight(0..0, 5000), RichTextSpanMark.FontWeight(1..1, 0), RichTextSpanMark.FontWeight(2..2, 300))
+
+        val state = RichTextState().setRichTextDocument(RichTextDocument(listOf(RichTextBlock("abc", spans = spans))))
+
+        assertEquals(listOf<RichTextSpanMark>(spans[2]), state.toRichTextDocument().blocks.single().spans)
+    }
+
+    @Test
     fun `set rich text document applies the given selection`() {
         val document = RichTextDocument(blocks = listOf(RichTextBlock(text = "Hello world")))
 

@@ -197,6 +197,110 @@ class RemoveStyleAroundChildrenTest {
     }
 
     @Test
+    fun `everything typed without bold inside a bold part of a link is not bold`() {
+        val html = "<p><a href=\"https://a.b\">a<b>bcd</b>e</a> f</p>"
+        fun loaded() = RichTextState().setHtml(html)
+        fun styledInEditor() = RichTextState().setHtml(html.replace("<b>", "").replace("</b>", ""))
+            .also { it.addSpanStyle(bold, TextRange(1, 4)) }
+        // After a part styled in the editor (caret 4) new text is not bold, so the toggle would switch it on.
+        for ((create, carets) in listOf(::loaded to 2..4, ::styledInEditor to 2..3)) for (caret in carets) {
+            val state = create()
+            state.selection = TextRange(caret)
+            state.toggleSpanStyle(bold)
+            for (typed in listOf("X", "Y", "Z")) state.addTextAfterSelection(typed)
+
+            val before = RichTextState().setHtml(html).characters()
+            val added = listOf("X", "Y", "Z").map { "$it [link https://a.b] []" }
+            assertEquals(before.take(caret) + added + before.drop(caret), state.characters(), "caret at $caret")
+            state.selection = TextRange(caret + 1)
+            state.updateLink("https://c.d")
+            assertEquals(false, "a.b" in state.toHtml(), state.toHtml())
+        }
+    }
+
+    @Test
+    fun `Enter after text typed without bold in a link keeps the link`() {
+        val state = RichTextState().setHtml("<p><a href=\"https://a.b\">a<b>bcd</b>e</a> f</p>")
+        state.selection = TextRange(2)
+        state.toggleSpanStyle(bold)
+        for (typed in listOf("X", "\n")) state.addTextAfterSelection(typed)
+        assertEquals(2, state.richParagraphList.size)
+        assertEquals("abXcde f", state.characters().joinToString("") { it.take(1) })
+        assertEquals(6, state.characters().count { "link https://a.b" in it }, state.characters().toString())
+    }
+
+    @Test
+    fun `text typed with bold and the link switched off is plain`() {
+        val state = RichTextState().setHtml("<p><a href=\"https://a.b\">a<b>bcd</b>e</a> f</p>")
+        state.selection = TextRange(2)
+        state.clearSpanStyles()
+        state.clearRichSpans()
+        for (typed in listOf("X", "Y")) state.addTextAfterSelection(typed)
+        assertEquals("abXYcde f", state.annotatedString.text)
+        assertEquals("X [] []", state.characters()[2])
+    }
+
+    @Test
+    fun `everything typed without bold in a link with two styles is not bold`() {
+        val state = RichTextState().setHtml("<p><a href=\"https://a.b\">abcde</a></p>")
+        state.addSpanStyle(bold, TextRange(1, 4))
+        state.addSpanStyle(SpanStyle(fontStyle = FontStyle.Italic), TextRange(2, 3))
+        state.selection = TextRange(3)
+        state.toggleSpanStyle(bold)
+        for (typed in listOf("X", "Y")) state.addTextAfterSelection(typed)
+        assertEquals("abcXYde", state.annotatedString.text)
+        for (index in 3..4) assertEquals(false, "bold" in state.characters()[index], state.characters().toString())
+    }
+
+    @Test
+    fun `text that replaces plain text before a link with a bold start is plain`() {
+        val state = RichTextState().setHtml("<p>See <a href=\"https://a.b\"><b>my</b> link</a></p>")
+        state.selection = TextRange(0, 4)
+        state.onTextFieldValueChange(TextFieldValue("Qmy link", TextRange(1)))
+        assertEquals("Q [] []", state.characters().first())
+    }
+
+    @Test
+    fun `a link can be removed from text that lost bold inside it`() {
+        val state = RichTextState().setHtml("<p><a href=\"https://a.b\">a<b>bcd</b>e</a></p>")
+        state.selection = TextRange(1, 4)
+        state.toggleSpanStyle(bold)
+        state.clearRichSpans()
+        assertEquals(listOf("b [] []", "c [] []", "d [] []"), state.characters().subList(1, 4))
+    }
+
+    @Test
+    fun `code can be removed from text that lost bold inside it`() {
+        val state = RichTextState().setHtml("<p><code>ab<b>cd</b></code> xyz</p>")
+        state.selection = TextRange(2, 4)
+        state.toggleSpanStyle(bold)
+        state.toggleCodeSpan()
+        assertEquals(
+            RichTextState().setHtml("<p><code>ab</code>cd xyz</p>").characters(),
+            state.characters(),
+        )
+    }
+
+    @Test
+    fun `text that replaces plain text after bold code or a bold link is plain`() {
+        for (tag in listOf("<code>ab<b>cd</b></code>", "<a href=\"https://a.b\">ab<b>cd</b></a>")) {
+            val state = RichTextState().setHtml("<p>$tag xyz</p>")
+            state.selection = TextRange(4, 7)
+            state.onTextFieldValueChange(TextFieldValue("abcdQz", TextRange(5)))
+            assertEquals("Q [] []", state.characters()[4], tag)
+        }
+    }
+
+    @Test
+    fun `everything typed without bold in a bold part of code is not bold`() {
+        val state = RichTextState().setHtml("<p><code>a<b>bcd</b>e</code></p>")
+        state.selection = TextRange(2)
+        state.toggleSpanStyle(bold)
+        for (typed in listOf("X", "Y")) state.addTextAfterSelection(typed)
+        assertEquals(listOf("X [code] []", "Y [code] []"), state.characters().subList(2, 4))
+    }
+
+    @Test
     fun `text loses bold when its list marker is selected with it`() {
         val state = RichTextState().setHtml("<ol><li><b>one <a href=\"https://a.b\">two</a> three</b></li></ol>")
         val text = state.annotatedString.text

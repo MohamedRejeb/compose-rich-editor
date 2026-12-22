@@ -1,8 +1,15 @@
 package com.mohamedrejeb.richeditor.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
@@ -16,9 +23,13 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.model.RichTextHighlight
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.linesOf
 import com.mohamedrejeb.richeditor.model.verticalBoundsOf
@@ -162,9 +173,124 @@ class CodeBlockOverflowTest {
         assertEquals(2, layoutOf(state, CodeBlockOverflow.Scroll).lineCount)
     }
 
+    /** The height a parent that asks for intrinsic size gives the text, and the height of the text itself. */
+    private fun DesktopComposeUiTest.intrinsicAndLaidOutHeight(
+        state: RichTextState,
+        minLines: Int = 1,
+        maxLines: Int = Int.MAX_VALUE,
+    ): Pair<Int, Int> {
+        setContent {
+            Column {
+                Row(Modifier.width(VIEW_WIDTH.dp).height(IntrinsicSize.Min).testTag(PARENT_TAG)) {
+                    Box(Modifier.width(4.dp).fillMaxHeight())
+                    BasicRichText(
+                        state = state,
+                        minLines = minLines,
+                        maxLines = maxLines,
+                        codeBlockOverflow = CodeBlockOverflow.Scroll,
+                    )
+                }
+                BasicRichText(
+                    state = remember { state.copy().apply { highlights = state.highlights } },
+                    modifier = Modifier.width((VIEW_WIDTH - 4).dp).testTag(TEXT_TAG),
+                    minLines = minLines,
+                    maxLines = maxLines,
+                    codeBlockOverflow = CodeBlockOverflow.Scroll,
+                )
+            }
+        }
+        waitForIdle()
+        return onNodeWithTag(PARENT_TAG).fetchSemanticsNode().size.height to
+            onNodeWithTag(TEXT_TAG).fetchSemanticsNode().size.height
+    }
+
+    @Test
+    fun `a parent that asks for intrinsic height gets the height of the text`() = runDesktopComposeUiTest {
+        val (parent, text) = intrinsicAndLaidOutHeight(state())
+        assertEquals(text, parent)
+    }
+
+    @Test
+    fun `the intrinsic height follows the line limits`() = runDesktopComposeUiTest {
+        val (parent, text) = intrinsicAndLaidOutHeight(state(), maxLines = 1)
+        assertEquals(text, parent)
+    }
+
+    @Test
+    fun `the intrinsic height follows the least number of lines`() = runDesktopComposeUiTest {
+        val short = RichTextState().apply { setMarkdown("```\ncode\n```") }
+        val (parent, text) = intrinsicAndLaidOutHeight(short, minLines = 12)
+        assertEquals(text, parent)
+    }
+
+    @Test
+    fun `the intrinsic height counts lists and images`() = runDesktopComposeUiTest {
+        val state = RichTextState().apply {
+            setHtml(
+                "<ul><li>$prose</li></ul><p>a <img src=\"a.png\" width=\"40\" height=\"90\"> b</p>" +
+                    "<pre><code>$longLine</code></pre>",
+            )
+        }
+        val (parent, text) = intrinsicAndLaidOutHeight(state)
+        assertEquals(text, parent)
+        assertTrue(text > 90, "the image is part of the $text")
+    }
+
+    @Test
+    fun `the intrinsic height counts highlights`() = runDesktopComposeUiTest {
+        val state = state().apply {
+            highlights = listOf(RichTextHighlight(TextRange(0, 4), SpanStyle(fontSize = 60.sp)))
+        }
+        val (parent, text) = intrinsicAndLaidOutHeight(state)
+        assertEquals(text, parent)
+    }
+
+    @Test
+    fun `a parent that asks for intrinsic size follows a block that arrives and grows`() = runDesktopComposeUiTest {
+        val state = RichTextState().apply { setMarkdown("Just text") }
+        setContent {
+            Row(Modifier.width(VIEW_WIDTH.dp).height(IntrinsicSize.Min).testTag(PARENT_TAG)) {
+                BasicRichText(state = state, codeBlockOverflow = CodeBlockOverflow.Scroll)
+            }
+        }
+        val heights = listOf("Just text", "Just text\n\n```\none", "Just text\n\n```\none\ntwo\nthree").map {
+            state.setMarkdown(it)
+            waitForIdle()
+            onNodeWithTag(PARENT_TAG).fetchSemanticsNode().size.height
+        }
+        assertTrue(heights[0] < heights[1] && heights[1] < heights[2], "the parent grew: $heights")
+    }
+
+    @Test
+    fun `intrinsic widths of a text with a scrolling block`() = runDesktopComposeUiTest {
+        val state = RichTextState().apply { setMarkdown("Hi\n\n```\nsome words of code\n```") }
+        setContent {
+            Column {
+                for ((tag, size) in listOf("min" to IntrinsicSize.Min, "max" to IntrinsicSize.Max)) {
+                    Box(Modifier.width(size).testTag(tag)) {
+                        BasicRichText(state = remember { state.copy() }, codeBlockOverflow = CodeBlockOverflow.Scroll)
+                    }
+                }
+                Row {
+                    BasicRichText(
+                        state = remember { state.copy() },
+                        modifier = Modifier.wrapContentWidth(unbounded = true).testTag("natural"),
+                        codeBlockOverflow = CodeBlockOverflow.Scroll,
+                    )
+                }
+            }
+        }
+        waitForIdle()
+        val (min, max, natural) = listOf("min", "max", "natural")
+            .map { onNodeWithTag(it).fetchSemanticsNode().size.width }
+        assertTrue(min in 1 until max, "min=$min max=$max")
+        assertEquals(natural, max)
+    }
+
     private companion object {
         const val VIEW_WIDTH = 240
         const val TEXT_TAG = "text"
         const val ACTION_TAG = "action"
+        const val PARENT_TAG = "parent"
     }
 }

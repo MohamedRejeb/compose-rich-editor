@@ -164,6 +164,51 @@ class HtmlFontFamilyRoundTripTest {
         assertEquals("abcdef", Regex("<[^>]*>").replace(html, ""), html)
     }
 
+    private fun typeOver(html: String, from: Int, to: Int, typed: String): String {
+        val state = RichTextState()
+        state.setHtml(html)
+        state.selection = TextRange(from, to)
+        state.imeBatch {
+            replace(from, to, typed)
+            selection = TextRange(from + typed.length)
+        }
+        return state.toHtml()
+    }
+
+    // AC7: typing over a selection starting in a later span inherits that span's family
+    @Test
+    fun `typing over a selection keeps the family of the first replaced character`() {
+        val html = typeOver(
+            """<p><span style="font-family: Arial">abc</span>""" +
+                """<span style="font-family: Georgia">def</span></p>""",
+            from = 3,
+            to = 5,
+            typed = "X",
+        )
+
+        assertEquals("abcXf", Regex("<[^>]*>").replace(html, ""), html)
+        val georgia = html.indexOf("font-family: Georgia")
+        assertTrue(georgia >= 0, html)
+        assertTrue(html.indexOf("font-family: Arial") < html.indexOf("abc"), html)
+        assertTrue(georgia < html.indexOf("X"), html)
+        assertTrue(html.indexOf("abc") < georgia, html)
+    }
+
+    // AC7 control: typing over a selection inside one family keeps it
+    @Test
+    fun `typing over a selection inside one family keeps that family once`() {
+        val html = typeOver(
+            """<p><span style="font-family: Arial">abcdef</span></p>""",
+            from = 2,
+            to = 4,
+            typed = "X",
+        )
+
+        assertEquals("abXef", Regex("<[^>]*>").replace(html, ""), html)
+        assertEquals(1, count(html, "font-family: Arial"), html)
+        assertTrue(html.indexOf("font-family: Arial") < html.indexOf("abXef".take(2)), html)
+    }
+
     // AC7: siblings moved to the new paragraph keep the family inherited from their old parent
     @Test
     fun `splitting a paragraph keeps the family on moved sibling spans`() {

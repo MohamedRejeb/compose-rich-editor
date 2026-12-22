@@ -3013,6 +3013,8 @@ public class RichTextState internal constructor(
          * above, the text keeps the style it was given there instead.
          */
         val separatorParagraph: RichParagraph? = null,
+        /** The opaque CSS `font-family` of the first replaced character, if any. */
+        val cssFontFamily: String? = null,
     )
 
     /**
@@ -3089,6 +3091,7 @@ public class RichTextState internal constructor(
             richSpanStyle = selectionStartSpan.fullStyle,
             separatorParagraph =
                 selectionStartSpan.paragraph.takeIf { isParagraphSeparatorIndex(selMin) },
+            cssFontFamily = selectionStartSpan.fullCssFontFamily,
         )
     }
 
@@ -3111,7 +3114,11 @@ public class RichTextState internal constructor(
         val inheritRich = replaced.richSpanStyle.acceptsNewTextAtEdges && !replaced.richSpanStyle.isAtomic
         val spanDiffers = currentSpanStyle != replaced.spanStyle
         val richDiffers = inheritRich && currentRichSpanStyle != replaced.richSpanStyle
-        if (!spanDiffers && !richDiffers) return
+        // A captured opaque family can only be set, not cleared: a child span cannot hide an
+        // inherited family.
+        val familyDiffers =
+            replaced.cssFontFamily != null && insertedSpan.fullCssFontFamily != replaced.cssFontFamily
+        if (!spanDiffers && !richDiffers && !familyDiffers) return
 
         val wasSuppressed = suppressHistoryRecording
         suppressHistoryRecording = true
@@ -3126,11 +3133,39 @@ public class RichTextState internal constructor(
                 if (currentRichSpanStyle !is RichSpanStyle.Default) removeRichSpan(currentRichSpanStyle, range)
                 if (replaced.richSpanStyle !is RichSpanStyle.Default) addRichSpan(replaced.richSpanStyle, range)
             }
+            if (familyDiffers) applyOpaqueFontFamilyToRange(replaced.cssFontFamily, range)
         } finally {
             toAddRichSpanStyle = oldToAddRichSpanStyle
             toRemoveRichSpanStyleKClass = oldToRemoveRichSpanStyleKClass
             suppressHistoryRecording = wasSuppressed
         }
+    }
+
+    /**
+     * Sets the opaque CSS `font-family` on exactly [range]. The range is first isolated into
+     * its own span by the regular range styling path, tagged with a temporary marker style,
+     * and the marker is removed again once the family is set.
+     */
+    private fun applyOpaqueFontFamilyToRange(family: String?, range: TextRange) {
+        if (family == null || range.collapsed) return
+        val marker = SpanStyle(letterSpacing = 0.00123.sp)
+        val oldToAdd = toAddSpanStyle
+        val oldToRemove = toRemoveSpanStyle
+        try {
+            toAddSpanStyle = marker
+            toRemoveSpanStyle = SpanStyle()
+            applyRichSpanStyleToTextRange(range)
+        } finally {
+            toAddSpanStyle = oldToAdd
+            toRemoveSpanStyle = oldToRemove
+        }
+        for (span in getRichSpanListByTextRange(range)) {
+            if (span.spanStyle.letterSpacing == marker.letterSpacing) {
+                span.cssFontFamily = family
+                span.spanStyle = span.spanStyle.copy(letterSpacing = TextUnit.Unspecified)
+            }
+        }
+        updateTextFieldValue(textFieldValue)
     }
 
     /**

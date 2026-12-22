@@ -544,8 +544,9 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             val isBlank = richParagraph.isBlank()
             val text = content.trimStart(' ', '\t')
             // Import drops the spaces a paragraph starts with, but reads four of them as code. Below
-            // the first line it can also double them.
-            val keepsIndent = isBlank || (index == 0 && !richParagraph.type.isList() && content.length - text.length < 4 && '\t' !in content.take(content.length - text.length))
+            // the first line it can also double two of them.
+            val keepsIndent = isBlank || (!richParagraph.type.isList() && content.length - text.length < (if (index == 0) 4 else 2) &&
+                '\t' !in content.take(content.length - text.length))
             builder.append(if (keepsIndent) content else text)
 
             // Append line break if needed
@@ -676,6 +677,8 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         val hasUnsafeBrackets = escapeBrackets ||
             (isLink && hasUnsafeBrackets(buildString { appendSpanText(richSpan) }))
 
+        if (isLink) escaper.startLink(buildString { appendSpanText(richSpan) }.length)
+
         // Code and the labels of images and tokens are not written from the text as it is.
         val text =
             if (richSpanStyle is RichSpanStyle.Code || richSpanStyle is RichSpanStyle.Image || richSpanStyle is RichSpanStyle.Token) {
@@ -698,6 +701,8 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 )
             }
         }
+
+        if (isLink) escaper.endLink()
 
         // A link's label is everything inside it, so its children go between the brackets.
         if (isLink) {
@@ -783,8 +788,11 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
         return when (node.type) {
             GFMTokenTypes.GFM_AUTOLINK -> {
-                val destination = node.getTextInNode(markdown).toString()
-                RichSpanStyle.Link(url = destination)
+                // In `[https://a.b](https://a.b)` the label is no link of its own.
+                val isInLabel = generateSequence(node.parent) { it.parent }.take(MaxSpanDepth)
+                    .any { it.type == MarkdownElementTypes.LINK_TEXT && it.parent?.type == MarkdownElementTypes.INLINE_LINK }
+                if (isInLabel) RichSpanStyle.Default
+                else RichSpanStyle.Link(url = node.getTextInNode(markdown).toString())
             }
 
             MarkdownElementTypes.INLINE_LINK -> {

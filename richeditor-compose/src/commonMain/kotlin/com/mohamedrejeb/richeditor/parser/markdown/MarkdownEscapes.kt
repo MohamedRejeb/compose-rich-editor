@@ -67,7 +67,8 @@ internal fun escapeMarkdownDestination(url: String): String {
             when {
                 // The parser ends the address at `)` also with a backslash in front of it.
                 char <= ' ' || char == '<' || char == '>' || (escapeParentheses && (char == '(' || char == ')')) -> append("&#").append(char.code).append(';')
-                char == '\\' && url.getOrNull(index + 1)?.let { it in Punctuation } != false -> append("\\\\")
+                // What comes after it can be written as an entity.
+                char == '\\' && url.getOrNull(index + 1)?.let { it <= ' ' || it in Punctuation } != false -> append("\\\\")
                 char == '&' && url.entityAt(index) != null -> append("\\&")
                 else -> append(char)
             }
@@ -109,9 +110,13 @@ internal class MarkdownTextEscaper(
     /** The last `$` that could end a formula, or -1. */
     private val lastMathEnd = text.indices.lastOrNull { it > 0 && text[it] == '$' && text[it - 1] != ' ' } ?: -1
 
-    // The word read last and the last `](` in it, so that a long word is only searched once.
+    // The word read last, and the last place in it where an address could end or that has to be
+    // escaped. A long word is only searched once.
     private var wordEnd = 0
-    private var lastLinkEnd = -1
+    private var lastUnsafe = -1
+
+    // Where the link label ends that is read, or the paragraph.
+    private var partEnd = text.length
 
     // Where the web address read last ends, which can be in a later piece.
     private var addressEnd = 0
@@ -154,20 +159,20 @@ internal class MarkdownTextEscaper(
                     continue
                 }
 
-                val urlEnd = urlEnd(index, start, end)
-                if (urlEnd > index && hasLinkEnd(index)) {
-                    // `https://a.b[c](d)` would be a link, and escapes are not read in an address. So
-                    // this one is broken up: `https\://` and `www\.` start no address.
+                val address = addressAt(index, start)
+                if (address != null && address.isBrokenUp) {
+                    // `https\://` and `www\.` start no address, so that the escapes in it are read.
                     val markEnd = text.indexOfAny(charArrayOf(':', '.'), index)
                     append(text, index, minOf(markEnd, end))
                     if (markEnd < end) append('\\').append(text[markEnd])
                     index = minOf(markEnd + 1, end)
                     continue
                 }
-                if (urlEnd > index) {
-                    addressEnd = wordEnd
-                    append(text, index, urlEnd)
-                    index = urlEnd
+                if (address != null) {
+                    addressEnd = address.end
+                    val addressEndHere = minOf(address.end, end)
+                    append(text, index, addressEndHere)
+                    index = addressEndHere
                     continue
                 }
 
@@ -213,27 +218,57 @@ internal class MarkdownTextEscaper(
         }
     }
 
-    /** Where the web address that starts at [index] ends, or [index]. Escapes are not read inside one. */
-    private fun urlEnd(index: Int, start: Int, end: Int): Int {
-        if (text[index].lowercaseChar() !in "hfw") return index
-        if (index > start && text[index - 1].isLetterOrDigit()) return index
-        if (UrlStarts.none { text.startsWith(it, index, ignoreCase = true) }) return index
+    /** @property isBrokenUp the address needs an escape in it, but escapes are not read there. */
+    private class Address(val end: Int, val isBrokenUp: Boolean)
+
+    /** The web address the parser finds at [index], or null. */
+    private fun addressAt(index: Int, start: Int): Address? {
+        if (text[index].lowercaseChar() !in "hfw") return null
+        if (index > start && text[index - 1].isLetterOrDigit()) return null
+        val urlStart = UrlStarts.firstOrNull { text.startsWith(it, index, ignoreCase = true) } ?: return null
         readWord(index)
-        return minOf(wordEnd, end)
+
+        // `https://x.y*a*`: only an address with a path goes on to the end of the word.
+        val hostStart = index + urlStart.length
+        var end = hostStart
+        while (end < wordEnd && (text[end].isLetterOrDigit() || text[end] in ".-_")) end++
+        if (end == hostStart) return null
+        if (text.getOrNull(end) == ':') {
+            var portEnd = end + 1
+            while (portEnd < wordEnd && text[portEnd] in '0'..'9') portEnd++
+            if (portEnd > end + 1) end = portEnd
+        }
+        if (end >= wordEnd || text[end] != '/') return Address(end, isBrokenUp = text[end - 1] == '_')
+
+        val isBrokenUp = lastUnsafe > index || text[wordEnd - 1] in "*_~" || text.getOrNull(wordEnd) == '<'
+        return Address(wordEnd, isBrokenUp)
     }
 
-    /** Whether the word at [index] has a `](` further on, also in the pieces after this one. */
-    private fun hasLinkEnd(index: Int): Boolean {
-        readWord(index)
-        return lastLinkEnd > index
+    /** The next [length] characters are the label of a link, where an address ends. */
+    fun startLink(length: Int) = startPart(end = position + length)
+
+    fun endLink() = startPart(end = text.length)
+
+    private fun startPart(end: Int) {
+        partEnd = end
+        wordEnd = position
+        addressEnd = position
     }
 
     private fun readWord(index: Int) {
         if (index < wordEnd) return
         wordEnd = index
-        lastLinkEnd = -1
-        while (wordEnd < text.length && !text[wordEnd].isWhitespace() && text[wordEnd] != '<') {
-            if (text[wordEnd] == ']' && text.getOrNull(wordEnd + 1) == '(') lastLinkEnd = wordEnd
+        lastUnsafe = -1
+        var lastParenthesis = -1
+        while (wordEnd < partEnd && !text[wordEnd].isWhitespace() && text[wordEnd] != '<') {
+            when (text[wordEnd]) {
+                '`', '\\' -> lastUnsafe = wordEnd
+                ']' -> if (text.getOrNull(wordEnd + 1) == '(') lastUnsafe = wordEnd
+                '&' -> if (text.entityAt(wordEnd) != null) lastUnsafe = wordEnd
+                // An address ends at a parenthesis that it does not open.
+                ')' -> lastParenthesis = wordEnd
+                '*', '_', '~', '$' -> if (lastParenthesis >= 0) lastUnsafe = wordEnd
+            }
             wordEnd++
         }
     }

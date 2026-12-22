@@ -6970,7 +6970,8 @@ public class RichTextState internal constructor(
      * Decodes the [RichTextState] to a markdown string.
      *
      * Text that Markdown would read as formatting is escaped: `**a**` typed as text is written as
-     * `\*\*a\*\*`. To turn typed Markdown into formatting, pass it to [setMarkdown].
+     * `\*\*a\*\*`. When the content is only typed Markdown, pass its [toText] to [setMarkdown] to turn it
+     * into formatting. That replaces the content.
      *
      * @return The markdown string.
      */

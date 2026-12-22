@@ -101,7 +101,7 @@ class MarkdownEscapesTest {
     fun `text that is not read as syntax is exported as it is`() {
         listOf(
             "2 * 3 = 6", "snake_case", "cp ~/a ~/b", "a - b", "#tag", "1.5 a", "AT&T", "a < b > c", "[a] (b)", "f(x)[1]",
-            "C:\\Users", "https://x.y/a_b_?c=*d*", "Hi! (yes) \"no\" 'maybe'", "a = b", "-5", "a | b", "$5 and $6", "Hi!",
+            "C:\\Users", "https://x.y/a_b_?c=*d*e", "Hi! (yes) \"no\" 'maybe'", "a = b", "-5", "a | b", "$5 and $6", "Hi!",
         ).forEach { assertRoundTrip(it, it) }
     }
 
@@ -255,6 +255,12 @@ class MarkdownEscapesTest {
         assertEquals("**1**. a", imported("**1**. a").toMarkdown())
     }
 
+    /** Only a web address may be a link, and only to itself. */
+    private fun assertNoLinkFromText(state: RichTextState) =
+        state.richParagraphList.single().children.forEach { span ->
+            (span.richSpanStyle as? RichSpanStyle.Link)?.let { assertEquals(span.text, it.url) }
+        }
+
     @Test
     fun `text that looks like a link at an address stays text`() {
         listOf(
@@ -265,16 +271,42 @@ class MarkdownEscapesTest {
         ).forEach { text ->
             val back = imported(exported(text))
             assertEquals(text, back.annotatedString.text)
-            assertTrue(back.richParagraphList.single().children.none { it.richSpanStyle is RichSpanStyle.Link }, exported(text))
+            assertNoLinkFromText(back)
         }
         // The label ends in another span.
         val spread = stateOf(listOf("https://x.y[cl", "ick](javascript:a)"))
-        assertTrue(imported(spread.toMarkdown()).richParagraphList.single().children.none { it.richSpanStyle is RichSpanStyle.Link })
+        assertNoLinkFromText(imported(spread.toMarkdown()))
     }
 
     @Test
     fun `an address that is spread over spans is not escaped`() {
         assertEquals("https://x.y/user_id/_a b\\*c", stateOf(listOf("https://x.y/user", "_id/_a b*c")).toMarkdown())
+    }
+
+    @Test
+    fun `characters next to an address stay text`() {
+        listOf(
+            "https://x.y*note*", "https://x.y/a*note*", "**https://a.com** and **https://b.com**", "https://x.y/a** and https://x.y/b**",
+            "https://x.y_b_", "https://x.y?a=*b*", "https://x.y/</b>", "https://x.y/a`b`", "www.x.y:80*b*",
+        ).forEach { assertEquals(it, textOf(exported(it)), exported(it)) }
+        assertEquals("https://x.y\\*note\\*", exported("https://x.y*note*"))
+        assertEquals("https\\://x.y/a\\*note\\*", exported("https://x.y/a*note*"))
+    }
+
+    @Test
+    fun `text behind a link with an address as its label is escaped`() {
+        val markdown = "\\*\\*[https://a.com/b](https://a.com/b)\\*\\* and \\*\\*[https://b.com](https://b.com)\\*\\*"
+
+        assertEquals("**https://a.com/b** and **https://b.com**", textOf(markdown))
+        assertEquals(markdown, imported(markdown).toMarkdown())
+    }
+
+    @Test
+    fun `a backslash in front of a space in an address is kept`() {
+        val link = RichTextState().apply { addLink(text = "a", url = "C:\\a\\ b") }
+        val back = imported(link.toMarkdown()).richParagraphList.single().children.single().richSpanStyle
+
+        assertEquals("C:\\a\\ b", (back as RichSpanStyle.Link).url)
     }
 
     @Test
@@ -309,7 +341,7 @@ class MarkdownEscapesTest {
     fun `any text survives export and import`() {
         val parts = listOf(
             "*", "**", "_", "__", "~", "~~", "`", "\\", "&", "&amp;", "&#42;", ";", "[", "]", "(", ")", "<", ">", "<b>",
-            "</b>", "#", "-", "+", "=", "1.", "2)", "!", ":", "|", " ", " ", " ", "a", "b2", "É", " https://x.y/a_b ", "$", "$$",
+            "</b>", "#", "-", "+", "=", "1.", "2)", "!", ":", "|", " ", " ", " ", "a", "b2", "É", " https://x.y/a_b ", "$", "$$", "https://x.y", "www.x.y", "/", "?", ".", "\"",
         )
         val random = Random(1)
         repeat(3_000) {
@@ -323,7 +355,7 @@ class MarkdownEscapesTest {
                 state.annotatedString.text.replace(Regex(" +"), " "),
                 "exported as $markdown",
             )
-            assertTrue(state.annotatedString.spanStyles.all { it.item == SpanStyle() || "http" in text }, "styled: $markdown")
+            assertTrue(state.annotatedString.spanStyles.all { it.item == SpanStyle() || "http" in text || "www" in text }, "styled: $markdown")
         }
     }
 }

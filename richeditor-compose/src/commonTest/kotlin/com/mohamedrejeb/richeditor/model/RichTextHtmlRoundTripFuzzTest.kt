@@ -22,7 +22,7 @@ class RichTextHtmlRoundTripFuzzTest {
 
     @Test
     fun `html export round trip must preserve text and be idempotent`() {
-        val scenarios = 400
+        val scenarios = 1000
         val stepsPerScenario = 12
 
         for (seed in 0 until scenarios) {

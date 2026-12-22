@@ -2196,7 +2196,7 @@ public class RichTextState internal constructor(
             }
 
             if (type is ConfigurableListLevel) {
-                if (type.level <= minParagraphLevel) {
+                if (type.level < minParagraphLevel) {
                     minParagraphLevel = type.level
                     minParagraphLevelOrderedListNumber =
                         if (type is OrderedList)
@@ -2575,10 +2575,7 @@ public class RichTextState internal constructor(
     }
 
     private fun removeUnorderedList(paragraph: RichParagraph) {
-        if (paragraph.type !is UnorderedList)
-            return
-
-        resetParagraphType(paragraph = paragraph)
+        if (paragraph.type is UnorderedList) removeFromList(paragraph)
     }
 
     private fun addOrderedList(paragraph: RichParagraph) {
@@ -2648,17 +2645,20 @@ public class RichTextState internal constructor(
     }
 
     private fun removeOrderedList(paragraph: RichParagraph) {
-        if (paragraph.type !is OrderedList) return
+        if (paragraph.type is OrderedList) removeFromList(paragraph)
+    }
+
+    private fun removeFromList(paragraph: RichParagraph) {
         val index = richParagraphList.indexOf(paragraph)
         if (index == -1) return
 
-        for (i in (index + 1)..richParagraphList.lastIndex) {
-            val currentParagraphType = richParagraphList[i].type
-            if (currentParagraphType !is OrderedList) break
-            currentParagraphType.number = i - index
-        }
-
-        resetParagraphType(paragraph = paragraph)
+        tempTextFieldValue = updateParagraphType(
+            paragraph = paragraph,
+            newType = DefaultParagraph(),
+            textFieldValue = textFieldValue,
+        )
+        renumberListBelow(index)
+        updateTextFieldValue()
     }
 
     /**
@@ -2819,19 +2819,6 @@ public class RichTextState internal constructor(
     private fun updateParagraphType(
         paragraph: RichParagraph,
         newType: ParagraphType,
-    ) {
-        updateTextFieldValue(
-            newTextFieldValue = updateParagraphType(
-                paragraph = paragraph,
-                newType = newType,
-                textFieldValue = this.textFieldValue,
-            )
-        )
-    }
-
-    private fun updateParagraphType(
-        paragraph: RichParagraph,
-        newType: ParagraphType,
         textFieldValue: TextFieldValue,
     ): TextFieldValue {
         val selection = textFieldValue.selection
@@ -2881,10 +2868,6 @@ public class RichTextState internal constructor(
                 newSelectionMax.coerceAtLeast(0),
             ),
         )
-    }
-
-    private fun resetParagraphType(paragraph: RichParagraph) {
-        updateParagraphType(paragraph, DefaultParagraph())
     }
 
     /**
@@ -4050,11 +4033,7 @@ public class RichTextState internal constructor(
                 paragraphFirstChildMinIndex = maxParagraphFirstChildMinIndex,
             )
 
-            tempTextFieldValue = adjustOrderedListsNumbers(
-                startParagraphIndex = maxParagraphIndex + 1,
-                startNumber = 1,
-                textFieldValue = tempTextFieldValue,
-            )
+            renumberListBelow(maxParagraphIndex)
         } else if (
             minParagraphIndex != maxParagraphIndex &&
             minRemoveIndex < minParagraphFirstChildMinIndex &&
@@ -4075,11 +4054,7 @@ public class RichTextState internal constructor(
             }
             maxRichSpan.paragraph.type = DefaultParagraph()
 
-            tempTextFieldValue = adjustOrderedListsNumbers(
-                startParagraphIndex = maxParagraphIndex + 1,
-                startNumber = 1,
-                textFieldValue = tempTextFieldValue,
-            )
+            renumberListBelow(maxParagraphIndex)
         }
 
         // Remove spans from the max paragraph
@@ -4457,6 +4432,11 @@ public class RichTextState internal constructor(
         }
     }
 
+    /** Numbers the items below the paragraph at [index], which left its list: they are a list of their own now. */
+    private fun renumberListBelow(index: Int) {
+        checkOrderedListsNumbers(startParagraphIndex = index, endParagraphIndex = index)
+    }
+
     private fun checkOrderedListsNumbers(
         startParagraphIndex: Int,
         endParagraphIndex: Int,
@@ -4629,12 +4609,7 @@ public class RichTextState internal constructor(
                         textFieldValue = tempTextFieldValue,
                     )
 
-                    // Numbered items below are a list of their own now
-                    tempTextFieldValue = adjustOrderedListsNumbers(
-                        startParagraphIndex = paragraphIndex + 1,
-                        startNumber = 1,
-                        textFieldValue = tempTextFieldValue,
-                    )
+                    renumberListBelow(paragraphIndex)
                     newParagraphFirstRichSpan.spanStyle = SpanStyle()
                     newParagraphFirstRichSpan.richSpanStyle = RichSpanStyle.Default
 

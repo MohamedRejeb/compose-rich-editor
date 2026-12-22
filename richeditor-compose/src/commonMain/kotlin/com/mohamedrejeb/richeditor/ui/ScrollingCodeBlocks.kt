@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.IntrinsicMeasurable
@@ -19,19 +20,23 @@ import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.MultiParagraphIntrinsics
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.resolveDefaults
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RenderedCodeBlock
@@ -65,9 +70,12 @@ internal fun rememberScrollingCodeBlocks(
     val blocks = state.renderedCodeBlocks
     val baseStyle = state.config.codeBlockBaseStyle()
     return remember(blocks, style, baseStyle, maxWidth, density) {
-        scrollingCodeBlocks(blocks, style.merge(baseStyle), maxWidth, density, textMeasurer)
+        scrollingCodeBlocks(blocks, style.toCodeStyle(baseStyle), maxWidth, density, textMeasurer)
     }
 }
+
+private fun TextStyle.toCodeStyle(baseStyle: SpanStyle): TextStyle =
+    merge(baseStyle).copy(textDirection = TextDirection.Ltr)
 
 /** See [rememberScrollingCodeBlocks]. */
 private fun scrollingCodeBlocks(
@@ -93,13 +101,16 @@ private fun scrollingCodeBlocks(
                 InlineTextContent(
                     Placeholder(width.toSp(), height.toSp(), PlaceholderVerticalAlign.Center),
                 ) {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = horizontal, vertical = vertical),
-                    ) {
-                        BasicText(text = code, style = codeStyle, softWrap = false)
+                    // Code starts at the left edge, and scrolls from there, in every language.
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = horizontal, vertical = vertical),
+                        ) {
+                            BasicText(text = code, style = codeStyle, softWrap = false)
+                        }
                     }
                 },
             )
@@ -181,7 +192,7 @@ internal class ScrollingCodeBlocksMeasurePolicy(
     private fun IntrinsicMeasureScope.measureText(maxWidth: Int): IntSize {
         val blocks = state.renderedCodeBlocks
         val text = state.annotatedString.withCodeBlockPlaceholders(blocks).withHighlights(state.highlights)
-        val codeStyle = style.merge(state.config.codeBlockBaseStyle())
+        val codeStyle = style.toCodeStyle(state.config.codeBlockBaseStyle())
         val content = inlineContent + state.inlineContentMap +
             scrollingCodeBlocks(blocks, codeStyle, maxWidth, this, textMeasurer)
         return textMeasurer.measure(

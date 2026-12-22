@@ -78,12 +78,32 @@ internal fun fenceOpenedBy(line: String): MarkdownFence? {
 }
 
 /** A backtick fence long enough to hold [code]: longer than any run of backticks inside it. */
-internal fun fenceFor(code: String): String {
+internal fun fenceFor(code: String): String = "`".repeat(maxOf(MinFenceLength, longestBacktickRun(code) + 1))
+
+/** Writes [code] between more backticks than it has in a row, or it would end at its own ones. */
+internal fun codeSpanFor(code: String): String {
+    val marker = "`".repeat(longestBacktickRun(code) + 1)
+    val space = if (code.startsWith('`') || code.endsWith('`') || hasCodeSpanPadding(code)) " " else ""
+    return marker + space + code + space + marker
+}
+
+/** The text of the code span [markdown], without its markers and the spaces between them and a backtick. */
+internal fun readCodeSpan(markdown: String): String {
+    val length = markdown.indexOfFirst { it != '`' }
+    if (length <= 0 || markdown.length < 2 * length) return markdown
+    val code = markdown.substring(length, markdown.length - length)
+    return if (hasCodeSpanPadding(code)) code.substring(1, code.length - 1) else code
+}
+
+private fun hasCodeSpanPadding(code: String): Boolean =
+    code.length > 2 && code.startsWith(' ') && code.endsWith(' ') && (code[1] == '`' || code[code.length - 2] == '`')
+
+private fun longestBacktickRun(code: String): Int {
     var longest = 0
     var run = 0
     code.forEach { char ->
         run = if (char == '`') run + 1 else 0
         if (run > longest) longest = run
     }
-    return "`".repeat(maxOf(MinFenceLength, longest + 1))
+    return longest
 }

@@ -100,6 +100,7 @@ private fun hasPairedParentheses(text: String): Boolean {
  * @param text the plain text of the whole paragraph.
  * @param isMath the paragraph is a line of a formula, which import takes as written.
  * @param isOneSpan no marker can stand inside the text.
+ * @param isInHtmlBlock other apps read the paragraph as HTML, where a backslash does not escape a tag.
  * @param hasTagEndBelow a `>` in the lines below could end a tag that starts in this paragraph.
  */
 internal class MarkdownTextEscaper(
@@ -108,6 +109,7 @@ internal class MarkdownTextEscaper(
     isListItem: Boolean = false,
     private val isMath: Boolean = false,
     private val hasTagEndBelow: Boolean = false,
+    private val isInHtmlBlock: Boolean = false,
     isOneSpan: Boolean = true,
 ) {
     /** The character that would start a block, such as the `#` in `# title`, or -1. */
@@ -156,11 +158,13 @@ internal class MarkdownTextEscaper(
     // The `:` or `.` that has to be escaped to break up an address, which can be in a later piece.
     private var addressBreak = -1
 
-    private var position = 0
+    /** How much of the text is written. */
+    var position = 0
+        private set
 
     /** Whether only the plain text up to here is [written], and a block could still start. */
-    fun isPlainSoFar(written: CharSequence): Boolean =
-        position <= blockMarker && written.length == position && text.startsWith(written.toString())
+    fun isPlainSoFar(written: CharSequence, start: Int = 0): Boolean =
+        position <= blockMarker && written.length == position - start && text.startsWith(written.toString(), start)
 
     /** Passes over text that is written in another way. */
     fun skip(length: Int) {
@@ -244,6 +248,10 @@ internal class MarkdownTextEscaper(
                 for (i in index until runEnd) {
                     if (isAtMarker && i == runEnd - 1) {
                         append("&#").append(char.code).append(';')
+                        continue
+                    }
+                    if (char == '<' && isEscaped && isInHtmlBlock) {
+                        append("&lt;")
                         continue
                     }
                     if (isEscaped || (i == blockMarker && isLineStart) || i == closingHeadingMarker) append('\\')
@@ -360,10 +368,13 @@ internal class MarkdownTextEscaper(
         lastBracket = -1
         lastSpecial = -1
         var lastAddressEnd = -1
+        var openParentheses = 0
         while (wordEnd < partEnd && !text[wordEnd].isWhitespace() && text[wordEnd] != '<') {
             if (text[wordEnd] == '@') lastAt = wordEnd
             if (text[wordEnd] in "[]") lastBracket = wordEnd
             if (text[wordEnd] in "*_~`$[]\\&!") lastSpecial = wordEnd
+            if (text[wordEnd] == '(') openParentheses++
+            if (text[wordEnd] == ')' && --openParentheses == -1) findMarkersAtAddressEnd(index, wordEnd)
             when (text[wordEnd]) {
                 '`', '\\' -> lastUnsafe = wordEnd
                 ']' -> if (text.getOrNull(wordEnd + 1) == '(') lastUnsafe = wordEnd
@@ -376,9 +387,13 @@ internal class MarkdownTextEscaper(
         }
         // Behind a `]` the parser takes a space into the address, and the next word with it.
         if (wordEnd > index && text[wordEnd - 1] == ']') lastUnsafe = wordEnd - 1
-        // The parser leaves these characters at the end of a word out of the address.
-        var last = wordEnd - 1
-        while (last > index && text[last] in "*_~!?.,:") {
+        findMarkersAtAddressEnd(index, wordEnd)
+    }
+
+    /** The parser leaves these characters at the [end] of an address out of it, where they could be markers. */
+    private fun findMarkersAtAddressEnd(start: Int, end: Int) {
+        var last = end - 1
+        while (last > start && text[last] in "*_~!?.,:;\"']") {
             if (text[last] in "*_~") lastUnsafe = maxOf(lastUnsafe, last)
             last--
         }

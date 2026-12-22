@@ -1,0 +1,120 @@
+package com.mohamedrejeb.richeditor.parser.markdown
+
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.model.RichSpan
+import com.mohamedrejeb.richeditor.model.RichSpanStyle
+import com.mohamedrejeb.richeditor.model.RichTextState
+import com.mohamedrejeb.richeditor.paragraph.RichParagraph
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/**
+ * Export wrote the markers of a span again for each span in it with the same style, and next to each other
+ * between two spans. `**a**b**c**` and `**a****b**` are not read as bold text.
+ */
+@OptIn(ExperimentalRichTextApi::class)
+class MarkdownNestedFormattingTest {
+
+    private fun imported(markdown: String) = RichTextState().apply { setMarkdown(markdown) }
+
+    private fun assertExported(markdown: String, html: String) {
+        val state = RichTextState().apply { setHtml(html) }
+        assertEquals(markdown, state.toMarkdown())
+        val loaded = imported(markdown)
+        assertEquals(state.styles(), loaded.styles())
+        assertEquals(markdown, loaded.toMarkdown())
+    }
+
+    /** Each character that is not a space, with whether it is bold, italic, struck and code. */
+    private fun RichTextState.styles(): List<String> = richParagraphList.flatMap { paragraph ->
+        paragraph.children.flatMap { it.styles() }
+    }
+
+    private fun RichSpan.styles(): List<String> {
+        val style = fullSpanStyle
+        val name = buildString {
+            if ((style.fontWeight?.weight ?: 400) > 400) append('b')
+            if (style.fontStyle == FontStyle.Italic) append('i')
+            if (style.textDecoration?.contains(TextDecoration.LineThrough) == true) append('s')
+            if (fullStyle is RichSpanStyle.Code) append('c')
+        }
+        return text.filterNot { it.isWhitespace() }.map { "$it$name" } + children.flatMap { it.styles() }
+    }
+
+    @Test
+    fun `a style inside the same style is written once`() {
+        assertExported("**abc**", "<p><b>a<b>b</b>c</b></p>")
+        assertExported("*ab*", "<p><i>a<i>b</i></i></p>")
+        assertExported("~~ab~~ c", "<p><s>a<s>b</s></s> c</p>")
+        assertExported("**a b** c", "<p><b>a <b>b </b></b>c</p>")
+        assertExported("**a*bc***", "<p><b>a<i>b<b>c</b></i></b></p>")
+        assertExported("**[a](https://x.y)**", "<p><b><a href=\"https://x.y\"><b>a</b></a></b></p>")
+    }
+
+    @Test
+    fun `a style that goes on in the next span does not end between them`() {
+        assertExported("**a*b*c**", "<p><b>a<i>b</i></b><b>c</b></p>")
+        assertExported("~~a**b**c~~", "<p><s>a<b>b</b></s><s>c</s></p>")
+        assertExported("**a** **b**", "<p><b>a</b> <b>b</b></p>")
+        assertExported("**a***b*", "<p><b>a</b><i>b</i></p>")
+    }
+
+    @Test
+    fun `bold text that only has underlined spaces has no markers`() {
+        assertExported("d<u> </u>c", "<p>d<b><u> </u></b>c</p>")
+    }
+
+    @Test
+    fun `a style nested in itself in any way survives export and import`() {
+        val random = Random(7)
+        // One style in a text: Markdown cannot write `~~a**b**~~c`, whichever way it is nested.
+        val styles = listOf(
+            SpanStyle(fontWeight = FontWeight.Bold),
+            SpanStyle(fontStyle = FontStyle.Italic),
+            SpanStyle(textDecoration = TextDecoration.LineThrough),
+        )
+        val texts = listOf("a", "b ", " c", "d e", "")
+
+        fun span(paragraph: RichParagraph, parent: RichSpan?, style: SpanStyle, depth: Int): RichSpan {
+            val span = RichSpan(text = texts.random(random), paragraph = paragraph, parent = parent, spanStyle = if (random.nextBoolean()) style else SpanStyle())
+            if (depth < 3) repeat(random.nextInt(3)) { span.children.add(span(paragraph, span, style, depth + 1)) }
+            return span
+        }
+
+        repeat(3_000) {
+            val paragraph = RichParagraph()
+            val style = styles.random(random)
+            repeat(random.nextInt(1, 4)) { paragraph.children.add(span(paragraph, null, style, 0)) }
+            val state = RichTextState(initialRichParagraphList = listOf(paragraph))
+            val markdown = state.toMarkdown()
+            assertEquals(state.styles(), imported(markdown).styles(), markdown)
+        }
+    }
+
+    @Test
+    fun `code with backticks in it is written between more of them`() {
+        assertExported("``a`b`` 2\\*3 \\*x\\*", "<p><code>a`b</code> 2*3 *x*</p>")
+        assertExported("`` `a` `` b", "<p><code>`a`</code> b</p>")
+        assertExported("``` a``b` ``` c", "<p><code>a``b`</code> c</p>")
+    }
+
+    @Test
+    fun `code between more backticks is read without them`() {
+        assertEquals("a b`c d", imported("a ``b`c`` d").annotatedString.text)
+        assertEquals("a `b` d", imported("a `` `b` `` d").annotatedString.text)
+        // The spaces around other code were always kept.
+        assertEquals("a  b  d", imported("a ` b ` d").annotatedString.text)
+    }
+
+    @Test
+    fun `a comment or an element without a closing tag does not keep the formatting open`() {
+        listOf("<!-- c -->", "<?x y?>", "<area>", "<source src=\"x\">").forEach { tag ->
+            assertEquals("a <u>b  d</u> e", imported("a <u>b $tag d</u> e").toMarkdown(), tag)
+        }
+    }
+}

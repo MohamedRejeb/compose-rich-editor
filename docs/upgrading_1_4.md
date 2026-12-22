@@ -44,7 +44,7 @@ Markdown import reads backslash escapes and entities, and export writes them. Se
   `&amp;` as `&`, in text and in the addresses of links and images. Convert such content once, for example by loading it with 1.3 and storing it as JSON.
 - At the end of bold, italic or struck text, `*` and `~` are written as entities, such as `**5&#42;**`.
 - A web address in plain text that needs an escape is written as `https\://x.y/a\*b\*`. It loads as text and not as a link.
-  Links, and addresses that need no escape, are written as before.
+  Addresses that need no escape are written as before, and a link is still written as `[label](address)`.
 - 1.3 shows the escapes that 1.4 writes as they are, so update every app that reads the content first.
 - Text below a `<br>` line is read as Markdown. 1.3 read it as HTML and showed its Markdown as text. With HTML
   such as a link, `<code>` or a `style` in it, it is still read as HTML.
@@ -63,7 +63,13 @@ state.toText()     // **a**
 tags, as HTML import does. Deeper text, images and code are kept, without the formatting, links and list levels past the limit.
 Content that nests thousands of levels crashed before.
 
-Formatting with an `<img>`, `<hr>`, `<wbr>` or `<input>` in it now ends at its closing marker. In
+A single `*` directly in front of text no longer closes italics, as in CommonMark: `*args and *more` and `*italic *text` stay text. Spaces next to
+`*` and `~` in code, link addresses and plain text such as `cp ~/a ~/b` stay where they are, where 1.3 moved them.
+
+Export writes the markers of a style once when a span and a span inside it both have it, or two spans in a row: `**abc**`, where 1.3
+wrote `**a**b**c**`. Code with backticks in it is written between more of them, and import reads such code without its outer backticks.
+
+Formatting with a comment or an element without a closing tag in it, such as `<img>` or `<hr>`, now ends at its closing marker. In
 `<u>a <img src="b.png"> c</u> d`, `d` was underlined too. `<br/>` in a line now breaks it, like `<br>`.
 
 Export writes the spaces at the edges of underlined text inside `<u>`, where 1.3 moved them out, and import keeps every

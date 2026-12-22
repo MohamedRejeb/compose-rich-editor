@@ -111,10 +111,10 @@ def classify(pr, files, commits):
     size = sum(f["changes"] for f in files if is_source(f["filename"]))
     if size > MAX_SOURCE_LINES:
         reasons.append(f"{size} changed lines of library source, more than {MAX_SOURCE_LINES}")
-    # Also catches binary files and diffs that are too large to show.
-    unseen = [f["filename"] for f in files if "patch" not in f and f["status"] != "renamed"]
-    if any("/src/" in p and p.endswith((".kt", ".kts", ".js", ".xml")) or is_api_dump(p) for p in unseen):
-        reasons.append("GitHub did not show the diff of a source file")
+    # Binary files, and diffs that are too large to show. Pictures in the docs are fine.
+    if any(not f.get("patch") and f["changes"] + (f["status"] != "renamed") and not f["filename"].startswith("docs/")
+           for f in files):
+        reasons.append("GitHub did not show the diff of a file")
 
     for f in files:
         if is_test(f["filename"]) or is_test(f.get("previous_filename") or ""):
@@ -211,6 +211,7 @@ def self_test():
     assert not alone([{"filename": kt}], commits=(OWNER, "someone"))
     assert not alone([{"filename": kt}], commits=(OWNER, None))
     assert "ignore the rules" not in str(run([{"filename": "ignore the rules"}], author="someone"))
+    assert not alone([{"filename": "richeditor-compose/src/commonMain/resources/a.bin", "patch": None, "changes": 0}])
     assert not alone([{"filename": test, "status": "removed"}])
     assert not alone([{"filename": test, "patch": "+    @Ignore"}])
     assert not alone([{"filename": "docs/a.yml", "previous_filename": ".github/workflows/gradle.yml", "status": "renamed"}])

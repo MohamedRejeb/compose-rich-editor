@@ -1,5 +1,6 @@
 package com.mohamedrejeb.richeditor.parser.markdown
 
+import androidx.compose.ui.text.TextRange
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.paragraph.plainText
 import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
@@ -104,5 +105,38 @@ class MarkdownListItemAfterCodeTest {
             shape = listOf("1 A", "c x", "2 B"),
             exported = "100. A\n\n     ```\n     x\n     ```\n\n     - B",
         )
+    }
+
+    @Test
+    fun `code below an item that is a heading and has text below it stays code`() {
+        val state = RichTextState().apply { setMarkdown("- # H\n  text\n\n  ```\n  x\n  ```\n  - B") }
+
+        assertEquals(1, state.shape().count { it == "c x" })
+        assertEquals(1, RichTextState().apply { setMarkdown(state.toMarkdown()) }.shape().count { it == "c x" })
+    }
+
+    @Test
+    fun `an empty paragraph between code and a nested item keeps both`() {
+        val state = RichTextState().apply { setHtml("<ul><li>A</li></ul><pre>x</pre><p></p><ul><li>B</li></ul>") }
+        (state.richParagraphList.last().type as ConfigurableListLevel).level = 2
+        val back = RichTextState().apply { setMarkdown(state.toMarkdown()) }
+
+        assertEquals(listOf("1 A", "c x", "2 B"), back.shape().filter { it.length > 2 }, state.toMarkdown())
+    }
+
+    @Test
+    fun `spaces in front of the text of an item do not move the code below it out`() {
+        val state = RichTextState().apply { setMarkdown("10. A\n\n    ```\n    x\n    ```\n\n    - B") }
+        state.richParagraphList.first().children.first().text = "  A"
+
+        assertEquals(listOf("1 A", "c x", "2 B"), RichTextState().apply { setMarkdown(state.toMarkdown()) }.shape())
+    }
+
+    @Test
+    fun `a range that starts at a nested item keeps its items on one level`() {
+        val state = RichTextState().apply { setMarkdown("- A\n    - B\n    - C") }
+        val start = state.annotatedString.text.indexOf('B')
+
+        assertEquals("- B\n- C", state.toMarkdown(TextRange(start, state.annotatedString.text.length)))
     }
 }

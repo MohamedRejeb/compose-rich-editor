@@ -524,9 +524,13 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             // imply bold/font-size/etc., so suppress redundant ** formatting on heading-implied
             // attributes.
             val isHeading = richParagraph.headingStyle != HeadingStyle.Normal
+            val content = StringBuilder()
             richParagraph.children.fastForEach { richSpan ->
-                builder.append(decodeRichSpanToMarkdown(richSpan, isHeading = isHeading))
+                content.append(decodeRichSpanToMarkdown(richSpan, isHeading = isHeading))
             }
+            // Spaces in front of the text of an item count as its marker, and what is nested in it
+            // would have to be indented further. Import drops them.
+            builder.append(if (richParagraph.type.isList()) content.trimStart(' ', '\t') else content)
 
             // Append line break if needed
             val isBlank = richParagraph.isBlank()
@@ -598,13 +602,19 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 paragraph.headingStyle != HeadingStyle.Normal || (if (isBlank) isAfterBlank else isAfterEmptyLine) ->
                     openItems.clear()
             }
-            isAfterEmptyLine = isBlank
+            // Text below a heading does not continue its item.
+            isAfterEmptyLine = isBlank || paragraph.headingStyle != HeadingStyle.Normal
             isAfterBlank = isBlank
         }
 
         var indentBelow = 0
         for (index in paragraphs.indices.reversed()) {
-            if (paragraphs[index].type is CodeBlock) indents[index] = indentBelow else indentBelow = indents[index]
+            val paragraph = paragraphs[index]
+            when {
+                paragraph.type is CodeBlock -> indents[index] = indentBelow
+                // An empty line does not end a list.
+                paragraph.type.isList() || !paragraph.isBlank() -> indentBelow = indents[index]
+            }
         }
         return indents
     }

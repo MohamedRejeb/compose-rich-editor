@@ -343,7 +343,7 @@ A `Text` of your own, for example with `highlightCode`, needs
 - HTML, XML, CSS and diffs are not coloured yet.
 - Markup inside an HTML `<pre>` is read as plain code. Code copied from an IDE arrives as a
   `<pre>` with coloured spans and no language, so it is pasted as a code block without colours.
-- A code block inside a list item or a quote is moved to the top level.
+- A code block inside a list item or a quote is moved to the top level. Markdown export indents it with the nested item below it, so that the list goes on.
 - The room above and below a block comes from a taller first and last line, because a text
   layout has no space between paragraphs. When the first or last line of a block is long enough
   to wrap, its wrapped lines are spaced a little wider than the rest. A one-line block that wraps

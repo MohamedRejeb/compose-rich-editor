@@ -274,8 +274,9 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
                     val newRichSpan = RichSpan(paragraph = newRichParagraph)
                     newRichSpan.spanStyle = cssSpanStyle.customMerge(tagSpanStyle)
+                    newRichSpan.cssFontFamily = CssEncoder.parseCssOpaqueFontFamily(cssStyleMap)
 
-                    if (newRichSpan.spanStyle != SpanStyle()) {
+                    if (newRichSpan.spanStyle != SpanStyle() || newRichSpan.cssFontFamily != null) {
                         currentRichSpan = newRichSpan
                         newRichParagraph.children.add(newRichSpan)
                     } else {
@@ -287,6 +288,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                     val currentRichParagraph = richParagraphList.last()
                     val newRichSpan = RichSpan(paragraph = currentRichParagraph)
                     newRichSpan.spanStyle = cssSpanStyle.customMerge(tagSpanStyle)
+                    newRichSpan.cssFontFamily = CssEncoder.parseCssOpaqueFontFamily(cssStyleMap)
                     newRichSpan.richSpanStyle = richSpanStyle
 
                     // Image spans own a single inline-content placeholder char in the
@@ -346,6 +348,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                                 textRange = TextRange.Zero,
                                 spanStyle = tagWithCssSpanStyle,
                                 richSpanStyle = richSpanStyle,
+                                cssFontFamily = CssEncoder.parseCssOpaqueFontFamily(cssStyleMap),
                             )
 
                             if (currentRichSpan == null) {
@@ -810,7 +813,10 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 richSpan.spanStyle
             else
                 richSpan.spanStyle.diff(headingStyle.defaultSpanStyle)
-        val htmlStyleFormat = CssDecoder.decodeSpanStyleToHtmlStylingFormat(effectiveSpanStyle)
+        val htmlStyleFormat = CssDecoder.decodeSpanStyleToHtmlStylingFormat(
+            spanStyle = effectiveSpanStyle,
+            opaqueFontFamily = richSpan.cssFontFamily,
+        )
         val spanCss = CssDecoder.decodeCssStyleMap(htmlStyleFormat.cssStyleMap)
         val htmlTags = htmlStyleFormat.htmlTags.filter { it !in parentFormattingTags }
 
@@ -824,7 +830,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         if (isRequireOpeningTag) {
             // Append HTML element with attributes and style
             stringBuilder.append("<$tagName$tagAttributesStringBuilder")
-            if (spanCss.isNotEmpty()) stringBuilder.append(" style=\"$spanCss\"")
+            if (spanCss.isNotEmpty()) stringBuilder.append(" style=\"${escapeHtmlAttribute(spanCss)}\"")
             stringBuilder.append(">")
         }
 

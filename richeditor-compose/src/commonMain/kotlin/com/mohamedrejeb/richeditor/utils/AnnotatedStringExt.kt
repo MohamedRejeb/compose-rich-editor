@@ -68,6 +68,7 @@ internal fun AnnotatedString.Builder.appendRichSpan(
             previousRichSpan != null &&
             !richSpan.richSpanStyle.isAtomic &&
             previousRichSpan.spanStyle == richSpan.spanStyle &&
+            previousRichSpan.cssFontFamily == richSpan.cssFontFamily &&
             previousRichSpan.richSpanStyle == richSpan.richSpanStyle &&
             previousRichSpan.children.isEmpty() &&
             richSpan.children.isEmpty()
@@ -99,6 +100,8 @@ internal fun AnnotatedString.Builder.appendRichSpan(
                 parent.richSpanStyle
 
         parent.spanStyle = parent.spanStyle.customMerge(firstChild.spanStyle)
+        if (firstChild.cssFontFamily != null)
+            parent.cssFontFamily = firstChild.cssFontFamily
         parent.richSpanStyle = richSpanStyle
         parent.text = firstChild.text
         parent.textRange = firstChild.textRange

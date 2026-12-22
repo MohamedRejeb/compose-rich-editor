@@ -110,10 +110,11 @@ characters.
 
 ## List numbers after an edit
 
-- When an item joins, leaves or moves in a list, the items below are numbered as `toHtml` writes them. Before,
-  some kept their old number in the editor, and `toMarkdown` and the JSON wrote it.
-- When a numbered item is turned off, an item below that was loaded with its own number, such as `5.`, keeps
-  it. Leaving the list with Enter still starts the items below at `1.`.
+- When a list function, Enter or Backspace changes an item, the items below are numbered as `toHtml` writes
+  them. Before, some kept their old number in the editor, and `toMarkdown` and the JSON wrote it. An item made
+  by typing `1. ` or `- ` still leaves the numbers below as they are.
+- When a numbered item is turned off or its marker is deleted, an item below that was loaded with its own
+  number, such as `5.`, keeps it. Leaving the list with Enter still starts the items below at `1.`.
 
 ## Undo
 

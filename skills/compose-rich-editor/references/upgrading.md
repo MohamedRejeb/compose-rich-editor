@@ -29,7 +29,7 @@ When the project cannot move to the version that has an API, say so. Do not imit
 - `setMarkdown` and the `insertMarkdown` functions drop formatting, links and list levels past 100 levels of nesting, and keep the text.
 - Loading drops sizes that cannot be drawn, such as a font size over 1000 sp or a relative line height over 10, and a later export does not have them. Keep the original when such a value matters.
 - Roman list numbers over 3999 are written as decimals, as in browsers.
-- After a list edit, the items below have the numbers that `toHtml` writes, also in Markdown and JSON. An item loaded with its own number keeps it when the item above is turned off.
+- After a list function, Enter or Backspace changes an item, the items below have the numbers that `toHtml` writes, also in Markdown and JSON. An item loaded with its own number keeps it when the item above is turned off.
 - A library compiled against 1.3 that constructs or copies `RichTextBlock` or `RichTextBlockType.ListItem` must be compiled again.
 - `toHtml` writes the size of a heading inside a list item as a style and its weight as `<b>`. The level is still not in the HTML, so store JSON when it has to stay a heading.
 - `insertHtml` and `insertMarkdown` add one undo step per call. Create a state that only displays a streamed answer with `historyLimit = 0`.

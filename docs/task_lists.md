@@ -17,7 +17,7 @@ richTextState.addTaskList()
 richTextState.removeTaskList()
 ```
 
-A new item is unchecked. `addTaskList` on a paragraph that is a task list item already keeps its checked state, and turns a bullet or numbered item into a task at the same nesting level.
+A new item is unchecked. `addTaskList` on a paragraph that is a task list item already keeps its checked state, and turns a bullet or numbered item into a task at the same nesting level. A numbered item loses its number. The other way around, `toggleUnorderedList` and `addUnorderedList` turn a task into a bullet, and `toggleOrderedList` and `addOrderedList` turn a task without a number into a numbered item, both without a checkbox.
 
 To read the state at the selection, for a toolbar:
 
@@ -83,7 +83,7 @@ Turning paragraphs into task list items is one undo step, and so is checking or 
 
 ## Appearance
 
-The checkbox is a character in the text, `☐` for an unchecked item and `☑` for a checked one, in the place where an unordered item has its bullet. A numbered task shows its number first, as in `1. ☐`. It follows the marker settings of the other lists:
+The checkbox is a character in the text, `☐` for an unchecked item and `☑` for a checked one (`☒` on iOS and macOS), in the place where an unordered item has its bullet. A numbered task shows its number first, as in `1. ☐`. It follows the marker settings of the other lists:
 
 ```kotlin
 // The style of the markers of every list, the checkboxes included.

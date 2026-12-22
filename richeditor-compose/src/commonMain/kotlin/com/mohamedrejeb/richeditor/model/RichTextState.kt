@@ -974,14 +974,15 @@ public class RichTextState internal constructor(
     private fun getTaskByBoxPosition(position: Offset): RichParagraph? {
         val layout = textLayoutResult ?: return null
         if (!layout.isForModelText(annotatedString.text.length)) return null
+        val laidOutLength = layout.laidOutTextLength(annotatedString.text.length)
 
         return richParagraphList.firstOrNull { paragraph ->
             if (!paragraph.type.isTask) return@firstOrNull false
             val boxEnd = paragraph.type.startRichSpan.textRange.max
+            // The layout throws for text below its last line.
+            if (boxEnd > laidOutLength) return@firstOrNull false
             val boxStart = boxEnd - TaskBoxLength
             val line = layout.getLineForOffset(boxStart)
-            // A box past the last laid out line (maxLines) is not on screen.
-            if (boxEnd > layout.getLineEnd(line)) return@firstOrNull false
             if (position.y < layout.getLineTop(line) || position.y >= layout.getLineBottom(line))
                 return@firstOrNull false
 
@@ -2122,6 +2123,8 @@ public class RichTextState internal constructor(
      * Turns the selected paragraphs into unchecked tasks, list items with a checkbox, or back
      * into plain paragraphs when the first of them is a task.
      *
+     * The checkbox is a character of the text: `☐`, and `☑` when checked, or `☒` on iOS and macOS.
+     *
      * Turning them into tasks needs [RichTextFeature.TaskList] and [RichTextFeature.UnorderedList].
      */
     @ExperimentalRichTextApi
@@ -2136,7 +2139,7 @@ public class RichTextState internal constructor(
 
     /**
      * Turns the selected paragraphs into unchecked tasks. A bullet or a numbered item keeps its
-     * nesting level, and a paragraph that is a task already does not change.
+     * nesting level, a numbered item loses its number, and a task does not change.
      *
      * Does nothing without [RichTextFeature.TaskList] and [RichTextFeature.UnorderedList].
      */
@@ -2520,7 +2523,9 @@ public class RichTextState internal constructor(
         return UnorderedList(
             config = config,
             initialLevel = level,
-            styleTypeOverride = (getListItemAbove(index, level) as? UnorderedList)?.styleTypeOverride,
+            // A bullet that becomes a task, or the other way around, keeps the style of its list.
+            styleTypeOverride = ((richParagraphList[index].type as? UnorderedList)
+                ?: (getListItemAbove(index, level) as? UnorderedList))?.styleTypeOverride,
             checked = checked,
         )
     }
@@ -2542,17 +2547,22 @@ public class RichTextState internal constructor(
     /** Gives each selected paragraph the type that [newTypeAt] returns for its index, or keeps it on null. */
     private fun changeSelectedListTypes(newTypeAt: (index: Int) -> ParagraphType?) {
         tempTextFieldValue = textFieldValue
-        changeListTypes(getRichParagraphListByTextRange(selection), newTypeAt)
-        updateTextFieldValue()
+        // Without a change, a style chosen for the next typed text stays.
+        if (changeListTypes(getRichParagraphListByTextRange(selection), newTypeAt)) updateTextFieldValue()
     }
 
     /**
      * Gives each of [paragraphs], in the order of the text, a type that joins, changes or leaves a list. Numbers
-     * them and the items below once, and copies the text once.
+     * them and the items below in one pass more. Returns whether a paragraph changed.
      */
-    private fun changeListTypes(paragraphs: List<RichParagraph>, newTypeAt: (index: Int) -> ParagraphType?) {
-        val firstIndex = paragraphs.firstOrNull()?.let(richParagraphList::indexOf) ?: return
-        if (firstIndex == -1) return
+    private fun changeListTypes(
+        paragraphs: List<RichParagraph>,
+        newTypeAt: (index: Int) -> ParagraphType?,
+    ): Boolean {
+        val firstIndex = paragraphs.firstOrNull()?.let(richParagraphList::indexOf) ?: return false
+        if (firstIndex == -1) return false
+
+        val isTyping = tempTextFieldValue.text != textFieldValue.text
 
         val edits = MarkerEdits(tempTextFieldValue)
         var index = firstIndex
@@ -2566,10 +2576,16 @@ public class RichTextState internal constructor(
             endIndex = lastLineBreakLineIndex(index)
             updateParagraphType(paragraph = paragraph, newType = newType, edits = edits)
         }
-        if (endIndex == -1) return
+        if (endIndex == -1) return false
 
         tempTextFieldValue = edits.result()
+        // Numbering finds the markers by the offsets of the last applied text.
+        if (!isTyping && richParagraphList.any { it.type is OrderedList }) {
+            updateTextFieldValue()
+            tempTextFieldValue = textFieldValue
+        }
         checkOrderedListsNumbers(startParagraphIndex = firstIndex - 1, endParagraphIndex = endIndex + 1)
+        return true
     }
 
     /**
@@ -2743,15 +2759,10 @@ public class RichTextState internal constructor(
         edits: MarkerEdits,
     ) {
         val paragraphOldStartTextLength = paragraph.type.startText.length
-        val textFieldValueDiff = this.textFieldValue.text.length - edits.textLength
-        val firstNonEmptyChildIndex = paragraph.getFirstNonEmptyChild()?.textRange?.min?.let {
-            if (it >= edits.selectionMin)
-                it - textFieldValueDiff
-            else
-                it
-        }
         val paragraphFirstChildStartIndex =
-            (firstNonEmptyChildIndex ?: edits.selectionMin).coerceAtLeast(0)
+            (paragraph.getFirstNonEmptyChild()?.textRange?.min
+                ?.let { edits.currentOffset(it, textLengthBefore = this.textFieldValue.text.length) }
+                ?: edits.selectionMin).coerceAtLeast(0)
 
         // Renumbering an ordered item is not a change of its kind, so its <br> lines stay with it
         val isRenumber = paragraph.type is OrderedList && newType is OrderedList
@@ -5724,6 +5735,18 @@ public class RichTextState internal constructor(
         }
     }
 
+    /** The end of the text that has a line. `maxLines` and `singleLine` leave out the text below it. */
+    private fun TextLayoutResult.laidOutTextLength(textLength: Int): Int =
+        if (
+            multiParagraph.didExceedMaxLines &&
+            multiParagraph.maxLines > 0 &&
+            multiParagraph.maxLines != Int.MAX_VALUE &&
+            multiParagraph.lineCount > 0
+        )
+            getLineEnd(minOf(multiParagraph.maxLines, multiParagraph.lineCount) - 1)
+        else
+            textLength
+
     private fun adjustRichParagraphLayout(
         textLayoutResult: TextLayoutResult,
         density: Density,
@@ -5738,19 +5761,7 @@ public class RichTextState internal constructor(
         // Skip if the layout result is stale (text changed since layout was computed)
         if (!textLayoutResult.isForModelText(layoutTextLength)) return
 
-        val multiParagraph = textLayoutResult.multiParagraph
-        val offsetLimit =
-            if (
-                multiParagraph.didExceedMaxLines &&
-                multiParagraph.maxLines > 0 &&
-                multiParagraph.maxLines != Int.MAX_VALUE &&
-                multiParagraph.lineCount > 0
-            )
-                textLayoutResult.getLineEnd(
-                    minOf(multiParagraph.maxLines, multiParagraph.lineCount) - 1
-                )
-            else
-                layoutTextLength
+        val offsetLimit = textLayoutResult.laidOutTextLength(layoutTextLength)
 
         if (sharingSource != null) {
             val measuredFor = textLayoutResult.layoutInput.style to density

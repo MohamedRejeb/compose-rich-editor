@@ -2,6 +2,8 @@ package com.mohamedrejeb.richeditor.model
 
 import com.mohamedrejeb.richeditor.paragraph.type.Checked
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedListStyleType
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
@@ -461,6 +463,79 @@ class TaskListTest {
             assertEquals(before, state.annotatedString.text)
             assertFalse(state.history.canUndo)
         }
+    }
+
+    @Test
+    fun `changing plain paragraphs keeps the selected text`() {
+        val actions = listOf<Pair<Int, RichTextState.() -> Unit>>(
+            2 to { toggleTaskList() },
+            2 to { toggleUnorderedList() },
+            3 to { toggleOrderedList() },
+        )
+        listOf("one\ntwo\nx", "a\nb", "\nb", "a\n\nb").forEach { text ->
+            actions.forEach { (markerLength, action) ->
+                val firstLength = text.indexOf('\n')
+                for (start in 0..firstLength) {
+                    val state = RichTextState().setText(text)
+                    val before = state.annotatedString.text
+                    state.selection = TextRange(start, before.length)
+
+                    state.action()
+
+                    val after = state.annotatedString.text
+                    val name = "'$after' from $start"
+                    assertEquals(before.length + markerLength * state.richParagraphList.size, after.length, name)
+                    assertEquals(TextRange(start + markerLength, after.length), state.selection, name)
+
+                    state.action()
+
+                    assertEquals(before, state.annotatedString.text, name)
+                    assertEquals(TextRange(start, before.length), state.selection, name)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `numbering the items below does not move the caret`() {
+        val state = RichTextState().setHtml(
+            "<ol start=\"7\" style=\"list-style-type: lower-roman\"><li>a</li></ol><p>b</p>" +
+                "<ol style=\"list-style-type: lower-roman\"><li>c</li><li>d</li></ol>"
+        )
+        state.selection = TextRange(state.annotatedString.text.indexOf("b") + 1)
+
+        state.toggleOrderedList()
+
+        val text = state.annotatedString.text
+        assertEquals("vii. a viii. b ix. c x. d", text)
+        assertEquals(TextRange(text.indexOf("b") + 1), state.selection)
+    }
+
+    @Test
+    fun `a bullet that becomes a task and back keeps the style type of its list`() {
+        val state = RichTextState()
+        state.setMarkdown("- a\n- b")
+        state.selection = TextRange(0, state.annotatedString.text.length)
+        state.setUnorderedListStyleType(UnorderedListStyleType.Square)
+        val html = state.toHtml()
+
+        state.toggleTaskList()
+        state.toggleUnorderedList()
+
+        assertEquals(html, state.toHtml())
+    }
+
+    @Test
+    fun `a list function that changes nothing keeps the style chosen for the next text`() {
+        val state = stateOf("a")
+        state.toggleSpanStyle(SpanStyle(fontWeight = FontWeight.Bold))
+
+        state.removeOrderedList()
+        state.removeUnorderedList()
+        state.removeTaskList()
+        state.insert("b")
+
+        assertEquals("<p>a<b>b</b></p>", state.toHtml())
     }
 
     @Test

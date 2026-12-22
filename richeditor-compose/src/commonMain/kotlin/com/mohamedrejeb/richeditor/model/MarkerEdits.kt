@@ -23,6 +23,15 @@ internal class MarkerEdits(private val value: TextFieldValue) {
 
     val textLength get() = source.length + growth
 
+    /**
+     * Where [offset] of the text before [value] is now. [value] is that text with one change at its selection, or the
+     * same text. The markers replaced so far have to be above [offset].
+     */
+    fun currentOffset(offset: Int, textLengthBefore: Int): Int {
+        val changedLength = if (offset >= value.selection.min) value.text.length - textLengthBefore else 0
+        return offset + changedLength + (textLength - value.text.length)
+    }
+
     /** Replaces the marker of [oldLength] that ends at [contentStart], and moves the selection with its text. */
     fun replaceMarker(contentStart: Int, oldLength: Int, newMarker: String) {
         val markerStart = (contentStart - oldLength).coerceAtLeast(0)

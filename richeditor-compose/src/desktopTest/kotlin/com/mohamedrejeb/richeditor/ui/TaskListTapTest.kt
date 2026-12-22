@@ -302,6 +302,18 @@ class TaskListTapTest {
     }
 
     @Test
+    fun `a tap in a single-line editor with tasks below its line`() = forEachInput { input ->
+        runEditorTest(markdown = "- [ ] a\n- [ ] b\n- [ ] c", singleLine = true) { state ->
+            val textStart = state.richParagraphList[0].type.startRichSpan.textRange.max
+            tap(input, state, state.layout().getBoundingBox(textStart).center)
+            assertEquals(listOf(false, false, false), state.checkedStates())
+
+            tap(input, state, state.markerCenter(item = 0))
+            assertEquals(listOf(true, false, false), state.checkedStates())
+        }
+    }
+
+    @Test
     fun `a press that another element used does not check`() =
         runEditorTest(
             parentModifier = Modifier.pointerInput(Unit) {
@@ -340,6 +352,7 @@ class TaskListTapTest {
         padded: Boolean = false,
         fillDecoration: Boolean = true,
         height: Dp? = null,
+        singleLine: Boolean = false,
         parentModifier: Modifier = Modifier,
         block: DesktopComposeUiTest.(state: RichTextState) -> Unit,
     ) = runDesktopComposeUiTest(width = 480, height = 480) {
@@ -354,6 +367,7 @@ class TaskListTapTest {
                         .testTag(EDITOR_TAG),
                     enabled = enabled,
                     readOnly = readOnly,
+                    singleLine = singleLine,
                     decorationBox = { innerTextField ->
                         Box(
                             modifier = Modifier

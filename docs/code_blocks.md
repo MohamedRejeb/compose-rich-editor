@@ -324,7 +324,8 @@ its language tag on export.
 
 Code blocks and `BasicCodeText` lay code out left to right in every language: its lines start at
 the left edge, scroll from there, and the action sits at the top right corner. A text direction
-set on a line of a code block has no effect on how it is drawn. The text around a code block
+set on a line of a code block, or in the `style` of the composable around it, has no effect on
+how the code is drawn, while one in the `style` of `BasicCodeText` does. The text around a code block
 follows the layout direction as usual.
 
 A `Text` of your own, for example with `highlightCode`, needs
@@ -350,11 +351,11 @@ A `Text` of your own, for example with `highlightCode`, needs
   between paragraphs, so code selected that way loses its line ends. Copy and cut in the editors
   keep them.
 - `ExpandableBasicRichText` colours the code but draws no background behind it, and takes
-  neither `codeBlockAction` nor `codeBlockOverflow`.
+  neither `codeBlockAction` nor `codeBlockOverflow`. In a right to left app its code follows the
+  direction of the app.
 
 ## Related
- In a right
-  to left app its code follows the direction of the app.
+
 - For the feature set that switches code blocks on and off, see [Editor features](features.md).
 - For format details, see [HTML Import and Export](html_import_export.md),
   [Markdown Import and Export](markdown_import_export.md) and

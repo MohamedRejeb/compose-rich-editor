@@ -42,7 +42,7 @@ import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RenderedCodeBlock
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.codeBlockInlineId
-import com.mohamedrejeb.richeditor.model.codeText
+import com.mohamedrejeb.richeditor.model.codeTexts
 import com.mohamedrejeb.richeditor.model.withCodeBlockPlaceholders
 import com.mohamedrejeb.richeditor.model.withCodeBlockStyles
 import com.mohamedrejeb.richeditor.model.withHighlights
@@ -52,6 +52,9 @@ import kotlin.math.ceil
 
 /** Room between the background of a scrolling code block and its code, above and below. */
 private val ScrollingCodeBlockVerticalPadding = 8.dp
+
+/** What `rememberTextMeasurer` keeps by default. */
+private const val MinMeasurerCacheSize = 8
 
 /**
  * The inline content that draws each code block of [state] in a box that scrolls sideways, for
@@ -66,20 +69,33 @@ internal fun rememberScrollingCodeBlocks(
     maxWidth: Int,
 ): Map<String, InlineTextContent> {
     val density = LocalDensity.current
-    val textMeasurer = rememberTextMeasurer()
     val blocks = state.renderedCodeBlocks
+    // Room for every block, so a change in one of them does not measure the others again.
+    val textMeasurer = rememberTextMeasurer(cacheSize = maxOf(blocks.size, MinMeasurerCacheSize))
     val baseStyle = state.config.codeBlockBaseStyle()
-    return remember(blocks, style, baseStyle, maxWidth, density) {
-        scrollingCodeBlocks(blocks, style.toCodeStyle(baseStyle), maxWidth, density, textMeasurer)
+    val annotatedString = state.annotatedString
+    val highlights = state.highlights
+    val codeTexts = remember(annotatedString, blocks, highlights, baseStyle) {
+        blocks.codeTexts(annotatedString, highlights, baseStyle)
+    }
+    // Keyed on the code, so text that changes around the blocks does not measure them again.
+    return remember(blocks, codeTexts, style, baseStyle, maxWidth, density) {
+        scrollingCodeBlocks(blocks, codeTexts, style.toCodeStyle(baseStyle), maxWidth, density, textMeasurer)
     }
 }
 
-private fun TextStyle.toCodeStyle(baseStyle: SpanStyle): TextStyle =
-    merge(baseStyle).copy(textDirection = TextDirection.Ltr)
+/** This style with [baseStyle] over it. A relative font size is relative to the size of this style. */
+private fun TextStyle.toCodeStyle(baseStyle: SpanStyle): TextStyle {
+    val merged = merge(baseStyle).copy(textDirection = TextDirection.Ltr)
+    if (!baseStyle.fontSize.isEm) return merged
+    val textSize = resolveDefaults(this, LayoutDirection.Ltr).fontSize
+    return merged.copy(fontSize = textSize * baseStyle.fontSize.value)
+}
 
 /** See [rememberScrollingCodeBlocks]. */
 private fun scrollingCodeBlocks(
     blocks: List<RenderedCodeBlock>,
+    codeTexts: List<AnnotatedString>,
     codeStyle: TextStyle,
     maxWidth: Int,
     density: Density,
@@ -87,7 +103,7 @@ private fun scrollingCodeBlocks(
 ): Map<String, InlineTextContent> = buildMap {
     blocks.forEachIndexed { index, block ->
         if (block.range.collapsed) return@forEachIndexed
-        val code = block.codeText()
+        val code = codeTexts[index]
         val codeSize = textMeasurer.measure(code, codeStyle, softWrap = false, density = density).size
         with(density) {
             val horizontal = CodeBlock.Inset.toDp()
@@ -191,10 +207,17 @@ internal class ScrollingCodeBlocksMeasurePolicy(
 
     private fun IntrinsicMeasureScope.measureText(maxWidth: Int): IntSize {
         val blocks = state.renderedCodeBlocks
-        val text = state.annotatedString.withCodeBlockPlaceholders(blocks).withHighlights(state.highlights)
-        val codeStyle = style.toCodeStyle(state.config.codeBlockBaseStyle())
+        val text = state.annotatedString.withHighlights(state.highlights).withCodeBlockPlaceholders(blocks)
+        val baseStyle = state.config.codeBlockBaseStyle()
         val content = inlineContent + state.inlineContentMap +
-            scrollingCodeBlocks(blocks, codeStyle, maxWidth, this, textMeasurer)
+            scrollingCodeBlocks(
+                blocks = blocks,
+                codeTexts = blocks.codeTexts(state.annotatedString, state.highlights, baseStyle),
+                codeStyle = style.toCodeStyle(baseStyle),
+                maxWidth = maxWidth,
+                density = this,
+                textMeasurer = textMeasurer,
+            )
         return textMeasurer.measure(
             text = text,
             style = style,

@@ -97,8 +97,7 @@ RichText(
 
 `BasicRichText` and the Material and Material3 `RichText` all take `codeBlockOverflow`. With
 `CodeBlockOverflow.Scroll` each block is a single line of the text layout, which is what
-`onTextLayout` and `maxLines` see, and the composable no longer answers intrinsic size queries
-(it measures its width before it lays the blocks out). The editors always wrap.
+`onTextLayout` and `maxLines` see. The editors always wrap.
 
 ### Copy button
 

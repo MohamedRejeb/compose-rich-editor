@@ -13,7 +13,7 @@ Add the snapshots repository to your list of repositories in `build.gradle.kts`:
 ```kotlin
 allprojects {
     repositories {
-        maven("https://s01.oss.sonatype.org/content/repositories/snapshots")
+        maven("https://central.sonatype.com/repository/maven-snapshots/")
     }
 }
 ```
@@ -23,7 +23,7 @@ Or to your dependency resolution management in `settings.gradle.kts`:
 ```kotlin
 dependencyResolutionManagement {
     repositories {
-        maven("https://s01.oss.sonatype.org/content/repositories/snapshots")
+        maven("https://central.sonatype.com/repository/maven-snapshots/")
     }
 }
 ```
@@ -31,10 +31,10 @@ dependencyResolutionManagement {
 Use the snapshot version:
 
 ```kotlin
-implementation("com.mohamedrejeb.richeditor:richeditor-compose:1.2.0-SNAPSHOT")
+implementation("com.mohamedrejeb.richeditor:richeditor-compose:1.4.0-SNAPSHOT")
 ```
 
-⚠️ **Warning**: Snapshots are deployed for each new commit on `main` that passes CI. They can potentially contain breaking changes or may be unstable. Use at your own risk.
+⚠️ **Warning**: Snapshots are deployed from `main` once the full tests pass. Merges close together can share one snapshot, and documentation-only changes do not publish one. They can potentially contain breaking changes or may be unstable. Use at your own risk.
 
 ### How do I customize the appearance of links?
 
@@ -69,6 +69,14 @@ CompositionLocalProvider(LocalUriHandler provides myUriHandler) {
 ### Why is the `visualTransformation` parameter on the decoration box composables deprecated?
 
 `RichTextEditorDecorationBox` and `OutlinedRichTextEditorDecorationBox` (in `RichTextEditorDefaults`) have overloads that accept a `visualTransformation` parameter. Those overloads are deprecated: the editor renders its styled output through an `OutputTransformation` it installs on the text field itself, so the parameter is no longer applied and has no effect. Switch to the overload without `visualTransformation`.
+
+### Can I set an `AnnotatedString` or a `VisualTransformation` on the editor?
+
+You can load an `AnnotatedString` with [`setAnnotatedString`](rich_text_state.md#loading-an-annotatedstring), which converts it to the editor's document. You cannot assign `richTextState.annotatedString`: it is a read-only view of how that document renders.
+
+You cannot set a `VisualTransformation`. The editor is built on the state based `BasicTextField`, which has no `VisualTransformation`.
+
+To style ranges of the text for display only, for example the matches of a find-in-text feature, use [`richTextState.highlights`](highlights.md).
 
 ### How do I react to changes? There is no `onValueChange`
 

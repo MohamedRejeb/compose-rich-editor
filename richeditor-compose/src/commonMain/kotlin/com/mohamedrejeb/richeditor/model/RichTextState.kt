@@ -46,6 +46,9 @@ import com.mohamedrejeb.richeditor.model.trigger.Trigger
 import com.mohamedrejeb.richeditor.model.trigger.TriggerQuery
 import com.mohamedrejeb.richeditor.model.trigger.detectActiveTrigger
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
+import com.mohamedrejeb.richeditor.paragraph.asCodeLinesOf
+import com.mohamedrejeb.richeditor.paragraph.baseSpanStyle
+import com.mohamedrejeb.richeditor.paragraph.codeBlockEdgeStyle
 import com.mohamedrejeb.richeditor.paragraph.type.*
 import com.mohamedrejeb.richeditor.platform.currentPlatform
 import com.mohamedrejeb.richeditor.paragraph.type.ParagraphType.Companion.startText
@@ -373,10 +376,53 @@ public class RichTextState internal constructor(
     public var annotatedString: AnnotatedString by mutableStateOf(AnnotatedString(text = ""))
         private set
 
+    private val codeBlockTokenCache = CodeBlockTokenCache()
+
+    /** The code blocks as located in [annotatedString], with their token styles. Not part of the document. */
+    internal var renderedCodeBlocks: List<RenderedCodeBlock> by mutableStateOf(emptyList())
+        private set
+
+    private fun updateRenderedCodeBlocks() {
+        renderedCodeBlocks = renderCodeBlocks(
+            richParagraphList,
+            annotatedString,
+            config.codeBlockColors,
+            codeBlockTokenCache,
+            config.codeBlockTokenizer,
+        )
+    }
+
+    private var highlightsState: List<RichTextHighlight> by mutableStateOf(emptyList())
+
+    /**
+     * Styles drawn over ranges of the text without being part of the document, for example the
+     * matches of a find-in-text feature. The editor and the read-only rich text both render
+     * them, on top of the text's own styles, and a later highlight wins over an earlier one
+     * where they overlap.
+     *
+     * Highlights are presentation only: they are not exported by [toHtml], [toMarkdown],
+     * [toText] or [toRichTextDocument], not copied to the clipboard, not recorded in the undo
+     * [history], not reflected in [currentSpanStyle], and not kept by [copy] or the [Saver].
+     *
+     * Ranges are offsets in the current text of [annotatedString], where paragraphs are
+     * separated by one character and list markers are part of the text. They do not follow
+     * edits: assign a new list when the text changes. A range reaching past the end of the
+     * text is clamped, and one that lies outside it is not drawn.
+     *
+     * Assign a new list to change the highlights and an empty list to clear them.
+     */
+    @ExperimentalRichTextApi
+    public var highlights: List<RichTextHighlight>
+        get() = highlightsState
+        set(value) {
+            highlightsState = value.toList()
+        }
+
     /**
      * Must stay the same instance for the lifetime of the state: BTF2 keys its transformed
      * state on it, and a new instance restarts the input session. Style-only changes reach
-     * BTF2 through the transformation's read of [annotatedString], which is snapshot state.
+     * BTF2 through the transformation's read of [annotatedString] and [highlights], which are
+     * snapshot state.
      */
     internal val outputTransformation: OutputTransformation =
         OutputTransformation { this@RichTextState.applyRichTextStyles(this) }
@@ -452,11 +498,14 @@ public class RichTextState internal constructor(
         lastHandledSelection = newSelection
 
         // The paragraph-edge and pointer-line corrections for gesture selections (#730, #731).
-        val adjusted =
-            if (fromGestureObserver)
-                adjustGestureSelection(newSelection, previousSelection)
-            else
-                newSelection
+        val adjusted = snapToAtomicSpans(
+            range =
+                if (fromGestureObserver)
+                    adjustGestureSelection(newSelection, previousSelection)
+                else
+                    newSelection,
+            previous = previousSelection,
+        )
         if (adjusted != newSelection) {
             lastHandledSelection = adjusted
             setTextFieldStateFromValue(text = textFieldState.text.toString(), selection = adjusted)
@@ -1095,6 +1144,24 @@ public class RichTextState internal constructor(
     public var canDecreaseListLevel: Boolean by mutableStateOf(false)
         private set
 
+    /**
+     * The style type the ordered list at the selection carries, or null when the selection
+     * is not in an ordered list, the list follows [RichTextConfig.orderedListStyleType], or
+     * the selected items carry different style types.
+     */
+    @ExperimentalRichTextApi
+    public var currentOrderedListStyleType: OrderedListStyleType? by mutableStateOf(null)
+        private set
+
+    /**
+     * The style type the unordered list at the selection carries, or null when the selection
+     * is not in an unordered list, the list follows [RichTextConfig.unorderedListStyleType],
+     * or the selected items carry different style types.
+     */
+    @ExperimentalRichTextApi
+    public var currentUnorderedListStyleType: UnorderedListStyleType? by mutableStateOf(null)
+        private set
+
     public val config: RichTextConfig = RichTextConfig(
         updateText = {
             // Config changes can alter paragraph prefix widths (e.g. switching
@@ -1539,18 +1606,21 @@ public class RichTextState internal constructor(
     public fun setHeadingStyle(headingStyle: HeadingStyle) {
         if (headingStyle != HeadingStyle.Normal && RichTextFeature.Heading !in config.features) return
         recordHistory(CommitTrigger.Formatting) {
-            val paragraphs = getRichParagraphListByTextRange(selection)
-            if (paragraphs.isEmpty()) return@recordHistory
-
-            val changed = paragraphs.filter { it.headingStyle != headingStyle }
-            changed.forEach { it.applyHeadingStyle(headingStyle) }
-            // After every level is set, so two selected lines that end up alike stay linked.
-            changed.forEach { cutLineBreakLinksAcrossHeadingLevels(it) }
-
-            updateAnnotatedString()
-            updateCurrentSpanStyle()
-            updateCurrentParagraphStyle()
+            setHeadingStyle(headingStyle, getRichParagraphListByTextRange(selection))
         }
+    }
+
+    internal fun setHeadingStyle(headingStyle: HeadingStyle, paragraphs: List<RichParagraph>) {
+        if (paragraphs.isEmpty()) return
+
+        val changed = paragraphs.filter { it.headingStyle != headingStyle }
+        changed.forEach { it.applyHeadingStyle(headingStyle) }
+        // After every level is set, so two selected lines that end up alike stay linked.
+        changed.forEach { cutLineBreakLinksAcrossHeadingLevels(it) }
+
+        updateAnnotatedString()
+        updateCurrentSpanStyle()
+        updateCurrentParagraphStyle()
     }
 
     /**
@@ -2011,6 +2081,48 @@ public class RichTextState internal constructor(
     }
 
     /**
+     * Sets the style type of the ordered lists at the selection, or returns them to
+     * [RichTextConfig.orderedListStyleType] when [styleType] is null.
+     *
+     * The style applies to every item of each list a selected item belongs to (the items at
+     * its level up to the previous and next shallower or non-list paragraph), the way a
+     * `list-style-type` applies to an `<ol>`. It is part of the content: `toHtml` writes it
+     * and `setHtml` reads it back when [styleType] is one of the predefined types.
+     * Changing the config afterwards does not affect a list with a style type of its own.
+     */
+    @ExperimentalRichTextApi
+    public fun setOrderedListStyleType(styleType: OrderedListStyleType?) {
+        if (RichTextFeature.OrderedList !in config.features)
+            return
+
+        setListStyleType(
+            paragraphs = getListsAtSelection { it is OrderedList },
+            newType = { (it as OrderedList).copy(styleTypeOverride = styleType) },
+        )
+    }
+
+    /**
+     * Sets the style type of the unordered lists at the selection, or returns them to
+     * [RichTextConfig.unorderedListStyleType] when [styleType] is null.
+     *
+     * The style applies to every item of each list a selected item belongs to (the items at
+     * its level up to the previous and next shallower or non-list paragraph), the way a
+     * `list-style-type` applies to a `<ul>`. It is part of the content: `toHtml` writes it
+     * and `setHtml` reads it back when [styleType] is one of the predefined types.
+     * Changing the config afterwards does not affect a list with a style type of its own.
+     */
+    @ExperimentalRichTextApi
+    public fun setUnorderedListStyleType(styleType: UnorderedListStyleType?) {
+        if (RichTextFeature.UnorderedList !in config.features)
+            return
+
+        setListStyleType(
+            paragraphs = getListsAtSelection { it is UnorderedList },
+            newType = { (it as UnorderedList).copy(styleTypeOverride = styleType) },
+        )
+    }
+
+    /**
      * Increase the level of the current selected lists.
      *
      * If the current selection is not a list, this method does nothing.
@@ -2263,6 +2375,102 @@ public class RichTextState internal constructor(
         return getLinkRichSpan(richSpan)
     }
 
+    /**
+     * The items of every list a selected paragraph of a kind accepted by [isListKind]
+     * belongs to, in document order: the items at the paragraph's level, over deeper
+     * items, up to the previous and next paragraph that is shallower, not a list, or a
+     * list of another kind.
+     */
+    private fun getListsAtSelection(isListKind: (ParagraphType) -> Boolean): List<RichParagraph> {
+        val result = mutableSetOf<RichParagraph>()
+
+        getRichParagraphListByTextRange(selection).fastForEach { paragraph ->
+            val type = paragraph.type
+            if (type !is ConfigurableListLevel || !isListKind(type) || paragraph in result)
+                return@fastForEach
+            val index = richParagraphList.indexOf(paragraph)
+            if (index == -1)
+                return@fastForEach
+
+            collectListItems(index downTo 0, type.level, isListKind, result)
+            collectListItems(index..richParagraphList.lastIndex, type.level, isListKind, result)
+        }
+
+        return richParagraphList.filter { it in result }
+    }
+
+    private fun collectListItems(
+        indices: IntProgression,
+        level: Int,
+        isListKind: (ParagraphType) -> Boolean,
+        into: MutableSet<RichParagraph>,
+    ) {
+        for (i in indices) {
+            val type = richParagraphList[i].type
+            if (type !is ConfigurableListLevel || type.level < level)
+                break
+            if (type.level > level)
+                continue
+            if (!isListKind(type))
+                break
+            into.add(richParagraphList[i])
+        }
+    }
+
+    /**
+     * Replaces the type of each of [paragraphs] with [newType] as one undo step, keeping the
+     * selection on the same characters when the markers change width.
+     */
+    private fun setListStyleType(
+        paragraphs: List<RichParagraph>,
+        newType: (ParagraphType) -> ParagraphType,
+    ) {
+        if (paragraphs.isEmpty())
+            return
+
+        recordHistory(CommitTrigger.Structural) {
+            val selection = textFieldValue.selection
+            var selectionStart = selection.start
+            var selectionEnd = selection.end
+
+            paragraphs.fastForEach { paragraph ->
+                val oldType = paragraph.type
+                val type = newType(oldType)
+                val contentStart = oldType.startRichSpan.textRange.min + oldType.startText.length
+                val delta = type.startText.length - oldType.startText.length
+
+                selectionStart += markerChangeShift(selection.start, contentStart, delta)
+                selectionEnd += markerChangeShift(selection.end, contentStart, delta)
+                paragraph.type = type
+            }
+
+            updateRichParagraphList(newSelection = TextRange(selectionStart, selectionEnd))
+        }
+    }
+
+    /**
+     * How far [index] moves when the marker ending at [contentStart] grows by [delta]: an
+     * index after the marker moves with it, one inside a shrinking marker stays before the content.
+     */
+    private fun markerChangeShift(index: Int, contentStart: Int, delta: Int): Int =
+        if (index >= contentStart) delta
+        else minOf(0, contentStart + delta - index)
+
+    /**
+     * The list item the paragraph at [paragraphIndex] would join at [level]: the nearest
+     * item above it at that level, with no shallower or non-list paragraph in between.
+     */
+    private fun getListItemAbove(paragraphIndex: Int, level: Int): ParagraphType? {
+        for (i in paragraphIndex - 1 downTo 0) {
+            val type = richParagraphList[i].type
+            if (type !is ConfigurableListLevel || type.level < level)
+                return null
+            if (type.level == level)
+                return type
+        }
+        return null
+    }
+
     private fun addUnorderedList(paragraph: RichParagraph) {
         val paragraphType = paragraph.type
         if (paragraphType is UnorderedList)
@@ -2282,6 +2490,7 @@ public class RichTextState internal constructor(
         val newType = UnorderedList(
             config = config,
             initialLevel = listLevel,
+            styleTypeOverride = (getListItemAbove(index, listLevel) as? UnorderedList)?.styleTypeOverride,
         )
 
         val newTextFieldValue = adjustOrderedListsNumbers(
@@ -2332,8 +2541,12 @@ public class RichTextState internal constructor(
             if (prevParagraphType is ConfigurableListLevel && prevParagraphType.level < listLevel)
                 break
 
-            if (prevParagraphType is ConfigurableListLevel && prevParagraphType !is OrderedList)
+            // A bullet nested deeper belongs to the item above it; one of this level ends the
+            // numbered run, as it does for every renumbering pass and every export.
+            if (prevParagraphType is ConfigurableListLevel && prevParagraphType !is OrderedList) {
+                if (prevParagraphType.level == listLevel) break
                 continue
+            }
 
             if (prevParagraphType !is OrderedList)
                 break
@@ -2350,6 +2563,7 @@ public class RichTextState internal constructor(
             number = orderedListNumber,
             config = config,
             initialLevel = listLevel,
+            styleTypeOverride = (getListItemAbove(index, listLevel) as? OrderedList)?.styleTypeOverride,
         )
 
         val newTextFieldValue = adjustOrderedListsNumbers(
@@ -2566,10 +2780,13 @@ public class RichTextState internal constructor(
         val paragraphFirstChildStartIndex =
             (firstNonEmptyChildIndex ?: selection.min).coerceAtLeast(0)
 
+        // Renumbering an ordered item is not a change of its kind, so its <br> lines stay with it
+        val isRenumber = paragraph.type is OrderedList && newType is OrderedList
+
         paragraph.type = newType
 
         // A paragraph change means this and its trailing <br> continuations are independent now
-        clearLineBreakContinuations(paragraph)
+        if (isRenumber) paragraph.isFromLineBreak = false else clearLineBreakContinuations(paragraph)
 
         // If the paragraph type start text length didn't change, we don't need to update the text field value
         if (paragraphOldStartTextLength == newType.startText.length)
@@ -2699,7 +2916,10 @@ public class RichTextState internal constructor(
             }
         }
 
-        if (changesText) noteImeEdit(caret = textFieldValue.selection.min)
+        if (changesText) {
+            applyTypingShortcuts(inserted = delta.newText)
+            noteImeEdit(caret = textFieldValue.selection.min)
+        }
     }
 
     /**
@@ -2778,6 +2998,12 @@ public class RichTextState internal constructor(
      */
     internal class ReplacedSelectionStyles(
         val insertedRange: TextRange,
+        /**
+         * The text length the replacement alone leads to. Another length after the edit means it
+         * also rewrote text around it (a list prefix dropped, a list left), so [insertedRange]
+         * no longer names the inserted text.
+         */
+        val expectedTextLength: Int,
         val spanStyle: SpanStyle,
         val richSpanStyle: RichSpanStyle,
         /**
@@ -2858,6 +3084,7 @@ public class RichTextState internal constructor(
         val selectionStartSpan = getRichSpanByTextIndex(selMin, true) ?: return null
         return ReplacedSelectionStyles(
             insertedRange = TextRange(selMin, selMin + insertedLength),
+            expectedTextLength = textFieldValue.text.length - replacedRange.length + insertedLength,
             spanStyle = selectionStartSpan.fullSpanStyle,
             richSpanStyle = selectionStartSpan.fullStyle,
             separatorParagraph =
@@ -2873,6 +3100,7 @@ public class RichTextState internal constructor(
      */
     @OptIn(ExperimentalRichTextApi::class)
     internal fun applyReplacedSelectionStyles(replaced: ReplacedSelectionStyles) {
+        if (textFieldValue.text.length != replaced.expectedTextLength) return
         val range = replaced.insertedRange
         val insertedSpan = getRichSpanByTextIndex(range.min, true) ?: return
         val separatorParagraph = replaced.separatorParagraph
@@ -2968,7 +3196,7 @@ public class RichTextState internal constructor(
         require(originalRange.min in 0..textLength && originalRange.max in 0..textLength) {
             "applyChange: range $originalRange out of bounds for text of length $textLength"
         }
-        val normalizedRange = TextRange(originalRange.min, originalRange.max)
+        val normalizedRange = snapToAtomicSpans(TextRange(originalRange.min, originalRange.max))
         // The IME startText echo is only absorbed until the user actually types; an edit
         // that inserts something disarms it, before the removal half can read it.
         if (newText.isNotEmpty()) justInsertedListParagraph = false
@@ -3066,7 +3294,7 @@ public class RichTextState internal constructor(
         return false
     }
 
-    private fun paragraphLength(paragraph: RichParagraph): Int {
+    internal fun paragraphLength(paragraph: RichParagraph): Int {
         fun spanLength(span: RichSpan): Int =
             span.text.length + span.children.sumOf { spanLength(it) }
         return paragraph.type.startRichSpan.text.length +
@@ -3178,8 +3406,26 @@ public class RichTextState internal constructor(
         }
 
         return richParagraphList.any { paragraph ->
-            paragraph.children.any { spanHasBackground(it) }
+            config.headingSpanStyleFor(paragraph.headingStyle)?.background?.isSpecified == true ||
+                    paragraph.children.any { spanHasBackground(it) }
         }
+    }
+
+    /**
+     * The paragraph style [richParagraph] renders with. A heading restyled by
+     * [RichTextConfig.headingTextStyles] takes the paragraph part of that style underneath
+     * its own, so an alignment set on the heading itself still wins.
+     */
+    private fun renderedParagraphStyle(richParagraph: RichParagraph, index: Int): ParagraphStyle {
+        val headingTextStyle = config.headingTextStyleFor(richParagraph.headingStyle)
+        val paragraphStyle =
+            if (headingTextStyle == null)
+                richParagraph.paragraphStyle
+            else
+                headingTextStyle.toParagraphStyle().merge(richParagraph.paragraphStyle)
+        return paragraphStyle
+            .merge(richParagraph.type.getStyle(config))
+            .merge(richParagraphList.codeBlockEdgeStyle(index))
     }
 
     private inner class HistoryHostImpl : RichTextHistoryHost {
@@ -3355,11 +3601,18 @@ public class RichTextState internal constructor(
      * @see [annotatedString]
      */
     internal fun updateAnnotatedString(newTextFieldValue: TextFieldValue = textFieldValue) {
+        // The span tree is the source of truth: a text of another length would be sliced out of
+        // bounds below, or cut the paragraphs behind it off (#861).
+        val treeTextLength = richParagraphList.sumOf { paragraphLength(it) } +
+            if (singleParagraphMode) 0 else richParagraphList.lastIndex.coerceAtLeast(0)
+        val sourceText =
+            if (newTextFieldValue.text.length == treeTextLength) newTextFieldValue.text
+            else computeTextFromTree()
         val newText =
             if (singleParagraphMode)
-                newTextFieldValue.text
+                sourceText
             else
-                newTextFieldValue.text.replace('\n', ' ')
+                sourceText.replace('\n', ' ')
 
         val newStyledRichSpanList = mutableListOf<RichSpan>()
 
@@ -3379,15 +3632,22 @@ public class RichTextState internal constructor(
                     return@fastForEachIndexed
                 }
 
-                withStyle(richParagraph.paragraphStyle.merge(richParagraph.type.getStyle(config))) {
-                    withStyle(richParagraph.getListMarkerSpanStyle(config.listMarkerStyleBehavior, config.listMarkerStyle)) {
+                val headingSpanStyle = config.headingSpanStyleFor(richParagraph.headingStyle)
+                withStyle(renderedParagraphStyle(richParagraph, i)) {
+                    withStyle(
+                        richParagraph.getListMarkerSpanStyle(
+                            config.listMarkerStyleBehavior,
+                            config.listMarkerStyle,
+                            headingSpanStyle,
+                        )
+                    ) {
                         append(richParagraph.type.startText)
                     }
                     val richParagraphStartTextLength = richParagraph.type.startText.length
                     richParagraph.type.startRichSpan.textRange =
                         TextRange(index, index + richParagraphStartTextLength)
                     index += richParagraphStartTextLength
-                    withStyle(RichSpanStyle.DefaultSpanStyle) {
+                    withStyle(headingSpanStyle ?: richParagraph.baseSpanStyle(config)) {
                         index = append(
                             state = this@RichTextState,
                             richSpanList = richParagraph.children,
@@ -3430,6 +3690,7 @@ public class RichTextState internal constructor(
         )
         setTextFieldStateFromValue(text = annotatedString.text, selection = clampedSelection)
         styledRichSpanList.addAll(newStyledRichSpanList)
+        updateRenderedCodeBlocks()
     }
 
     /**
@@ -3845,7 +4106,30 @@ public class RichTextState internal constructor(
                 }
 
             minParagraphFirstRichSpan.spanStyle = currentAppliedSpanStyle
-            minParagraphFirstRichSpan.richSpanStyle = currentAppliedRichSpanStyle
+            // An atomic span that was removed whole must not come back as an empty one
+            minParagraphFirstRichSpan.richSpanStyle =
+                currentAppliedRichSpanStyle.takeUnless { it.isAtomic } ?: RichSpanStyle.Default
+        }
+
+        // A code block emptied at the very top has no Backspace left that could leave it.
+        val firstParagraph = richParagraphList.firstOrNull()
+        if (
+            firstParagraph != null &&
+            firstParagraph === minRichSpan.paragraph &&
+            firstParagraph.type is CodeBlock &&
+            firstParagraph.isEmpty() &&
+            (richParagraphList.getOrNull(1)?.type as? CodeBlock)?.isBlockStart != false
+        ) {
+            firstParagraph.type = DefaultParagraph()
+        }
+
+        // A removal across a paragraph break or into a marker can strand the items nested below.
+        // Before the renumbering, which rebuilds the ordered markers for the new levels.
+        if (minParagraphIndex != maxParagraphIndex || minRemoveIndex < minParagraphFirstChildMinIndex) {
+            closeListLevelGapsBelow(
+                anchorIndex = richParagraphList.indexOf(minRichSpan.paragraph)
+                    .takeIf { it != -1 } ?: (minParagraphIndex - 1),
+            )
         }
 
         checkOrderedListsNumbers(
@@ -3966,15 +4250,18 @@ public class RichTextState internal constructor(
             return
 
         val features = config.features
+        val listItemAbove = getListItemAbove(richParagraphList.indexOf(richSpan.paragraph), level = 1)
         val newType =
             if ((richSpan.text == "- " || richSpan.text == "* ") && RichTextFeature.UnorderedList in features) {
                 UnorderedList(
                     config = config,
+                    styleTypeOverride = (listItemAbove as? UnorderedList)?.styleTypeOverride,
                 )
             } else if (RichTextFeature.OrderedList in features) {
                 OrderedList(
                     number = orderedListTriggerNumber(richSpan.text) ?: return,
                     config = config,
+                    styleTypeOverride = (listItemAbove as? OrderedList)?.styleTypeOverride,
                 )
             } else {
                 return
@@ -4021,8 +4308,10 @@ public class RichTextState internal constructor(
             val currentParagraph = richParagraphList[i]
             val currentParagraphType = currentParagraph.type
 
-            if (currentParagraphType !is ConfigurableListLevel)
+            if (currentParagraphType !is ConfigurableListLevel) {
+                if (isLineBreakLine(currentParagraph)) continue
                 break
+            }
 
             levelNumberMap.keys.toList().fastForEach { level ->
                 if (level > currentParagraphType.level)
@@ -4064,12 +4353,34 @@ public class RichTextState internal constructor(
                     startTextWidth = currentParagraphType.startTextWidth,
                     initialLevel = currentParagraphType.level,
                     startFrom = restartNumber ?: 1,
+                    styleTypeOverride = currentParagraphType.styleTypeOverride,
                 ),
                 textFieldValue = newTextFieldValue,
             )
         }
 
         return newTextFieldValue
+    }
+
+    /**
+     * Closes the level gaps under the list item at [anchorIndex]: each item nested below it ends
+     * at most one level deeper than the item before it, and items that shared a level still do.
+     */
+    private fun closeListLevelGapsBelow(anchorIndex: Int) {
+        val anchorLevel =
+            (richParagraphList.getOrNull(anchorIndex)?.type as? ConfigurableListLevel)?.level ?: return
+        // Old level to new level of the items still open, outermost first.
+        val open = mutableListOf(anchorLevel to anchorLevel)
+
+        for (i in anchorIndex + 1..richParagraphList.lastIndex) {
+            val type = richParagraphList[i].type
+            if (type !is ConfigurableListLevel || type.level <= anchorLevel) break
+
+            while (open.last().first > type.level) open.removeAt(open.lastIndex)
+            if (open.last().first < type.level) open.add(type.level to open.last().second + 1)
+
+            type.level = open.last().second
+        }
     }
 
     private fun checkOrderedListsNumbers(
@@ -4085,8 +4396,13 @@ public class RichTextState internal constructor(
             var maxSeedableLevel = Int.MAX_VALUE
             var seedIndex = startParagraphIndex
             while (seedIndex >= 0) {
-                val seedType = richParagraphList.getOrNull(seedIndex)?.type ?: break
-                if (seedType !is ConfigurableListLevel) break
+                val seedParagraph = richParagraphList.getOrNull(seedIndex) ?: break
+                val seedType = seedParagraph.type
+                if (seedType !is ConfigurableListLevel) {
+                    if (!isLineBreakLine(seedParagraph)) break
+                    seedIndex--
+                    continue
+                }
                 if (seedType.level <= maxSeedableLevel) {
                     if (
                         seedType is OrderedList &&
@@ -4115,7 +4431,7 @@ public class RichTextState internal constructor(
                 levelNumberMap.keys.retainAll { level ->
                     level <= currentParagraphType.level
                 }
-            } else {
+            } else if (!isLineBreakLine(currentParagraph)) {
                 // Clear the map if the current paragraph is not a list
                 levelNumberMap.clear()
             }
@@ -4141,6 +4457,7 @@ public class RichTextState internal constructor(
                         startTextWidth = currentParagraphType.startTextWidth,
                         initialLevel = currentParagraphType.level,
                         startFrom = if (previousNumber == null) currentParagraphType.startFrom else restartNumber ?: 1,
+                        styleTypeOverride = currentParagraphType.styleTypeOverride,
                     ),
                     textFieldValue = tempTextFieldValue,
                 )
@@ -4224,10 +4541,24 @@ public class RichTextState internal constructor(
                     richSpan.paragraph.isEmpty() &&
                     richSpan.paragraph.type is ConfigurableListLevel
                 ) {
+                    // No paragraph is added, so the newline leaves the text as well: left in, the
+                    // scan meets it again behind the dropped prefix and splits the paragraph below.
+                    tempTextFieldValue = tempTextFieldValue.copy(
+                        text = tempTextFieldValue.text.removeRange(index, index + 1),
+                        selection = TextRange(tempTextFieldValue.selection.min - 1),
+                    )
+
                     // Exit list by removing list formatting
                     tempTextFieldValue = updateParagraphType(
                         paragraph = richSpan.paragraph,
                         newType = DefaultParagraph(),
+                        textFieldValue = tempTextFieldValue,
+                    )
+
+                    // Numbered items below are a list of their own now
+                    tempTextFieldValue = adjustOrderedListsNumbers(
+                        startParagraphIndex = paragraphIndex + 1,
+                        startNumber = 1,
                         textFieldValue = tempTextFieldValue,
                     )
                     newParagraphFirstRichSpan.spanStyle = SpanStyle()
@@ -5208,6 +5539,10 @@ public class RichTextState internal constructor(
             next.isFromLineBreak = false
     }
 
+    /** A `<br>` line the HTML encoder writes inside the block above it: in a list item it is part of the item. */
+    private fun isLineBreakLine(paragraph: RichParagraph): Boolean =
+        paragraph.isFromLineBreak && paragraph.type !is ConfigurableListLevel && paragraph.isNotEmpty()
+
     /**
      * Clears [RichParagraph.isFromLineBreak] on the given paragraph and all
      * consecutive trailing paragraphs that have `isFromLineBreak = true`.
@@ -5245,6 +5580,8 @@ public class RichTextState internal constructor(
             isList = isUnorderedList || isOrderedList
             canIncreaseListLevel = richParagraph?.let { canIncreaseListLevel(listOf(it)) } == true
             canDecreaseListLevel = richParagraph?.let { canDecreaseListLevel(listOf(it)) } == true
+            currentOrderedListStyleType = (richParagraph?.type as? OrderedList)?.styleTypeOverride
+            currentUnorderedListStyleType = (richParagraph?.type as? UnorderedList)?.styleTypeOverride
         } else {
             val richParagraphList = getRichParagraphListByTextRange(selection)
 
@@ -5260,6 +5597,12 @@ public class RichTextState internal constructor(
             isList = richParagraphList.all { it.type is UnorderedList || it.type is OrderedList }
             canIncreaseListLevel = canIncreaseListLevel(richParagraphList)
             canDecreaseListLevel = canDecreaseListLevel(richParagraphList)
+            currentOrderedListStyleType =
+                if (isOrderedList) richParagraphList.map { (it.type as OrderedList).styleTypeOverride }.distinct().singleOrNull()
+                else null
+            currentUnorderedListStyleType =
+                if (isUnorderedList) richParagraphList.map { (it.type as UnorderedList).styleTypeOverride }.distinct().singleOrNull()
+                else null
         }
     }
 
@@ -5326,7 +5669,11 @@ public class RichTextState internal constructor(
                     paragraphType is ConfigurableStartTextWidth &&
                     paragraphType.startText.isNotEmpty() &&
                     paragraphType.startRichSpan.textRange.min >= 0 &&
-                    paragraphType.startRichSpan.textRange.max <= offsetLimit
+                    paragraphType.startRichSpan.textRange.max <= offsetLimit &&
+                    // A prefix whose end wrapped to the next line has no width to read here,
+                    // and feeding the bogus distance back into the indent never settles.
+                    textLayoutResult.getLineForOffset(paragraphType.startRichSpan.textRange.min) ==
+                    textLayoutResult.getLineForOffset(paragraphType.startRichSpan.textRange.max)
                 ) {
                     val start =
                         textLayoutResult.getHorizontalPosition(
@@ -5376,6 +5723,50 @@ public class RichTextState internal constructor(
                 }
             }
         }
+    }
+
+    /**
+     * Measures the prefix of every list paragraph that has no width yet, so a state that has
+     * never been laid out renders its first frame with the final `TextIndent`. The layout pass
+     * in [adjustRichParagraphLayout] still has the last word on the width.
+     */
+    internal fun measureStartTextWidths(
+        textMeasurer: TextMeasurer,
+        style: TextStyle,
+        density: Density,
+    ) {
+        val widths = mutableMapOf<Pair<String, SpanStyle>, TextUnit>()
+        var isParagraphUpdated = false
+
+        richParagraphList.fastForEach { paragraph ->
+            val type = paragraph.type
+            if (type !is ConfigurableStartTextWidth || type.startText.isEmpty() || type.startTextWidth != 0.sp)
+                return@fastForEach
+
+            val markerStyle = paragraph.getListMarkerSpanStyle(
+                config.listMarkerStyleBehavior,
+                config.listMarkerStyle,
+                config.headingSpanStyleFor(paragraph.headingStyle),
+            )
+            type.startTextWidth = widths.getOrPut(type.startText to markerStyle) {
+                // The prefix ends with a space, which a line does not count when it is last:
+                // measure up to a character placed after it instead.
+                val layout = textMeasurer.measure(
+                    text = AnnotatedString(type.startText + StartTextWidthSentinel, markerStyle),
+                    style = style,
+                    softWrap = false,
+                )
+                with(density) {
+                    layout.getHorizontalPosition(type.startText.length, usePrimaryDirection = true)
+                        .absoluteValue
+                        .toSp()
+                }
+            }
+            isParagraphUpdated = true
+        }
+
+        if (isParagraphUpdated)
+            updateTextFieldValue(textFieldValue)
     }
 
     /**
@@ -5448,6 +5839,35 @@ public class RichTextState internal constructor(
         treatSelectionChangesAsGesture ||
                 selectionGesturePressed ||
                 selectionGestureLastActivity?.let { it.elapsedNow() < SelectionGestureGrace } == true
+
+    /** The atomic span [offset] is strictly inside of, as a text range. */
+    private fun atomicRangeAround(offset: Int): TextRange? =
+        styledRichSpanList.firstNotNullOfOrNull { span ->
+            span.fullTextRange.takeIf { span.richSpanStyle.isAtomic && it.min < offset && offset < it.max }
+        }
+
+    /**
+     * Moves each edge of [range] out of the atomic span it is strictly inside of. A range grows to
+     * cover the span and a caret takes the nearer edge. An edge that stepped in from [previous]
+     * (a key press, a move of one character) goes on to the far edge instead, so the caret can
+     * cross the span and a selection can shrink across it.
+     */
+    internal fun snapToAtomicSpans(range: TextRange, previous: TextRange? = null): TextRange {
+        fun snap(offset: Int, from: Int?, outwardToStart: Boolean): Int {
+            val atomic = atomicRangeAround(offset) ?: return offset
+            val toStart = when {
+                from != null && from != offset && (isWithinPhysicalKeyWindow() || (offset - from).absoluteValue == 1) ->
+                    offset < from
+                range.collapsed -> offset - atomic.min < atomic.max - offset
+                else -> outwardToStart
+            }
+            return if (toStart) atomic.min else atomic.max
+        }
+
+        val start = snap(range.start, previous?.start, outwardToStart = range.start <= range.end)
+        if (range.collapsed) return TextRange(start)
+        return TextRange(start, snap(range.end, previous?.end, outwardToStart = range.end < range.start))
+    }
 
     /**
      * Corrects the moving edge of a drag selection: it may not extend below the
@@ -5755,9 +6175,18 @@ public class RichTextState internal constructor(
         richTextState.config.preserveStyleOnEmptyLine = config.preserveStyleOnEmptyLine
         richTextState.config.exitListOnEmptyItem = config.exitListOnEmptyItem
         richTextState.config.listTypingShortcutsEnabled = config.listTypingShortcutsEnabled
+        richTextState.config.autoLinkEnabled = config.autoLinkEnabled
+        richTextState.config.headingTypingShortcutsEnabled = config.headingTypingShortcutsEnabled
+        richTextState.config.inlineTypingShortcutsEnabled = config.inlineTypingShortcutsEnabled
         richTextState.config.listMarkerStyle = config.listMarkerStyle
+        richTextState.config.headingTextStyles = config.headingTextStyles
         richTextState.config.preserveSelectionOnFocusLoss = config.preserveSelectionOnFocusLoss
         richTextState.config.features = config.features
+        richTextState.config.codeBlockBackgroundColor = config.codeBlockBackgroundColor
+        richTextState.config.codeBlockShape = config.codeBlockShape
+        richTextState.config.codeBlockTextStyle = config.codeBlockTextStyle
+        richTextState.config.codeBlockColors = config.codeBlockColors
+        richTextState.config.codeBlockTokenizer = config.codeBlockTokenizer
 
         return richTextState
     }
@@ -5950,8 +6379,6 @@ public class RichTextState internal constructor(
                 p.children.add(RichSpan(paragraph = p))
         }
 
-        val firstNewParagraph = newParagraphs.first()
-
         val richSpan = getRichSpanByTextIndex(
             textIndex = position - 1,
             ignoreCustomFiltering = true,
@@ -5960,6 +6387,11 @@ public class RichTextState internal constructor(
 
         val targetParagraph = richSpan.paragraph
         val paragraphIndex = richParagraphList.indexOf(targetParagraph)
+
+        // Whatever lands inside a code block becomes plain lines of that block.
+        val targetCodeBlock = targetParagraph.type as? CodeBlock
+        val newParagraphs = if (targetCodeBlock == null) newParagraphs else newParagraphs.asCodeLinesOf(targetCodeBlock)
+        val firstNewParagraph = newParagraphs.first()
 
         val sliceIndex = max(position, richSpan.textRange.min)
 
@@ -5970,7 +6402,16 @@ public class RichTextState internal constructor(
             removeSliceIndex = false,
         )
 
-        if (targetParagraphFirstHalf.isEmpty() && firstNewParagraph.isNotEmpty()) {
+        // One line of code pasted in front of text joins it, as it does in the middle of text.
+        val joinsFollowingText = newParagraphs.size == 1 &&
+            firstNewParagraph.type is CodeBlock && targetParagraphSecondHalf.isNotEmpty()
+
+        if (
+            targetCodeBlock == null &&
+            !joinsFollowingText &&
+            targetParagraphFirstHalf.isEmpty() &&
+            (firstNewParagraph.isNotEmpty() || firstNewParagraph.type is CodeBlock)
+        ) {
             targetParagraphFirstHalf.paragraphStyle = firstNewParagraph.paragraphStyle
             targetParagraphFirstHalf.type = firstNewParagraph.type
         }
@@ -5990,22 +6431,40 @@ public class RichTextState internal constructor(
 
             val lastNewParagraph = newParagraphs.last()
 
+            // A code block pasted into ordinary text stays whole: the text is split around it
+            // and never joins its first or last line.
+            val keepsFirstWhole = targetCodeBlock == null &&
+                firstNewParagraph.type is CodeBlock && firstNewParagraph.type != targetParagraphFirstHalf.type
+            val keepsLastWhole = targetCodeBlock == null &&
+                lastNewParagraph.type is CodeBlock && targetParagraphSecondHalf.isNotEmpty()
+            val firstIndex = if (keepsFirstWhole) paragraphIndex + 1 else paragraphIndex
+
             // Before position + First pasted paragraph
-            firstNewParagraph.updateChildrenParagraph(targetParagraphFirstHalf)
-            targetParagraphFirstHalf.children.addAll(firstNewParagraph.children)
-            targetParagraphFirstHalf.removeEmptyChildren()
+            if (keepsFirstWhole) {
+                richParagraphList.add(firstIndex, firstNewParagraph)
+            } else {
+                firstNewParagraph.updateChildrenParagraph(targetParagraphFirstHalf)
+                targetParagraphFirstHalf.children.addAll(firstNewParagraph.children)
+                targetParagraphFirstHalf.removeEmptyChildren()
+            }
 
             // Pasted paragraphs between first and last
             if (newParagraphs.size >= 3) {
                 val middleParagraphs = newParagraphs.subList(1, newParagraphs.size - 1)
-                richParagraphList.addAll(paragraphIndex + 1, middleParagraphs)
+                richParagraphList.addAll(firstIndex + 1, middleParagraphs)
             }
 
             // Last pasted paragraph + After position
-            targetParagraphSecondHalf.updateChildrenParagraph(lastNewParagraph)
-            lastNewParagraph.children.addAll(targetParagraphSecondHalf.children)
-            lastNewParagraph.removeEmptyChildren()
-            richParagraphList.add(paragraphIndex + newParagraphs.size - 1, lastNewParagraph)
+            val lastIndex = firstIndex + newParagraphs.size - 1
+            if (keepsLastWhole) {
+                richParagraphList.add(lastIndex, lastNewParagraph)
+                richParagraphList.add(lastIndex + 1, targetParagraphSecondHalf)
+            } else {
+                targetParagraphSecondHalf.updateChildrenParagraph(lastNewParagraph)
+                lastNewParagraph.children.addAll(targetParagraphSecondHalf.children)
+                lastNewParagraph.removeEmptyChildren()
+                richParagraphList.add(lastIndex, lastNewParagraph)
+            }
         }
 
         // Update the state
@@ -6062,9 +6521,14 @@ public class RichTextState internal constructor(
         annotatedString = buildAnnotatedString {
             var index = 0
             richParagraphList.fastForEachIndexed { i, richParagraph ->
-                withStyle(richParagraph.paragraphStyle.merge(richParagraph.type.getStyle(config))) {
+                val headingSpanStyle = config.headingSpanStyleFor(richParagraph.headingStyle)
+                withStyle(renderedParagraphStyle(richParagraph, i)) {
                     withStyle(
-                        richParagraph.getListMarkerSpanStyle(config.listMarkerStyleBehavior, config.listMarkerStyle)
+                        richParagraph.getListMarkerSpanStyle(
+                            config.listMarkerStyleBehavior,
+                            config.listMarkerStyle,
+                            headingSpanStyle,
+                        )
                     ) {
                         append(richParagraph.type.startText)
                     }
@@ -6073,7 +6537,7 @@ public class RichTextState internal constructor(
                     richParagraph.type.startRichSpan.textRange =
                         TextRange(index, index + richParagraphStartTextLength)
                     index += richParagraphStartTextLength
-                    withStyle(RichSpanStyle.DefaultSpanStyle) {
+                    withStyle(headingSpanStyle ?: richParagraph.baseSpanStyle(config)) {
                         index = append(
                             state = this@RichTextState,
                             richSpanList = richParagraph.children,
@@ -6116,6 +6580,7 @@ public class RichTextState internal constructor(
         styledRichSpanList.clear()
         setTextFieldStateFromValue(text = annotatedString.text, selection = selection)
         styledRichSpanList.addAll(newStyledRichSpanList)
+        updateRenderedCodeBlocks()
 
         // Clear un-applied styles
         toAddSpanStyle = SpanStyle()
@@ -6155,7 +6620,7 @@ public class RichTextState internal constructor(
                     if (level > type.level)
                         levelNumberMap.remove(level)
                 }
-            } else {
+            } else if (!isLineBreakLine(richParagraph)) {
                 // Clear the map if the current paragraph is not a list
                 levelNumberMap.clear()
             }
@@ -6188,6 +6653,7 @@ public class RichTextState internal constructor(
                         startTextWidth = type.startTextWidth,
                         initialLevel = type.level,
                         startFrom = preservedStartFrom,
+                        styleTypeOverride = type.styleTypeOverride,
                     ),
                     textFieldValue = tempTextFieldValue,
                 )
@@ -6423,6 +6889,49 @@ public class RichTextState internal constructor(
         updateRichParagraphList(
             RichTextDocumentDecoder.decode(document.restrictedTo(config.features)),
             newSelection = selection ?: TextRange(Int.MAX_VALUE),
+        )
+        return this
+    }
+
+    /**
+     * Replaces the editor content with [annotatedString]. Undo history is cleared and the
+     * selection moves to the end, matching [setText].
+     *
+     * A line break (`\n`, `\r\n` or `\r`) starts a new paragraph, as in [setText]. A
+     * `ParagraphStyle` range also starts and ends a paragraph, as it does when Compose lays the
+     * string out. The string is read as follows:
+     * - `SpanStyle` ranges become span styles. Where ranges overlap, a later range wins over an
+     *   earlier one property by property, and text decorations combine.
+     * - `ParagraphStyle` ranges become the paragraph style of the paragraphs they cover.
+     * - A `Bullet` (`withBulletList`, `addBullet`) makes the paragraph that starts where its
+     *   range starts an unordered list item, the paragraph Compose draws the bullet on.
+     *   Consecutive items nest by their text indent: an item indented further than the one
+     *   before it is one level deeper, so nested `withBulletList` calls become nested levels,
+     *   and an item without a text indent is at the first level. The indent itself and the
+     *   bullet's shape, size and brush are dropped: the item is indented and its marker drawn
+     *   from [RichTextConfig], like every list item. A bullet that does not start a paragraph
+     *   is dropped.
+     * - `LinkAnnotation.Url` and the deprecated `UrlAnnotation` become links. A link's
+     *   `TextLinkStyles` are dropped: links are drawn with [RichTextConfig.linkColor] and
+     *   [RichTextConfig.linkTextDecoration].
+     * - `LinkAnnotation.Clickable` (it has no URL), string annotations (inline content
+     *   included), `TtsAnnotation` and any other annotation are dropped. Their text is kept.
+     *
+     * Formatting outside [RichTextConfig.features] is removed and its text kept: without
+     * [RichTextFeature.UnorderedList] a bulleted paragraph loads as a plain paragraph.
+     *
+     * This is not the inverse of [RichTextState.annotatedString]: that one is the rendered
+     * text, where paragraphs are joined by a space, list markers are characters and links,
+     * code spans and headings are plain styling.
+     *
+     * @param annotatedString The [AnnotatedString] to load.
+     */
+    @ExperimentalRichTextApi
+    public fun setAnnotatedString(annotatedString: AnnotatedString): RichTextState {
+        history.onProgrammaticReplace()
+        updateRichParagraphList(
+            admit(annotatedString.toRichParagraphs()),
+            newSelection = TextRange(Int.MAX_VALUE),
         )
         return this
     }

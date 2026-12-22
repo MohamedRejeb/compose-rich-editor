@@ -40,7 +40,7 @@ class RichTextDocumentCodecDecodeTest {
     @Test
     fun `newer version is rejected`() {
         assertFailsWith<UnsupportedRichTextJsonVersionException> {
-            codecDecode("""{"v":2,"blocks":[]}""")
+            codecDecode("""{"v":3,"blocks":[]}""")
         }
     }
 

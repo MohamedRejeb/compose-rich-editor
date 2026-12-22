@@ -2,6 +2,7 @@ package com.mohamedrejeb.richeditor.parser.html
 
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.ksoup.entities.KsoupEntities
 import com.mohamedrejeb.ksoup.html.parser.KsoupHtmlHandler
@@ -9,7 +10,12 @@ import com.mohamedrejeb.ksoup.html.parser.KsoupHtmlParser
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.*
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
+import com.mohamedrejeb.richeditor.paragraph.codeBlockGroups
+import com.mohamedrejeb.richeditor.paragraph.codeBlockOf
+import com.mohamedrejeb.richeditor.paragraph.plainText
+import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
 import com.mohamedrejeb.richeditor.paragraph.type.DefaultParagraph
+import com.mohamedrejeb.richeditor.paragraph.type.ListStyleTypeKeywords
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
 import com.mohamedrejeb.richeditor.paragraph.type.ParagraphType
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedList
@@ -21,6 +27,7 @@ import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.fastForEachIndexed
 import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import com.mohamedrejeb.richeditor.utils.diff
+import kotlin.math.roundToInt
 
 internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
@@ -47,6 +54,10 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         // paragraphs on close. See #779.
         val explicitParagraphOpens = mutableListOf<Boolean>()
         var currentRichSpan: RichSpan? = null
+        // Positions in openedTags, counted from 1, of the tags without a span of their own: those
+        // past MaxSpanDepth, and after a <br> those that add no formatting. Closing one must not
+        // leave the span that is open.
+        val tagsWithoutSpan = ArrayDeque<Int>()
         var currentListLevel = 0
         // Tracks the next item number per list nesting level for ordered lists.
         // Key = list level (1-based), Value = next number to assign.
@@ -54,10 +65,21 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         // Tracks the explicit start value per list level (from <ol start="N">).
         // Only set when start != 1. Used to propagate startFrom to the first OrderedList item.
         val orderedListStartValues = mutableMapOf<Int, Int>()
+        // The `list-style-type` keyword of the open list per level, from <ol>/<ul style>.
+        val listStyleKeywords = mutableMapOf<Int, String>()
+        // Text of the <pre> being read, or null outside one. Code is collected whole and turned
+        // into code block paragraphs when the element closes.
+        var preText: StringBuilder? = null
+        var preLanguage: String? = null
 
         val handler = KsoupHtmlHandler
             .Builder()
             .onText {
+                preText?.let { buffer ->
+                    buffer.append(KsoupEntities.decodeHtml(it))
+                    return@onText
+                }
+
                 // In html text inside ul/ol tags is skipped
                 val lastOpenedTag = openedTags.lastOrNull()?.first
                 if (lastOpenedTag == "ul" || lastOpenedTag == "ol") return@onText
@@ -113,6 +135,24 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 if (name == "p" || name in HeadingStyle.headingTags)
                     explicitParagraphOpens.add(!isImplied)
 
+                val openPre = preText
+                if (openPre != null) {
+                    if (name == BrElement) openPre.append('\n')
+                    if (name == CodeSpanTagName && preLanguage == null) {
+                        preLanguage = attributes["class"]
+                            ?.split(' ')
+                            ?.firstOrNull { it.startsWith(CodeLanguageClassPrefix) }
+                            ?.removePrefix(CodeLanguageClassPrefix)
+                            ?.ifEmpty { null }
+                    }
+                    return@onOpenTag
+                }
+                if (name == PreTagName) {
+                    preText = StringBuilder()
+                    preLanguage = null
+                    return@onOpenTag
+                }
+
                 if (name in skippedHtmlElements) {
                     return@onOpenTag
                 }
@@ -134,6 +174,9 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                             orderedListStartValues[currentListLevel] = startAttr
                         }
                     }
+                    attributes["style"]
+                        ?.let { CssEncoder.parseCssStyle(it)[ListStyleTypeCssProperty] }
+                        ?.let { listStyleKeywords[currentListLevel] = it }
                     return@onOpenTag
                 }
 
@@ -157,6 +200,9 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                     }
                 }
 
+                // Browsers and Google Docs put the list style on the <li> as well as on the list
+                val listStyleKeyword = cssStyleMap[ListStyleTypeCssProperty] ?: listStyleKeywords[currentListLevel]
+
                 // For <li> tags inside <ul> or <ol> tags - reuse blank current paragraph
                 val isFirstLiInBlankParagraph =
                     lastOpenedTag != null &&
@@ -168,7 +214,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                     isCurrentRichParagraphBlank
 
                 if (isFirstLiInBlankParagraph) {
-                    val paragraphType = encodeHtmlElementToRichParagraphType(lastOpenedTag!!, currentListLevel, orderedListCounters, orderedListStartValues)
+                    val paragraphType = encodeHtmlElementToRichParagraphType(lastOpenedTag!!, currentListLevel, orderedListCounters, orderedListStartValues, listStyleKeyword)
                     currentRichParagraph.type = paragraphType
 
                     val cssParagraphStyle = CssEncoder.parseCssStyleMapToParagraphStyle(cssStyleMap, attributes)
@@ -193,7 +239,10 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                         if (isFirstLiInBlankParagraph)
                             currentRichParagraph.type
                         else if (name == "li" && lastOpenedTag != null)
-                            encodeHtmlElementToRichParagraphType(lastOpenedTag, currentListLevel, orderedListCounters, orderedListStartValues)
+                            encodeHtmlElementToRichParagraphType(lastOpenedTag, currentListLevel, orderedListCounters, orderedListStartValues, listStyleKeyword)
+                        // The block that opens an item's content (<li><p>x</p></li>) is the item itself.
+                        else if (name !in HeadingStyle.headingTags && newRichParagraph.type is ConfigurableListLevel)
+                            newRichParagraph.type
                         else
                             DefaultParagraph()
 
@@ -240,6 +289,13 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                     }
                 } else if (name != BrElement) {
                     val richSpanStyle = encodeHtmlElementToRichSpanStyle(name, attributes, registry)
+
+                    // An image is content, not formatting, and nothing nests in it.
+                    val isTooDeep = (currentRichSpan?.depth() ?: 0) >= MaxSpanDepth
+                    if (isTooDeep && richSpanStyle !is RichSpanStyle.Image) {
+                        tagsWithoutSpan.addLast(openedTags.size)
+                        return@onOpenTag
+                    }
 
                     val currentRichParagraph = richParagraphList.last()
                     val newRichSpan = RichSpan(paragraph = currentRichParagraph)
@@ -288,12 +344,23 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                     if (currentRichSpan != null && openedTags.isNotEmpty()) {
                         currentRichSpan = null
 
-                        openedTags.forEach { (name, attributes) ->
+                        tagsWithoutSpan.clear()
+
+                        var spanDepth = 0
+                        openedTags.forEachIndexed { index, (name, attributes) ->
                             val cssStyleMap = attributes["style"]?.let { CssEncoder.parseCssStyle(it) } ?: emptyMap()
                             val cssSpanStyle = CssEncoder.parseCssStyleMapToSpanStyle(cssStyleMap)
                             val tagSpanStyle = htmlElementsSpanStyleEncodeMap[name]
                             val tagWithCssSpanStyle = cssSpanStyle.customMerge(tagSpanStyle)
                             val richSpanStyle = encodeHtmlElementToRichSpanStyle(name, attributes, registry)
+
+                            val hasNoFormatting =
+                                tagWithCssSpanStyle == SpanStyle() && richSpanStyle is RichSpanStyle.Default
+                            if (hasNoFormatting || spanDepth >= MaxSpanDepth) {
+                                tagsWithoutSpan.addLast(index + 1)
+                                return@forEachIndexed
+                            }
+                            spanDepth++
 
                             val newRichSpan = RichSpan(
                                 children = mutableListOf(),
@@ -318,6 +385,8 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 }
             }
             .onCloseTag { name, isImplied ->
+                val hasNoSpan = tagsWithoutSpan.lastOrNull() == openedTags.size
+                if (hasNoSpan) tagsWithoutSpan.removeLast()
                 openedTags.removeLastOrNull()
 
                 val isExplicitParagraphPair =
@@ -325,6 +394,33 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                         (explicitParagraphOpens.removeLastOrNull() == true) && !isImplied
                     else
                         false
+
+                val closingPre = preText
+                if (closingPre != null) {
+                    if (name != PreTagName) return@onCloseTag
+
+                    val last = richParagraphList.lastOrNull()
+                    if (last != null && last.isBlank() && last !in preservedBlankParagraphs && last.type is DefaultParagraph) {
+                        toKeepEmptyParagraphIndexSet.remove(richParagraphList.lastIndex)
+                        richParagraphList.removeAt(richParagraphList.lastIndex)
+                    }
+                    val lines = closingPre.toString()
+                        .replace("\r\n", "\n")
+                        .removePrefix("\n")
+                        .removeSuffix("\n")
+                        .split('\n')
+                    val block = codeBlockOf(preLanguage, lines)
+                    richParagraphList.addAll(block)
+                    // An empty code line is content: keep it through the blank paragraph sweep.
+                    preservedBlankParagraphs.addAll(block)
+                    stringBuilder.append(' ')
+                    richParagraphList.add(RichParagraph())
+                    toKeepEmptyParagraphIndexSet.add(richParagraphList.lastIndex)
+                    currentRichSpan = null
+                    preText = null
+                    preLanguage = null
+                    return@onCloseTag
+                }
 
                 val lastRichParagraph = richParagraphList.lastOrNull()
                 val isCurrentRichParagraphBlank = lastRichParagraph?.isBlank() == true &&
@@ -386,11 +482,12 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                         orderedListCounters.remove(currentListLevel)
                         orderedListStartValues.remove(currentListLevel)
                     }
+                    listStyleKeywords.remove(currentListLevel)
                     currentListLevel = (currentListLevel - 1).coerceAtLeast(0)
                     return@onCloseTag
                 }
 
-                if (name in skippedHtmlElements)
+                if (name in skippedHtmlElements || hasNoSpan)
                     return@onCloseTag
 
                 // Finalize Token labels: the richSpanStyle was created at open-tag time
@@ -472,7 +569,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
         // Open list elements, outermost first. `hasHostItem` records that the list was
         // opened inside a withheld parent <li>, so closing it also closes that item (#736).
-        class OpenList(val tag: String, val hasHostItem: Boolean)
+        class OpenList(val tag: String, val hasHostItem: Boolean, val listStyleKeyword: String?)
 
         val openLists = mutableListOf<OpenList>()
 
@@ -494,7 +591,31 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             }
         }
 
+        val codeGroups = paragraphs.toList().codeBlockGroups()
+
         paragraphs.fastForEachIndexed { index, richParagraph ->
+            val codeBlock = richParagraph.type as? CodeBlock
+            if (codeBlock != null) {
+                val group = codeGroups.first { index in it }
+                if (index == group.first) {
+                    closeListsDownTo(0)
+                    hostItemLevel = 0
+                    builder.append("<$PreTagName><$CodeSpanTagName")
+                    codeBlock.language?.let {
+                        builder.append(" class=\"$CodeLanguageClassPrefix${escapeHtmlAttribute(it)}\"")
+                    }
+                    builder.append(">")
+                    // The reader drops one line end after the opening tag and one before the
+                    // closing tag, so an empty first or last line of several needs one more.
+                    val isSeveralLines = group.first != group.last
+                    if (isSeveralLines && paragraphs[group.first].isEmpty()) builder.append("\n")
+                    builder.append(group.joinToString("\n") { escapeCodeText(paragraphs[it].plainText()) })
+                    if (isSeveralLines && paragraphs[group.last].isEmpty()) builder.append("\n")
+                    builder.append("</$CodeSpanTagName></$PreTagName>")
+                }
+                return@fastForEachIndexed
+            }
+
             val richParagraphType = richParagraph.type
             val isParagraphEmpty = richParagraph.isEmpty()
             val paragraphGroupTagName = decodeHtmlElementFromRichParagraph(richParagraph)
@@ -579,19 +700,18 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                     val hasHost = inheritedHost
                         ?: (hostItemLevel > 0 && openLists.size == hostItemLevel)
                     inheritedHost = null
-                    val openingLevel = openLists.size + 1
-                    if (
-                        paragraphGroupTagName == "ol" &&
-                        richParagraphType is OrderedList &&
-                        richParagraphType.startFrom > 1 &&
-                        openingLevel == paragraphLevel
-                    ) {
-                        builder.append("<ol start=\"${richParagraphType.startFrom}\">")
+                    val opensParagraphList = openLists.size + 1 == paragraphLevel
+                    val listStyleKeyword =
+                        if (opensParagraphList) ListStyleTypeKeywords.keywordOf(richParagraphType) else null
+                    builder.append("<$paragraphGroupTagName")
+                    if (opensParagraphList && richParagraphType is OrderedList && richParagraphType.startFrom > 1) {
+                        builder.append(" start=\"${richParagraphType.startFrom}\"")
                         startWrittenOnList = true
-                    } else {
-                        builder.append("<$paragraphGroupTagName>")
                     }
-                    openLists.add(OpenList(paragraphGroupTagName, hasHost))
+                    if (listStyleKeyword != null)
+                        builder.append(" style=\"$ListStyleTypeCssProperty: $listStyleKeyword;\"")
+                    builder.append(">")
+                    openLists.add(OpenList(paragraphGroupTagName, hasHost, listStyleKeyword))
                 }
                 hostItemLevel = 0
             } else {
@@ -612,7 +732,15 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 else
                     richParagraph.paragraphStyle.diff(headingStyle.defaultParagraphStyle)
 
-            val paragraphCssMap = CssDecoder.decodeParagraphStyleToCssStyleMap(effectiveParagraphStyle)
+            val paragraphStyleCssMap = CssDecoder.decodeParagraphStyleToCssStyleMap(effectiveParagraphStyle)
+            // An item whose style type differs from its list's carries it on the <li>
+            val itemListStyleKeyword = ListStyleTypeKeywords.keywordOf(richParagraphType)
+                ?.takeIf { isParagraphList && it != openLists.lastOrNull()?.listStyleKeyword }
+            val paragraphCssMap =
+                if (itemListStyleKeyword != null)
+                    paragraphStyleCssMap + (ListStyleTypeCssProperty to itemListStyleKeyword)
+                else
+                    paragraphStyleCssMap
             val paragraphCss = CssDecoder.decodeCssStyleMap(paragraphCssMap)
 
             // Append paragraph opening tag
@@ -792,8 +920,8 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             "img" ->
                 RichSpanStyle.Image(
                     model = attributes["src"].orEmpty(),
-                    width = (attributes["width"]?.toIntOrNull() ?: 0).sp,
-                    height = (attributes["height"]?.toIntOrNull() ?: 0).sp,
+                    width = parseImageDimension(attributes["width"]).sp,
+                    height = parseImageDimension(attributes["height"]).sp,
                     contentDescription = attributes["alt"] ?: ""
                 )
 
@@ -818,6 +946,24 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             else ->
                 RichSpanStyle.Default
         }
+
+    /**
+     * The value of an `<img>` size attribute, or 0 when it is missing or not a pixel size, which
+     * leaves the size to the loaded image. Versions up to 1.3 wrote sizes such as `600.0`.
+     */
+    private fun parseImageDimension(value: String?): Float {
+        val number = value?.trim()?.removeSuffix("px")?.trimEnd().orEmpty()
+        val size = number.toIntOrNull()?.toFloat()
+            ?: number.takeIf { DecimalNumberRegex.matches(it) }?.toFloatOrNull()
+        return size?.takeIf { it.isFinite() && it >= 0f } ?: 0f
+    }
+
+    /**
+     * An image size as an `<img>` attribute, which HTML defines as a whole number of pixels.
+     * Null for a size that is not known, so a browser uses the size of the image itself.
+     */
+    private fun imageDimensionAttribute(size: TextUnit): String? =
+        size.value.takeIf { it.isFinite() && it > 0f }?.roundToInt()?.coerceAtLeast(1)?.toString()
 
     /**
      * Resolves a custom span through [registry]. HTML import is lenient by design (foreign
@@ -859,11 +1005,12 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
             is RichSpanStyle.Image ->
                 if (richSpanStyle.model is String)
-                    "img" to mapOf(
-                        "src" to richSpanStyle.model,
-                        "width" to richSpanStyle.width.value.toString(),
-                        "height" to richSpanStyle.height.value.toString(),
-                    )
+                    "img" to buildMap {
+                        put("src", richSpanStyle.model)
+                        imageDimensionAttribute(richSpanStyle.width)?.let { put("width", it) }
+                        imageDimensionAttribute(richSpanStyle.height)?.let { put("height", it) }
+                        richSpanStyle.contentDescription?.takeIf { it.isNotEmpty() }?.let { put("alt", it) }
+                    }
                 else
                     "span" to emptyMap()
 
@@ -898,9 +1045,13 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         listLevel: Int,
         orderedListCounters: MutableMap<Int, Int>,
         orderedListStartValues: MutableMap<Int, Int>,
+        listStyleKeyword: String?,
     ): ParagraphType {
         return when (tagName) {
-            "ul" -> UnorderedList(initialLevel = listLevel)
+            "ul" -> UnorderedList(
+                initialLevel = listLevel,
+                styleTypeOverride = ListStyleTypeKeywords.unorderedFromKeyword(listStyleKeyword),
+            )
             "ol" -> {
                 val number = orderedListCounters[listLevel] ?: 1
                 orderedListCounters[listLevel] = number + 1
@@ -910,6 +1061,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                     number = number,
                     initialLevel = listLevel,
                     startFrom = startFrom,
+                    styleTypeOverride = ListStyleTypeKeywords.orderedFromKeyword(listStyleKeyword),
                 )
             }
             else -> DefaultParagraph()
@@ -944,6 +1096,12 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             " " + "&#32;".repeat(match.value.length - 1)
         }
     }
+
+    /** Escape code for `<pre>`, where spaces are kept as they are and must not become entities. */
+    private fun escapeCodeText(text: String): String =
+        text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+    private val DecimalNumberRegex = Regex("[0-9]+\\.[0-9]+")
 
     private val SpaceRunRegex = Regex(" {2,}")
 
@@ -1046,3 +1204,5 @@ internal val htmlElementsSpanStyleDecodeMap = mapOf(
 
 internal const val CodeSpanTagName = "code"
 internal const val OldCodeSpanTagName = "code-span"
+internal const val PreTagName = "pre"
+internal const val CodeLanguageClassPrefix = "language-"

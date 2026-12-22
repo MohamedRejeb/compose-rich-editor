@@ -11,7 +11,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.mohamedrejeb.richeditor.sample.common.claude.ClaudeDemoScreen
-import com.mohamedrejeb.richeditor.sample.common.examples.RealExamplesScreen
+import com.mohamedrejeb.richeditor.sample.common.codeblocks.CodeBlocksSampleScreen
 import com.mohamedrejeb.richeditor.sample.common.expandable.ExpandableTextSampleScreen
 import com.mohamedrejeb.richeditor.sample.common.github.GitHubDemoScreen
 import com.mohamedrejeb.richeditor.sample.common.headings.HeadingsSampleScreen
@@ -28,23 +28,25 @@ import com.mohamedrejeb.richeditor.sample.common.richeditor.RichEditorScreen
 import com.mohamedrejeb.richeditor.sample.common.slack.SlackDemoScreen
 import com.mohamedrejeb.richeditor.sample.common.undoredo.UndoRedoSampleScreen
 
-private const val HOME_ROUTE = "home"
-private const val RICH_EDITOR_ROUTE = "richEditor"
-private const val HTML_EDITOR_ROUTE = "htmlEditor"
-private const val MARKDOWN_EDITOR_ROUTE = "markdownEditor"
-private const val SLACK_ROUTE = "slack"
-private const val MENTIONS_ROUTE = "mentions"
-private const val UNDO_REDO_ROUTE = "undoRedo"
-private const val LISTS_CONFIG_ROUTE = "listsConfig"
-private const val REAL_EXAMPLES_ROUTE = "realExamples"
-private const val LINKS_ROUTE = "links"
-private const val IMAGES_ROUTE = "images"
-private const val GITHUB_ROUTE = "github"
-private const val NOTION_ROUTE = "notion"
-private const val HEADINGS_ROUTE = "headings"
-private const val CLAUDE_ROUTE = "claude"
-private const val EXPANDABLE_ROUTE = "expandable"
-private const val EDITOR_LAB_ROUTE = "editorLab"
+internal object Route {
+    const val HOME = "home"
+    const val RICH_EDITOR = "richEditor"
+    const val HTML = "htmlEditor"
+    const val MARKDOWN = "markdownEditor"
+    const val SLACK = "slack"
+    const val MENTIONS = "mentions"
+    const val UNDO_REDO = "undoRedo"
+    const val LISTS = "listsConfig"
+    const val LINKS = "links"
+    const val IMAGES = "images"
+    const val GITHUB = "github"
+    const val NOTION = "notion"
+    const val HEADINGS = "headings"
+    const val CLAUDE = "claude"
+    const val EXPANDABLE = "expandable"
+    const val EDITOR_LAB = "editorLab"
+    const val CODE_BLOCKS = "codeBlocks"
+}
 
 @Composable
 fun NavGraph() {
@@ -54,7 +56,7 @@ fun NavGraph() {
 
     NavHost(
         navController = navController,
-        startDestination = HOME_ROUTE,
+        startDestination = Route.HOME,
         modifier = Modifier
             .fillMaxSize()
             .pointerInput(keyboardController) {
@@ -64,123 +66,102 @@ fun NavGraph() {
                 }
             }
     ) {
-        composable(HOME_ROUTE) {
-            HomeScreen(
-                navigateToRichEditor = { navController.navigate(RICH_EDITOR_ROUTE) },
-                navigateToHtmlEditor = { navController.navigate(HTML_EDITOR_ROUTE) },
-                navigateToMarkdownEditor = { navController.navigate(MARKDOWN_EDITOR_ROUTE) },
-                navigateToSlack = { navController.navigate(SLACK_ROUTE) },
-                navigateToMentions = { navController.navigate(MENTIONS_ROUTE) },
-                navigateToUndoRedo = { navController.navigate(UNDO_REDO_ROUTE) },
-                navigateToListsConfig = { navController.navigate(LISTS_CONFIG_ROUTE) },
-                navigateToRealExamples = { navController.navigate(REAL_EXAMPLES_ROUTE) },
-                navigateToLinks = { navController.navigate(LINKS_ROUTE) },
-                navigateToImages = { navController.navigate(IMAGES_ROUTE) },
-                navigateToGithub = { navController.navigate(GITHUB_ROUTE) },
-                navigateToNotion = { navController.navigate(NOTION_ROUTE) },
-                navigateToHeadings = { navController.navigate(HEADINGS_ROUTE) },
-                navigateToClaude = { navController.navigate(CLAUDE_ROUTE) },
-                navigateToExpandable = { navController.navigate(EXPANDABLE_ROUTE) },
-                navigateToEditorLab = { navController.navigate(EDITOR_LAB_ROUTE) },
-            )
+        composable(Route.HOME) {
+            HomeScreen(onOpen = { route -> navController.navigate(route) })
         }
 
-        composable(RICH_EDITOR_ROUTE) {
+        composable(Route.RICH_EDITOR) {
             RichEditorScreen(
                 navigateBack = { navController.popBackStack() }
             )
         }
 
-        composable(HTML_EDITOR_ROUTE) {
+        composable(Route.HTML) {
             HtmlEditorContent(
                 navigateBack = { navController.popBackStack() }
             )
         }
 
-        composable(MARKDOWN_EDITOR_ROUTE) {
+        composable(Route.MARKDOWN) {
             MarkdownEditorContent(
                 navigateBack = { navController.popBackStack() }
             )
         }
 
-        composable(SLACK_ROUTE) {
+        composable(Route.SLACK) {
             SlackDemoScreen(
                 navigateBack = { navController.popBackStack() }
             )
         }
 
-        composable(MENTIONS_ROUTE) {
+        composable(Route.MENTIONS) {
             MentionsSampleScreen(
                 navigateBack = { navController.popBackStack() }
             )
         }
 
-        composable(UNDO_REDO_ROUTE) {
+        composable(Route.UNDO_REDO) {
             UndoRedoSampleScreen(
                 navigateBack = { navController.popBackStack() }
             )
         }
 
-        composable(LISTS_CONFIG_ROUTE) {
+        composable(Route.LISTS) {
             ListsConfigSampleScreen(
                 navigateBack = { navController.popBackStack() }
             )
         }
 
-        composable(REAL_EXAMPLES_ROUTE) {
-            RealExamplesScreen(
-                navigateBack = { navController.popBackStack() },
-                navigateToSlack = { navController.navigate(SLACK_ROUTE) },
-                navigateToGithub = { navController.navigate(GITHUB_ROUTE) },
-                navigateToNotion = { navController.navigate(NOTION_ROUTE) },
-                navigateToClaude = { navController.navigate(CLAUDE_ROUTE) },
-            )
-        }
-
-        composable(CLAUDE_ROUTE) {
+        composable(Route.CLAUDE) {
             ClaudeDemoScreen(
                 navigateBack = { navController.popBackStack() }
             )
         }
 
-        composable(GITHUB_ROUTE) {
+        composable(Route.GITHUB) {
             GitHubDemoScreen(
                 navigateBack = { navController.popBackStack() }
             )
         }
 
-        composable(NOTION_ROUTE) {
+        composable(Route.NOTION) {
             NotionDemoScreen(
                 navigateBack = { navController.popBackStack() }
             )
         }
 
-        composable(LINKS_ROUTE) {
+        composable(Route.LINKS) {
             LinksSampleScreen(
                 navigateBack = { navController.popBackStack() }
             )
         }
 
-        composable(IMAGES_ROUTE) {
+        composable(Route.IMAGES) {
             ImagesSampleScreen(
                 navigateBack = { navController.popBackStack() }
             )
         }
 
-        composable(HEADINGS_ROUTE) {
+        composable(Route.HEADINGS) {
             HeadingsSampleScreen(
                 navigateBack = { navController.popBackStack() }
             )
         }
 
-        composable(EXPANDABLE_ROUTE) {
+        composable(Route.EXPANDABLE) {
             ExpandableTextSampleScreen(
                 navigateBack = { navController.popBackStack() }
             )
         }
 
-        composable(EDITOR_LAB_ROUTE) {
+        composable(Route.EDITOR_LAB) {
             EditorLabScreen(
+                navigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(Route.CODE_BLOCKS) {
+            CodeBlocksSampleScreen(
                 navigateBack = { navController.popBackStack() }
             )
         }

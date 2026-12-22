@@ -28,7 +28,7 @@ The `richeditor-compose-coil3` artifact ships a drop-in `Coil3ImageLoader` that
 uses Coil's `rememberAsyncImagePainter`:
 
 ```kotlin
-implementation("com.mohamedrejeb.richeditor:richeditor-compose-coil3:1.1.0")
+implementation("com.mohamedrejeb.richeditor:richeditor-compose-coil3:1.3.0")
 ```
 
 Provide it via `CompositionLocalProvider`, usually at the root of your editor
@@ -82,6 +82,16 @@ val image = RichSpanStyle.Image(
 
 At least one of `width` / `height` must be specified; both must be finite and
 non-negative.
+
+`addRichSpan(image, textRange)` replaces the text in the range with the image. To add an image
+without replacing text, insert it as HTML:
+
+```kotlin
+state.insertHtml(
+    html = """<img src="https://picsum.photos/id/1015/600/400" width="600" height="400">""",
+    position = state.selection.max,
+)
+```
 
 ## Container-Width Clamping
 
@@ -175,6 +185,12 @@ state.setHtml("""<p><img src="https://.../hero.png" width="600" height="400" alt
 val roundTripped = state.toHtml()
 ```
 
+Sizes are read as pixels (`600`, `600.0` or `600px`) and written as whole pixels. A size that is
+not known yet, and an empty description, are left out of the exported tag.
+
+Before 1.4, `toHtml()` does not write `alt`, and on most targets the sizes it writes
+come back as `0`. With those versions, use [JSON](json_import_export.md) to keep them.
+
 ## Markdown Round-Trip
 
 Standard Markdown image syntax is supported on import and export:
@@ -184,7 +200,8 @@ Standard Markdown image syntax is supported on import and export:
 ```
 
 Markdown has no native width/height syntax, so programmatic sizes are lost in a
-Markdown round-trip. Prefer HTML if you need to preserve explicit dimensions.
+Markdown round-trip. Use [JSON](json_import_export.md), or HTML from 1.4, if you
+need to preserve explicit dimensions.
 
 ## Notes
 
@@ -200,6 +217,6 @@ Markdown round-trip. Prefer HTML if you need to preserve explicit dimensions.
 ## Sample
 
 See the [Images sample][images-sample] for a live demo that exercises the
-container-width clamp with preset and custom images.
+container-width clamp with preset images.
 
 [images-sample]: https://github.com/MohamedRejeb/Compose-Rich-Editor/blob/main/sample/common/src/commonMain/kotlin/com/mohamedrejeb/richeditor/sample/common/images/ImagesSampleScreen.kt

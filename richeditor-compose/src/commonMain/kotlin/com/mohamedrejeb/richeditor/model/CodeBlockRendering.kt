@@ -1,0 +1,186 @@
+package com.mohamedrejeb.richeditor.model
+
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.ParagraphStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.withStyle
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.highlight.CodeBlockColors
+import com.mohamedrejeb.richeditor.highlight.CodeHighlighter
+import com.mohamedrejeb.richeditor.highlight.CodeLanguage
+import com.mohamedrejeb.richeditor.highlight.CodeToken
+import com.mohamedrejeb.richeditor.highlight.CodeTokenizer
+import com.mohamedrejeb.richeditor.paragraph.RichParagraph
+import com.mohamedrejeb.richeditor.paragraph.codeBlockGroups
+import com.mohamedrejeb.richeditor.paragraph.plainText
+import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
+
+/**
+ * A code block as it sits in the rendered text: where it is and the token styles drawn over it.
+ * [lastLineOffset] is an offset on the last line of the block, which [range] cannot give: its
+ * end is the start of whatever follows, and an empty last line has no character of its own.
+ */
+internal data class RenderedCodeBlock(
+    val range: TextRange,
+    val lastLineOffset: Int,
+    val styles: List<AnnotatedString.Range<SpanStyle>>,
+    val code: String,
+    val language: String?,
+)
+
+/**
+ * The first and last line of [block] in this layout, or null when none of it was laid out.
+ * maxLines and overflow stop a layout early, and asking it for a line past that point throws.
+ */
+internal fun TextLayoutResult.linesOf(block: RenderedCodeBlock): IntRange? {
+    val textLength = layoutInput.text.length
+    if (textLength == 0 || lineCount == 0) return null
+    val laidOutEnd = getLineEnd(lineCount - 1)
+    val lastOffset = if (laidOutEnd < textLength) laidOutEnd - 1 else laidOutEnd
+    if (block.range.min > lastOffset) return null
+    return getLineForOffset(block.range.min.coerceIn(0, lastOffset))..
+        getLineForOffset(block.lastLineOffset.coerceIn(0, lastOffset))
+}
+
+/**
+ * The top and bottom of [block] in this layout, or null when none of it was laid out. A block
+ * that scrolls sideways is one placeholder, and its own rect is its extent: the metrics of the
+ * line around a placeholder only cover the font.
+ */
+internal fun TextLayoutResult.verticalBoundsOf(block: RenderedCodeBlock): ClosedFloatingPointRange<Float>? {
+    val placeholder = layoutInput.placeholders.indexOfFirst {
+        it.start == block.range.min && it.end == block.range.max
+    }
+    placeholderRects.getOrNull(placeholder)?.let { return it.top..it.bottom }
+    val lines = linesOf(block) ?: return null
+    return getLineTop(lines.first)..getLineBottom(lines.last)
+}
+
+/**
+ * Tokens of the blocks rendered last, so a rebuild that leaves a block's text alone (typing
+ * elsewhere, a style change) does not tokenize it again.
+ */
+@OptIn(ExperimentalRichTextApi::class)
+internal class CodeBlockTokenCache {
+    private val tokens = HashMap<Pair<String, String?>, List<CodeToken>>()
+    private val used = HashSet<Pair<String, String?>>()
+    private var tokenizer: CodeTokenizer? = null
+
+    fun tokens(code: String, language: String?, tokenizer: CodeTokenizer? = null): List<CodeToken> {
+        if (tokenizer != this.tokenizer) {
+            tokens.clear()
+            this.tokenizer = tokenizer
+        }
+        val key = code to language
+        used += key
+        return tokens.getOrPut(key) {
+            // A token from outside the library is not trusted to lie inside the code.
+            tokenizer?.tokenize(code, language)?.filter { it.start >= 0 && it.start < it.end && it.end <= code.length }
+                ?: language?.let { CodeLanguage.fromName(it) }?.let { CodeHighlighter.tokenize(code, it) }
+                ?: emptyList()
+        }
+    }
+
+    /** Forgets every block that was not asked for since the last call. */
+    fun keepOnlyUsed() {
+        tokens.keys.retainAll(used)
+        used.clear()
+    }
+}
+
+/**
+ * The code blocks of [paragraphs] located in [annotated], which must be the text built from
+ * them: one ParagraphStyle range per paragraph, in order.
+ */
+@OptIn(ExperimentalRichTextApi::class)
+internal fun renderCodeBlocks(
+    paragraphs: List<RichParagraph>,
+    annotated: AnnotatedString,
+    colors: CodeBlockColors,
+    cache: CodeBlockTokenCache,
+    tokenizer: CodeTokenizer? = null,
+): List<RenderedCodeBlock> {
+    val ranges = annotated.paragraphStyles
+    val groups = if (ranges.size == paragraphs.size) paragraphs.codeBlockGroups() else emptyList()
+    val blocks = groups.map { group ->
+        val start = ranges[group.first].start
+        val end = ranges[group.last].end
+        val chars = annotated.text.substring(start, end).toCharArray()
+        // The separator that ends each line but the last is read as the line end it stands for.
+        for (index in group.first until group.last) {
+            val separator = ranges[index].end - 1 - start
+            if (separator in chars.indices && chars[separator] == ' ') chars[separator] = '\n'
+        }
+        val language = (paragraphs[group.first].type as? CodeBlock)?.language
+        val lastLine = ranges[group.last]
+        RenderedCodeBlock(
+            range = TextRange(start, end),
+            lastLineOffset = if (lastLine.start == lastLine.end) lastLine.start else lastLine.end - 1,
+            styles = cache.tokens(chars.concatToString(), language, tokenizer).map { token ->
+                AnnotatedString.Range(colors.styleOf(token.kind), start + token.start, start + token.end)
+            },
+            code = group.joinToString("\n") { paragraphs[it].plainText() },
+            language = language,
+        )
+    }
+    cache.keepOnlyUsed()
+    return blocks
+}
+
+/** The id of the inline content that stands for the code block at [index]. */
+internal fun codeBlockInlineId(index: Int): String = "richeditor-code-block-$index"
+
+/** The code of this block with its token styles, as a text of its own. */
+internal fun RenderedCodeBlock.codeText(): AnnotatedString =
+    AnnotatedString(
+        text = code,
+        spanStyles = styles.mapNotNull { style ->
+            val start = style.start - range.min
+            val end = minOf(style.end - range.min, code.length)
+            if (start in 0 until end) AnnotatedString.Range(style.item, start, end) else null
+        },
+    )
+
+/**
+ * This text with each of [blocks] turned into one paragraph that an inline placeholder stands
+ * for. The characters stay where they are, so offsets in the layout still match the model.
+ */
+internal fun AnnotatedString.withCodeBlockPlaceholders(blocks: List<RenderedCodeBlock>): AnnotatedString {
+    if (blocks.all { it.range.collapsed }) return this
+    val source = this
+    return buildAnnotatedString {
+        var from = 0
+        blocks.forEachIndexed { index, block ->
+            if (block.range.collapsed) return@forEachIndexed
+            // An empty piece still carries the start of the paragraph after it, here the block's
+            // own first line, and a layout rejects a placeholder that touches a second paragraph.
+            if (from < block.range.min) append(source.subSequence(from, block.range.min))
+            withStyle(ParagraphStyle(textDirection = TextDirection.Ltr)) {
+                appendInlineContent(codeBlockInlineId(index), source.text.substring(block.range.min, block.range.max))
+            }
+            from = block.range.max
+        }
+        // An empty last line of a block that ends the text is part of its placeholder.
+        val endsInBlock = blocks.last().let { !it.range.collapsed && it.lastLineOffset == source.length }
+        if (!endsInBlock) append(source.subSequence(from, source.length))
+    }
+}
+
+/** This text with the token styles of [blocks] added after its own styles. */
+internal fun AnnotatedString.withCodeBlockStyles(blocks: List<RenderedCodeBlock>): AnnotatedString {
+    if (blocks.all { it.styles.isEmpty() }) return this
+    return AnnotatedString.Builder(this).apply {
+        blocks.forEach { block ->
+            block.styles.forEach { range ->
+                val start = range.start.coerceIn(0, length)
+                val end = range.end.coerceIn(0, length)
+                if (start < end) addStyle(range.item, start, end)
+            }
+        }
+    }.toAnnotatedString()
+}

@@ -59,7 +59,11 @@ site
 venv/
 
 .junie
-.claude
+# Personal agent files stay local. The shared reviewers, rules and merge steps are tracked.
+**/.claude/*
+!.claude/agents/
+!.claude/rules/
+!.claude/skills/
 
 CLAUDE.md
 AGENTS.md

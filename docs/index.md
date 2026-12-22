@@ -18,6 +18,7 @@ You keep the document in a `RichTextState` and show it in an editor or a read-on
 - **Text and paragraphs**: bold, italic, underline, strikethrough, colours, alignment, [headings](headings.md) H1 to H6, and [numbered and bulleted lists](ordered_unordered_lists.md) with your own markers and indents.
 - **[Code blocks](code_blocks.md)**: syntax highlighting for 16 languages, with colours, shapes and tokenizers you can replace. The read-only `RichText` can also show a copy button and scroll long lines sideways.
 - **[Links](links.md)**: add, edit and remove links. A URL you type or paste becomes a link on its own.
+- **[Images](images.md)**: inline images loaded by an `ImageLoader` you choose, with Coil 3 support in `richeditor-compose-coil3`.
 - **Markdown shortcuts**: `- ` and `1. ` start a list as you type, and you can turn on `# ` for headings and `**bold**` style marks. See [Editor features](features.md).
 - **[Mentions and triggers](mentions_and_triggers.md)**: `@` mentions, `#` tags and `/` commands that become single tokens.
 - **[Highlights](highlights.md)**: draw marks such as search matches over the text without changing the document.

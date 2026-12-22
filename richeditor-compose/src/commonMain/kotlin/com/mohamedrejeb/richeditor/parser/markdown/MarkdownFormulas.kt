@@ -109,14 +109,14 @@ private class FormulaFinder(private val lines: List<String>, private val marker:
 
         val firstLine = line.substring(contentStart + open.length)
         // The parser reads `$$x$$` on one line.
-        if (close in firstLine) return if (open != "$$" && firstLine.endsWithDelimiter(close)) start else -1
+        if (firstLine.delimiterIndex(close) >= 0) return if (open != "$$" && firstLine.endsWithDelimiter(close)) start else -1
 
         val quotes = line.take(contentStart).count { it == '>' }
         var index = start + 1
         while (index < lines.size) {
             val text = lines[index].withoutQuotes(quotes)
             if (text.isNullOrBlank()) break
-            if (close in text) {
+            if (text.delimiterIndex(close) >= 0) {
                 if (text.endsWithDelimiter(close)) return index
                 break
             }
@@ -128,7 +128,18 @@ private class FormulaFinder(private val lines: List<String>, private val marker:
 
     /** Whether the line ends with [delimiter], and has it nowhere else. */
     private fun String.endsWithDelimiter(delimiter: String): Boolean =
-        trimEnd().let { it.endsWith(delimiter) && it.indexOf(delimiter) == it.length - delimiter.length }
+        trimEnd().let { it.endsWith(delimiter) && it.delimiterIndex(delimiter) == it.length - delimiter.length }
+
+    /** Where [delimiter] is first, or -1. The one in `\\]` starts with an escaped backslash. */
+    private fun String.delimiterIndex(delimiter: String): Int {
+        if (delimiter == "$$") return indexOf(delimiter)
+        var index = indexOf('\\')
+        while (index >= 0) {
+            if (startsWith(delimiter, index)) return index
+            index = indexOf('\\', index + 2)
+        }
+        return -1
+    }
 
     private fun takeOutBlock(start: Int, end: Int): String {
         val line = lines[start]

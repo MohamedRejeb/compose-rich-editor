@@ -92,11 +92,19 @@ internal class MarkdownInlineReader(
     private var above = LineEnd.None
     private var hasFormulaLines = false
 
+    private var quoteDepth = 0
+
+    // How many `>` can still come at the start of this line for the quotes around the text.
+    private var quoteMarkersLeft = 0
+
     /**
      * @param depth how many quotes and list items the text is in.
+     * @param quoteDepth how many of them are quotes.
      * @param hasFormulaLines a formula can have a line of its own. A heading and a cell only have formulas in the text.
      */
-    fun read(nodes: List<ASTNode>, depth: Int = 0, hasFormulaLines: Boolean = !isInCell): List<InlineLine> {
+    fun read(nodes: List<ASTNode>, depth: Int = 0, quoteDepth: Int = 0, hasFormulaLines: Boolean = !isInCell): List<InlineLine> {
+        this.quoteDepth = quoteDepth
+        quoteMarkersLeft = 0
         this.hasFormulaLines = hasFormulaLines
         lines.clear()
         open.clear()
@@ -108,7 +116,17 @@ internal class MarkdownInlineReader(
     }
 
     private fun readNodes(nodes: List<ASTNode>, depth: Int) {
+        var end = -1
         nodes.forEachIndexed { index, node ->
+            if (index <= end) return@forEachIndexed
+            // The parser finds no formula in brackets, or next to one or to a marker.
+            if (options.readMath && node.type == GFMTokenTypes.DOLLAR) {
+                end = formulaEnd(nodes, index)
+                if (end > index) {
+                    appendFormula(markdown.substring(node.endOffset, nodes[end].startOffset))
+                    return@forEachIndexed
+                }
+            }
             // `<a@b.c>` is three tokens.
             val isMailBracket = (node.type == MarkdownTokenTypes.LT && nodes.getOrNull(index + 1)?.type == MarkdownTokenTypes.EMAIL_AUTOLINK) ||
                 (node.type == MarkdownTokenTypes.GT && nodes.getOrNull(index - 1)?.type == MarkdownTokenTypes.EMAIL_AUTOLINK)
@@ -117,15 +135,34 @@ internal class MarkdownInlineReader(
         }
     }
 
+    /** Where the formula ends that the dollar sign at [start] opens, or -1. "It costs $5 and $10" has none. */
+    private fun formulaEnd(nodes: List<ASTNode>, start: Int): Int {
+        fun isWordAt(index: Int) = markdown.getOrNull(index)?.isLetterOrDigit() == true
+
+        var end = start + 1
+        while (end < nodes.size && nodes[end].type != GFMTokenTypes.DOLLAR && nodes[end].type != MarkdownTokenTypes.EOL) end++
+        if (end >= nodes.size || nodes[end].type != GFMTokenTypes.DOLLAR) return -1
+        val latex = markdown.substring(nodes[start].endOffset, nodes[end].startOffset)
+        val isFormula = latex.isNotBlank() && !latex.first().isWhitespace() && !latex.last().isWhitespace() && '$' !in latex &&
+            !isWordAt(nodes[start].startOffset - 1) && !isWordAt(nodes[end].endOffset)
+        return if (isFormula) end else -1
+    }
+
     private fun readNode(node: ASTNode, depth: Int, endsLine: Boolean = false) {
         if (depth >= MaxSpanDepth && node.children.isNotEmpty() && node.type !in flatElements) {
             forEachFlatNode(node) { readNode(it, depth) }
             return
         }
+        if (quoteMarkersLeft > 0 && isQuoteMarker(node)) return
         when (node.type) {
-            MarkdownTokenTypes.EOL -> endLine(LineEnd.NewLine)
+            MarkdownTokenTypes.EOL -> {
+                endLine(LineEnd.NewLine)
+                quoteMarkersLeft = quoteDepth
+            }
             // The line end after it breaks the line.
-            MarkdownTokenTypes.HARD_LINE_BREAK, MarkdownTokenTypes.BLOCK_QUOTE -> Unit
+            MarkdownTokenTypes.HARD_LINE_BREAK -> Unit
+            // A cell cannot start a quote, although the parser says so.
+            MarkdownTokenTypes.BLOCK_QUOTE -> if (isInCell) append(">")
             MarkdownTokenTypes.WHITE_SPACE -> append(if (isAtUnderlineEdge(node, markdown)) node.source() else " ")
             MarkdownTokenTypes.HTML_TAG -> readTag(node.source())
             MarkdownElementTypes.STRONG -> readFormatted(node, markers = 2, BoldSpanStyle, depth)
@@ -151,6 +188,20 @@ internal class MarkdownInlineReader(
         }
     }
 
+    /** The parser takes the `>` of a quote in a list item for text when four spaces are in front of it. */
+    private fun isQuoteMarker(node: ASTNode): Boolean {
+        when (node.type) {
+            MarkdownTokenTypes.WHITE_SPACE -> return false
+            MarkdownTokenTypes.BLOCK_QUOTE -> quoteMarkersLeft -= node.source().count { it == '>' }
+            MarkdownTokenTypes.GT -> quoteMarkersLeft--
+            else -> {
+                quoteMarkersLeft = 0
+                return false
+            }
+        }
+        return true
+    }
+
     private fun append(text: String, style: Style = this.style, isMath: Boolean = false) {
         if (text.isEmpty()) return
         val start = this.text.length
@@ -167,9 +218,15 @@ internal class MarkdownInlineReader(
             when {
                 formula == null -> append(unescapeMarkdown(part))
                 formula.isBlock && hasFormulaLines -> addFormula(formula.latex)
-                else -> append(formula.latex.replace('\n', ' '), isMath = true)
+                else -> appendFormula(formula.latex)
             }
         }
+    }
+
+    private fun appendFormula(latex: String) {
+        val text = latex.replace('\n', ' ').trim()
+        // A cell ends at a bar, also in a formula, so it is escaped there.
+        append(if (isInCell) text.replace("\\|", "|") else text, isMath = true)
     }
 
     private fun endLine(end: LineEnd) {
@@ -315,7 +372,7 @@ internal class MarkdownInlineReader(
         if (hasFormulaLines && node.type == GFMElementTypes.BLOCK_MATH && ('\n' in latex || (endsLine && text.isBlank()))) {
             addFormula(latex.trimFormula())
         } else {
-            append(latex.replace('\n', ' ').trim(), isMath = true)
+            appendFormula(latex)
         }
     }
 

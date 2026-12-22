@@ -268,4 +268,59 @@ class MarkdownDocumentReaderTest {
             assertTrue(blocks.all { (it.quote?.depth ?: 0) <= MaxSpanDepth && it.listDepth <= MaxSpanDepth })
         }
     }
+
+    @Test
+    fun `a quote in a list item has no quote marker in its text`() {
+        listOf("- x\n\n  > a\n  > b\n  > > c", "1. x\n\n    > a\n    > b\n    > > c").forEach { markdown ->
+            val blocks = blocks(markdown)
+
+            assertEquals(listOf("x", "a", "b", "c"), blocks.map { it.text }, markdown)
+            assertEquals(listOf(null, 1, 1, 2), blocks.map { it.quote?.depth }, markdown)
+        }
+        assertEquals(listOf("x", "a", "> b"), texts("- x\n\n    > a\n    > \\> b"))
+    }
+
+    @Test
+    fun `a cell can hold only a quote marker`() {
+        val table = (blocks("| > |\n|---|\n| > |").single().type as RichTextBlockType.Table).table
+
+        assertEquals(listOf(">", ">"), (table.header + table.rows.single()).map { it.text })
+    }
+
+    @Test
+    fun `a formula in brackets is a formula`() {
+        val block = blocks("In [\$0$, \$1$) or [\$a$, \$b$], but [$5 and $6]").single()
+
+        assertEquals("In [0, 1) or [a, b], but [$5 and $6]", block.text)
+        assertEquals(4, block.spans.filterIsInstance<RichTextSpanMark.Math>().size)
+        assertEquals(listOf(RichTextSpanMark.Link(0..0, "u"), RichTextSpanMark.Math(0..0)), blocks("[\$x$](u)").single().spans)
+    }
+
+    @Test
+    fun `a formula can touch markers and punctuation`() {
+        val block = blocks("**a**\$x\$**b** (\$y\$) **\$z\$** \"\$w\$\", \$n\$-th").single()
+
+        assertEquals("axb (y) z \"w\", n-th", block.text)
+        assertEquals(5, block.spans.filterIsInstance<RichTextSpanMark.Math>().size)
+    }
+
+    @Test
+    fun `prices are not formulas`() {
+        listOf("\$5-\$10, US\$5/\$6, \$5 (\$6)", "about \$5M–\$6M (or \$7) and [\$8]", "\$5 and \$6").forEach { text ->
+            assertEquals(RichTextBlock(text), blocks(text).single())
+        }
+    }
+
+    @Test
+    fun `a bar in the formula of a cell is not escaped`() {
+        val table = (blocks("| $\\|x\\|$ |\n|---|").single().type as RichTextBlockType.Table).table
+
+        assertEquals("|x|", table.header.single().text)
+    }
+
+    @Test
+    fun `an escaped backslash in front of a bracket ends no formula`() {
+        assertEquals(listOf("[ a", "b \\]"), texts("\\[ a\nb \\\\]"))
+        assertEquals(RichTextBlockType.Math("a \\\\\nb"), blocks("\\[ a \\\\\nb \\]").single().type)
+    }
 }

@@ -144,6 +144,7 @@ private class MarkdownBlockReader(
         val lines = inline.read(
             nodes = nodes,
             depth = context.listDepth + (context.quote?.depth ?: 0),
+            quoteDepth = context.quote?.depth ?: 0,
             hasFormulaLines = headingLevel == 0,
         )
         lines.forEachIndexed { index, line ->

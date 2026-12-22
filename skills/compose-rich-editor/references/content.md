@@ -13,6 +13,7 @@ Rules for these formats:
 
 - `toHtml`, `toMarkdown`, `toText` and `toRichTextDocument` take an optional `TextRange`, for example `state.toHtml(state.selection)`.
 - In Markdown, `__text__` is bold. Underline is written as `<u>text</u>`.
+- Since 1.4.0, `toMarkdown()` escapes text that looks like Markdown: `**a**` typed by the user is exported as `\*\*a\*\*`. To turn typed Markdown into formatting, pass it to `setMarkdown`. Before 1.4.0 it is exported as typed, and `setMarkdown` shows escapes such as `\*` as they are written.
 - HTML import reads inline `style` attributes. It ignores `<style>` blocks and CSS classes.
 - Tables, block quotes and task lists are not supported. Their text is kept without the structure, and the cells of a table row run together.
 - `setJson` throws `MalformedRichTextJsonException` or `UnsupportedRichTextJsonVersionException`. Both are `IllegalArgumentException`. `setHtml` and `setMarkdown` accept most broken markup. Before 1.4, an image with a negative width and height throws `IllegalArgumentException`, and thousands of nested HTML tags overflow the stack. Thousands of nested Markdown quotes overflow it too. For content from other people, limit its length and nesting on your server, and with a version before 1.4 also catch the exception around the call.

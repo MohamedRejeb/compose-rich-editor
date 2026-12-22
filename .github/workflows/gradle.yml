@@ -1,21 +1,23 @@
-# This workflow uses actions that are not certified by GitHub.
-# They are provided by a third-party and are governed by
-# separate terms of service, privacy policy, and support
-# documentation.
-# This workflow will build a Java project with Gradle and cache/restore any dependencies to improve the workflow execution time
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-java-with-gradle
-
 name: Java CI with Gradle
 
+# The checks every pull request has to pass. They run on Ubuntu, so they never wait for one of
+# the few macOS runners. The other platforms run in full-tests.yml, after the merge and before
+# a release, and that workflow runs these checks on main too.
+#
+# `test` and `api-check` are required checks on main. Do not rename them or give this workflow a
+# path filter: a required check that does not report blocks every merge.
 on:
-  push:
-    branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
   workflow_call:
 
 permissions:
   contents: read
+
+# A new push to a pull request replaces the run of the previous one.
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   api-check:
@@ -34,17 +36,13 @@ jobs:
         run: ./gradlew checkKotlinAbi --continue
 
   test:
-    runs-on: macos-26
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@v7
       - name: Validate Gradle Wrapper
         uses: gradle/wrapper-validation-action@v3
-      - uses: actions/cache@v6
-        with:
-          path: |
-            ~/.konan
-          key: ${{ runner.os }}-${{ hashFiles('**/.lock') }}
       - name: Set up JDK 17
         uses: actions/setup-java@v6
         with:
@@ -54,30 +52,13 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6.4.1
 
+      # The Android code and the iOS tests are compiled here but not run. Kotlin/Native rejects
+      # some test names and code that the JVM accepts, and this finds those without a Mac.
       - name: Run tests
-        run: ./gradlew allTests
-
-  deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [test, api-check]
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v7
-      - name: Set up JDK 17
-        uses: actions/setup-java@v6
-        with:
-          java-version: '17'
-          distribution: 'temurin'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6.4.1
-
-      - name: Deploy snapshot
-        env:
-          VERSION: 1.4.0-SNAPSHOT
-          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.OSSRH_USERNAME }}
-          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.OSSRH_PASSWORD }}
-          ORG_GRADLE_PROJECT_signingInMemoryKeyId: ${{ secrets.OSSRH_GPG_SECRET_KEY_ID }}
-          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.OSSRH_GPG_SECRET_KEY }}
-          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.OSSRH_GPG_SECRET_KEY_PASSWORD }}
-        run: ./gradlew publish --no-configuration-cache
+        run: >
+          ./gradlew desktopTest
+          :richeditor-compose:compileTestKotlinIosSimulatorArm64
+          :richeditor-compose-json:compileTestKotlinIosSimulatorArm64
+          :richeditor-compose:compileAndroidMain
+          :sample:desktop:compileKotlinJvm
+          --continue

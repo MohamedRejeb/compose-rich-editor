@@ -13,7 +13,7 @@ To convert Markdown to `RichTextState`, use the `setMarkdown` method:
 ```kotlin
 // Basic formatting
 val simpleMarkdown = """
-    **Bold** and *italic* text with __underline__
+    **Bold** and *italic* text with ~~strikethrough~~
 """.trimIndent()
 richTextState.setMarkdown(simpleMarkdown)
 
@@ -54,6 +54,7 @@ The following Markdown syntax elements are supported:
 - `**text**` or `__text__` - Bold text
 - `*text*` or `_text_` - Italic text
 - `~~text~~` - Strikethrough text
+- `<u>text</u>` - Underlined text. Markdown has no underline syntax, so the HTML tag is used
 - `` `code` `` - Code spans
 - Fenced code with a language after the opening fence - Code blocks (see [Code Blocks](code_blocks.md))
 
@@ -76,7 +77,8 @@ The following Markdown syntax elements are supported:
 
 - Unsupported Markdown syntax will be preserved as plain text
 - Nested lists are supported with proper indentation
+- A space in front of a closing `*`, `**`, `***` or `~~` is accepted on import: `**bold **text` is read as `**bold** text`. A space after an opening `**`, `***` or `~~` is accepted when the marker touches the text before it, as in `text** bold**`. A single `*` closes after a space only when no text follows directly, so `*args and *more` stays text, and so does `*italic *text`. `_` and `__` follow CommonMark
 - The Markdown output is clean and properly formatted
-- Markdown has no native width/height syntax for images, so explicit dimensions are lost in a Markdown round-trip. Use HTML if you need to preserve them
+- Markdown has no native width/height syntax for images, so explicit dimensions are lost in a Markdown round-trip. Use [JSON](json_import_export.md), or HTML from 1.4, if you need to preserve them
 - HTML inside Markdown is partly supported: inline formatting tags such as `<b>`, `<i>`, `<u>`, `<br>` and `<span>` are applied, and block-level HTML is passed to the HTML parser. Inline `<a>` and `<img>` tags are not converted to links or images
 - Tables are planned for future releases

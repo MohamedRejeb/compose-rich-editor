@@ -57,6 +57,17 @@ Reviewed at COMMIT: correctness, security, api. No blocking findings.
 The review counts for that commit only. Before you push anything else, turn auto-merge off (the call below with
 `-X DELETE`), and start again at step 1 after the push.
 
+**When you only merged `main` into the branch**, the reviews and Mohamed's approval can still count. Fetch `main` and
+the branch, then give the script in the clean copy from step 1 both full commit ids:
+
+```bash
+python3 /tmp/base/.claude/skills/land-pull-request/scripts/merge_line.py --same-change REVIEWED_COMMIT NEW_COMMIT
+```
+
+`same change` means that every commit since the reviewed one is a merge of `main` that git made without help. Add
+"Still counts at NEW_COMMIT, after merging main." to the "Reviewed at" line and go to step 4, with NEW_COMMIT as the
+reviewed commit. `review again` means what it says, for example after you solved a conflict. The checks always run again.
+
 ## 4. Merge
 
 Go on only when every reviewer passed, and either `decision` is `may merge alone` or Mohamed approved this

@@ -35,7 +35,12 @@ internal object ListStyleTypeKeywords {
         styleType?.let { type -> orderedByKeyword.entries.firstOrNull { it.value === type }?.key }
 
     fun keywordOf(styleType: UnorderedListStyleType?): String? =
-        styleType?.let { type -> unorderedByKeyword.entries.firstOrNull { it.value == type }?.key }
+        styleType?.let { type ->
+            unorderedByKeyword.entries.firstOrNull { it.value == type }?.key
+                // Square uses another glyph on Apple platforms, and a list made from this one is
+                // still a square list there.
+                ?: "square".takeIf { type == UnorderedListStyleType.from(CommonSquareMarker) }
+        }
 
     /** The keyword of the style type [paragraphType] carries, or null when it follows the config. */
     fun keywordOf(paragraphType: ParagraphType): String? =

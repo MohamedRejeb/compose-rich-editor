@@ -131,10 +131,11 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
         // Correct the markdown text first so we can use it in callbacks
         // intellij-markdown only reads LF line ends reliably, so normalise CRLF before parsing.
-        val correctedMarkdown = correctMarkdownOutsideFences(input.replace("\r\n", "\n"))
+        val document = parseLenientMarkdown(input.replace("\r\n", "\n"))
+        val correctedMarkdown = document.text
 
         encodeMarkdownToRichText(
-            markdown = correctedMarkdown,
+            document = document,
             onText = { text ->
                 onText(text)
             },
@@ -553,7 +554,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             }
         }
 
-        return correctMarkdownOutsideFences(builder.toString())
+        return widenListIndentation(builder.toString())
     }
 
     private fun ParagraphType.isList(): Boolean =

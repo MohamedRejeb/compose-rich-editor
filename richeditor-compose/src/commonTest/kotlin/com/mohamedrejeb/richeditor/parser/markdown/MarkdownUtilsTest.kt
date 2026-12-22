@@ -34,7 +34,8 @@ class MarkdownUtilsTest {
     @Test
     fun testCorrectMarkdown3() {
         val markdownInput = "**Bold ***Normal  **~Test ~*  "
-        val expectedOutput = "**Bold** *Normal*  *~Test~*   "
+        // One tilde is text, so the space in front of it stays.
+        val expectedOutput = "**Bold** *Normal*  *~Test ~*  "
 
         assertEquals(
             expectedOutput,

@@ -202,6 +202,12 @@ class MarkdownDocumentReaderTest {
     }
 
     @Test
+    fun `an entity cannot stand in for a formula`() {
+        assertEquals(listOf("a"), formulas("\\(a\\) &#xE000;0&#xE000;"))
+        assertEquals("a \uE0000\uE000", texts("\\(a\\) &#xE000;0&#xE000;").single())
+    }
+
+    @Test
     fun `links by reference and in angle brackets are read`() {
         val block = blocks("[a][1] [b] [c] <https://d.e> <f@g.h>\n\n[1]: https://a.b \"t\"\n[B]: <https://c.d>").single()
 

@@ -1,14 +1,17 @@
 package com.mohamedrejeb.richeditor.parser.markdown
 
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.paragraph.plainText
+import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 /** Markdown the editor lost text or formatting of before it read it as a document. */
 @OptIn(ExperimentalRichTextApi::class)
@@ -70,5 +73,71 @@ class MarkdownEditorImportTest {
         assertEquals(1, spans.count { it.richSpanStyle is RichSpanStyle.Image })
         assertEquals(1, spans.count { it.richSpanStyle is RichSpanStyle.Code })
         assertEquals(2, spans.count { it.richSpanStyle is RichSpanStyle.Link })
+    }
+
+    private fun RichTextState.styled(isStyled: (RichSpan) -> Boolean): List<String> =
+        richParagraphList.flatMap { it.children }.flatMap { it.all() }.filter { it.text.isNotEmpty() && isStyled(it) }.map { it.text }
+
+    @Test
+    fun `code next to a link and to formatted text stays code`() {
+        val parts = listOf("`a`", "[`b`](https://x.y)", "**`c`**", "*`d`*", "~~`e`~~", "<u>`f`</u>")
+        for (first in parts) for (second in parts) {
+            if (first == second) continue
+            val state = imported(first + second)
+            val markdown = state.toMarkdown()
+
+            assertEquals(2, state.styled { it.fullStyle is RichSpanStyle.Code }.joinToString("").length, markdown)
+            assertEquals(state.toRichTextDocument(), imported(markdown).toRichTextDocument(), markdown)
+            assertEquals(markdown, imported(markdown).toMarkdown())
+        }
+    }
+
+    @Test
+    fun `formatting ends with its element when a tag from outside closes in it`() {
+        assertEquals(listOf("a"), imported("<u>**a</u>** b").styled { it.fullSpanStyle.fontWeight == FontWeight.Bold })
+        assertEquals(listOf("a"), imported("<u>[a</u>](https://x.y) b").styled { it.fullStyle is RichSpanStyle.Link })
+    }
+
+    @Test
+    fun `a list in HTML keeps its numbers`() {
+        fun numbers(html: String) = imported(html).richParagraphList.map { (it.type as OrderedList).number }
+
+        assertEquals(listOf(5, 6), numbers("<ol start=\"5\"><li>a</li><li>b</li></ol>"))
+        assertEquals(listOf(1, 7, 8), numbers("<ol><li>a</li><li value=\"7\">b</li><li>c</li></ol>"))
+    }
+
+    @Test
+    fun `a relative size in a heading is relative to the heading`() {
+        listOf("# a <small>b</small>", "<h1>a <small>b</small></h1>", "# **c** <small>b</small>").forEach { markdown ->
+            val state = imported(markdown)
+            val small = state.richParagraphList.single().children.flatMap { it.all() }.single { it.text == "b" }
+
+            assertEquals(0.8.em, small.spanStyle.fontSize, markdown)
+            assertEquals(2.em, small.parent?.spanStyle?.fontSize, markdown)
+        }
+    }
+
+    @Test
+    fun `the address of a link is kept when no link has it`() {
+        assertEquals(listOf("[TODO]: call"), texts("[TODO]: call"))
+        assertEquals(listOf("a"), texts("[a]\n\n[a]: https://b.c").filter { it.isNotEmpty() })
+        assertEquals(listOf("https://d.e"), imported("<br>\n[b][c]\n\n[c]: https://d.e").let { state ->
+            state.richParagraphList.flatMap { it.children }.mapNotNull { (it.richSpanStyle as? RichSpanStyle.Link)?.url }
+        })
+    }
+
+    @Test
+    fun `what is between two dollar signs keeps its formatting`() {
+        val state = imported("\$5, `\$HOME` at https://a.b or \\\$6 or 7\$")
+
+        assertEquals(listOf("\$HOME"), state.styled { it.fullStyle is RichSpanStyle.Code })
+        assertEquals(listOf("https://a.b"), state.styled { it.fullStyle is RichSpanStyle.Link })
+    }
+
+    @Test
+    fun `images in images without an address do not overflow the stack`() {
+        val state = imported("![".repeat(3000) + "x" + "][u]".repeat(3000))
+
+        assertTrue("x" in state.annotatedString.text)
     }
 }

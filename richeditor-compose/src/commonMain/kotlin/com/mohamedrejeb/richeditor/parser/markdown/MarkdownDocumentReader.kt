@@ -42,7 +42,10 @@ internal object MarkdownDocumentReader {
         return RichTextDocument(blocks.toBlocks().ifEmpty { listOf(RichTextBlock()) })
     }
 
-    /** @param htmlDepth how many HTML blocks with Markdown in them the text is in. */
+    /**
+     * @param htmlDepth how many HTML blocks with Markdown in them the text is in.
+     * @param references the addresses of links by their name, from the Markdown around those blocks.
+     */
     internal fun read(
         markdown: String,
         context: BlockContext,
@@ -50,10 +53,11 @@ internal object MarkdownDocumentReader {
         options: MarkdownReaderOptions,
         registry: RichSpanStyleRegistry,
         htmlDepth: Int = 0,
+        references: Map<String, String> = emptyMap(),
     ) {
         val (text, formulas) = if (options.readMath) MarkdownFormulas.takeOut(markdown) else markdown to MarkdownFormulas.None
         val document = parseLenientMarkdown(text)
-        MarkdownBlockReader(document, blocks, options, formulas, registry, htmlDepth).read(document.tree.children, context)
+        MarkdownBlockReader(document, blocks, options, formulas, registry, htmlDepth, references).read(document.tree.children, context)
     }
 }
 
@@ -65,10 +69,11 @@ private class MarkdownBlockReader(
     private val formulas: MarkdownFormulas,
     private val registry: RichSpanStyleRegistry,
     private val htmlDepth: Int,
+    referencesAround: Map<String, String>,
 ) {
-    private val references = readReferences(document)
-    private val inline = MarkdownInlineReader(document, options, references, formulas, registry)
-    private val cellInline = MarkdownInlineReader(document, options, references, formulas, registry, isInCell = true)
+    private val references = readReferences(document, referencesAround)
+    private val inline = MarkdownInlineReader(document, options, references.urls, formulas, registry)
+    private val cellInline = MarkdownInlineReader(document, options, references.urls, formulas, registry, isInCell = true)
 
     /** What is left to read: a [node], or the end of the list item [item] when the node is null. */
     private class Step(val node: ASTNode?, val context: BlockContext, val item: ItemScope? = null)
@@ -119,7 +124,7 @@ private class MarkdownBlockReader(
             MarkdownTokenTypes.HORIZONTAL_RULE ->
                 if (options.readDividers) blocks.add(RichTextBlock(type = RichTextBlockType.Divider), context)
             // The parser takes the footnote `[^1]: text` for the address of a link.
-            MarkdownElementTypes.LINK_DEFINITION -> if (node.source().startsWith("[^")) readPlain(unescapeMarkdown(node.source()), context)
+            MarkdownElementTypes.LINK_DEFINITION -> if (node.isTextInDocument()) readPlain(unescapeMarkdown(node.source()), context)
             in markerTokens -> Unit
             else -> when {
                 node.children.isNotEmpty() -> readLater(node.children, context)
@@ -164,6 +169,11 @@ private class MarkdownBlockReader(
     private fun readHeading(node: ASTNode, level: Int, context: BlockContext) {
         val content = node.findChildOfType(MarkdownTokenTypes.ATX_CONTENT) ?: node.findChildOfType(MarkdownTokenTypes.SETEXT_CONTENT)
         readText(content?.children.orEmpty(), context, headingLevel = level)
+    }
+
+    private fun ASTNode.isTextInDocument(): Boolean {
+        val label = referenceLabel(document) ?: return true
+        return label.startsWith("[^") || (options.keepUnusedReferences && !references.isUsed(label))
     }
 
     /** `-` below a text is the start of a list that is still being written, and for the parser an underline. */
@@ -275,7 +285,7 @@ private class MarkdownBlockReader(
             if (markdown.isBlank()) return
             if (isBelowBreak) blocks.endLine(context)
             if (RichTextStateMarkdownParser.needsHtmlParser(markdown)) readHtml(markdown, context)
-            else MarkdownDocumentReader.read(markdown, context, blocks, options, registry, htmlDepth + 1)
+            else MarkdownDocumentReader.read(markdown, context, blocks, options, registry, htmlDepth + 1, references.urls)
         }
 
         var fence: MarkdownFence? = null
@@ -375,19 +385,38 @@ private val markerTokens = setOf(
     GFMTokenTypes.ALERT_TITLE,
 )
 
-private fun readReferences(document: MarkdownDocument): Map<String, String> {
-    val references = mutableMapOf<String, String>()
+/**
+ * The addresses of links that stand apart from them, such as `[name]: https://example.com`.
+ *
+ * @property urls the addresses by their name.
+ * @property used the names that a link has.
+ */
+private class MarkdownReferences(val urls: Map<String, String>, private val used: Set<String>) {
+    fun isUsed(label: String): Boolean = referenceKey(label) in used
+}
+
+/** @param around the addresses of the document that this one is a part of. */
+private fun readReferences(document: MarkdownDocument, around: Map<String, String>): MarkdownReferences {
+    val urls = mutableMapOf<String, String>()
+    val used = mutableSetOf<String>()
     val nodes = mutableListOf(document.tree)
     while (nodes.isNotEmpty()) {
         val node = nodes.removeAt(nodes.lastIndex)
-        if (node.type == MarkdownElementTypes.LINK_DEFINITION) {
-            val label = node.findChildOfType(MarkdownElementTypes.LINK_LABEL)?.getTextInNode(document.text)?.toString() ?: continue
-            val url = node.findChildOfType(MarkdownElementTypes.LINK_DESTINATION)?.getTextInNode(document.text)?.toString() ?: continue
-            // The first of two counts.
-            if (!label.startsWith("[^")) references.getOrPut(referenceKey(label)) { readMarkdownDestination(url) }
-        } else if (node.type != MarkdownElementTypes.PARAGRAPH) {
-            for (index in node.children.indices.reversed()) nodes += node.children[index]
+        when (node.type) {
+            MarkdownElementTypes.LINK_DEFINITION -> {
+                val label = node.referenceLabel(document) ?: continue
+                val url = node.findChildOfType(MarkdownElementTypes.LINK_DESTINATION)?.getTextInNode(document.text)?.toString() ?: continue
+                // The first of two counts.
+                if (!label.startsWith("[^")) urls.getOrPut(referenceKey(label)) { readMarkdownDestination(url) }
+                continue
+            }
+            MarkdownElementTypes.FULL_REFERENCE_LINK, MarkdownElementTypes.SHORT_REFERENCE_LINK ->
+                node.referenceLabel(document)?.let { used += referenceKey(it) }
         }
+        for (index in node.children.indices.reversed()) nodes += node.children[index]
     }
-    return references
+    return MarkdownReferences(if (around.isEmpty()) urls else around + urls, used)
 }
+
+private fun ASTNode.referenceLabel(document: MarkdownDocument): String? =
+    findChildOfType(MarkdownElementTypes.LINK_LABEL)?.getTextInNode(document.text)?.toString()

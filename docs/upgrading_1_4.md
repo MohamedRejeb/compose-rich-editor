@@ -80,12 +80,14 @@ Import reads more of what Markdown can hold:
 
 - An underlined heading, a text with a line of `===` or `---` below it, is a heading.
 - Links by reference, such as `[text][1]` with `[1]: https://example.com` on a line of its own, are links. The line with the
-  address is no longer shown.
+  address is no longer shown. When no link uses it, it stays as text.
 - `<https://example.com>` and `<me@example.com>` are links. 1.3 dropped the address and showed `<>`.
 - Bold, italic and struck text goes on over a line end. 1.3 formatted only the first of the lines.
 - A backtick without a second one stays in the text.
 - A list item that starts with another list, a quote or code is kept as an empty item. An item with only `<br>` is one empty item.
 - The rows of a table have ` | ` between their cells.
+- Text between two `<br>` lines, and in front of a `<br>` in an HTML block such as `<p>a<br>b</p>`, is kept. 1.3 dropped it.
+- Lines of only spaces, at the start of a text or next to empty lines, count as one empty line.
 - A tag alone on its line, such as `<b>` or `</div>`, no longer adds an empty paragraph.
 
 Export indents a code block above a nested list item like that item, so that the item stays in the list. In 1.3 it came back

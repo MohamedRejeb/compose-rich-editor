@@ -54,7 +54,7 @@ private class FormulaFinder(private val lines: List<String>, private val marker:
 
     val formulas = mutableListOf<MarkdownFormula>()
 
-    // Up to which line there is no end for a formula that starts with the delimiter.
+    // Before which line there is no end for a formula that starts with the delimiter.
     private val noEndBefore = mutableMapOf<String, Int>()
 
     fun takeOut(): String {
@@ -116,7 +116,10 @@ private class FormulaFinder(private val lines: List<String>, private val marker:
         while (index < lines.size) {
             val text = lines[index].withoutQuotes(quotes)
             if (text.isNullOrBlank()) break
-            if (close in text) return if (text.endsWithDelimiter(close)) index else -1
+            if (close in text) {
+                if (text.endsWithDelimiter(close)) return index
+                break
+            }
             index++
         }
         noEndBefore[open] = index

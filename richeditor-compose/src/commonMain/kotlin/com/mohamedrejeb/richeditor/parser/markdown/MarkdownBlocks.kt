@@ -66,7 +66,9 @@ internal class MarkdownBlocks(private val options: MarkdownReaderOptions) {
             }
             writeEmptyItem(item)
         }
-        put(Entry(block.inList(context.listDepth), context.quote))
+        // Items from HTML come with their number.
+        val number = (block.type as? RichTextBlockType.ListItem)?.startNumber
+        put(Entry(block.inList(context.listDepth), context.quote, number))
     }
 
     /** Writes [lines] of code as one block. */

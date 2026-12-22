@@ -10,6 +10,7 @@ package com.mohamedrejeb.richeditor.parser.markdown
  * starts, as in CommonMark.
  * @property readMath formulas are read as formulas. Otherwise they stay in the text as they are written.
  * @property readIndentedCode text behind four spaces is code. Otherwise the spaces are dropped.
+ * @property keepUnusedReferences the address of a link that no link uses, such as `[a]: b`, stays as text.
  * @property readDividers horizontal lines are read. Otherwise they are left out.
  */
 internal class MarkdownReaderOptions private constructor(
@@ -18,6 +19,7 @@ internal class MarkdownReaderOptions private constructor(
     val readMath: Boolean,
     val readIndentedCode: Boolean,
     val readDividers: Boolean,
+    val keepUnusedReferences: Boolean,
 ) {
     companion object {
         val Document = MarkdownReaderOptions(
@@ -26,6 +28,7 @@ internal class MarkdownReaderOptions private constructor(
             readMath = true,
             readIndentedCode = true,
             readDividers = true,
+            keepUnusedReferences = false,
         )
 
         /** The editor has no form for formulas and dividers yet. */
@@ -35,6 +38,7 @@ internal class MarkdownReaderOptions private constructor(
             readMath = false,
             readIndentedCode = false,
             readDividers = false,
+            keepUnusedReferences = true,
         )
     }
 }

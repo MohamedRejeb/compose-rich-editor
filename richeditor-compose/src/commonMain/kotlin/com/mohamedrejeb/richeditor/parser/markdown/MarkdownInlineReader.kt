@@ -147,7 +147,7 @@ internal class MarkdownInlineReader(
             GFMElementTypes.INLINE_MATH, GFMElementTypes.BLOCK_MATH -> readMath(node, endsLine, depth)
             else ->
                 if (node.children.isNotEmpty()) readNodes(node.children, depth + 1)
-                else appendText(unescapeMarkdown(node.getTextInNode(markdown).toString()))
+                else appendText(node.getTextInNode(markdown).toString())
         }
     }
 
@@ -158,11 +158,14 @@ internal class MarkdownInlineReader(
         leaves += StyledText(start, this.text.length, style.spanStyle, style.richSpanStyle, style.linkUrl, isMath)
     }
 
-    /** Appends text that can hold formulas taken out of the Markdown before it was parsed. */
+    /**
+     * Appends Markdown text that can hold formulas taken out before it was parsed. They are put back before the entities
+     * are read, because an entity can be the character that marks their places.
+     */
     private fun appendText(text: String) {
         formulas.split(text) { part, formula ->
             when {
-                formula == null -> append(part)
+                formula == null -> append(unescapeMarkdown(part))
                 formula.isBlock && hasFormulaLines -> addFormula(formula.latex)
                 else -> append(formula.latex.replace('\n', ' '), isMath = true)
             }
@@ -221,10 +224,11 @@ internal class MarkdownInlineReader(
 
     /** Reads what is in an element of the Markdown. A tag that opens in it ends with it. */
     private inline fun readInside(noinline change: (Style) -> Style, read: () -> Unit) {
-        val size = open.size
         open += Open(tag = null, change = change, style = change(style))
         read()
-        while (open.size > size) open.removeAt(open.lastIndex)
+        // Not by the size: a tag from outside of the element can have closed in it.
+        val index = open.indexOfLast { it.tag == null }
+        while (open.size > index) open.removeAt(open.lastIndex)
     }
 
     private fun readFormatted(node: ASTNode, markers: Int, spanStyle: SpanStyle, depth: Int) {
@@ -258,6 +262,10 @@ internal class MarkdownInlineReader(
         val link = node.children.lastOrNull { it.children.isNotEmpty() }
         val label = link?.let { it.findChildOfType(MarkdownElementTypes.LINK_TEXT) ?: it.findChildOfType(MarkdownElementTypes.LINK_LABEL) }
         val url = link?.linkUrl()
+        if ((label == null || url == null) && depth >= MaxSpanDepth) {
+            append(unescapeMarkdown(node.sourceInQuote().replace('\n', ' ')))
+            return
+        }
         if (label == null || url == null) {
             readNodes(node.children, depth + 1)
             return
@@ -284,16 +292,19 @@ internal class MarkdownInlineReader(
 
     /** @param endsLine nothing follows the formula on its line. */
     private fun readMath(node: ASTNode, endsLine: Boolean, depth: Int) {
-        val source = node.sourceInQuote()
         if (!options.readMath) {
-            // The editor has always dropped single dollar signs.
-            val text = if (node.type == GFMElementTypes.INLINE_MATH) source.replace("$", "") else source
-            text.split('\n').forEachIndexed { index, line ->
-                if (index > 0) endLine(LineEnd.NewLine)
-                append(line)
+            node.children.fastForEach { child ->
+                when {
+                    // The editor has always dropped single dollar signs.
+                    child.type == GFMTokenTypes.DOLLAR && node.type == GFMElementTypes.INLINE_MATH -> Unit
+                    child.children.isNotEmpty() || child.type in structuralTokens -> readNode(child, depth + 1)
+                    // A backslash and a tag are part of the formula.
+                    else -> append(child.source())
+                }
             }
             return
         }
+        val source = node.sourceInQuote()
         val content = node.children.drop(1).dropLast(1)
         if (content.any { it.type == GFMTokenTypes.DOLLAR }) {
             // `$5 and $6 or $7$`: the parser takes the first one, and none of them is for sure a formula.
@@ -360,6 +371,15 @@ internal class MarkdownInlineReader(
 
 /** The formula without the empty lines around it. */
 internal fun String.trimFormula(): String = trim('\n', ' ', '\t', '\r')
+
+/** Tokens in a formula that are not its text. */
+private val structuralTokens = setOf(
+    MarkdownTokenTypes.EOL,
+    MarkdownTokenTypes.BLOCK_QUOTE,
+    MarkdownTokenTypes.WHITE_SPACE,
+    MarkdownTokenTypes.HARD_LINE_BREAK,
+    GFMTokenTypes.GFM_AUTOLINK,
+)
 
 /** HTML elements without a closing tag, besides `<br>`. */
 private val voidHtmlElements = setOf(

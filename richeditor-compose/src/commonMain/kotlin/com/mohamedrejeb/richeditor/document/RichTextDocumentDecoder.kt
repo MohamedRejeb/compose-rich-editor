@@ -89,8 +89,23 @@ internal object RichTextDocumentDecoder {
         if (block.headingLevel > 0) {
             val headingStyle = HeadingStyle.fromLevel(block.headingLevel)
             paragraph.headingStyle = headingStyle
-            paragraph.children.forEach { span ->
-                span.spanStyle = headingStyle.defaultSpanStyle.customMerge(span.spanStyle)
+            if (nestSpans && paragraph.children.any { it.spanStyle.fontSize.isEm }) {
+                // Such a size is relative to the one of the heading, so it has to be in a span that has it.
+                val spans = paragraph.children.toList()
+                val first = spans.first()
+                val isTextFirst = first.children.isEmpty() && first.spanStyle == SpanStyle() && first.richSpanStyle is RichSpanStyle.Default
+                val heading = if (isTextFirst) first else RichSpan(paragraph = paragraph)
+                heading.spanStyle = headingStyle.defaultSpanStyle
+                spans.drop(if (isTextFirst) 1 else 0).forEach {
+                    it.parent = heading
+                    heading.children += it
+                }
+                paragraph.children.clear()
+                paragraph.children += heading
+            } else {
+                paragraph.children.forEach { span ->
+                    span.spanStyle = headingStyle.defaultSpanStyle.customMerge(span.spanStyle)
+                }
             }
             paragraph.paragraphStyle = headingStyle.defaultParagraphStyle.merge(paragraph.paragraphStyle)
         }
@@ -122,7 +137,8 @@ internal object RichTextDocumentDecoder {
 
     /**
      * The spans of [text] from [start] to [end]. What covers more of the text is around what covers less. Of two marks
-     * that overlap, one is cut in two, but never a link: that would make two links of it.
+     * that overlap, one is cut in two, but never a link: that would make two links of it. Code is always the innermost
+     * span, because nothing in it can have a style of its own in Markdown and a link in it would end it.
      */
     private fun nestedSpans(
         text: String,
@@ -148,16 +164,25 @@ internal object RichTextDocumentDecoder {
                 continue
             }
 
-            val openEnd = open.maxOf { it.end }
+            val code = open.filter { it.mark is RichTextSpanMark.CodeSpan }
+            val around = if (code.size == open.size) code else open - code.toSet()
+            val openEnd =
+                if (around === code) minOf(code.maxOf { it.end }, sorted.getOrNull(next)?.start ?: end)
+                else around.maxOf { it.end }
             val lastLink = links.getOrNull(links.binarySearch { if (it.start < openEnd) -1 else 1 }.inv() - 1)
             val spanEnd = if (lastLink != null && lastLink.start > position && lastLink.end > openEnd) lastLink.start else openEnd
-            val outer = open.filter { it.end >= spanEnd }
-            val inner = open.filterTo(mutableListOf()) { it.end < spanEnd }
-            open = outer.mapNotNullTo(mutableListOf()) { if (it.end > spanEnd) it.with(start = spanEnd) else null }
+            val outer = around.filterTo(mutableListOf()) { it.end >= spanEnd }
+            val inner = around.filterTo(mutableListOf()) { it.end < spanEnd }
+            if (around !== code) code.mapTo(inner) { it.with(end = minOf(it.end, spanEnd)) }
+            open = open.mapNotNullTo(mutableListOf()) { if (it.end > spanEnd) it.with(start = spanEnd) else null }
             while (next < sorted.size && sorted[next].start < spanEnd) {
                 val mark = sorted[next++]
                 inner += mark.with(end = minOf(mark.end, spanEnd))
                 if (mark.end > spanEnd) open += mark.with(start = spanEnd)
+            }
+            if (inner.all { it.mark is RichTextSpanMark.CodeSpan && it.start == position && it.end == spanEnd }) {
+                outer += inner
+                inner.clear()
             }
             spans += spanOf(text, position, spanEnd, outer, inner, paragraph, parent)
             position = spanEnd

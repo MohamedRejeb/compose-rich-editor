@@ -80,6 +80,19 @@ class MarkdownDeepNestingTest {
     }
 
     @Test
+    fun `an image tag leaves the formatting around it open and does not carry it on`() {
+        listOf("<img src=\"x.png\">", "<img src=\"x.png\"></img>", "<img src=\"x.png\"/>").forEach { image ->
+            val bold = imported("**a $image b** c").spans()
+            assertEquals(FontWeight.Bold, bold.single { it.text.trim().endsWith("b") }.fullSpanStyle.fontWeight, image)
+            assertEquals(null, bold.single { it.text.trim().endsWith("c") }.fullSpanStyle.fontWeight, image)
+            val underlined = imported("<u>a $image b</u> c").spans()
+            assertEquals(TextDecoration.Underline, underlined.single { it.text.trim().endsWith("b") }.fullSpanStyle.textDecoration, image)
+            assertEquals(null, underlined.single { it.text.trim().endsWith("c") }.fullSpanStyle.textDecoration, image)
+        }
+        assertEquals(TextDecoration.Underline, imported("<u>b <a href=https://x.y/>link</a> c</u>").spans().single { it.text.trim().endsWith("c") }.fullSpanStyle.textDecoration)
+    }
+
+    @Test
     fun `lines past the limit stay lines`() {
         val quote = "> ".repeat(MaxSpanDepth + 10)
 

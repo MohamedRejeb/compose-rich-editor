@@ -375,7 +375,11 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                     .substringBefore(">")
                     .substringBefore(" ")
                     .trim()
+                    .removeSuffix("/")
                     .lowercase()
+
+                // It holds no text, so it opens no span and has none to close.
+                if (tagName in voidHtmlElements) return@encodeMarkdownToRichText
 
                 val isClosingTag = tag.startsWith("</")
 
@@ -385,10 +389,6 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                     if (tagName != BrElement && hasSpan)
                         currentRichSpan = currentRichSpan?.parent
                 } else {
-                    // Nothing closes such a tag, so it cannot hold text.
-                    if (tagName != BrElement && (tag.endsWith("/>") || tagName in voidHtmlElements))
-                        return@encodeMarkdownToRichText
-
                     val isTooDeep = (currentRichSpan?.depth() ?: 0) >= MaxSpanDepth
                     if (tagName != BrElement) {
                         openedHtmlTags.add(!isTooDeep)

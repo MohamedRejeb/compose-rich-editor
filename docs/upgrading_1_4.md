@@ -56,6 +56,26 @@ throws an `IllegalArgumentException`. Use a kind with a namespace, such as `"app
 keeps its text. Rename it before you load the content: `"k":"math"` marks that have `attrs` in JSON,
 and `data-richeditor-kind="math"` in HTML.
 
+## Sizes that cannot be drawn
+
+A negative line height or a huge font size in a document could crash the app, while loading or later in
+layout. `setHtml`, `setMarkdown`, `setJson`, `setRichTextDocument` and the functions that insert HTML or
+Markdown now ignore such a value:
+
+| Value | Ignored |
+| --- | --- |
+| Font size | below 0, or over 1000 sp, also when nested relative sizes multiply to it |
+| Line height | below 0, over 10 when relative (`em`, or without a unit), or over 1000 sp |
+| Letter spacing, text indent, shadow | over 1000 sp |
+| Baseline shift | over 10 times the font size |
+
+An ignored value is gone from the next `toHtml` or `toJson`, also when 1.3 could draw it, such as
+`line-height:16` where `16px` was meant. `rememberRichTextState` saves the content as HTML, so a size over a
+limit that your app sets itself is gone after a restore. Keep the original document if such a value
+matters to you.
+
+A very large image is [drawn smaller](images.md#very-large-images). Its size in the document does not change.
+
 ## Undo
 
 `insertHtml`, `insertMarkdown` and their `AfterSelection` forms are one undo step per call. In 1.3

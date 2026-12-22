@@ -95,6 +95,7 @@ private fun hasPairedParentheses(text: String): Boolean {
  *
  * @param text the plain text of the whole paragraph.
  * @param isMath the paragraph is a line of a formula, which import takes as written.
+ * @param isOneSpan no marker can stand inside the text.
  * @param hasTagEndBelow a `>` in the lines below could end a tag that starts in this paragraph.
  */
 internal class MarkdownTextEscaper(
@@ -103,6 +104,7 @@ internal class MarkdownTextEscaper(
     isListItem: Boolean = false,
     private val isMath: Boolean = false,
     private val hasTagEndBelow: Boolean = false,
+    isOneSpan: Boolean = true,
 ) {
     /** The character that would start a block, such as the `#` in `# title`, or -1. */
     private val blockMarker = if (isHeading) headingQuoteIndex() else blockMarkerIndex(isListItem)
@@ -111,7 +113,7 @@ internal class MarkdownTextEscaper(
     private val closingHeadingMarker = if (isHeading) closingHeadingMarkerIndex() else -1
 
     /** The last `$` that could end a formula, or -1. */
-    private val lastMathEnd = text.indices.lastOrNull { it > 0 && text[it] == '$' && text[it - 1] != ' ' } ?: -1
+    private val lastMathEnd = text.indices.lastOrNull { it > 0 && text[it] == '$' && (!isOneSpan || text[it - 1] != ' ') } ?: -1
 
     // The word read last, and the last place in it where an address could end or that has to be
     // escaped. A long word is only searched once.
@@ -213,7 +215,7 @@ internal class MarkdownTextEscaper(
                     '<' -> text.getOrNull(index + 1)?.let { it.isAsciiLetterOrDigit() || it in "/!?" } == true
                     // A link can follow this piece, and `![` starts an image.
                     '!' -> index + 1 < text.length && (index + 1 == end || text[index + 1] == '[')
-                    '$' -> index < lastMathEnd && text[index + 1] != ' '
+                    '$' -> index < lastMathEnd && (text[index + 1] != ' ' || index + 1 >= markerEnd)
                     '[' -> escapeBrackets
                     ']' -> escapeBrackets || text.getOrNull(index + 1) == '('
                     else -> false
@@ -236,7 +238,8 @@ internal class MarkdownTextEscaper(
     /** Whether the run of `*`, `_` or `~` could open or close formatting. */
     private fun isFormatting(runStart: Int, runEnd: Int, start: Int, end: Int, markerStart: Int, markerEnd: Int): Boolean {
         val marker = text[runStart]
-        if (marker == '~' && runEnd - runStart == 1) return false
+        // A single `~` can only end formatting around it.
+        if (marker == '~' && runEnd - runStart == 1) return markerStart >= 0
 
         // Other markers can stand at the edges of a piece, so only the edges of the paragraph are safe.
         val before = when {
@@ -274,7 +277,7 @@ internal class MarkdownTextEscaper(
         // The parser ends the address in front of a `_` at the end of the host.
         if (end >= wordEnd || text[end] != '/' || text[end - 1] == '_') return Address(end, isBrokenUp = text[end - 1] == '_')
 
-        val isBrokenUp = lastUnsafe > index || text[wordEnd - 1] in "*_~" || text.getOrNull(wordEnd) == '<'
+        val isBrokenUp = lastUnsafe > index || text.getOrNull(wordEnd) == '<'
         return Address(wordEnd, isBrokenUp)
     }
 
@@ -329,6 +332,12 @@ internal class MarkdownTextEscaper(
                 '*', '_', '~', '$' -> if (lastParenthesis >= 0) lastUnsafe = wordEnd
             }
             wordEnd++
+        }
+        // The parser leaves these characters at the end of a word out of the address.
+        var last = wordEnd - 1
+        while (last > index && text[last] in "*_~!?.,:") {
+            if (text[last] in "*_~") lastUnsafe = maxOf(lastUnsafe, last)
+            last--
         }
     }
 

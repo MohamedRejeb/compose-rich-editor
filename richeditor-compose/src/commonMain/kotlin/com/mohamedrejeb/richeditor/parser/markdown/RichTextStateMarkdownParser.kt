@@ -536,6 +536,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 isListItem = richParagraph.type.isList(),
                 isMath = index in mathParagraphs,
                 hasTagEndBelow = tagEndsBelow[index],
+                isOneSpan = richParagraph.children.size == 1 && richParagraph.children[0].children.isEmpty(),
             )
             val content = StringBuilder()
             richParagraph.children.fastForEach { richSpan ->

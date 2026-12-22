@@ -2,6 +2,8 @@ package com.mohamedrejeb.richeditor.parser.markdown
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
@@ -416,6 +418,27 @@ class MarkdownEscapesTest {
     }
 
     @Test
+    fun `a tilde in struck text does not end it`() {
+        listOf("~/bin", "a ~ b", "a~").forEach { text ->
+            val back = imported(imported("~~x~~").apply { replaceTextRange(TextRange(0, 1), text) }.toMarkdown())
+
+            assertEquals(text, back.annotatedString.text)
+            assertEquals(TextDecoration.LineThrough, back.richParagraphList.single().children.single().spanStyle.textDecoration)
+        }
+    }
+
+    @Test
+    fun `two prices are no formula`() {
+        listOf("\\$5 and **\$6**", "**\\$5** and *\$6*").forEach { markdown ->
+            val state = imported(markdown)
+
+            assertEquals("\$5 and \$6", state.annotatedString.text)
+            assertEquals(markdown, state.toMarkdown())
+        }
+        assertEquals("\$5 and \$6", exported("\$5 and \$6"))
+    }
+
+    @Test
     fun `a list written as HTML behind text below a line break stays a list`() {
         val state = imported("<br>\nIntro<ul><li>a</li></ul>")
 
@@ -440,6 +463,35 @@ class MarkdownEscapesTest {
         val red = imported("<br>\n<b style=\"color:red\">x</b>").richParagraphList.last().children.first()
         assertEquals(Color.Red, red.spanStyle.color)
         assertEquals("<a b>", imported("<br>\n\\<a b>").annotatedString.text.trim())
+    }
+
+    @Test
+    fun `any formatted text survives export and import`() {
+        val parts = listOf(
+            "$$", "$", "*", "**", "_", "~", "~~", "`", "\\", "\\_", "&amp;", "[", "](u)", "<b>", "<", ">", "a", "b", " ", " ",
+            "https://x.y/a_b", "www.a", ":", "!", "#", "1.", "-",
+        )
+        val styles = listOf(
+            SpanStyle(), SpanStyle(fontWeight = FontWeight.Bold), SpanStyle(fontStyle = FontStyle.Italic),
+            SpanStyle(textDecoration = TextDecoration.Underline), SpanStyle(textDecoration = TextDecoration.LineThrough),
+        )
+        val random = Random(1)
+        repeat(3_000) {
+            val paragraph = RichParagraph()
+            repeat(random.nextInt(1, 4)) {
+                val text = buildString { repeat(random.nextInt(1, 4)) { append(parts.random(random)) } }
+                paragraph.children.add(RichSpan(text = " x ", paragraph = paragraph))
+                paragraph.children.add(RichSpan(text = text, paragraph = paragraph, spanStyle = styles.random(random)))
+            }
+            val state = RichTextState(initialRichParagraphList = listOf(paragraph))
+            val markdown = state.toMarkdown()
+
+            assertEquals(
+                state.annotatedString.text.replace(Regex("\\s+"), " ").trim(),
+                textOf(markdown).replace(Regex("\\s+"), " ").trim(),
+                "exported as $markdown",
+            )
+        }
     }
 
     @Test

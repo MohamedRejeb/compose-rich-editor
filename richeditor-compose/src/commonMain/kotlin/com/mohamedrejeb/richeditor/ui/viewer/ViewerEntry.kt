@@ -214,7 +214,10 @@ private fun RichTextBlockType.ListItem.marker(number: Int, depth: Int): ListMark
     )
 }
 
-/** This block split at its line breaks. A mark over several lines is on each of them. */
+/**
+ * This block split at its line breaks. A mark over several lines is on each of them. A formula stays
+ * whole: a line break in LaTeX is a space.
+ */
 @OptIn(ExperimentalRichTextApi::class)
 private fun RichTextBlock.lines(): List<RichTextBlock> {
     // The order in the document says which mark counts where two disagree, so it is kept.
@@ -223,7 +226,11 @@ private fun RichTextBlock.lines(): List<RichTextBlock> {
     val open = mutableListOf<IndexedValue<RichTextSpanMark>>()
     var next = 0
     var start = 0
-    return text.split('\n').map { line ->
+    val whole = StringBuilder(text)
+    drawn.forEach { mark ->
+        if (mark is RichTextSpanMark.Math) mark.range.forEach { if (whole[it] == '\n') whole[it] = ' ' }
+    }
+    return whole.split('\n').map { line ->
         val end = start + line.length
         while (next < marks.size && marks[next].value.range.first < end) open += marks[next++]
         open.removeAll { it.value.range.last < start }

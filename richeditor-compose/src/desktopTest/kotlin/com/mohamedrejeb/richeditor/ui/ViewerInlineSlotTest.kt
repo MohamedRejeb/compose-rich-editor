@@ -1,14 +1,17 @@
 package com.mohamedrejeb.richeditor.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
@@ -50,10 +53,13 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
@@ -65,10 +71,14 @@ import com.mohamedrejeb.richeditor.document.RichTextTable
 import com.mohamedrejeb.richeditor.document.RichTextTableCell
 import com.mohamedrejeb.richeditor.model.ImageData
 import com.mohamedrejeb.richeditor.model.ImageLoader
+import com.mohamedrejeb.richeditor.ui.viewer.InlineSlot
+import com.mohamedrejeb.richeditor.ui.viewer.inlineSlotsOf
+import com.mohamedrejeb.richeditor.ui.viewer.viewerTextContent
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.Transferable
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class, ExperimentalRichTextApi::class)
@@ -96,7 +106,7 @@ class ViewerInlineSlotTest {
         val text = StringBuilder()
         val spans = mutableListOf<RichTextSpanMark>()
         var rest = source
-        val pattern = Regex("""\[(.*?)]\((.*?)\)|\$(.*?)\$""")
+        val pattern = Regex("""\[(.*?)]\((.*?)\)|\$([^$]*)\$""")
         while (true) {
             val match = pattern.find(rest) ?: break
             text.append(rest, 0, match.range.first)
@@ -310,6 +320,100 @@ class ViewerInlineSlotTest {
         waitForIdle()
 
         assertEquals("one \uFFFC two\nthree", copied)
+    }
+
+    @Test
+    fun `content is handed the marks that cover all of it`() = runDesktopComposeUiTest(width = 400, height = 200) {
+        var style = TextStyle()
+        val spans = listOf(
+            RichTextSpanMark.FontSize(0..6, 2.em),
+            RichTextSpanMark.Bold(2..4),
+            RichTextSpanMark.Italic(3..6),
+            RichTextSpanMark.TextColor(0..6, 0xFFFF0000),
+            RichTextSpanMark.Math(2..4),
+        )
+        show(RichTextBlock("a xyz b", spans = spans)) { inlineMath { style = it.textStyle } }
+
+        assertEquals(28.sp, style.fontSize)
+        assertEquals(FontWeight.Bold, style.fontWeight)
+        assertEquals(null, style.fontStyle)
+        assertEquals(Color.Red, style.color)
+    }
+
+    @Test
+    fun `marks inside a replaced link are not drawn behind the content`() {
+        val spans = listOf(RichTextSpanMark.Link(2..4, "cite:1"), RichTextSpanMark.CodeSpan(2..4), RichTextSpanMark.CodeSpan(6..6))
+        val slot = InlineSlot(spans[0], "", "") {}
+        val content = viewerTextContent("a xyz b", spans, RichTextStyle(), Links(), slots = listOf(slot))
+
+        assertEquals("a \uFFFC b", content.text.text)
+        assertEquals(listOf(TextRange(4, 5)), content.codeRanges)
+    }
+
+    @Test
+    fun `very long content under a parent that asks for the width does not crash`() {
+        val formula = "\$" + "wide ".repeat(20_000) + "\$"
+        listOf<@Composable (@Composable () -> Unit) -> Unit>(
+            { Box(Modifier.width(IntrinsicSize.Max)) { it() } },
+            { Box(Modifier.width(IntrinsicSize.Min)) { it() } },
+            { Row(Modifier.horizontalScroll(rememberScrollState())) { it() } },
+        ).forEach { parent ->
+            runDesktopComposeUiTest(width = 400, height = 200) {
+                setContent { parent { BasicRichTextViewer(RichTextDocument(listOf(block("a $formula b")))) { inlineMath { BasicText(it.latex) } } } }
+                waitForIdle()
+                onNodeWithText("wide", substring = true).assertExists()
+            }
+        }
+    }
+
+    @Test
+    fun `the height with a wide image is the one it is drawn with`() {
+        val spans = listOf(RichTextSpanMark.Image(0..0, "a.png", width = 600.sp, height = 600.sp), RichTextSpanMark.Math(2..2))
+        val heights = listOf(Modifier.width(200.dp), Modifier.width(200.dp).height(IntrinsicSize.Min)).map { modifier ->
+            var height = 0.dp
+            runDesktopComposeUiTest(width = 400, height = 900) {
+                show(RichTextBlock("\uFFFC x", spans = spans), modifier = modifier) { boxes() }
+                height = bounds("viewer").let { it.bottom - it.top }
+            }
+            height
+        }
+
+        assertEquals(1, heights.distinct().size, "$heights")
+        assertTrue(heights[0] in 200.dp..260.dp, "$heights")
+    }
+
+    @Test
+    fun `content next to each other and at the start of an item sits side by side`() = runDesktopComposeUiTest(width = 400, height = 200) {
+        show(block("[1](cite:1)[2](cite:2) end", RichTextBlockType.ListItem(ordered = false))) {
+            link { Box(Modifier.testTag(it.text).size(30.dp, 16.dp)) }
+        }
+
+        assertEquals(bounds("1").right.value, bounds("2").left.value, 1f)
+        assertEquals(bounds("1").top, bounds("2").top)
+        assertTrue(bounds("1").left > bounds("viewer").left)
+    }
+
+    @Test
+    fun `a formula with a line break in a list item is handed over once`() = runDesktopComposeUiTest(width = 400, height = 200) {
+        val formulas = mutableSetOf<String>()
+        show(block("a \$x +\n y\$ b\nnext", RichTextBlockType.ListItem(ordered = false))) { inlineMath { formulas += it.latex } }
+
+        assertEquals(setOf("x +  y"), formulas)
+        onNodeWithText("next").assertExists()
+    }
+
+    @Test
+    fun `slots are equal when the entries and what they are given are`() {
+        val block = block("a [1](cite:1) \$x\$ b")
+        val slots = RichTextViewerSlots().apply {
+            inlineMath {}
+            link({ it.url == "cite:1" }) {}
+        }
+        fun slotsOf(style: TextStyle) = inlineSlotsOf(block.text, block.spans, style, slots)
+
+        assertEquals(2, slotsOf(TextStyle()).size)
+        assertEquals(slotsOf(TextStyle()), slotsOf(TextStyle()))
+        assertNotEquals(slotsOf(TextStyle()), slotsOf(TextStyle(fontSize = 20.sp)))
     }
 
     @Test

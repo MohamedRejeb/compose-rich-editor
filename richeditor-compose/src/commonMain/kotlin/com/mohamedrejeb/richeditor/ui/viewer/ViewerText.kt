@@ -73,7 +73,7 @@ private val CheckboxPlaceholder = Placeholder(1.1.em, 1.1.em, PlaceholderVertica
 /** The font size Compose uses when a style names none. */
 internal val DefaultFontSize = 14.sp
 
-private fun TextStyle.fontSizeInSp(): Float = (if (fontSize.isSp) fontSize else DefaultFontSize).value
+internal fun TextStyle.fontSizeInSp(): Float = (if (fontSize.isSp) fontSize else DefaultFontSize).value
 
 /** A paragraph, heading or list item. */
 @OptIn(ExperimentalRichTextApi::class)
@@ -200,9 +200,7 @@ internal fun ViewerText(
     val uriHandler = LocalUriHandler.current
     // An entry decides which links it replaces, and may read a state for that.
     val slots by remember(text, spans, textStyle, context.slots) { derivedStateOf { inlineSlotsOf(text, spans, textStyle, context.slots) } }
-    val images = remember(spans, slots) {
-        imagesOf(spans).filter { image -> slots.none { image.range.first <= it.mark.range.last && it.mark.range.first <= image.range.last } }
-    }
+    val images = remember(spans, slots) { imagesOutside(slots, spans) }
     var maxWidth by remember { mutableIntStateOf(Constraints.Infinity) }
     val indent = with(LocalDensity.current) { textStyle.textIndent?.widestIn(this, textStyle) ?: 0 }
     val maxImageWidth = if (maxWidth == Constraints.Infinity) maxWidth else (maxWidth - indent).coerceAtLeast(0)

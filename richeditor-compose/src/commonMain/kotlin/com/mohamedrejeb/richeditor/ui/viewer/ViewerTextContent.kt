@@ -11,6 +11,8 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextDocumentDecoder
 import com.mohamedrejeb.richeditor.document.RichTextSpanMark
@@ -57,10 +59,23 @@ internal class ViewerTextContent(
     val slotRanges: List<TextRange> = emptyList(),
 )
 
-/** A part of a text that an entry of the app draws: [mark] is the link or the formula it replaces. */
+/**
+ * A part of a text that [entry] of the app draws: [mark] is the link or the formula it replaces, and
+ * [info] what the entry is given. Two that draw the same are equal, so a text is not laid out again.
+ */
 @OptIn(ExperimentalRichTextApi::class)
 @Immutable
-internal class InlineSlot(val mark: RichTextSpanMark, val content: @Composable () -> Unit)
+internal class InlineSlot(
+    val mark: RichTextSpanMark,
+    private val info: Any,
+    private val entry: Any,
+    val content: @Composable () -> Unit,
+) {
+    override fun equals(other: Any?): Boolean =
+        this === other || (other is InlineSlot && mark == other.mark && info == other.info && entry === other.entry)
+
+    override fun hashCode(): Int = 31 * mark.hashCode() + info.hashCode()
+}
 
 /** The parts of [text] that have an entry in [slots], in text order. One that overlaps an earlier one is left out. */
 @OptIn(ExperimentalRichTextApi::class)
@@ -71,38 +86,68 @@ internal fun inlineSlotsOf(
     slots: RichTextViewerSlots,
 ): List<InlineSlot> {
     if (!slots.hasInline) return emptyList()
-    // The indent is for the lines of the text and not for what is in one.
-    val style = textStyle.copy(textIndent = null)
+    val marks = spans.atMostAtOnce(MaxMarksAtOnce).sortedWith(compareBy({ it.range.first }, { -it.range.last }))
+    if (marks.none { it is RichTextSpanMark.Link || it is RichTextSpanMark.Math }) return emptyList()
+
+    val images = imagesOf(spans)
+    val order = HashMap<RichTextSpanMark, Int>()
+    spans.forEachIndexed { index, mark -> order[mark] = index }
+    val open = mutableListOf<RichTextSpanMark>()
+    var next = 0
     var end = 0
-    return spans.filter { it is RichTextSpanMark.Link || it is RichTextSpanMark.Math }
-        .sortedWith(compareBy({ it.range.first }, { -it.range.last }))
-        .mapNotNull { mark ->
-            if (mark.range.first < end || mark.range.isEmpty()) return@mapNotNull null
-            val slot = when (mark) {
-                is RichTextSpanMark.Math -> slots.inlineMath?.let { content ->
-                    val formula = InlineMathInfo(text.substring(mark.range), style)
-                    InlineSlot(mark) { content(formula) }
-                }
-                is RichTextSpanMark.Link -> if (!canOpenLink(mark.url)) null else {
-                    val link = LinkInfo(mark.url, textWithDescriptions(text, mark.range, spans), style)
-                    slots.linkFor(link)?.let { content -> InlineSlot(mark) { content(link) } }
-                }
-                else -> null
+    return marks.mapNotNull { mark ->
+        if (mark !is RichTextSpanMark.Link && mark !is RichTextSpanMark.Math) return@mapNotNull null
+        if (mark.range.first < end || mark.range.isEmpty()) return@mapNotNull null
+        while (next < marks.size && marks[next].range.first <= mark.range.first) open += marks[next++]
+        open.removeAll { it.range.last < mark.range.first }
+        fun styleHere() = textStyle.mergedWith(open.filter { it.range.last >= mark.range.last }.sortedBy { order[it] })
+
+        val slot = when (mark) {
+            is RichTextSpanMark.Math -> slots.inlineMath?.let { entry ->
+                val formula = InlineMathInfo(text.substring(mark.range), styleHere())
+                InlineSlot(mark, formula, entry) { entry(formula) }
             }
-            slot?.also { end = mark.range.last + 1 }
+            is RichTextSpanMark.Link -> if (!slots.hasLinks || !canOpenLink(mark.url)) null else {
+                val link = LinkInfo(mark.url, textWithDescriptions(text, mark.range, images), styleHere())
+                slots.linkFor(link)?.let { entry -> InlineSlot(mark, link, entry) { entry(link) } }
+            }
+            else -> null
         }
+        slot?.also { end = mark.range.last + 1 }
+    }
 }
 
-/** The part of [text] in [range], with the description of each image in place of its character. */
+/** This style with [marks] applied, for content in a line. The indent is for the lines and not for what is in one. */
 @OptIn(ExperimentalRichTextApi::class)
-private fun textWithDescriptions(text: String, range: IntRange, spans: List<RichTextSpanMark>): String = buildString {
+private fun TextStyle.mergedWith(marks: List<RichTextSpanMark>): TextStyle {
+    val ownSize = fontSizeInSp()
+    val style = with(RichTextDocumentDecoder) { marks.mergedSpanStyle() }.drawable(ownSize)
+    val size = if (style.fontSize.isSpecified) style.fontSize.inSp(ownSize).sp else style.fontSize
+    return copy(textIndent = null).merge(style.copy(fontSize = size))
+}
+
+/** The part of [text] in [range], with the description of each of [images] in place of its character. */
+@OptIn(ExperimentalRichTextApi::class)
+private fun textWithDescriptions(text: String, range: IntRange, images: List<RichTextSpanMark.Image>): String = buildString {
     var position = range.first
-    imagesOf(spans).filter { it.range.first in range && it.range.last in range }.forEach { image ->
+    var index = images.binarySearchBy(range.first) { it.range.first }.let { if (it < 0) -it - 1 else it }
+    while (index < images.size && images[index].range.last <= range.last) {
+        val image = images[index++]
         append(text, position, image.range.first)
         append(image.description.orEmpty())
         position = image.range.last + 1
     }
     append(text, position, range.last + 1)
+}
+
+/** The images among [spans] that are not in one of [slots], in text order. */
+@OptIn(ExperimentalRichTextApi::class)
+internal fun imagesOutside(slots: List<InlineSlot>, spans: List<RichTextSpanMark>): List<RichTextSpanMark.Image> {
+    var next = 0
+    return imagesOf(spans).filter { image ->
+        while (next < slots.size && slots[next].mark.range.last < image.range.first) next++
+        next == slots.size || slots[next].mark.range.first > image.range.last
+    }
 }
 
 /**
@@ -188,11 +233,14 @@ internal fun viewerTextContent(
     val codeRanges = mutableListOf<TextRange>()
     val customStyles = mutableListOf<Pair<RichSpanStyle, TextRange>>()
     val replacedMarks = slots.mapTo(HashSet()) { it.mark }
+    val slotStarts = slotRanges.mapTo(HashSet()) { it.min }
     val marks = spans.filter { it !in replacedMarks }.atMostAtOnce(MaxMarksAtOnce)
     val openableLinks = marks.filterTo(HashSet()) { it is RichTextSpanMark.Link && canOpenLink(it.url) }
     marks.forEach { mark ->
         val range = rangeOf(mark)
         if (range.collapsed) return@forEach
+        // A mark that is all in a replaced part says how that part looks without an entry.
+        if (range.length == InlineSlotText.length && range.min in slotStarts) return@forEach
         when (mark) {
             is RichTextSpanMark.CodeSpan -> codeRanges += range
             is RichTextSpanMark.Custom -> customStyles += mark.style to range

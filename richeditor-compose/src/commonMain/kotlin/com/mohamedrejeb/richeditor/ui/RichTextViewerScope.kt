@@ -16,12 +16,13 @@ public annotation class RichTextViewerDsl
 
 /**
  * Replaces the way a viewer such as [BasicRichTextViewer] draws a kind of block, a formula between
- * words or a link. Every function adds an entry for one kind, and a kind without an entry is drawn by the library. When a kind has
- * several entries the last one counts, so an app can put its entries in a
- * `fun RichTextViewerScope.appBlocks()` and still replace one of them on a screen.
+ * words or a link. Every function adds an entry for one kind, and a kind without an entry is drawn
+ * by the library. When a kind has several entries the last one counts, so an app can put its entries
+ * in a `fun RichTextViewerScope.appBlocks()` and still replace one of them on a screen.
  *
- * The content of an entry is placed where the block sits, also inside a quote or a list item. It can
- * call [RichTextBlockScope.DefaultContent] to draw the library's version of the block.
+ * The content of an entry for a block is placed where the block sits, also inside a quote or a list
+ * item. It can call [RichTextBlockScope.DefaultContent] to draw the library's version of the block.
+ * [inlineMath] and [link] are for parts of a text and have no default content.
  */
 @ExperimentalRichTextApi
 @RichTextViewerDsl
@@ -71,6 +72,10 @@ public sealed interface RichTextViewerScope {
      * The content sits in the line, centered on the text, and the text makes room for its size. It is
      * never given more width than the text has. It cannot be selected, and a selection that is copied
      * has the character `U+FFFC` in its place.
+     *
+     * In a table cell, and under a parent that asks for the size of the viewer, the content is asked
+     * for its size too. Compose has no answer to that for a `BoxWithConstraints` or a lazy list and
+     * throws, so do not use those here.
      */
     public fun inlineMath(content: @Composable (formula: InlineMathInfo) -> Unit)
 
@@ -119,7 +124,8 @@ public class MathBlockInfo internal constructor(
  * A formula between words, as a viewer hands it to the `inlineMath` entry.
  *
  * @property latex the LaTeX source, without delimiters.
- * @property textStyle the style of the text around the formula, which is larger in a heading.
+ * @property textStyle the style of the text around the formula, with marks such as bold, a color or a size
+ * that cover all of it.
  */
 @ExperimentalRichTextApi
 @Immutable
@@ -141,7 +147,8 @@ public class InlineMathInfo internal constructor(
  * @property url the address, as it is in the document. It can have any scheme, so check it before
  * you open one from a document that other people wrote.
  * @property text the text of the link. An image in it is its description.
- * @property textStyle the style of the text around the link, which is larger in a heading.
+ * @property textStyle the style of the text around the link, with marks such as bold, a color or a size that
+ * cover all of it. It does not have the color of a link.
  */
 @ExperimentalRichTextApi
 @Immutable
@@ -210,7 +217,9 @@ internal class RichTextViewerSlots : RichTextViewerScope {
     fun codeBlockFor(language: String?): (@Composable RichTextBlockScope.(CodeBlockInfo) -> Unit)? =
         language?.let { codeBlocks[languageKey(it)] } ?: anyCodeBlock
 
-    val hasInline: Boolean get() = inlineMath != null || links.isNotEmpty()
+    val hasLinks: Boolean get() = links.isNotEmpty()
+
+    val hasInline: Boolean get() = inlineMath != null || hasLinks
 
     fun linkFor(link: LinkInfo): (@Composable (LinkInfo) -> Unit)? = links.lastOrNull { (matches, _) -> matches(link) }?.second
 

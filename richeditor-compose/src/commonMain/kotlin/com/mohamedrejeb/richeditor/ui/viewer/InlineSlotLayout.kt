@@ -100,19 +100,30 @@ private class InlineSlotMeasurePolicy(
         return layout(text.width, text.height) {
             text.place(0, 0)
             val textLayout = state.textLayout ?: return@layout
-            val placeholders = textLayout.layoutInput.placeholders
+            val rooms = HashMap<Int, Int>()
+            textLayout.layoutInput.placeholders.forEachIndexed { index, placeholder -> rooms[placeholder.start] = index }
             slots.forEachIndexed { index, slot ->
                 val start = content.slotRanges.getOrNull(index)?.min
-                val room = textLayout.placeholderRects.getOrNull(placeholders.indexOfFirst { it.start == start })
+                val room = rooms[start]?.let { textLayout.placeholderRects.getOrNull(it) }
                 if (room != null) slot.place(room.left.roundToInt(), room.top.roundToInt())
             }
         }
     }
 
+    /** The width that a text of [width] has for what is in a line. */
+    private fun Density.lineWidth(width: Int): Int =
+        if (width == Constraints.Infinity) width
+        else (width - (textStyle.textIndent?.widestIn(this, textStyle) ?: 0)).coerceAtLeast(0)
+
     /** The most width a slot gets in a text that is [width] wide. */
-    private fun Density.slotWidth(width: Int): Int {
-        val room = if (width == Constraints.Infinity) width else (width - (textStyle.textIndent?.widestIn(this, textStyle) ?: 0)).coerceAtLeast(0)
-        return minOf(room, maxSlotWidth)
+    private fun Density.slotWidth(width: Int): Int = minOf(lineWidth(width), maxSlotWidth)
+
+    /** This inline content made as small as [width] asks for, the way an image in a text is. */
+    private fun AnnotatedString.Range<Placeholder>.fitIn(width: Int, density: Density): AnnotatedString.Range<Placeholder> {
+        val ownWidth = with(density) { item.width.toPx() }
+        if (width == Constraints.Infinity || ownWidth <= width) return this
+        val scale = width / ownWidth
+        return copy(item = item.copy(width = item.width * scale, height = item.height * scale))
     }
 
     /** The text as it is laid out in [width], when each slot has the size it asks for. */
@@ -120,10 +131,12 @@ private class InlineSlotMeasurePolicy(
         val slotWidth = slotWidth(width)
         val rooms = measurables.dropLast(1).mapIndexedNotNull { index, slot ->
             val range = content.slotRanges.getOrNull(index) ?: return@mapIndexedNotNull null
-            val ownWidth = minOf(slot.maxIntrinsicWidth(Constraints.Infinity), slotWidth)
+            // Compose throws when it is asked for the height at a width that is too large for it.
+            val ownWidth = minOf(slot.maxIntrinsicWidth(Constraints.Infinity), slotWidth, MaxContentWidth)
             AnnotatedString.Range(placeholderOf(IntSize(ownWidth, slot.maxIntrinsicHeight(ownWidth))), range.min, range.max)
         }
-        val placeholders = otherPlaceholders + rooms
+        val lineWidth = lineWidth(width)
+        val placeholders = otherPlaceholders.map { it.fitIn(lineWidth, this) } + rooms
         return textMeasurer.measure(
             text = content.text,
             style = textStyle.withRoomFor(placeholders.maxOfOrNull { it.item.height.value } ?: 0f),

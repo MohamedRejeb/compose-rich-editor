@@ -24,7 +24,7 @@ state.setRichTextDocument(document, selection = TextRange(0, 5))
 
 ## Structure
 
-A document is a list of blocks, one per paragraph:
+A document is a list of blocks. A paragraph is one block, and so is a table, a formula on its own line or a divider:
 
 | `RichTextBlock` field | Type | Meaning |
 |---|---|---|

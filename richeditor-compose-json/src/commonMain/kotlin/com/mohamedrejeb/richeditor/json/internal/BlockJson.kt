@@ -44,13 +44,15 @@ internal fun RichTextBlock.requiredVersion(): Int {
 
 /**
  * [version] is the schema version of the document. From 3 on, a block type this reader does not
- * know is kept as [RichTextBlockType.Unknown]. Older documents only hold the types of their version.
+ * know is kept as [RichTextBlockType.Unknown]. Older documents only hold the types and fields of
+ * their version.
  */
 internal fun decodeBlock(json: JsonObject, version: Int, registry: RichSpanStyleRegistry): RichTextBlock {
     val typeName = (json["type"] as? JsonPrimitive)?.takeIf { it.isString }?.content
         ?: throw MalformedRichTextJsonException("Block is missing its \"type\" field")
-    if (typeName !in KnownBlockTypes) {
-        if (version < 3) throw MalformedRichTextJsonException("Unknown block type: $typeName")
+    val hasVersion3Content = version >= 3
+    if (typeName !in KnownBlockTypes || (typeName in BlockTypesWithoutText && !hasVersion3Content)) {
+        if (!hasVersion3Content) throw MalformedRichTextJsonException("Unknown block type: $typeName")
         return unknownBlock(typeName, json)
     }
     val hasText = typeName !in BlockTypesWithoutText
@@ -75,7 +77,7 @@ internal fun decodeBlock(json: JsonObject, version: Int, registry: RichSpanStyle
                         (element as? JsonPrimitive)?.takeIf { it.isString }?.content
                             ?: throw MalformedRichTextJsonException("list-item \"listStyle\" must be a string")
                     },
-                    checked = json.optionalBoolean("checked"),
+                    checked = if (hasVersion3Content) json.optionalBoolean("checked") else null,
                 ) to ((json["heading"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 0)
             }
             "code-block" -> RichTextBlockType.CodeBlock(
@@ -111,8 +113,8 @@ internal fun decodeBlock(json: JsonObject, version: Int, registry: RichSpanStyle
                 )
             },
             isLineBreak = (json["br"] as? JsonPrimitive)?.booleanOrNull == true,
-            quote = json.decodeQuote(),
-            listDepth = json.optionalInt("listDepth") ?: 0,
+            quote = if (hasVersion3Content) json.decodeQuote() else null,
+            listDepth = if (hasVersion3Content) json.optionalInt("listDepth") ?: 0 else 0,
         )
     } catch (e: IllegalArgumentException) {
         if (e is MalformedRichTextJsonException) throw e
@@ -125,12 +127,18 @@ private val BlockTypesWithoutText = setOf("divider", "table", "math")
 private val KnownBlockTypes = setOf("paragraph", "heading", "list-item", "code-block") + BlockTypesWithoutText
 
 /**
- * Only the text of the block is read, and nothing else in it is checked: what a later version put
- * there is not known. The quote and the depth stay in the raw JSON.
+ * Reads the text and the place of the block, and rejects nothing: what a later version put there is
+ * not known. The raw JSON is what gets written again.
  */
 private fun unknownBlock(typeName: String, json: JsonObject): RichTextBlock = RichTextBlock(
     text = (json["text"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty(),
     type = RichTextBlockType.Unknown(type = typeName, rawJson = Json.encodeToString(JsonObject.serializer(), JsonObject(json - "id"))),
+    quote = try {
+        json.decodeQuote()
+    } catch (_: IllegalArgumentException) {
+        null
+    },
+    listDepth = (json["listDepth"] as? JsonPrimitive)?.content?.toIntOrNull()?.coerceAtLeast(0) ?: 0,
 )
 
 private fun JsonObject.requireText(owner: String): String =

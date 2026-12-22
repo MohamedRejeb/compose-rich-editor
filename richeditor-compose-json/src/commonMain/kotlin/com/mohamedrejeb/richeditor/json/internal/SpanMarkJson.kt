@@ -109,7 +109,8 @@ internal fun decodeMark(json: JsonObject, registry: RichSpanStyleRegistry): Rich
         "underline" -> RichTextSpanMark.Underline(range)
         "strike" -> RichTextSpanMark.Strikethrough(range)
         "code" -> RichTextSpanMark.CodeSpan(range)
-        "math" -> RichTextSpanMark.Math(range)
+        // Up to 1.3 an app could register its own "math" kind, which always has attributes.
+        "math" if "attrs" !in json -> RichTextSpanMark.Math(range)
         "link" -> RichTextSpanMark.Link(range, url = json.requireString("url", kind))
         "color" -> RichTextSpanMark.TextColor(range, argb = json.requireString("argb", kind).parseArgbHex())
         "highlight" -> RichTextSpanMark.Highlight(range, argb = json.requireString("argb", kind).parseArgbHex())

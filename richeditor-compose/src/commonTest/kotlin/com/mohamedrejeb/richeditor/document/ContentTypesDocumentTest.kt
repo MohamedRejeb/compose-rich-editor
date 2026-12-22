@@ -5,6 +5,7 @@ import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextFeature
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.restrictedTo
+import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -28,7 +29,7 @@ class ContentTypesDocumentTest {
 
     private fun numbers(document: RichTextDocument): List<Int?> =
         RichTextDocumentDecoder.decode(document).map {
-            (it.type as? com.mohamedrejeb.richeditor.paragraph.type.OrderedList)?.number
+            (it.type as? OrderedList)?.number
         }
 
     @Test
@@ -73,6 +74,14 @@ class ContentTypesDocumentTest {
         assertFailsWith<IllegalArgumentException> {
             RichTextBlock(type = RichTextBlockType.Math("x"), headingLevel = 1)
         }
+    }
+
+    @Test
+    fun `a wide row does not make many empty rows take a lot of memory`() {
+        val wide = List(1_000) { cell("") }
+
+        assertFailsWith<IllegalArgumentException> { RichTextTable(wide, List(501) { emptyList() }) }
+        assertEquals(1_000, RichTextTable(wide, List(500) { emptyList() }).rows.last().size)
     }
 
     @Test
@@ -127,6 +136,23 @@ class ContentTypesDocumentTest {
             listOf(1, 1, null, 1, 2),
             numbers(doc(item(0), item(1), RichTextBlock("more", listDepth = 1), item(1), item(0))),
         )
+    }
+
+    @Test
+    fun `the editor shows the numbers that go on across a block inside a list item`() {
+        fun item(indent: Int = 0) = RichTextBlock("i", RichTextBlockType.ListItem(ordered = true, indent = indent))
+        fun inside(depth: Int) = RichTextBlock("more", listDepth = depth)
+        fun shown(document: RichTextDocument) = RichTextState().setRichTextDocument(document).let { state ->
+            state.richParagraphList.map { (it.type as? OrderedList)?.number }
+        }
+
+        assertEquals(listOf(1, null, 2, 3), shown(doc(item(), inside(1), item(), item())))
+        assertEquals(listOf(1, null, null, 2), shown(doc(item(), inside(1), inside(1), item())))
+        assertEquals(listOf(1, 1, null, 2, 2, 1), shown(doc(item(), item(1), inside(2), item(1), item(), item(1))))
+        assertEquals(listOf(1, null, 1), shown(doc(item(), inside(0), item())))
+
+        val saved = RichTextState().setRichTextDocument(doc(item(), inside(1), item(), item())).toRichTextDocument()
+        assertEquals(listOf(1, null, 2, 3), shown(saved))
     }
 
     @Test
@@ -197,6 +223,19 @@ class ContentTypesDocumentTest {
             doc(RichTextBlock("first", quote = quote), RichTextBlock("second", quote = RichTextQuote(isQuoteStart = true))),
             document.restrictedTo(RichTextFeature.All - RichTextFeature.Divider),
         )
+    }
+
+    @Test
+    fun `removing a divider keeps the code blocks and quotes around it apart`() {
+        fun without(vararg blocks: RichTextBlock) =
+            doc(*blocks).restrictedTo(RichTextFeature.All - RichTextFeature.Divider).blocks
+        val divider = RichTextBlock(type = RichTextBlockType.Divider)
+        val code = RichTextBlock("c", RichTextBlockType.CodeBlock())
+        val quoted = RichTextBlock("q", quote = RichTextQuote())
+
+        assertEquals(listOf(code, code.copy(type = RichTextBlockType.CodeBlock(isBlockStart = true))), without(code, divider, code))
+        assertEquals(listOf(quoted, quoted.copy(quote = RichTextQuote(isQuoteStart = true))), without(quoted, divider, quoted))
+        assertEquals(listOf(quoted, quoted), without(quoted, divider.copy(quote = RichTextQuote()), quoted))
     }
 
     @Test

@@ -98,6 +98,19 @@ class ContentTypesJsonTest {
     }
 
     @Test
+    fun `the place of an unknown block is read when it makes sense`() {
+        fun block(fields: String) = codecDecode("""{"v":3,"blocks":[{"type":"poll",$fields}]}""").blocks.single()
+
+        val placed = block(""""quote":{"depth":2},"listDepth":1""")
+        assertEquals(RichTextQuote(depth = 2), placed.quote)
+        assertEquals(1, placed.listDepth)
+
+        val odd = block(""""quote":{"depth":0},"listDepth":-1""")
+        assertEquals(null, odd.quote)
+        assertEquals(0, odd.listDepth)
+    }
+
+    @Test
     fun `an unknown block whose raw json is not an object keeps its type and text`() {
         val block = RichTextBlock(text = "t", type = RichTextBlockType.Unknown("poll", "nonsense"))
 
@@ -112,6 +125,35 @@ class ContentTypesJsonTest {
         assertFailsWith<MalformedRichTextJsonException> {
             codecDecode("""{"v":2,"blocks":[{"type":"poll","text":"","spans":[]}]}""")
         }
+        assertFailsWith<MalformedRichTextJsonException> {
+            codecDecode("""{"v":2,"blocks":[{"type":"divider"}]}""")
+        }
+    }
+
+    @Test
+    fun `an older document is read without the fields of version 3`() {
+        val document = codecDecode(
+            """{"v":1,"blocks":[{"type":"list-item","ordered":false,"checked":"x","quote":1,"listDepth":2,"text":"a"}]}""",
+        )
+
+        assertEquals(RichTextDocument(listOf(RichTextBlock("a", RichTextBlockType.ListItem(ordered = false)))), document)
+    }
+
+    @Test
+    fun `a custom mark named math from an older version is kept`() {
+        val json = """{"v":1,"blocks":[{"id":"b0","type":"paragraph","text":"x","spans":[{"k":"math","r":[0,0],"attrs":{"display":"true"}}]}]}"""
+        val document = codecDecode(json)
+
+        assertEquals("math", (document.blocks.single().spans.single() as RichTextSpanMark.Unknown).kind)
+        assertEquals(json, codecEncode(document))
+    }
+
+    @Test
+    fun `a table that would grow far beyond its JSON is malformed`() {
+        val header = List(1_000) { """{"text":""}""" }.joinToString(",")
+        val rows = List(501) { "[]" }.joinToString(",")
+
+        assertMalformed("""{"type":"table","header":[$header],"rows":[$rows]}""")
     }
 
     @Test

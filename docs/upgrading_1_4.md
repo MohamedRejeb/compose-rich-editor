@@ -9,8 +9,7 @@ list item. See [Document model](rich_text_document.md#block-types). The document
 experimental, and these changes can need a change in your code:
 
 - `RichTextBlockType`, `RichTextSpanMark` and `RichTextFeature` have new entries, so a `when` over
-  one of them needs an `else`
-  branch.
+  one of them needs an `else` branch.
 - `RichTextBlock` and `RichTextBlockType.ListItem` have new properties at the end, all with a
   default. A library that was compiled against 1.3 and uses them has to be compiled again.
 
@@ -35,3 +34,7 @@ when (block.type) {
 `CURRENT_JSON_SCHEMA_VERSION` is 3. A document that uses the new content is written as version 3,
 which a version before 1.4 rejects with `UnsupportedRichTextJsonVersionException`. Every other
 document is written as before.
+
+The span kind `"math"` now belongs to the library. Registering a custom span style with that kind
+throws an `IllegalArgumentException`. Use a kind with a namespace, such as `"app:math"`. A custom
+`"math"` mark in stored JSON is read as `RichTextSpanMark.Unknown` and written back unchanged.

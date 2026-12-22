@@ -23,15 +23,34 @@ import com.mohamedrejeb.richeditor.document.withStart
 internal fun RichTextDocument.restrictedTo(features: Set<RichTextFeature>): RichTextDocument {
     if (features.containsAll(RichTextFeature.entries)) return this
     val restricted = mutableListOf<RichTextBlock>()
-    var startsQuote = false
+    // What the blocks removed since the last kept one stood between.
+    var separatesCode = false
+    var separatesQuotes = false
     blocks.forEach { block ->
-        // A removed block that started a quote leaves the start to the next block of that quote.
-        val source = block.quote?.takeIf { startsQuote }?.let { block.copy(quote = it.withStart(true)) } ?: block
-        val kept = source.restrictedTo(features)
-        startsQuote = kept.isEmpty() && source.quote?.isQuoteStart == true
-        restricted += kept
+        val kept = block.restrictedTo(features)
+        if (kept.isEmpty()) {
+            separatesCode = true
+            if (block.quote?.isQuoteStart != false) separatesQuotes = true
+            return@forEach
+        }
+        restricted += kept.first().separatedFrom(restricted.lastOrNull(), code = separatesCode, quotes = separatesQuotes)
+        restricted += kept.drop(1)
+        separatesCode = false
+        separatesQuotes = false
     }
     return if (restricted.isEmpty()) RichTextDocument.empty() else RichTextDocument(restricted)
+}
+
+/** This block marked as a new code block or quote where it would otherwise join the one of [previous]. */
+@OptIn(ExperimentalRichTextApi::class)
+private fun RichTextBlock.separatedFrom(previous: RichTextBlock?, code: Boolean, quotes: Boolean): RichTextBlock {
+    val type = type
+    val startsCode = code && type is RichTextBlockType.CodeBlock && previous?.type is RichTextBlockType.CodeBlock
+    val startsQuote = quotes && previous?.quote != null
+    return copy(
+        type = if (startsCode) type.copy(isBlockStart = true) else type,
+        quote = if (startsQuote) quote?.withStart(true) else quote,
+    )
 }
 
 @OptIn(ExperimentalRichTextApi::class)

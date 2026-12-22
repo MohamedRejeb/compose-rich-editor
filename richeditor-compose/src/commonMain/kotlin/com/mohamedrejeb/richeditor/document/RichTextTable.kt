@@ -4,9 +4,13 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.style.TextAlign
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 
+/** Keeps a short piece of untrusted input with one wide row from taking a lot of memory. */
+private const val MaxFilledUpCells = 500_000L
+
 /**
  * A table: one [header] row and the [rows] below it. Every row has the same number of cells. A
- * row given with fewer cells than the widest one is filled up with empty cells.
+ * row given with fewer cells than the widest one is filled up with empty cells, at most 500,000 of
+ * them in one table.
  *
  * [columnAlignments] holds one alignment for each column, [TextAlign.Unspecified] where the
  * column has none. Columns it is not given for are unspecified.
@@ -25,6 +29,10 @@ public class RichTextTable(
         require(columnCount > 0) { "A table must have at least one column" }
         require(columnAlignments.size <= columnCount) {
             "columnAlignments has ${columnAlignments.size} entries for $columnCount columns"
+        }
+        val filledUpCells = (columnCount - header.size).toLong() + rows.sumOf { (columnCount - it.size).toLong() }
+        require(filledUpCells <= MaxFilledUpCells) {
+            "A table can be filled up with at most $MaxFilledUpCells empty cells, this one needs $filledUpCells"
         }
     }
 

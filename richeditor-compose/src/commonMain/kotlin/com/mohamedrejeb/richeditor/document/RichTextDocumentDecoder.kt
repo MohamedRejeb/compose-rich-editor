@@ -165,20 +165,29 @@ internal object RichTextDocumentDecoder {
     private fun applyOrderedNumbers(paragraphs: List<RichParagraph>, blocks: List<RichTextBlock>) {
         // Mirrors RichTextStateHtmlParser's ordered list counter semantics.
         val counters = mutableMapOf<Int, Int>()
+        // The editor starts every list again after a paragraph that is not a list item. The next
+        // item of a list that goes on carries its number as the start of that new run.
+        val interruptedLevels = mutableSetOf<Int>()
         paragraphs.forEachIndexed { index, paragraph ->
             when (val type = paragraph.type) {
                 is OrderedList -> {
                     counters.keys.filter { it > type.level }.forEach(counters::remove)
                     val startNumber = (blocks[index].type as? RichTextBlockType.ListItem)?.startNumber
                     val number = startNumber ?: ((counters[type.level] ?: 0) + 1)
-                    type.number = number
+                    val numbered = if (interruptedLevels.remove(type.level)) type.copy(startFrom = number) else type
+                    numbered.number = number
+                    paragraph.type = numbered
                     counters[type.level] = number
                 }
                 is UnorderedList -> {
                     counters.keys.filter { it >= type.level }.forEach(counters::remove)
                 }
                 // A block inside a list item does not end the lists around it.
-                else -> counters.keys.filter { it > blocks[index].listDepth }.forEach(counters::remove)
+                else -> {
+                    counters.keys.filter { it > blocks[index].listDepth }.forEach(counters::remove)
+                    interruptedLevels.clear()
+                    interruptedLevels += counters.keys
+                }
             }
         }
     }

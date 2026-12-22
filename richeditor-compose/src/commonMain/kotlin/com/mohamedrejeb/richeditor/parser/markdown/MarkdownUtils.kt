@@ -47,8 +47,7 @@ private fun encodeMarkdownNodeToRichText(
         MarkdownTokenTypes.TEXT -> {
             val text = node.getTextInNode(markdown).toString()
             // A backslash belongs to the formula in math.
-            val isMath = node.parent?.type == GFMElementTypes.INLINE_MATH || node.parent?.type == GFMElementTypes.BLOCK_MATH
-            onText(if (isMath) text else unescapeMarkdown(text))
+            onText(if (node.isInMath()) text else unescapeMarkdown(text))
         }
         MarkdownTokenTypes.WHITE_SPACE -> onText(" ")
         MarkdownTokenTypes.SINGLE_QUOTE -> onText("'")
@@ -143,7 +142,9 @@ private fun encodeMarkdownNodeToRichText(
         }
 
         MarkdownTokenTypes.HTML_TAG -> {
-            onHtmlTag(node.getTextInNode(markdown).toString())
+            val tag = node.getTextInNode(markdown).toString()
+            // `$$a <b> c$$` has no tag.
+            if (node.isInMath()) onText(tag) else onHtmlTag(tag)
         }
 
         MarkdownElementTypes.HTML_BLOCK -> {
@@ -174,6 +175,9 @@ private fun encodeMarkdownNodeToRichText(
         }
     }
 }
+
+private fun ASTNode.isInMath(): Boolean =
+    parent?.type == GFMElementTypes.INLINE_MATH || parent?.type == GFMElementTypes.BLOCK_MATH
 
 /**
  * The lines of a fenced block. Each line of code is one CODE_FENCE_CONTENT token and each line

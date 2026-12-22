@@ -33,6 +33,10 @@ internal fun unescapeMarkdown(text: String): String {
     }
 }
 
+/** The address in a link: `<a b>` is `a b`. */
+internal fun readMarkdownDestination(text: String): String =
+    unescapeMarkdown(if (text.length > 1 && text.startsWith('<') && text.endsWith('>')) text.substring(1, text.length - 1) else text)
+
 /** The entity that starts at [start], such as `&amp;` or `&#38;`, or null when there is none. */
 private fun String.entityAt(start: Int): String? {
     var end = start + 1
@@ -88,11 +92,13 @@ private fun hasPairedParentheses(text: String): Boolean {
  * The text is given piece by piece, in order, because each span writes its own part of it.
  *
  * @param text the plain text of the whole paragraph.
+ * @param isMath the paragraph is a line of a formula, which import takes as written.
  */
 internal class MarkdownTextEscaper(
     private val text: String,
     isHeading: Boolean = false,
     isListItem: Boolean = false,
+    private val isMath: Boolean = false,
 ) {
     /** The character that would start a block, such as the `#` in `# title`, or -1. */
     private val blockMarker = if (isHeading) headingQuoteIndex() else blockMarkerIndex(isListItem)
@@ -103,8 +109,9 @@ internal class MarkdownTextEscaper(
     /** The last `$` that could end a formula, or -1. */
     private val lastMathEnd = text.indices.lastOrNull { it > 0 && text[it] == '$' && text[it - 1] != ' ' } ?: -1
 
-    /** The last `](` inside a web address, where it cannot be escaped, or -1. */
-    private val lastLinkEndInUrl = lastLinkEndInUrl()
+    // The word read last and the last `](` in it, so that a long word is only searched once.
+    private var wordEnd = 0
+    private var lastLinkEnd = -1
 
     private var position = 0
 
@@ -127,11 +134,28 @@ internal class MarkdownTextEscaper(
         val start = position
         val end = start + length
         position = end
+        if (isMath) return text.substring(start, end)
 
         return buildString(length) {
             var index = start
             while (index < end) {
+                val mathEnd = blockMathEnd(index, end)
+                if (mathEnd > index) {
+                    append(text, index, mathEnd)
+                    index = mathEnd
+                    continue
+                }
+
                 val urlEnd = urlEnd(index, start, end)
+                if (urlEnd > index && hasLinkEnd(index)) {
+                    // `https://a.b[c](d)` would be a link, and escapes are not read in an address. So
+                    // this one is broken up: `https\://` and `www\.` start no address.
+                    val markEnd = text.indexOfAny(charArrayOf(':', '.'), index)
+                    append(text, index, minOf(markEnd, end))
+                    if (markEnd < end) append('\\').append(text[markEnd])
+                    index = minOf(markEnd + 1, end)
+                    continue
+                }
                 if (urlEnd > index) {
                     append(text, index, urlEnd)
                     index = urlEnd
@@ -152,8 +176,7 @@ internal class MarkdownTextEscaper(
                     // A link can follow this piece, and `![` starts an image.
                     '!' -> index + 1 < text.length && (index + 1 == end || text[index + 1] == '[')
                     '$' -> index < lastMathEnd && text[index + 1] != ' '
-                    // `[https://a.b](c)` is a link as long as its first bracket is one.
-                    '[' -> escapeBrackets || index < lastLinkEndInUrl
+                    '[' -> escapeBrackets
                     ']' -> escapeBrackets || text.getOrNull(index + 1) == '('
                     else -> false
                 }
@@ -191,25 +214,37 @@ internal class MarkdownTextEscaper(
         return urlEnd
     }
 
-    private fun lastLinkEndInUrl(): Int {
-        var last = -1
-        var isInUrl = false
-        text.forEachIndexed { index, char ->
-            when {
-                char.isWhitespace() || char == '<' -> isInUrl = false
-                char.lowercaseChar() in "hfw" ->
-                    isInUrl = isInUrl || UrlStarts.any { text.startsWith(it, index, ignoreCase = true) }
-                isInUrl && char == ']' && text.getOrNull(index + 1) == '(' -> last = index
+    /** Whether the word at [index] has a `](` further on, also in the pieces after this one. */
+    private fun hasLinkEnd(index: Int): Boolean {
+        if (index >= wordEnd) {
+            wordEnd = index
+            lastLinkEnd = -1
+            while (wordEnd < text.length && !text[wordEnd].isWhitespace() && text[wordEnd] != '<') {
+                if (text[wordEnd] == ']' && text.getOrNull(wordEnd + 1) == '(') lastLinkEnd = wordEnd
+                wordEnd++
             }
         }
-        return last
+        return lastLinkEnd > index
+    }
+
+    /** Where the formula `$$x$$` that starts at [index] ends, or [index]. Import takes it as written. */
+    private fun blockMathEnd(index: Int, end: Int): Int {
+        if (index >= lastMathEnd || !text.startsWith("$$", index) || text.getOrNull(index + 2) == '$') return index
+        // The parser only opens a formula at the start of a word.
+        if (index > 0 && !text[index - 1].isWhitespace()) return index
+        val close = text.indexOf("$$", index + 2)
+        if (close < 0 || close + 2 > end || text[close - 1] == '\\') return index
+        // And only ends it at the end of a word.
+        if (text.getOrNull(close + 2)?.let { it == '$' || it.isLetterOrDigit() } == true) return index
+        // A code span goes before a formula.
+        return if ((index until close).none { text[it] == '`' }) close + 2 else index
     }
 
     /** The parser drops a `>` at the start of a heading. */
-    private fun headingQuoteIndex(): Int = text.indexOfFirst { it != ' ' }.takeIf { it >= 0 && text[it] == '>' } ?: -1
+    private fun headingQuoteIndex(): Int = text.indexOfFirst { it != ' ' && it != '\t' }.takeIf { it >= 0 && text[it] == '>' } ?: -1
 
     private fun blockMarkerIndex(isListItem: Boolean): Int {
-        val start = text.indexOfFirst { it != ' ' }
+        val start = text.indexOfFirst { it != ' ' && it != '\t' }
         if (start < 0) return -1
 
         fun endsAt(index: Int) = text.getOrNull(index)?.isWhitespace() != false
@@ -226,7 +261,8 @@ internal class MarkdownTextEscaper(
         val isBlock = when (char) {
             '>' -> true
             '#' -> runEnd { it == '#' }.let { it - start <= 6 && endsAt(it) }
-            '-', '+', '*' -> endsAt(start + 1) || isRule(start)
+            // The parser also reads `-[ ]` as a list item.
+            '-', '+', '*' -> endsAt(start + 1) || text[start + 1] == '[' || isRule(start)
             // The label of a link definition can start on the line above.
             ']' -> text.getOrNull(start + 1) == ':'
             '=', '_' -> isRule(start)

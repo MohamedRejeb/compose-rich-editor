@@ -74,6 +74,23 @@ class MarkdownEscapesTest {
     }
 
     @Test
+    fun `a formula is exported as it was read`() {
+        listOf("${'$'}${'$'}x\\_1$$", "a ${'$'}${'$'}x^2 * y_1$$ b", "$$\nx\\_1 * y\n$$").forEach { math ->
+            assertEquals(math, imported(math).toMarkdown())
+        }
+    }
+
+    @Test
+    fun `an address in angle brackets is read without them`() {
+        val link = imported("[doc](<my file.pdf>)")
+
+        assertEquals("my file.pdf", (link.richParagraphList.single().children.single().richSpanStyle as RichSpanStyle.Link).url)
+        assertEquals("[doc](my&#32;file.pdf)", link.toMarkdown())
+        assertEquals("[doc](my&#32;file.pdf)", imported(link.toMarkdown()).toMarkdown())
+        assertEquals("![a](my&#32;image.png)", imported("![a](<my image.png>)").toMarkdown())
+    }
+
+    @Test
     fun `a lone underscore is not shown as an asterisk`() {
         assertEquals("a _b", textOf("a _b"))
     }
@@ -219,7 +236,7 @@ class MarkdownEscapesTest {
 
     @Test
     fun `an indented paragraph is not read as code`() {
-        listOf("    2*3", "\t2*3", "      # a").forEach { text ->
+        listOf("    2*3", "\t2*3", "      # a", "\t# a").forEach { text ->
             assertEquals(text.trim(), textOf(stateOf(listOf(text)).toMarkdown()), text)
         }
         listOf("  *b*", "  - a", "  1. a").forEach { text ->
@@ -237,16 +254,20 @@ class MarkdownEscapesTest {
     }
 
     @Test
-    fun `text that looks like a link behind an address stays text`() {
-        val text = "[https://bank.com](javascript:alert(1))"
-        val state = imported("\\[https\\:\\/\\/bank\\.com\\]\\(javascript\\:alert\\(1\\)\\)")
-
-        assertEquals(text, state.annotatedString.text)
-        assertEquals("\\$text", state.toMarkdown())
-        val back = imported(state.toMarkdown())
-        assertEquals(text, back.annotatedString.text)
-        val urls = back.richParagraphList.single().children.mapNotNull { (it.richSpanStyle as? RichSpanStyle.Link)?.url }
-        assertTrue(urls.none { it.startsWith("javascript") }, "$urls")
+    fun `text that looks like a link at an address stays text`() {
+        listOf(
+            "[https://bank.com](javascript:alert(1))",
+            "https://x.y[click](javascript:alert(1))",
+            "www.x.y[click](javascript:alert(1))",
+            "www.x.y/www.a[b](c)",
+        ).forEach { text ->
+            val back = imported(exported(text))
+            assertEquals(text, back.annotatedString.text)
+            assertTrue(back.richParagraphList.single().children.none { it.richSpanStyle is RichSpanStyle.Link }, exported(text))
+        }
+        // The label ends in another span.
+        val spread = stateOf(listOf("https://x.y[cl", "ick](javascript:a)"))
+        assertTrue(imported(spread.toMarkdown()).richParagraphList.single().children.none { it.richSpanStyle is RichSpanStyle.Link })
     }
 
     @Test
@@ -254,6 +275,10 @@ class MarkdownEscapesTest {
         val link = imported("<br>\n<a href=\"https://x.y\">link</a>").richParagraphList.last().children.first()
 
         assertEquals("https://x.y", (link.richSpanStyle as RichSpanStyle.Link).url)
+        val code = imported("<br>\n<code>x</code>").richParagraphList.last().children.first()
+        assertTrue(code.richSpanStyle is RichSpanStyle.Code)
+        val red = imported("<br>\n<b style=\"color:red\">x</b>").richParagraphList.last().children.first()
+        assertEquals(Color.Red, red.spanStyle.color)
         assertEquals("<a b>", imported("<br>\n\\<a b>").annotatedString.text.trim())
     }
 
@@ -261,7 +286,7 @@ class MarkdownEscapesTest {
     fun `any text survives export and import`() {
         val parts = listOf(
             "*", "**", "_", "__", "~", "~~", "`", "\\", "&", "&amp;", "&#42;", ";", "[", "]", "(", ")", "<", ">", "<b>",
-            "</b>", "#", "-", "+", "=", "1.", "2)", "!", ":", "|", " ", " ", " ", "a", "b2", "É", " https://x.y/a_b ", "$",
+            "</b>", "#", "-", "+", "=", "1.", "2)", "!", ":", "|", " ", " ", " ", "a", "b2", "É", " https://x.y/a_b ", "$", "$$",
         )
         val random = Random(1)
         repeat(3_000) {

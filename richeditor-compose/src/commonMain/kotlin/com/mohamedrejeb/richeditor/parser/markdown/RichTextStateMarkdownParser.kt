@@ -492,6 +492,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         var useLineBreak = false
 
         val codeGroups = richTextState.richParagraphList.toList().codeBlockGroups()
+        val mathParagraphs = mathParagraphs(richTextState.richParagraphList)
 
         richTextState.richParagraphList.fastForEachIndexed { index, richParagraph ->
             val codeBlock = richParagraph.type as? CodeBlock
@@ -529,6 +530,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 text = buildString { richParagraph.children.fastForEach { appendSpanText(it) } },
                 isHeading = isHeading,
                 isListItem = richParagraph.type.isList(),
+                isMath = index in mathParagraphs,
             )
             val content = StringBuilder()
             richParagraph.children.fastForEach { richSpan ->
@@ -540,7 +542,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             val text = content.trimStart(' ', '\t')
             // Import drops the spaces a paragraph starts with, but reads four of them as code. Below
             // the first line it can also double them.
-            val keepsIndent = isBlank || (index == 0 && content.length - text.length < 4 && !content.startsWith('\t'))
+            val keepsIndent = isBlank || (index == 0 && !richParagraph.type.isList() && content.length - text.length < 4 && !content.startsWith('\t'))
             builder.append(if (keepsIndent) content else text)
 
             // Append line break if needed
@@ -580,16 +582,35 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
     private fun ParagraphType.isList(): Boolean =
         this is OrderedList || this is UnorderedList
 
-    /** Whether [html] has something the Markdown parser drops: a link, an image or a style. */
-    private fun needsHtmlParser(html: String): Boolean =
-        hasTag(html, "<a ") || hasTag(html, "<img ") ||
-            (hasTag(html, "<span ") && html.contains("style=", ignoreCase = true))
+    /** Whether [html] has something the Markdown parser drops: a link, an image, code, a token or a style. */
+    private fun needsHtmlParser(html: String): Boolean {
+        val hasAttribute = html.contains("style=", ignoreCase = true) || html.contains("data-trigger=", ignoreCase = true)
+        return html.indices.any { index ->
+            // `\<a ` is text.
+            html[index] == '<' && html.getOrNull(index - 1) != '\\' && html.getOrNull(index + 1)?.isLetter() == true &&
+                (hasAttribute || HtmlOnlyTags.any { html.startsWith(it, index + 1, ignoreCase = true) })
+        }
+    }
 
-    private fun hasTag(html: String, start: String): Boolean {
-        var index = html.indexOf(start, ignoreCase = true)
-        // `\<a ` is text.
-        while (index > 0 && html[index - 1] == '\\') index = html.indexOf(start, index + 1, ignoreCase = true)
-        return index >= 0
+    private val HtmlOnlyTags = listOf("a ", "img ", "code")
+
+    /** The paragraphs of formulas with their `$$` on lines of their own. */
+    private fun mathParagraphs(paragraphs: List<RichParagraph>): Set<Int> {
+        val result = mutableSetOf<Int>()
+        var start = -1
+        paragraphs.fastForEachIndexed { index, paragraph ->
+            val isText = paragraph.type is DefaultParagraph && paragraph.headingStyle == HeadingStyle.Normal
+            when {
+                !isText || paragraph.isBlank() -> start = -1
+                paragraph.plainText().trim() != "$$" -> Unit
+                start < 0 -> start = index
+                else -> {
+                    for (i in start..index) result += i
+                    start = -1
+                }
+            }
+        }
+        return result
     }
 
     private fun StringBuilder.appendSpanText(richSpan: RichSpan) {
@@ -768,7 +789,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                     .findChildOfType(MarkdownElementTypes.LINK_DESTINATION)
                     ?.getTextInNode(markdown)
                     ?.toString()
-                    ?.let(::unescapeMarkdown)
+                    ?.let(::readMarkdownDestination)
                     .orEmpty()
 
                 val linkLabel = node

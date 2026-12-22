@@ -42,7 +42,8 @@ import com.mohamedrejeb.richeditor.ui.viewer.viewerEntries
  * @param style the space between the blocks and the look of each kind of block.
  * @param imageLoader loads the images of the document. An image it has no data for is shown as its
  * description.
- * @param content replaces the way kinds of blocks are drawn, see [RichTextViewerScope]. When a value
+ * @param content replaces the way kinds of blocks, and formulas and links in text, are drawn, see
+ * [RichTextViewerScope]. When a value
  * it captures changes, every block is composed again, so read values that change often inside an entry.
  */
 @ExperimentalRichTextApi

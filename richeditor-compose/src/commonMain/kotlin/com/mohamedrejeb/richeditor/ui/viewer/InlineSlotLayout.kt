@@ -23,9 +23,13 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import com.mohamedrejeb.richeditor.platform.currentPlatform
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -101,7 +105,9 @@ private class InlineSlotMeasurePolicy(
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
         val slotConstraints = Constraints(maxWidth = slotWidth(constraints.maxWidth))
         val slots = measurables.dropLast(1).map { it.measure(slotConstraints) }
-        state.sizes = slots.map { IntSize(it.width, it.height) }
+        val sizes = slots.map { IntSize(it.width, it.height) }
+        val order = slotOrder(sizes, constraints.maxWidth)
+        state.sizes = order.map { sizes[it] }
         val text = measurables.last().measure(constraints)
 
         return layout(text.width, text.height) {
@@ -109,7 +115,8 @@ private class InlineSlotMeasurePolicy(
             val textLayout = state.textLayout ?: return@layout
             val rooms = HashMap<Int, Int>()
             textLayout.layoutInput.placeholders.forEachIndexed { index, placeholder -> rooms[placeholder.start] = index }
-            slots.forEachIndexed { index, slot ->
+            order.forEachIndexed { index, slotIndex ->
+                val slot = slots[slotIndex]
                 val start = content.slotRanges.getOrNull(index)?.min
                 val room = rooms[start]?.let { textLayout.placeholderRects.getOrNull(it) }
                 if (room != null) slot.place(room.left.roundToInt(), room.top.roundToInt())
@@ -127,8 +134,10 @@ private class InlineSlotMeasurePolicy(
 
     /** This inline content made as small as [width] asks for, the way an image in a text is. */
     private fun AnnotatedString.Range<Placeholder>.fitIn(width: Int, density: Density): AnnotatedString.Range<Placeholder> {
+        // The checkbox has a size in em, which is no pixels, and always fits.
+        if (width == Constraints.Infinity || !item.width.isSp) return this
         val ownWidth = with(density) { item.width.toPx() }
-        if (width == Constraints.Infinity || ownWidth <= width) return this
+        if (ownWidth <= width) return this
         val scale = width / ownWidth
         return copy(item = item.copy(width = item.width * scale, height = item.height * scale))
     }
@@ -136,14 +145,20 @@ private class InlineSlotMeasurePolicy(
     /** The text as it is laid out in [width], when each slot has the size it asks for. */
     private fun IntrinsicMeasureScope.textIn(width: Int, measurables: List<IntrinsicMeasurable>): TextLayoutResult {
         val slotWidth = slotWidth(width)
-        val rooms = measurables.dropLast(1).mapIndexedNotNull { index, slot ->
-            val range = content.slotRanges.getOrNull(index) ?: return@mapIndexedNotNull null
+        val sizes = measurables.dropLast(1).map { slot ->
             // Compose throws when it is asked for the height at a width that is too large for it.
             val ownWidth = minOf(slot.maxIntrinsicWidth(Constraints.Infinity), slotWidth, MaxContentWidth)
-            AnnotatedString.Range(placeholderOf(IntSize(ownWidth, slot.maxIntrinsicHeight(ownWidth))), range.min, range.max)
+            IntSize(ownWidth, slot.maxIntrinsicHeight(ownWidth))
         }
+        return textIn(width, sizes, layoutDirection)
+    }
+
+    /** The text as it is laid out in [width], when the slots have these [sizes]. */
+    private fun Density.textIn(width: Int, sizes: List<IntSize>, layoutDirection: LayoutDirection): TextLayoutResult {
         val lineWidth = lineWidth(width)
-        val placeholders = otherPlaceholders.map { it.fitIn(lineWidth, this) } + rooms
+        val rooms = content.slotRanges.zip(sizes) { range, size -> AnnotatedString.Range(placeholderOf(size), range.min, range.max) }
+        // In text order, because the text engines outside Android take them one after the other.
+        val placeholders = (otherPlaceholders.map { it.fitIn(lineWidth, this) } + rooms).sortedBy { it.start }
         return textMeasurer.measure(
             text = content.text,
             style = textStyle.withRoomFor(placeholders.maxOfOrNull { it.item.height.value } ?: 0f),
@@ -155,6 +170,52 @@ private class InlineSlotMeasurePolicy(
             density = this,
         )
     }
+
+    /**
+     * Which slot goes in each room of the text. Outside Android the rooms on a line are given out from
+     * left to right, also where the text goes from right to left. There the first slot of a line would
+     * be drawn, with its width, in the place of the last one, so they swap rooms.
+     */
+    private fun MeasureScope.slotOrder(sizes: List<IntSize>, width: Int): List<Int> {
+        val order = sizes.indices.toMutableList()
+        if (currentPlatform.isAndroid || sizes.size < 2 || !canHaveRightToLeft(layoutDirection)) return order
+
+        val layout = textIn(width, sizes, layoutDirection)
+        val starts = layout.layoutInput.placeholders.map { it.start }
+        // The closest characters around each room that are text themselves, which are where they belong.
+        val before = HashMap<Int, Int>()
+        starts.forEach { before[it] = before[it - 1] ?: (it - 1) }
+        val after = HashMap<Int, Int>()
+        starts.asReversed().forEach { after[it] = after[it + 1] ?: (it + 1) }
+
+        fun placeOf(start: Int): Pair<Float, Int> {
+            val line = layout.getLineForOffset(start)
+            val direction = layout.getBidiRunDirection(start)
+            val isRtl = direction == ResolvedTextDirection.Rtl
+            fun isUsable(offset: Int) = offset in layout.getLineStart(line) until layout.getLineEnd(line) &&
+                layout.getBidiRunDirection(offset) == direction
+            val previous = before.getValue(start)
+            val next = after.getValue(start)
+            return when {
+                isUsable(previous) -> layout.getBoundingBox(previous).let { if (isRtl) it.left to previous - start else it.right to start - previous }
+                isUsable(next) -> layout.getBoundingBox(next).let { if (isRtl) it.right to next - start else it.left to start - next }
+                else -> 0f to if (isRtl) -start else start
+            }
+        }
+        sizes.indices.filter { it < content.slotRanges.size }
+            .groupBy { layout.getLineForOffset(content.slotRanges[it].min) }
+            .values.forEach { onLine ->
+                val places = onLine.associateWith { placeOf(content.slotRanges[it].min) }
+                val fromLeft = onLine.sortedWith(compareBy({ places.getValue(it).first }, { places.getValue(it).second }))
+                onLine.forEachIndexed { index, room -> order[room] = fromLeft[index] }
+            }
+        return order
+    }
+
+    private fun canHaveRightToLeft(layoutDirection: LayoutDirection): Boolean =
+        layoutDirection == LayoutDirection.Rtl ||
+            textStyle.textDirection == TextDirection.Rtl || textStyle.textDirection == TextDirection.ContentOrRtl ||
+            content.text.text.any { it in '\u0590'..'\u08FF' || it in '\uFB1D'..'\uFDFF' || it in '\uFE70'..'\uFEFF' }
 
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int {
         val indent = if (isIndentCounted) 0 else textStyle.textIndent?.widthOnOneLine(content.text, this, textStyle) ?: 0

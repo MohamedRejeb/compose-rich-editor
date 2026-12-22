@@ -1,6 +1,6 @@
 # Document viewer
 
-`RichTextViewer` shows a [`RichTextDocument`](rich_text_document.md) with every kind of block it can hold: headings, lists, tasks, quotes, alerts, code, tables, images, formulas and dividers. Each block is a composable of its own, and an app can replace headings, quotes, code, tables, images, dividers and formulas with its own composables.
+`RichTextViewer` shows a [`RichTextDocument`](rich_text_document.md) with every kind of block it can hold: headings, lists, tasks, quotes, alerts, code, tables, images, formulas and dividers. Each block is a composable of its own, and an app can replace headings, quotes, code, tables, images, dividers, formulas, and links in text with its own composables.
 
 !!! note
     The viewer is new in 1.4 and marked `@ExperimentalRichTextApi`.

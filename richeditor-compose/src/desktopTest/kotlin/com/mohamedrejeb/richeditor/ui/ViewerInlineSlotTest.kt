@@ -195,6 +195,50 @@ class ViewerInlineSlotTest {
         }
     }
 
+    /** Compose reports the box of inline content where it is drawn, so the words around it say where it belongs. */
+    @Test
+    fun `each content sits between its own words in right to left text`() {
+        val aleph = "\u05D0\u05D1\u05D2"
+        val dalet = "\u05D3\u05D4\u05D5"
+        val zayin = "\u05D6\u05D7\u05D8"
+        val texts = listOf(
+            "$aleph [1](cite:1) $dalet [22](cite:2) $zayin [333](cite:3) $aleph",
+            "$aleph one [1](cite:1) $dalet two [22](cite:2) three $zayin",
+            "one [1](cite:1) $aleph [22](cite:2) $dalet [333](cite:3) $zayin two",
+            "one [1](cite:1) two [22](cite:2) three",
+        )
+        for (text in texts) for (direction in LayoutDirection.entries) for (width in listOf(390, 110)) {
+            runDesktopComposeUiTest(width = 400, height = 400) {
+                val block = block(text)
+                show(block, modifier = Modifier.width(width.dp), direction = direction) {
+                    link { Box(Modifier.testTag(it.text).size((it.text.length * 15).dp, 16.dp)) }
+                }
+                val first = block.text.take(3)
+                val origin = onNodeWithText(first, substring = true).getUnclippedBoundsInRoot()
+                val layout = layoutOf(first)
+                val case = "$text $direction $width"
+                layout.layoutInput.placeholders.map { it.start }.zip(block.spans.map { block.text.substring(it.range) }).forEach { (start, tag) ->
+                    val content = bounds(tag)
+                    val center = ((content.left + content.right) / 2 - origin.left).value
+                    val line = layout.getLineForOffset(start)
+                    assertEquals(line, layout.getLineForVerticalPosition(((content.top + content.bottom) / 2 - origin.top).value), case)
+                    val around = listOf(start - 1, start + 1).filter { layout.getLineForOffset(it) == line }.map { layout.getBoundingBox(it).center.x }
+                    around.forEach { assertTrue(kotlin.math.abs(it - center) <= content.width.value / 2 + 6, "$tag at $center, $around in $case") }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `content next to each other keeps its order in right to left text`() = runDesktopComposeUiTest(width = 400, height = 200) {
+        show(block("\u05D0\u05D1 [1](cite:1)[22](cite:2)[333](cite:3) \u05D3\u05D4"), direction = LayoutDirection.Rtl) {
+            link { Box(Modifier.testTag(it.text).size((it.text.length * 15).dp, 16.dp)) }
+        }
+
+        assertEquals(bounds("1").left.value, bounds("22").right.value, 1.5f)
+        assertEquals(bounds("22").left.value, bounds("333").right.value, 1.5f)
+    }
+
     @Test
     fun `text makes room again when the content grows`() = runDesktopComposeUiTest(width = 400, height = 400) {
         var side by mutableStateOf(10)
@@ -220,7 +264,8 @@ class ViewerInlineSlotTest {
         val block = block("some words around \$x\$ and [1](cite:1), enough of them for a second line")
         val item = block("an item with \$x\$ in it", RichTextBlockType.ListItem(ordered = true))
         val table = RichTextTable(listOf(RichTextTableCell("Name")), listOf(listOf(RichTextTableCell("a x b", listOf(RichTextSpanMark.Math(2..2))))))
-        listOf(block, item, RichTextBlock(type = RichTextBlockType.Table(table))).forEach { content ->
+        val task = block("a task with \$x\$ in it", RichTextBlockType.ListItem(ordered = false, checked = false))
+        listOf(block, item, task, RichTextBlock(type = RichTextBlockType.Table(table))).forEach { content ->
             val heights = listOf(
                 Modifier.width(200.dp),
                 Modifier.width(200.dp).height(IntrinsicSize.Min),
@@ -246,6 +291,9 @@ class ViewerInlineSlotTest {
                 Box(Modifier.width(IntrinsicSize.Max)) {
                     BasicRichTextViewer(RichTextDocument(listOf(block("first with \$x\$ in it"), block("item with \$x\$ in it", RichTextBlockType.ListItem(ordered = false))))) { boxes() }
                 }
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    BasicRichTextViewer(RichTextDocument(listOf(block("task with \$x\$ in it", RichTextBlockType.ListItem(ordered = false, checked = true))))) { boxes() }
+                }
                 Box(Modifier.width(IntrinsicSize.Min)) { BasicRichTextViewer(RichTextDocument(listOf(block("narrow \$x\$ one")))) { boxes(width = 90) } }
                 LazyColumn(Modifier.height(100.dp)) { item { BasicRichTextViewer(RichTextDocument(listOf(block("lazy \$x\$ one")))) { boxes() } } }
             }
@@ -254,6 +302,7 @@ class ViewerInlineSlotTest {
 
         assertEquals(1, layoutOf("first with").lineCount)
         assertEquals(1, layoutOf("item with").lineCount)
+        assertEquals(1, layoutOf("task with").lineCount)
         assertTrue(onNodeWithText("narrow", substring = true).getUnclippedBoundsInRoot().width >= 90.dp)
         onNodeWithText("lazy", substring = true).assertIsDisplayed()
     }
@@ -430,6 +479,21 @@ class ViewerInlineSlotTest {
 
         assertEquals(1, heights.distinct().size, "$heights")
         assertTrue(heights[0] in 200.dp..260.dp, "$heights")
+    }
+
+    @Test
+    fun `an image right after content does not make the text wider`() {
+        fun widthOf(modifier: Modifier): Float {
+            var width = 0f
+            runDesktopComposeUiTest(width = 400, height = 200) {
+                val spans = listOf(RichTextSpanMark.Math(2..2), RichTextSpanMark.Image(3..3, "a.png", width = 20.sp, height = 20.sp))
+                show(RichTextBlock("a x\uFFFC b", spans = spans), modifier = modifier) { boxes() }
+                width = layoutOf("a ").multiParagraph.let { if (modifier == Modifier) it.maxIntrinsicWidth else it.width }
+            }
+            return width
+        }
+
+        assertEquals(widthOf(Modifier), widthOf(Modifier.width(IntrinsicSize.Max)), 2f)
     }
 
     @Test

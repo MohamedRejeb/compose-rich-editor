@@ -5,6 +5,7 @@ Since 1.4.0. Everything on this page is experimental and needs `@OptIn(Experimen
 `RichTextViewer` draws a `RichTextDocument`, each block as its own composable. Use it when the content has tables, quotes, alerts, tasks, formulas or dividers, which a `RichTextState` cannot hold. For the content of a `RichTextState`, or for `maxLines`, use `RichText`.
 
 ```kotlin
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -20,7 +21,7 @@ import com.mohamedrejeb.richeditor.ui.material3.RichTextViewerDefaults
 
 @OptIn(ExperimentalRichTextApi::class)
 @Composable
-fun Answer(document: RichTextDocument) {
+fun Answer(document: RichTextDocument, onCitation: (url: String) -> Unit) {
     val defaults = RichTextViewerDefaults.style()
     SelectionContainer {
         RichTextViewer(
@@ -43,7 +44,9 @@ fun Answer(document: RichTextDocument) {
             math { formula -> Text(formula.latex) }
             // Formulas between words, and citations: links with a scheme of your own.
             inlineMath { formula -> Text(formula.latex, style = formula.textStyle) }
-            link(matches = { it.url.startsWith("cite:") }) { link -> Text("[${link.text}]") }
+            link(matches = { it.url.startsWith("cite:") }) { link ->
+                Text("[${link.text}]", Modifier.clickable { onCitation(link.url) })
+            }
         }
     }
 }

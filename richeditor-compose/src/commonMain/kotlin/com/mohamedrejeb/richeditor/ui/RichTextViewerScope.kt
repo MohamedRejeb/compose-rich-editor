@@ -70,7 +70,7 @@ public sealed interface RichTextViewerScope {
      * source is shown in a fixed-width font.
      *
      * The content sits in the line, centered on the text, and the text makes room for its size. It is
-     * never given more width than the text has. It cannot be selected, and a selection that is copied
+     * never given more width than the text has, or than 240 dp in a table cell. It cannot be selected, and a selection that is copied
      * has the character `U+FFFC` in its place.
      *
      * In a table cell, and under a parent that asks for the size of the viewer, the content is asked
@@ -82,6 +82,7 @@ public sealed interface RichTextViewerScope {
     /**
      * Replaces the links that [matches] accepts, such as citations, in every text of the document.
      * The other links stay as they are, and without [matches] every link is replaced. When several entries match a link, the last one counts.
+     * [matches] can run more than once for a link, so it should only look at it. It may read a state.
      *
      * The content takes the place of the whole link and is laid out like the one of [inlineMath]. It
      * has to react to a tap itself. A link that would run as code, such as `javascript:`, is not
@@ -135,7 +136,8 @@ public class MathBlockInfo internal constructor(
 /**
  * A formula between words, as a viewer hands it to the `inlineMath` entry.
  *
- * @property latex the LaTeX source, without delimiters.
+ * @property latex the LaTeX source, without delimiters. It may hold line breaks, which are spaces in a
+ * list item.
  * @property textStyle the style of the text around the formula, with marks such as bold, a color or a size
  * that cover all of it. It does not have the look of inline code.
  */

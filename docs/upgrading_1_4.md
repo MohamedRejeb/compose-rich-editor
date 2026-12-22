@@ -35,6 +35,11 @@ when (block.type) {
 which a version before 1.4 rejects with `UnsupportedRichTextJsonVersionException`. Every other
 document is written as before.
 
+The editor has no form for the new content yet. `setJson` and `setRichTextDocument` load it as plain
+text, and saving the editor writes that text. See [Limitations](rich_text_document.md#limitations).
+
 The span kind `"math"` now belongs to the library. Registering a custom span style with that kind
 throws an `IllegalArgumentException`. Use a kind with a namespace, such as `"app:math"`. A custom
-`"math"` mark in stored JSON is read as `RichTextSpanMark.Unknown` and written back unchanged.
+`"math"` mark in stored JSON or HTML no longer reaches your style: the editor drops it on load and
+keeps its text. Rename it before you load the content: `"k":"math"` marks that have `attrs` in JSON,
+and `data-richeditor-kind="math"` in HTML.

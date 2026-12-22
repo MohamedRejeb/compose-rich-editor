@@ -111,6 +111,13 @@ class ContentTypesJsonTest {
     }
 
     @Test
+    fun `an unknown block is the same after saving whatever the order of its fields`() {
+        val document = codecDecode("""{"v":3,"blocks":[{"id":"b0","text":"a","type":"poll"}]}""")
+
+        assertEquals(document, codecDecode(codecEncode(document)))
+    }
+
+    @Test
     fun `an unknown block whose raw json is not an object keeps its type and text`() {
         val block = RichTextBlock(text = "t", type = RichTextBlockType.Unknown("poll", "nonsense"))
 
@@ -151,7 +158,7 @@ class ContentTypesJsonTest {
     @Test
     fun `a table that would grow far beyond its JSON is malformed`() {
         val header = List(1_000) { """{"text":""}""" }.joinToString(",")
-        val rows = List(501) { "[]" }.joinToString(",")
+        val rows = List(11) { "[]" }.joinToString(",")
 
         assertMalformed("""{"type":"table","header":[$header],"rows":[$rows]}""")
     }

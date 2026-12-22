@@ -80,8 +80,16 @@ class ContentTypesDocumentTest {
     fun `a wide row does not make many empty rows take a lot of memory`() {
         val wide = List(1_000) { cell("") }
 
-        assertFailsWith<IllegalArgumentException> { RichTextTable(wide, List(501) { emptyList() }) }
-        assertEquals(1_000, RichTextTable(wide, List(500) { emptyList() }).rows.last().size)
+        assertFailsWith<IllegalArgumentException> { RichTextTable(wide, List(11) { emptyList() }) }
+        assertEquals(1_000, RichTextTable(wide, List(10) { emptyList() }).rows.last().size)
+    }
+
+    @Test
+    fun `filled up cells do not make the text of a table longer`() {
+        val wide = RichTextTable(List(1_000) { cell("") }, List(9) { emptyList<RichTextTableCell>() } + listOf(listOf(cell("a"), cell(""), cell("b"))))
+        val rows = RichTextBlock(type = RichTextBlockType.Table(wide)).toTextBlocks()
+
+        assertEquals(List(10) { "" } + "a |  | b", rows.map { it.text })
     }
 
     @Test
@@ -150,6 +158,7 @@ class ContentTypesDocumentTest {
         assertEquals(listOf(1, null, null, 2), shown(doc(item(), inside(1), inside(1), item())))
         assertEquals(listOf(1, 1, null, 2, 2, 1), shown(doc(item(), item(1), inside(2), item(1), item(), item(1))))
         assertEquals(listOf(1, null, 1), shown(doc(item(), inside(0), item())))
+        assertEquals(listOf(1, null, null, null, 1), shown(doc(item(), inside(2), inside(0), inside(2), item())))
 
         val saved = RichTextState().setRichTextDocument(doc(item(), inside(1), item(), item())).toRichTextDocument()
         assertEquals(listOf(1, null, 2, 3), shown(saved))
@@ -235,6 +244,11 @@ class ContentTypesDocumentTest {
 
         assertEquals(listOf(code, code.copy(type = RichTextBlockType.CodeBlock(isBlockStart = true))), without(code, divider, code))
         assertEquals(listOf(quoted, quoted.copy(quote = RichTextQuote(isQuoteStart = true))), without(quoted, divider, quoted))
+        val image = code.copy(text = "\uFFFC", spans = listOf(RichTextSpanMark.Image(0..0, url = "u")))
+        assertEquals(
+            listOf(code, code),
+            doc(code, image, code).restrictedTo(RichTextFeature.All - RichTextFeature.Image).blocks,
+        )
         assertEquals(listOf(quoted, quoted), without(quoted, divider.copy(quote = RichTextQuote()), quoted))
     }
 

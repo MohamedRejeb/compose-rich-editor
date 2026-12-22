@@ -5,11 +5,11 @@ import androidx.compose.ui.text.style.TextAlign
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 
 /** Keeps a short piece of untrusted input with one wide row from taking a lot of memory. */
-private const val MaxFilledUpCells = 500_000L
+private const val MaxFilledUpCells = 10_000L
 
 /**
  * A table: one [header] row and the [rows] below it. Every row has the same number of cells. A
- * row given with fewer cells than the widest one is filled up with empty cells, at most 500,000 of
+ * row given with fewer cells than the widest one is filled up with empty cells, at most 10,000 of
  * them in one table.
  *
  * [columnAlignments] holds one alignment for each column, [TextAlign.Unspecified] where the

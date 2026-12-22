@@ -132,7 +132,14 @@ private val KnownBlockTypes = setOf("paragraph", "heading", "list-item", "code-b
  */
 private fun unknownBlock(typeName: String, json: JsonObject): RichTextBlock = RichTextBlock(
     text = (json["text"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty(),
-    type = RichTextBlockType.Unknown(type = typeName, rawJson = Json.encodeToString(JsonObject.serializer(), JsonObject(json - "id"))),
+    type = RichTextBlockType.Unknown(
+        type = typeName,
+        // The type goes first, as it is written, so a block reads the same after it was saved.
+        rawJson = Json.encodeToString(
+            JsonObject.serializer(),
+            JsonObject(mapOf("type" to JsonPrimitive(typeName)) + (json - "id" - "type")),
+        ),
+    ),
     quote = try {
         json.decodeQuote()
     } catch (_: IllegalArgumentException) {

@@ -1,5 +1,6 @@
 package com.mohamedrejeb.richeditor.document
 
+import androidx.compose.runtime.Immutable
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 
 /**
@@ -47,6 +48,7 @@ public sealed interface RichTextBlockType {
     public data object Divider : RichTextBlockType
 
     /** A [table], held as one block. */
+    @Immutable
     public class Table(public val table: RichTextTable) : RichTextBlockType {
         override fun equals(other: Any?): Boolean = this === other || (other is Table && table == other.table)
 
@@ -59,6 +61,7 @@ public sealed interface RichTextBlockType {
      * A formula on a line of its own. [latex] is its source without delimiters, which may span
      * several lines. A formula inside text is a [RichTextSpanMark.Math].
      */
+    @Immutable
     public class Math(public val latex: String) : RichTextBlockType {
         override fun equals(other: Any?): Boolean = this === other || (other is Math && latex == other.latex)
 
@@ -72,6 +75,7 @@ public sealed interface RichTextBlockType {
      * [rawJson] is the whole block as it was read, without its id. The [RichTextBlock.text] is its text, when it
      * has one.
      */
+    @Immutable
     public class Unknown(
         public val type: String,
         public val rawJson: String,

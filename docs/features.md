@@ -74,7 +74,7 @@ Each feature corresponds to one `RichTextSpanMark` or one block attribute of the
 - A disallowed list item or heading becomes a plain paragraph with the same text.
 - A disallowed task becomes a plain list item, and a disallowed quote leaves its blocks in place without the quote.
 - A disallowed table becomes one paragraph per row, and a disallowed formula its LaTeX source.
-- A disallowed divider is removed.
+- A disallowed divider is removed. Two numbered lists that only a divider kept apart become one list, so the numbers of the second one go on.
 - A disallowed paragraph style (alignment, direction, indent, line height) is reset.
 - A disallowed image is removed together with its placeholder character. A paragraph that held only an image is dropped, and a paste that held only images inserts nothing.
 

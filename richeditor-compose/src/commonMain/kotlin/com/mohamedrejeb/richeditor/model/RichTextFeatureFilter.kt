@@ -29,7 +29,7 @@ internal fun RichTextDocument.restrictedTo(features: Set<RichTextFeature>): Rich
     blocks.forEach { block ->
         val kept = block.restrictedTo(features)
         if (kept.isEmpty()) {
-            separatesCode = true
+            if ((block.type as? RichTextBlockType.CodeBlock)?.isBlockStart != false) separatesCode = true
             if (block.quote?.isQuoteStart != false) separatesQuotes = true
             return@forEach
         }
@@ -69,6 +69,7 @@ private fun RichTextBlock.restrictedTo(features: Set<RichTextFeature>): List<Ric
 @OptIn(ExperimentalRichTextApi::class)
 private fun RichTextTable.restrictedTo(features: Set<RichTextFeature>): RichTextTable {
     fun RichTextTableCell.restricted(): RichTextTableCell {
+        if (text.isEmpty()) return this
         val block = RichTextBlock(text = text, spans = spans).withAllowedStyling(features)
         return RichTextTableCell(text = block?.text.orEmpty(), spans = block?.spans.orEmpty())
     }

@@ -16,6 +16,7 @@ import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
+import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import com.mohamedrejeb.richeditor.paragraph.type.ListStyleTypeKeywords
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedList
@@ -168,7 +169,10 @@ internal object RichTextDocumentDecoder {
         // The editor starts every list again after a paragraph that is not a list item. The next
         // item of a list that goes on carries its number as the start of that new run.
         val interruptedLevels = mutableSetOf<Int>()
+        // The smallest depth since the last list item, so a run of blocks does not go through the levels each time.
+        var interruptedDepth: Int? = null
         paragraphs.forEachIndexed { index, paragraph ->
+            if (paragraph.type is ConfigurableListLevel) interruptedDepth = null
             when (val type = paragraph.type) {
                 is OrderedList -> {
                     counters.keys.filter { it > type.level }.forEach(counters::remove)
@@ -184,9 +188,14 @@ internal object RichTextDocumentDecoder {
                 }
                 // A block inside a list item does not end the lists around it.
                 else -> {
-                    counters.keys.filter { it > blocks[index].listDepth }.forEach(counters::remove)
-                    interruptedLevels.clear()
-                    interruptedLevels += counters.keys
+                    val depth = blocks[index].listDepth
+                    val previousDepth = interruptedDepth
+                    if (previousDepth == null || depth < previousDepth) {
+                        counters.keys.filter { it > depth }.forEach(counters::remove)
+                        interruptedLevels.clear()
+                        interruptedLevels += counters.keys
+                        interruptedDepth = depth
+                    }
                 }
             }
         }

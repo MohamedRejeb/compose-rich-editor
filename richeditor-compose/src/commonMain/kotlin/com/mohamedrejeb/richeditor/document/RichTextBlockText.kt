@@ -33,7 +33,8 @@ private fun RichTextBlock.asParagraph(text: String, spans: List<RichTextSpanMark
 private fun RichTextBlock.rowBlock(cells: List<RichTextTableCell>): RichTextBlock {
     val text = StringBuilder()
     val spans = mutableListOf<RichTextSpanMark>()
-    cells.forEachIndexed { index, cell ->
+    // The empty cells at the end of a row say nothing, and a table can be filled up with many.
+    cells.dropLastWhile { it.text.isEmpty() }.forEachIndexed { index, cell ->
         if (index > 0) text.append(CellSeparator)
         val offset = text.length
         text.append(cell.text.withoutLineBreaks())

@@ -1,5 +1,6 @@
 package com.mohamedrejeb.richeditor.document
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.unit.TextUnit
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
@@ -81,6 +82,7 @@ public sealed interface RichTextSpanMark {
     ) : RichTextSpanMark
 
     /** A formula inside the text. The characters in [range] are its LaTeX source, without delimiters. */
+    @Immutable
     public class Math(override val range: IntRange) : RichTextSpanMark {
         override fun equals(other: Any?): Boolean = this === other || (other is Math && range == other.range)
 

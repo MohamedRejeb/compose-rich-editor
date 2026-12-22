@@ -114,7 +114,7 @@ public interface OrderedListStyleType {
     }
 
     /**
-     * Lowercase Roman numerals style (i, ii, iii, ...)
+     * Lowercase Roman numerals style (i, ii, iii, ...). Numbers over 3999 are written as decimals.
      */
     public object LowerRoman : OrderedListStyleType {
         private val romanNumerals = arrayOf(
@@ -142,7 +142,7 @@ public interface OrderedListStyleType {
     }
 
     /**
-     * Uppercase Roman numerals style (I, II, III, ...)
+     * Uppercase Roman numerals style (I, II, III, ...). Numbers over 3999 are written as decimals.
      */
     public object UpperRoman : OrderedListStyleType {
         private val romanNumerals = arrayOf(
@@ -190,6 +190,8 @@ public interface OrderedListStyleType {
     }
 
     private companion object {
+        /** Larger numbers have no Roman form without overlines. Browsers write them as decimals too. */
+        private const val MaxRomanNumber = 3999
 
         private fun formatToArabic(
             number: Int,
@@ -232,6 +234,9 @@ public interface OrderedListStyleType {
         ): String {
             if (number <= 0)
                 return defaultValue
+
+            if (number > MaxRomanNumber)
+                return number.toString()
 
             var n = number
             val result = StringBuilder()

@@ -411,6 +411,7 @@ class RichTextViewerTest {
             RichTextBlock("\uFFFC", spans = listOf(RichTextSpanMark.Image(0..0, "", width = 1.sp, height = huge))),
             RichTextBlock("f\uFFFC", spans = listOf(RichTextSpanMark.Image(1..1, "", width = huge, height = (-1).sp))),
             table(listOf(""), listOf("")),
+            RichTextBlock("g", spans = listOf(RichTextSpanMark.FontWeight(0..0, 5000))),
         )
         setContent {
             Column(Modifier.width(300.dp).verticalScroll(rememberScrollState())) {
@@ -520,6 +521,42 @@ class RichTextViewerTest {
         assertEquals(240f, widths[1], 1f)
         assertTrue(widths[0] in 96f..239f, "$widths")
         assertEquals(widths[0], widths[2], 1f)
+    }
+
+    @Test
+    fun `a parent that asks for the height gets the one of a table that wraps`() = runDesktopComposeUiTest(width = 400, height = 1000) {
+        val words = List(20) { "word" }.joinToString(" ")
+        val blocks = listOf(table(listOf("x", "y"), listOf(words, words)), text("below"))
+        var size by mutableStateOf<IntrinsicSize?>(null)
+        setContent {
+            Row(size?.let { Modifier.height(it) } ?: Modifier) {
+                BasicRichTextViewer(RichTextDocument(blocks), Modifier.width(300.dp).testTag(TAG))
+            }
+        }
+        fun bounds() = onNodeWithTag(TAG).getUnclippedBoundsInRoot() to onNodeWithText("below").getUnclippedBoundsInRoot()
+        val free = bounds()
+        for (next in IntrinsicSize.entries) {
+            size = next
+            waitForIdle()
+            assertEquals(free, bounds(), "$next")
+        }
+    }
+
+    @Test
+    fun `an image between words takes the room at once when there is more`() = runDesktopComposeUiTest(width = 1200, height = 600) {
+        var room by mutableStateOf(300.dp)
+        val document = RichTextDocument(listOf(text("a \uFFFC b", RichTextSpanMark.Image(2..2, "a.png", description = "wide"))))
+        setContent {
+            Box(Modifier.width(room)) {
+                Box(Modifier.width(IntrinsicSize.Max)) { BasicRichTextViewer(document, imageLoader = Images(Size(900f, 90f))) }
+            }
+        }
+        waitForIdle()
+        room = 1100.dp
+        mainClock.autoAdvance = false
+        repeat(3) { mainClock.advanceTimeByFrame() }
+
+        assertEquals(900f, onNodeWithContentDescription("wide").getUnclippedBoundsInRoot().width.value, 1f)
     }
 
     @Test

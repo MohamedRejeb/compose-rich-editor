@@ -132,9 +132,16 @@ RichTextViewer(
     document = document,
     style = defaults.copy(
         quote = defaults.quote.copy(alerts = defaults.quote.alerts + (RichTextAlert.Note to note)),
+        codeBlock = defaults.codeBlock.copy(showCopyButton = false),
         table = defaults.table.copy(showCopyButton = false),
     ),
 ) {
+    codeBlock { block ->
+        Column {
+            DefaultContent()
+            CodeBlockCopyButton(block.code, contentDescription = stringResource(Res.string.copy_code))
+        }
+    }
     table { table ->
         Column {
             DefaultContent()
@@ -153,4 +160,4 @@ RichTextViewer(
 - **Links** open with `LocalUriHandler`. Links that start with `javascript:`, `vbscript:` or `data:` are shown as text.
 - **Mentions** are shown in the link color. They do not react to taps.
 - **Custom span styles** are drawn, with the default values of `RichTextConfig`. One that adds its own content with `appendCustomContent` is shown as its text.
-- Quotes more than 6 deep and lists more than 8 deep are drawn at that depth. Very large sizes in a document are ignored. The length of a document is not limited, so limit it yourself when it comes from other people.
+- Quotes more than 6 deep and lists more than 9 deep are drawn at that depth. A font size, line height or letter spacing above 200 sp in a document is ignored. The length of a document is not limited, so limit it yourself when it comes from other people.

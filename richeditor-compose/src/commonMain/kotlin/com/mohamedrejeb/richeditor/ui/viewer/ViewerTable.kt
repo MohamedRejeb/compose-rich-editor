@@ -52,21 +52,31 @@ private val MaxColumnWidth = 240.dp
 @Composable
 internal fun ViewerTable(table: RichTextTable, context: ViewerContext) {
     val style = context.style.table
+    val room = remember { TableRoom() }
     Column(horizontalAlignment = Alignment.End) {
         TableGrid(
             table = table,
             context = context,
-            modifier = Modifier.boundedWidth().fitOrFillWidth().horizontalScroll(rememberScrollState()),
+            room = room,
+            modifier = Modifier.boundedWidth().fitOrFillWidth(room).horizontalScroll(rememberScrollState()),
         )
         if (style.showCopyButton) TableCopyButton(table)
     }
 }
 
 /**
+ * The width a table has before it scrolls, set each time its height is asked for or measured. A
+ * parent that asks for the height does not get the width to the table otherwise: a node that scrolls
+ * leaves it out.
+ */
+private class TableRoom(var width: Int = Constraints.Infinity)
+
+/**
  * Tells content that scrolls sideways how wide the viewer is, which it cannot see itself. When the
  * content does not fit, it is given that width as its minimum, and can wrap its text to meet it.
  */
-private fun Modifier.fitOrFillWidth(): Modifier = layout { measurable, constraints ->
+private fun Modifier.fitOrFillWidth(room: TableRoom): Modifier = layout { measurable, constraints ->
+    room.width = constraints.maxWidth
     val fits = measurable.maxIntrinsicWidth(Constraints.Infinity) <= constraints.maxWidth
     val placeable = measurable.measure(
         constraints.copy(minWidth = if (fits) 0 else constraints.maxWidth, minHeight = 0)
@@ -94,12 +104,12 @@ private class TableLines(val columns: List<Int>, val rows: List<Int>)
 
 @OptIn(ExperimentalRichTextApi::class)
 @Composable
-private fun TableGrid(table: RichTextTable, context: ViewerContext, modifier: Modifier) {
+private fun TableGrid(table: RichTextTable, context: ViewerContext, room: TableRoom, modifier: Modifier) {
     val style = context.style.table
     val headerTextStyle = remember(context.textStyle, style) { context.textStyle.merge(style.headerTextStyle) }
     var lines by remember { mutableStateOf<TableLines?>(null) }
     val imageLimit = with(LocalDensity.current) { MaxColumnWidth.roundToPx() }
-    val measurePolicy = remember(table.columnCount) { TableMeasurePolicy(table.columnCount) { lines = it } }
+    val measurePolicy = remember(table.columnCount) { TableMeasurePolicy(table.columnCount, room) { lines = it } }
 
     Layout(
         content = {
@@ -150,6 +160,7 @@ private fun DrawScope.drawTable(lines: TableLines, style: TableStyle) {
 /** Measures the cells of a table row by row, every row with [columnCount] of them. */
 private class TableMeasurePolicy(
     private val columnCount: Int,
+    private val room: TableRoom,
     private val onLines: (TableLines) -> Unit,
 ) : MeasurePolicy {
 
@@ -200,7 +211,8 @@ private class TableMeasurePolicy(
         minOf(tableWidth(measurables), MinColumnWidth.roundToPx())
 
     override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int {
-        val limit = if (width == Constraints.Infinity || tableWidth(measurables) <= width) 0 else width
+        val available = if (width == Constraints.Infinity) room.width else width
+        val limit = if (tableWidth(measurables) <= available) 0 else available
         val widths = columnWidths(measurables, viewerWidth = limit)
         val rowHeights = measurables.chunked(columnCount) { row ->
             row.withIndex().maxOf { (column, cell) -> cell.maxIntrinsicHeight(widths[column]) }

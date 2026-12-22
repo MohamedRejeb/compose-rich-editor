@@ -128,9 +128,10 @@ class ImageData(
 )
 ```
 
-Return `null` while the image is still loading or failed - the Placeholder stays
-at its reserved size and the layout doesn't jump when your loader later returns
-a painter.
+Return `null` while the image is still loading or failed. In `RichText` the
+Placeholder stays at its reserved size, so the layout doesn't jump when your
+loader later returns a painter. [`RichTextViewer`](viewer.md) shows the
+description of the image until then, and reserves no space for it.
 
 ### Custom loaders
 

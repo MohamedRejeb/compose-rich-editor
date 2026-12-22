@@ -200,7 +200,7 @@ internal fun ViewerText(
     }
     var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
     val naturalWidth =
-        if (content.imageRanges.isEmpty() || imageLimit == Constraints.Infinity) null
+        if (content.imageRanges.isEmpty()) null
         else naturalWidthOf(content, textStyle, inlineImages.map { it?.atLimit })
     val indentModifier = if (indent == 0) Modifier else IndentedTextModifier(indent)
 
@@ -241,7 +241,7 @@ private fun naturalWidthOf(content: ViewerTextContent, textStyle: TextStyle, ima
                 images[index]?.let { AnnotatedString.Range(it, range.min, range.max) }
             },
         ).multiParagraph.maxIntrinsicWidth
-        ceil(width).toInt()
+        ceil(width).toInt().coerceAtMost(MaxContentWidth)
     }
 }
 

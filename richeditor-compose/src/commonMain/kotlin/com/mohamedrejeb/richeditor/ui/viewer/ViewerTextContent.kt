@@ -107,13 +107,14 @@ internal fun viewerTextContent(
     val codeRanges = mutableListOf<TextRange>()
     val customStyles = mutableListOf<Pair<RichSpanStyle, TextRange>>()
     val marks = spans.atMostAtOnce(MaxMarksAtOnce)
+    val openableLinks = marks.filterTo(HashSet()) { it is RichTextSpanMark.Link && canOpenLink(it.url) }
     marks.forEach { mark ->
         val range = rangeOf(mark)
         if (range.collapsed) return@forEach
         when (mark) {
             is RichTextSpanMark.CodeSpan -> codeRanges += range
             is RichTextSpanMark.Custom -> customStyles += mark.style to range
-            is RichTextSpanMark.Link -> if (canOpenLink(mark.url)) {
+            is RichTextSpanMark.Link -> if (mark in openableLinks) {
                 val link = LinkAnnotation.Url(mark.url, linkStyles) { uriHandler.openLink(mark.url) }
                 builder.addLink(link, range.min, range.max)
             }
@@ -124,7 +125,7 @@ internal fun viewerTextContent(
     fun baseStyleOf(mark: RichTextSpanMark): SpanStyle? = when (mark) {
         is RichTextSpanMark.CodeSpan -> MonospaceSpanStyle.merge(style.inlineCode.textStyle)
         is RichTextSpanMark.Math -> MonospaceSpanStyle
-        is RichTextSpanMark.Link -> linkStyle.takeIf { canOpenLink(mark.url) }
+        is RichTextSpanMark.Link -> linkStyle.takeIf { mark in openableLinks }
         is RichTextSpanMark.Token -> SpanStyle(color = linkStyle.color)
         is RichTextSpanMark.Custom -> mark.style.getSpanStyle(ViewerSpanConfig)
         else -> null

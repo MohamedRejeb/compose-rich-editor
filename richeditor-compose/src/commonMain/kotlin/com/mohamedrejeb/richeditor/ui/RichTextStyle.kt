@@ -37,7 +37,7 @@ private fun requireSize(name: String, size: Dp) {
  * @property list the indent, the spacing and the markers of lists.
  * @property links the style of links, also while they are hovered, focused or pressed.
  * @property inlineCode the look of code inside text.
- * @property codeBlock the look of code blocks and formulas.
+ * @property codeBlock the look of code blocks. Formulas use its text style only.
  * @property quote the look of quotes and alerts.
  * @property table the look of tables.
  * @property dividerColor the colour of a divider.

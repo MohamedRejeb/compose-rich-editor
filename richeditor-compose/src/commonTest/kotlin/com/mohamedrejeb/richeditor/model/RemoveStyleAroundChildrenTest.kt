@@ -5,6 +5,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
+import com.mohamedrejeb.richeditor.model.trigger.Trigger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -60,6 +61,62 @@ class RemoveStyleAroundChildrenTest {
         assertOnlyBoldChanges("<p><b>a <a href=\"https://a.b\">b<i>c</i>d</a> e</b></p>")
         assertOnlyBoldChanges("<p><b>a <a href=\"https://a.b\">b<code>c</code>d</a> e</b></p>")
         assertOnlyBoldChanges("<p><a href=\"https://a.b\">a<b>b<i>c</i> d</b> e</a> f</p>")
+    }
+
+    @Test
+    fun `an image is not repeated when it loses bold`() {
+        val image = "<img src=\"https://a.b/c.png\" width=\"10\" height=\"10\">"
+        for (html in listOf("<p><b>$image</b></p>", "<p><b>a $image b</b></p>", "<h1>a $image b</h1>")) {
+            val state = RichTextState().setHtml(html)
+            val text = state.annotatedString.text
+            repeat(2) {
+                state.removeSpanStyle(bold, TextRange(0, text.length))
+                assertEquals(text, state.annotatedString.text, html)
+                assertEquals(1, state.toHtml().split("<img").size - 1, state.toHtml())
+                state.addSpanStyle(bold, TextRange(0, text.length))
+                assertEquals(text, state.annotatedString.text, html)
+            }
+        }
+    }
+
+    @Test
+    fun `a mention is not repeated when it loses bold`() {
+        val mention = "<span data-trigger=\"mention\" data-id=\"1\">@Bob</span>"
+        val state = RichTextState()
+        state.registerTrigger(Trigger(id = "mention", char = '@'))
+        state.setHtml("<p><b>a $mention b</b></p>")
+        fun tokens() = state.richParagraphList.single().children.sumOf(::countTokens)
+        assertEquals(1, tokens())
+
+        state.removeSpanStyle(bold, TextRange(0, 8))
+        assertEquals("a @Bob b", state.annotatedString.text)
+        assertEquals(1, tokens())
+    }
+
+    private fun countTokens(span: RichSpan): Int =
+        (if (span.richSpanStyle is RichSpanStyle.Token) 1 else 0) + span.children.sumOf(::countTokens)
+
+    @Test
+    fun `a link does not end up inside itself`() {
+        val state = RichTextState().setHtml("<p><b><a href=\"https://a.b\">link</a></b></p>")
+        state.addSpanStyle(SpanStyle(fontStyle = FontStyle.Italic), TextRange(1, 3))
+        state.removeSpanStyle(bold, TextRange(1, 3))
+        assertEquals("link", state.annotatedString.text)
+        assertEquals(false, Regex("<a [^>]*><a").containsMatchIn(state.toHtml()), state.toHtml())
+    }
+
+    @Test
+    fun `a link added after a last link can lose bold`() {
+        val state = RichTextState().setHtml("<p>hello</p><p>see <a href=\"https://a.b\">x</a></p>")
+        state.selection = TextRange(state.annotatedString.text.length)
+        state.addLink("yz", "https://c.d")
+        val text = state.annotatedString.text
+        val start = text.indexOf("yz")
+        state.addSpanStyle(bold, TextRange(start, start + 2))
+        state.removeSpanStyle(bold, TextRange(start, start + 1))
+        assertEquals(text, state.annotatedString.text)
+        state.removeSpanStyle(bold, TextRange(start, start + 2))
+        assertEquals(text, state.annotatedString.text)
     }
 
     @Test

@@ -107,10 +107,12 @@ private fun scrollingCodeBlocks(
         val codeSize = textMeasurer.measure(code, codeStyle, softWrap = false, density = density).size
         with(density) {
             val horizontal = CodeBlock.Inset.toDp()
+            // Inside the placeholder: platforms do not agree on where one with a text indent is.
+            val indent = block.indent.toDp()
             val vertical = CodeBlockVerticalGap + ScrollingCodeBlockVerticalPadding
             val width =
-                if (maxWidth == Constraints.Infinity) codeSize.width + 2 * horizontal.roundToPx()
-                else (maxWidth - block.indent.roundToPx()).coerceAtLeast(0)
+                if (maxWidth == Constraints.Infinity) codeSize.width + 2 * horizontal.roundToPx() + indent.roundToPx()
+                else maxWidth
             val height = codeSize.height + 2 * vertical.roundToPx()
             put(
                 codeBlockInlineId(index),
@@ -121,6 +123,7 @@ private fun scrollingCodeBlocks(
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         Box(
                             Modifier
+                                .padding(start = indent)
                                 .fillMaxSize()
                                 .horizontalScroll(rememberScrollState())
                                 .padding(horizontal = horizontal, vertical = vertical),

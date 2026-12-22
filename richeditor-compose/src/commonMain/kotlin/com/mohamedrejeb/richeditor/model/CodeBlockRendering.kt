@@ -13,7 +13,6 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.withStyle
 import com.mohamedrejeb.richeditor.ui.QuoteStyle
 import com.mohamedrejeb.richeditor.paragraph.quoteIndent
-import com.mohamedrejeb.richeditor.paragraph.indentedBy
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.highlight.CodeBlockColors
 import com.mohamedrejeb.richeditor.highlight.CodeHighlighter
@@ -202,7 +201,7 @@ internal fun AnnotatedString.withCodeBlockPlaceholders(blocks: List<RenderedCode
             // An empty piece still carries the start of the paragraph after it, here the block's
             // own first line, and a layout rejects a placeholder that touches a second paragraph.
             if (from < block.range.min) append(source.subSequence(from, block.range.min))
-            withStyle(ParagraphStyle(textDirection = TextDirection.Ltr).indentedBy(block.indent)) {
+            withStyle(ParagraphStyle(textDirection = TextDirection.Ltr)) {
                 appendInlineContent(codeBlockInlineId(index), source.text.substring(block.range.min, block.range.max))
             }
             from = block.range.max

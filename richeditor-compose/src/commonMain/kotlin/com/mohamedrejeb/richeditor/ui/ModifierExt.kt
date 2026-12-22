@@ -1,5 +1,6 @@
 package com.mohamedrejeb.richeditor.ui
 
+import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastForEachIndexed
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.TextLayoutResult
@@ -140,9 +141,19 @@ private fun DrawScope.drawQuoteBars(
     quotes.fastForEach { quote ->
         // Text below maxLines has no line, and asking for one throws.
         if (quote.start > laidOutEnd || (quote.start == laidOutEnd && laidOutEnd < layout.layoutInput.text.length)) return@fastForEach
-        val firstLine = layout.getLineForOffset(quote.start)
-        val top = layout.getLineTop(firstLine)
-        val bottom = layout.getLineBottom(layout.getLineForOffset(quote.lastOffset.coerceAtMost(laidOutEnd)))
+        val placeholders = layout.layoutInput.placeholders
+        // A code block that scrolls is one placeholder for all its lines, and its first line has the bar.
+        if (placeholders.fastAny { it.start < quote.start && quote.start < it.end }) return@fastForEach
+        var top = layout.getLineTop(layout.getLineForOffset(quote.start))
+        var bottom = layout.getLineBottom(layout.getLineForOffset(quote.lastOffset.coerceAtMost(laidOutEnd)))
+        placeholders.fastForEachIndexed { index, placeholder ->
+            // The metrics of the line around a placeholder only cover the font.
+            if (placeholder.start !in quote.start..quote.lastOffset) return@fastForEachIndexed
+            layout.placeholderRects.getOrNull(index)?.let {
+                top = minOf(top, it.top)
+                bottom = maxOf(bottom, it.bottom)
+            }
+        }
         val isRtl = layout.getParagraphDirection(quote.start) == ResolvedTextDirection.Rtl
         quote.barColors.fastForEachIndexed { index, color ->
             val start = index * indent

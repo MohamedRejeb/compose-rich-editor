@@ -2246,9 +2246,9 @@ public class RichTextState internal constructor(
             val quote = newQuoteAt(index)
             if (quote == paragraph.quote) return@fastForEach
             // The lines after its line breaks become paragraphs of their own.
+            lastChangedIndex = maxOf(lastChangedIndex, lastLineBreakLineIndex(index))
             clearLineBreakContinuations(paragraph)
             paragraph.quote = quote
-            lastChangedIndex = index
         }
         if (lastChangedIndex == -1) return
 
@@ -3937,10 +3937,11 @@ public class RichTextState internal constructor(
         if (index <= 0 || !richParagraphList.isQuoteEdge(index)) return false
         if (paragraph.getFirstNonEmptyChild()?.textRange?.min != maxRemoveIndex) return false
 
+        val endIndex = lastLineBreakLineIndex(index)
         clearLineBreakContinuations(paragraph)
         paragraph.quote = null
         tempTextFieldValue = textFieldValue
-        checkOrderedListsNumbers(startParagraphIndex = index - 1, endParagraphIndex = index + 1)
+        checkOrderedListsNumbers(startParagraphIndex = index - 1, endParagraphIndex = endIndex + 1)
         return true
     }
 

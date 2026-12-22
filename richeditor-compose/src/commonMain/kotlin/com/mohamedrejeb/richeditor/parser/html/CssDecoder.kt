@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.BaselineShift
@@ -39,9 +40,23 @@ internal object CssDecoder {
      * @param spanStyle the span style to decode.
      * @return the decoded CSS style map.
      */
-    internal fun decodeSpanStyleToHtmlStylingFormat(spanStyle: SpanStyle): HtmlStylingFormat {
+    internal fun decodeSpanStyleToHtmlStylingFormat(
+        spanStyle: SpanStyle,
+        opaqueFontFamily: String? = null,
+    ): HtmlStylingFormat {
         val cssStyleMap = mutableMapOf<String, String>()
         val htmlTags = mutableListOf<String>()
+
+        if (opaqueFontFamily != null)
+            cssStyleMap["font-family"] = opaqueFontFamily
+        else
+            when (spanStyle.fontFamily) {
+                FontFamily.Serif -> cssStyleMap["font-family"] = "serif"
+                FontFamily.SansSerif -> cssStyleMap["font-family"] = "sans-serif"
+                FontFamily.Monospace -> cssStyleMap["font-family"] = "monospace"
+                FontFamily.Cursive -> cssStyleMap["font-family"] = "cursive"
+                else -> {}
+            }
 
         if (spanStyle.color.isSpecified)
             cssStyleMap["color"] = decodeColorToCss(spanStyle.color)

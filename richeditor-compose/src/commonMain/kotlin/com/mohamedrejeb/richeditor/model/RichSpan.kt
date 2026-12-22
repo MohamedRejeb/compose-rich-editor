@@ -24,7 +24,24 @@ internal class RichSpan(
     var textRange: TextRange = TextRange(start = 0, end = 0),
     var spanStyle: SpanStyle = SpanStyle(),
     var richSpanStyle: RichSpanStyle = RichSpanStyle.Default,
+    /**
+     * The verbatim CSS `font-family` value that has no Compose generic equivalent.
+     * It is kept only so that an HTML round trip does not lose the family.
+     */
+    var cssFontFamily: String? = null,
 ) {
+    /**
+     * The opaque CSS font family of this span, or the closest parent's one.
+     */
+    val fullCssFontFamily: String? get() {
+        var current: RichSpan? = this
+        while (current != null) {
+            current.cssFontFamily?.let { return it }
+            current = current.parent
+        }
+        return null
+    }
+
     /**
      * Return the full text range of the rich span.
      * It merges the text range of the rich span with the text range of its children.
@@ -517,6 +534,8 @@ internal class RichSpan(
                 val child = children.first()
                 child.parent = parent
                 child.spanStyle = spanStyle.customMerge(child.spanStyle)
+                if (child.cssFontFamily == null)
+                    child.cssFontFamily = cssFontFamily
                 return index to child
             }
         }
@@ -584,6 +603,7 @@ internal class RichSpan(
             textRange = textRange,
             richSpanStyle = richSpanStyle,
             spanStyle = spanStyle,
+            cssFontFamily = cssFontFamily,
         )
         children.fastForEach { childRichSpan ->
             val newRichSpan = childRichSpan.copy(newParagraph)
@@ -602,6 +622,7 @@ internal class RichSpan(
         textRange: TextRange = this.textRange,
         spanStyle: SpanStyle = this.spanStyle,
         richSpanStyle: RichSpanStyle = this.richSpanStyle,
+        cssFontFamily: String? = this.cssFontFamily,
     ) = RichSpan(
         key = key,
         children = children,
@@ -611,6 +632,7 @@ internal class RichSpan(
         textRange = textRange,
         spanStyle = spanStyle,
         richSpanStyle = richSpanStyle,
+        cssFontFamily = cssFontFamily,
     )
 
     override fun toString(): String {

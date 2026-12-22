@@ -39,6 +39,7 @@ private fun RichSpan.deepCopyInto(newParagraph: RichParagraph, newParent: RichSp
         textRange = textRange,
         spanStyle = spanStyle,
         richSpanStyle = richSpanStyle,
+        cssFontFamily = cssFontFamily,
     )
     children.forEach { child ->
         new.children.add(child.deepCopyInto(newParagraph = newParagraph, newParent = new))

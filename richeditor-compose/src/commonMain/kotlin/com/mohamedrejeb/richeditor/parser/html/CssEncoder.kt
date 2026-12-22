@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.*
@@ -63,6 +64,7 @@ internal object CssEncoder {
     internal fun parseCssStyleMapToSpanStyle(cssStyleMap: Map<String, String>): SpanStyle {
         return SpanStyle(
             color = cssStyleMap["color"]?.let{ parseCssColor(it) } ?: Color.Unspecified,
+            fontFamily = cssStyleMap["font-family"]?.let { parseCssGenericFontFamily(it) },
             fontSize = cssStyleMap["font-size"]?.let { parseCssTextSize(it) } ?: TextUnit.Unspecified,
             fontWeight = cssStyleMap["font-weight"]?.let { parseCssFontWeight(it) },
             fontStyle = cssStyleMap["font-style"]?.let { parseCssFontStyle(it) },
@@ -72,6 +74,29 @@ internal object CssEncoder {
             textDecoration = cssStyleMap["text-decoration"]?.let { parseCssTextDecoration(it) },
             shadow = cssStyleMap["text-shadow"]?.let { parseCssTextShadow(it) },
         )
+    }
+
+    /**
+     * Maps a single generic CSS family keyword to the matching Compose [FontFamily].
+     * Any other value (names, lists, quoted names) returns null.
+     */
+    internal fun parseCssGenericFontFamily(value: String): FontFamily? =
+        when (value.trim().lowercase()) {
+            "serif" -> FontFamily.Serif
+            "sans-serif" -> FontFamily.SansSerif
+            "monospace" -> FontFamily.Monospace
+            "cursive" -> FontFamily.Cursive
+            else -> null
+        }
+
+    /**
+     * Returns the verbatim `font-family` value when it has no Compose generic equivalent,
+     * so it can be written back unchanged. Returns null otherwise.
+     */
+    internal fun parseCssOpaqueFontFamily(cssStyleMap: Map<String, String>): String? {
+        val value = cssStyleMap["font-family"]?.trim() ?: return null
+        if (value.isEmpty()) return null
+        return if (parseCssGenericFontFamily(value) == null) value else null
     }
 
     /**

@@ -3013,6 +3013,8 @@ public class RichTextState internal constructor(
          * above, the text keeps the style it was given there instead.
          */
         val separatorParagraph: RichParagraph? = null,
+        /** The opaque CSS `font-family` of the first replaced character, if any. */
+        val cssFontFamily: String? = null,
     )
 
     /**
@@ -3089,6 +3091,7 @@ public class RichTextState internal constructor(
             richSpanStyle = selectionStartSpan.fullStyle,
             separatorParagraph =
                 selectionStartSpan.paragraph.takeIf { isParagraphSeparatorIndex(selMin) },
+            cssFontFamily = selectionStartSpan.fullCssFontFamily,
         )
     }
 
@@ -3111,7 +3114,10 @@ public class RichTextState internal constructor(
         val inheritRich = replaced.richSpanStyle.acceptsNewTextAtEdges && !replaced.richSpanStyle.isAtomic
         val spanDiffers = currentSpanStyle != replaced.spanStyle
         val richDiffers = inheritRich && currentRichSpanStyle != replaced.richSpanStyle
-        if (!spanDiffers && !richDiffers) return
+        // A null captured family counts too: the typed text must not keep the family of the
+        // span it joined.
+        val familyDiffers = insertedSpan.fullCssFontFamily != replaced.cssFontFamily
+        if (!spanDiffers && !richDiffers && !familyDiffers) return
 
         val wasSuppressed = suppressHistoryRecording
         suppressHistoryRecording = true
@@ -3126,10 +3132,83 @@ public class RichTextState internal constructor(
                 if (currentRichSpanStyle !is RichSpanStyle.Default) removeRichSpan(currentRichSpanStyle, range)
                 if (replaced.richSpanStyle !is RichSpanStyle.Default) addRichSpan(replaced.richSpanStyle, range)
             }
+            if (familyDiffers) applyOpaqueFontFamilyToRange(replaced.cssFontFamily, range)
         } finally {
             toAddRichSpanStyle = oldToAddRichSpanStyle
             toRemoveRichSpanStyleKClass = oldToRemoveRichSpanStyleKClass
             suppressHistoryRecording = wasSuppressed
+        }
+    }
+
+    /**
+     * Sets, or clears when [family] is null, the opaque CSS `font-family` on exactly [range].
+     * A child span cannot hide an inherited family, so the outermost span that carries one is
+     * split at the range bounds. Span styles and rich span styles are left as they are.
+     */
+    private fun applyOpaqueFontFamilyToRange(family: String?, range: TextRange) {
+        if (range.collapsed) return
+
+        // The lookup also refreshes the text range of every span, which the split relies on.
+        val roots = getRichSpanListByTextRange(range)
+            .filter { it.fullCssFontFamily != family }
+            .map { span ->
+                generateSequence(span) { it.parent }
+                    .lastOrNull { it.cssFontFamily != null }
+                    ?: span
+            }
+            .distinct()
+
+        roots
+            .filter { root -> generateSequence(root.parent) { it.parent }.none { it in roots } }
+            .forEach { root ->
+                val siblings = root.parent?.children ?: root.paragraph.children
+                val index = siblings.indexOf(root)
+                if (index < 0) return@forEach
+
+                val middle = root.sliceByTextRange(range.min, range.max)?.also {
+                    it.clearDescendantsCssFontFamily()
+                    it.cssFontFamily = family
+                }
+                val parts = listOfNotNull(
+                    root.sliceByTextRange(0, range.min),
+                    middle,
+                    root.sliceByTextRange(range.max, Int.MAX_VALUE),
+                )
+                siblings.removeAt(index)
+                siblings.addAll(index, parts)
+            }
+
+        updateTextFieldValue(textFieldValue)
+    }
+
+    /**
+     * A copy of this span's subtree that holds only the text in `[from, to)`, or null when
+     * there is none. The copy of this span has the same parent as this span.
+     */
+    private fun RichSpan.sliceByTextRange(from: Int, to: Int): RichSpan? {
+        val start = textRange.min
+        val localFrom = (from - start).coerceIn(0, text.length)
+        val localTo = (to - start).coerceIn(localFrom, text.length)
+        val slice = copy(
+            children = mutableListOf(),
+            text = text.substring(localFrom, localTo),
+            textRange = TextRange(start + localFrom, start + localTo),
+        )
+        children.fastForEach { child ->
+            child.sliceByTextRange(from, to)?.let {
+                it.parent = slice
+                slice.children.add(it)
+            }
+        }
+        val isKept = slice.text.isNotEmpty() || slice.children.isNotEmpty() ||
+                (richSpanStyle.isAtomic && start >= from && start < to)
+        return slice.takeIf { isKept }
+    }
+
+    private fun RichSpan.clearDescendantsCssFontFamily() {
+        children.fastForEach {
+            it.cssFontFamily = null
+            it.clearDescendantsCssFontFamily()
         }
     }
 
@@ -4829,7 +4908,9 @@ public class RichTextState internal constructor(
         var isRemoved = false
 
         val isRichSpanStylingEmpty =
-            richSpan.spanStyle == SpanStyle() && richSpan.richSpanStyle is RichSpanStyle.Default
+            richSpan.spanStyle == SpanStyle() &&
+                richSpan.richSpanStyle is RichSpanStyle.Default &&
+                richSpan.cssFontFamily == null
 
         if (middleText.isNotEmpty()) {
             if (
@@ -4841,6 +4922,7 @@ public class RichTextState internal constructor(
 
                 if (!isRichSpanStylingEmpty) {
                     newRichSpan.spanStyle = richSpan.spanStyle.customMerge(newRichSpan.spanStyle)
+                    newRichSpan.cssFontFamily = richSpan.cssFontFamily
                     if (richSpan.richSpanStyle !is RichSpanStyle.Default && newRichSpan.richSpanStyle is RichSpanStyle.Default)
                         newRichSpan.richSpanStyle = richSpan.richSpanStyle
                 }
@@ -4888,6 +4970,7 @@ public class RichTextState internal constructor(
                 if (!isRichSpanStylingEmpty) {
                     afterRichSpan.spanStyle =
                         richSpan.spanStyle.customMerge(afterRichSpan.spanStyle)
+                    afterRichSpan.cssFontFamily = richSpan.cssFontFamily
                     if (richSpan.richSpanStyle !is RichSpanStyle.Default && afterRichSpan.richSpanStyle is RichSpanStyle.Default)
                         afterRichSpan.richSpanStyle = richSpan.richSpanStyle
                 }
@@ -4921,6 +5004,7 @@ public class RichTextState internal constructor(
                 firstRichSpan != null &&
                 secondRichSpan != null &&
                 firstRichSpan.spanStyle == secondRichSpan.spanStyle &&
+                firstRichSpan.cssFontFamily == secondRichSpan.cssFontFamily &&
                 firstRichSpan.richSpanStyle == secondRichSpan.richSpanStyle
             ) {
                 firstRichSpan.text += secondRichSpan.text
@@ -4935,6 +5019,8 @@ public class RichTextState internal constructor(
             ) {
                 richSpan.text = firstRichSpan.text
                 richSpan.spanStyle = richSpan.spanStyle.customMerge(firstRichSpan.spanStyle)
+                if (firstRichSpan.cssFontFamily != null)
+                    richSpan.cssFontFamily = firstRichSpan.cssFontFamily
                 richSpan.children.clear()
                 richSpan.adoptChildrenOf(firstRichSpan)
             }
@@ -4965,6 +5051,10 @@ public class RichTextState internal constructor(
     ) {
         richSpan.text = beforeText
         val parentRichSpan = richSpan.getClosestRichSpan(newSpanStyle, newRichSpanStyle)
+        // The opaque family is part of the full style: keep it unless the new parent already provides it.
+        val fullCssFontFamily = richSpan.fullCssFontFamily
+        val ownCssFontFamily =
+            if (fullCssFontFamily != parentRichSpan?.fullCssFontFamily) fullCssFontFamily else null
         val newRichSpan = RichSpan(
             paragraph = richSpan.paragraph,
             parent = parentRichSpan,
@@ -4975,6 +5065,7 @@ public class RichTextState internal constructor(
             ),
             spanStyle = newSpanStyle.unmerge(parentRichSpan?.spanStyle),
             richSpanStyle = newRichSpanStyle,
+            cssFontFamily = ownCssFontFamily,
         )
         val afterRichSpan = RichSpan(
             paragraph = richSpan.paragraph,
@@ -4986,6 +5077,7 @@ public class RichTextState internal constructor(
             ),
             spanStyle = richSpanFullSpanStyle,
             richSpanStyle = richSpan.richSpanStyle,
+            cssFontFamily = ownCssFontFamily,
         )
 
         val toShiftRichSpanList: MutableList<RichSpan> = mutableListOf()
@@ -5017,10 +5109,16 @@ public class RichTextState internal constructor(
                         // Merge RichSpan span style with parent RichSpan span style.
                         childRichSpan.spanStyle =
                             currentRichSpanFullSpanStyle.merge(childRichSpan.spanStyle)
+                        childRichSpan.cssFontFamily =
+                            childRichSpan.cssFontFamily ?: currentRichSpan.fullCssFontFamily
 
                         // Lookup for RichSpan with the same span style and merge them to optimize the RichSpan tree.
                         val lastChild = toShiftRichSpanList.lastOrNull()
-                        if (lastChild != null && lastChild.spanStyle == childRichSpan.spanStyle) {
+                        if (
+                            lastChild != null &&
+                            lastChild.spanStyle == childRichSpan.spanStyle &&
+                            lastChild.cssFontFamily == childRichSpan.cssFontFamily
+                        ) {
                             if (lastChild.children.isEmpty()) {
                                 lastChild.text += childRichSpan.text
                                 lastChild.adoptChildrenOf(childRichSpan)
@@ -5028,6 +5126,7 @@ public class RichTextState internal constructor(
                                 lastChild.children.add(childRichSpan)
                                 childRichSpan.parent = lastChild
                                 childRichSpan.spanStyle = RichSpanStyle.DefaultSpanStyle
+                                childRichSpan.cssFontFamily = null
                                 for (i in childRichSpan.children.lastIndex downTo 0) {
                                     val child = childRichSpan.children[i]
                                     child.parent = lastChild
@@ -5154,7 +5253,8 @@ public class RichTextState internal constructor(
             if (
                 firstRichSpan != null &&
                 secondRichSpan != null &&
-                firstRichSpan.spanStyle == secondRichSpan.spanStyle
+                firstRichSpan.spanStyle == secondRichSpan.spanStyle &&
+                firstRichSpan.cssFontFamily == secondRichSpan.cssFontFamily
             ) {
                 firstRichSpan.text += secondRichSpan.text
                 firstRichSpan.adoptChildrenOf(secondRichSpan)
@@ -5170,6 +5270,8 @@ public class RichTextState internal constructor(
                 activeRichSpan.text = firstRichSpan.text
                 activeRichSpan.spanStyle =
                     richSpan.first().spanStyle.customMerge(firstRichSpan.spanStyle)
+                if (firstRichSpan.cssFontFamily != null)
+                    activeRichSpan.cssFontFamily = firstRichSpan.cssFontFamily
                 activeRichSpan.children.clear()
                 activeRichSpan.adoptChildrenOf(firstRichSpan)
             }
@@ -5196,6 +5298,7 @@ public class RichTextState internal constructor(
                     ((index + 1)..currentRichSpan.children.lastIndex).forEach {
                         val richSpan = currentRichSpan.children[it]
                         richSpan.spanStyle = richSpan.fullSpanStyle
+                        richSpan.cssFontFamily = richSpan.fullCssFontFamily
                         richSpan.parent = endRichSpan
                         toShiftRichSpanList.add(richSpan)
                     }
@@ -5283,6 +5386,7 @@ public class RichTextState internal constructor(
             ),
             spanStyle = richSpan.fullSpanStyle,
             richSpanStyle = newRichSpanStyle,
+            cssFontFamily = richSpan.fullCssFontFamily,
         )
 
         newRichParagraph.children.add(newRichSpan)
@@ -5308,6 +5412,7 @@ public class RichTextState internal constructor(
                 ((index + 1)..currentRichSpan.children.lastIndex).forEach {
                     val childRichSpan = currentRichSpan.children[it]
                     childRichSpan.spanStyle = childRichSpan.fullSpanStyle
+                    childRichSpan.cssFontFamily = childRichSpan.fullCssFontFamily
                     childRichSpan.parent = null
                     childRichSpan.paragraph = newRichParagraph
                     childRichSpan.updateChildrenParagraph(newRichParagraph)
@@ -5322,6 +5427,7 @@ public class RichTextState internal constructor(
             ((index + 1)..richSpan.paragraph.children.lastIndex).forEach {
                 val childRichSpan = richSpan.paragraph.children[it]
                 childRichSpan.spanStyle = childRichSpan.fullSpanStyle
+                childRichSpan.cssFontFamily = childRichSpan.fullCssFontFamily
                 childRichSpan.parent = null
                 childRichSpan.paragraph = newRichParagraph
                 childRichSpan.updateChildrenParagraph(newRichParagraph)
@@ -5373,6 +5479,7 @@ public class RichTextState internal constructor(
                 startIndex + afterText.length
             ),
             spanStyle = richSpan.fullSpanStyle,
+            cssFontFamily = richSpan.fullCssFontFamily,
         )
 
         newRichSpan.children.add(afterRichSpan)
@@ -5393,6 +5500,7 @@ public class RichTextState internal constructor(
                 ((index + 1)..currentRichSpan.children.lastIndex).forEach {
                     val childRichSpan = currentRichSpan.children[it]
                     childRichSpan.spanStyle = childRichSpan.fullSpanStyle
+                    childRichSpan.cssFontFamily = childRichSpan.fullCssFontFamily
                     childRichSpan.parent = null
                     newRichSpan.children.add(childRichSpan)
                 }
@@ -5405,6 +5513,7 @@ public class RichTextState internal constructor(
             ((index + 1)..richSpan.paragraph.children.lastIndex).forEach {
                 val childRichSpan = richSpan.paragraph.children[it]
                 childRichSpan.spanStyle = childRichSpan.fullSpanStyle
+                childRichSpan.cssFontFamily = childRichSpan.fullCssFontFamily
                 childRichSpan.parent = null
                 newRichSpan.children.add(childRichSpan)
             }

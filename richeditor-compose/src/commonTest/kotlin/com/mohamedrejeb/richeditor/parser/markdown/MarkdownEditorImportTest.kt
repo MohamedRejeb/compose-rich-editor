@@ -3,9 +3,11 @@ package com.mohamedrejeb.richeditor.parser.markdown
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.document.FontRunStyle
 import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
+import com.mohamedrejeb.richeditor.model.richSpanStyleDescriptor
 import com.mohamedrejeb.richeditor.paragraph.plainText
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
 import kotlin.test.Test
@@ -194,5 +196,25 @@ class MarkdownEditorImportTest {
         val state = imported("![".repeat(3000) + "x" + "][u]".repeat(3000))
 
         assertTrue("x" in state.annotatedString.text)
+    }
+
+    @Test
+    fun `a link stays around a custom style`() {
+        val custom = "one <span data-richeditor-kind=\"font\" data-richeditor-attrs=\"font=a\">two</span> three"
+        listOf("[$custom](https://d.e)", "<p><a href=\"https://d.e\">$custom</a></p>").forEach { markdown ->
+            val state = RichTextState()
+            state.spanStyleRegistry.register(
+                richSpanStyleDescriptor<FontRunStyle>(
+                    kind = "font",
+                    encode = { mapOf("font" to it.slug) },
+                    decode = { attrs -> attrs["font"]?.let { FontRunStyle(slug = it) } },
+                ),
+            )
+            state.setMarkdown(markdown)
+
+            val link = state.richParagraphList.single().children.single()
+            assertIs<RichSpanStyle.Link>(link.richSpanStyle, markdown)
+            assertEquals("two", link.all().single { it.richSpanStyle is FontRunStyle }.text, markdown)
+        }
     }
 }

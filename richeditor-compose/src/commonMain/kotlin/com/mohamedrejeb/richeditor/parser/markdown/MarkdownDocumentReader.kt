@@ -332,7 +332,7 @@ private class MarkdownBlockReader(
             // The size of a heading is not one of its text.
             if (paragraph.headingStyle == HeadingStyle.Normal) resolveRelativeSizes(paragraph.children, TextUnit.Unspecified)
         }
-        val blocksOfHtml = RichTextDocumentEncoder.encode(paragraphs).blocks
+        val blocksOfHtml = RichTextDocumentEncoder.encode(paragraphs, keepLinksOfCustomStyles = true).blocks
         // Nothing is left of a tag alone, such as `</div>`.
         if (blocksOfHtml.all { it.isEmptyParagraph() } && !EmptyParagraphTag.containsMatchIn(html)) return
         val startedLists = mutableSetOf<Int>()

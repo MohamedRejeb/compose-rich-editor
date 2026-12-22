@@ -8,8 +8,14 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+    # Leave time for a bad release to be noticed before it is offered here.
+    cooldown:
+      default-days: 7
   # Maintain dependencies for GitHub Actions
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "daily"
+    # Leave time for a bad release to be noticed before it is offered here.
+    cooldown:
+      default-days: 7

@@ -29,11 +29,15 @@ internal object RichTextDocumentEncoder {
 
     fun encode(state: RichTextState): RichTextDocument = encode(state.richParagraphList)
 
-    fun encode(paragraphs: List<RichParagraph>): RichTextDocument {
+    /**
+     * @param keepLinksOfCustomStyles also marks a link where the text has a custom style. [RichTextDocumentDecoder]
+     * only loads both when it nests the spans, so without that the custom style would be lost.
+     */
+    fun encode(paragraphs: List<RichParagraph>, keepLinksOfCustomStyles: Boolean = false): RichTextDocument {
         val orderedCounters = mutableMapOf<Int, Int>()
         return RichTextDocument(
             blocks = paragraphs
-                .map { paragraph -> encodeParagraph(paragraph, orderedCounters) }
+                .map { paragraph -> encodeParagraph(paragraph, orderedCounters, keepLinksOfCustomStyles) }
                 .ifEmpty { listOf(RichTextBlock(text = "")) },
         )
     }
@@ -41,10 +45,11 @@ internal object RichTextDocumentEncoder {
     private fun encodeParagraph(
         paragraph: RichParagraph,
         orderedCounters: MutableMap<Int, Int>,
+        keepLinksOfCustomStyles: Boolean,
     ): RichTextBlock {
         val text = StringBuilder()
         val leaves = mutableListOf<StyledText>()
-        paragraph.children.forEach { collectLeaves(it, text, leaves) }
+        paragraph.children.forEach { collectLeaves(it, text, leaves, keepLinksOfCustomStyles) }
 
         val type = when (val paragraphType = paragraph.type) {
             is OrderedList -> {
@@ -104,7 +109,12 @@ internal object RichTextDocumentEncoder {
         )
     }
 
-    private fun collectLeaves(span: RichSpan, out: StringBuilder, leaves: MutableList<StyledText>) {
+    private fun collectLeaves(
+        span: RichSpan,
+        out: StringBuilder,
+        leaves: MutableList<StyledText>,
+        keepLinksOfCustomStyles: Boolean,
+    ) {
         val richStyle = span.richSpanStyle
         val text = when {
             // Range extraction empties the text of out-of-range atomic spans but keeps the
@@ -119,12 +129,11 @@ internal object RichTextDocumentEncoder {
                 endExclusive = out.length + text.length,
                 spanStyle = span.fullSpanStyle,
                 richSpanStyle = span.fullStyle,
-                // A document loads as either a link or a custom style, and the custom one is the inner one.
-                linkUrl = if (span.fullStyle.isCustom()) null else span.linkUrl(),
+                linkUrl = if (keepLinksOfCustomStyles || !span.fullStyle.isCustom()) span.linkUrl() else null,
             )
             out.append(text)
         }
-        span.children.forEach { collectLeaves(it, out, leaves) }
+        span.children.forEach { collectLeaves(it, out, leaves, keepLinksOfCustomStyles) }
     }
 
     private fun RichSpanStyle.isCustom(): Boolean =

@@ -1,0 +1,163 @@
+# Document viewer
+
+`RichTextViewer` shows a [`RichTextDocument`](rich_text_document.md) with every kind of block it can hold: headings, lists, tasks, quotes, alerts, code, tables, images, formulas and dividers. Each block is a composable of its own, and an app can replace headings, quotes, code, tables, images, dividers and formulas with its own composables.
+
+!!! note
+    The viewer is new in 1.4 and marked `@ExperimentalRichTextApi`.
+
+## Basic usage
+
+```kotlin
+RichTextViewer(document = document)
+```
+
+| Need | Use |
+|---|---|
+| Show a whole document, with tables, quotes and tasks | `RichTextViewer`, or `BasicRichTextViewer` without Material |
+| Show short text that needs `maxLines`, or the content of a `RichTextState` | [`RichText`](rich_text_state.md) |
+| Edit | `RichTextEditor` |
+
+`RichTextViewer` is in `com.mohamedrejeb.richeditor.ui.material3` and takes its colors and typography from the theme. `BasicRichTextViewer` is in `com.mohamedrejeb.richeditor.ui`. There is no Material 2 version: pass a `RichTextStyle` to `BasicRichTextViewer`.
+
+The viewer does not scroll, so it fits in a chat list. Give it a scrolling parent when the document can be taller than the screen. All blocks are composed, also those off the screen.
+
+To let the user select text across blocks, put it in a `SelectionContainer`. List markers are copied with their items.
+
+### Where the document comes from
+
+Build it in code:
+
+```kotlin
+val document = RichTextDocument(
+    blocks = listOf(
+        RichTextBlock(text = "Plans", headingLevel = 2),
+        RichTextBlock(
+            type = RichTextBlockType.Table(
+                RichTextTable(
+                    header = listOf(RichTextTableCell("Plan"), RichTextTableCell("Price")),
+                    rows = listOf(listOf(RichTextTableCell("Pro"), RichTextTableCell("$20"))),
+                    columnAlignments = listOf(TextAlign.Start, TextAlign.End),
+                ),
+            ),
+        ),
+    ),
+)
+```
+
+`state.toRichTextDocument()` gives the content of an editor. It has no tables, quotes or tasks, because the editor has no form for them, and neither has what `setMarkdown`, `setHtml` and `setJson` load. See [Limitations](rich_text_document.md#limitations).
+
+## Replacing a block
+
+The trailing lambda has a function for each kind of block that can be replaced:
+
+```kotlin
+RichTextViewer(document = document) {
+    codeBlock("mermaid", "chart") { block -> Diagram(block.code) }
+    codeBlock { block ->
+        Column {
+            Text(block.language ?: "code")
+            DefaultContent()
+        }
+    }
+    math { formula -> Latex(formula.latex) }
+}
+```
+
+`DefaultContent()` draws the library's version of the block, so you can put something around it.
+
+| Function | Is given |
+|---|---|
+| `heading` | The level, 1 to 6. The default content holds the text |
+| `quote` | The `RichTextQuote`, with its depth and its alert. The default content holds the blocks in the quote |
+| `codeBlock(languages)` | A `CodeBlockInfo` with the `code` and the `language` |
+| `table` | The `RichTextTable` |
+| `image` | An `ImageBlockInfo` with the `image` and its `linkUrl`, for an image that is a paragraph of its own |
+| `divider` | Nothing |
+| `math` | A `MathBlockInfo` with the `latex` source |
+
+- `codeBlock` with languages goes before `codeBlock` without any. Upper and lower case are the same.
+- When a kind has several entries, the last one counts. An app can keep its entries in one function and still replace one of them on a screen:
+
+```kotlin
+fun RichTextViewerScope.appBlocks() {
+    codeBlock("mermaid") { block -> Diagram(block.code) }
+    math { formula -> Latex(formula.latex) }
+}
+
+RichTextViewer(document = document) { appBlocks() }
+```
+
+- The library has no formula renderer. Without a `math` entry the source is shown in a fixed-width font. A formula inside text is always shown that way.
+- Text, list items, and links and images between words cannot be replaced.
+
+## Style
+
+`RichTextStyle` holds the space between blocks and the look of each kind. Start from the defaults and change what you need:
+
+```kotlin
+val defaults = RichTextViewerDefaults.style()
+
+RichTextViewer(
+    document = document,
+    style = defaults.copy(
+        blockSpacing = 16.dp,
+        quote = defaults.quote.copy(barColor = MaterialTheme.colorScheme.primary),
+    ),
+)
+```
+
+| Property | Type | What it sets |
+|---|---|---|
+| `blockSpacing` | `Dp` | The space between two blocks |
+| `headings` | `Map<HeadingStyle, TextStyle>` | The typography of each level, applied over the default of that level |
+| `list` | `ListStyle` | Indent, space between items, color of markers |
+| `links` | `TextLinkStyles` | The style of links, also when hovered, focused or pressed |
+| `inlineCode` | `InlineCodeStyle` | Font, background and corners of code in text |
+| `codeBlock` | `CodeBlockStyle` | Background, shape, padding, font, token colors, long lines, copy button |
+| `quote` | `QuoteStyle` | The bar, the text color, and the title and color of each kind of alert |
+| `table` | `TableStyle` | Lines, first row, padding, copy button |
+| `dividerColor` | `Color` | The color of a divider |
+
+The settings in `state.config` belong to `RichTextState` and have no effect here.
+
+### Other languages
+
+The alert titles and the descriptions of the copy buttons are in English. To translate them, pass your own titles, turn the buttons off and add translated ones:
+
+```kotlin
+val defaults = RichTextViewerDefaults.style()
+val note = AlertStyle(title = stringResource(Res.string.note), color = MaterialTheme.colorScheme.primary)
+
+RichTextViewer(
+    document = document,
+    style = defaults.copy(
+        quote = defaults.quote.copy(alerts = defaults.quote.alerts + (RichTextAlert.Note to note)),
+        codeBlock = defaults.codeBlock.copy(showCopyButton = false),
+        table = defaults.table.copy(showCopyButton = false),
+    ),
+) {
+    codeBlock { block ->
+        Column {
+            DefaultContent()
+            CodeBlockCopyButton(block.code, contentDescription = stringResource(Res.string.copy_code))
+        }
+    }
+    table { table ->
+        Column {
+            DefaultContent()
+            TableCopyButton(table, contentDescription = stringResource(Res.string.copy_table))
+        }
+    }
+}
+```
+
+## How blocks are drawn
+
+- **Tables** wrap the text of their cells to fit. A table that is still too wide scrolls sideways. The copy button copies it as a Markdown table, with formulas as their source without dollar signs. Images in a cell are at most 240 dp wide.
+- **Code** scrolls sideways when a line is too long. Set `CodeBlockOverflow.Wrap` in `CodeBlockStyle` to wrap instead. On web there is no fixed-width font, so load one and set it in `CodeBlockStyle` and `InlineCodeStyle`.
+- **Images** come from the `imageLoader`, as in [`RichText`](images.md). They are never wider than the viewer. An image without data, also while it loads, is shown as its description.
+- **Tasks** show a checkbox that cannot be tapped.
+- **Links** open with `LocalUriHandler`. Links that start with `javascript:`, `vbscript:` or `data:` are shown as text. Every other scheme opens, `file:` too, so check it in a `UriHandler` of your own when documents come from other people.
+- **Mentions** are shown in the link color. They do not react to taps.
+- **Custom span styles** are drawn, with the default values of `RichTextConfig`. One that adds its own content with `appendCustomContent` is shown as its text.
+- Quotes more than 6 deep and lists more than 9 deep are drawn at that depth. A font size, line height or letter spacing above 200 sp in a document is ignored. The length of a document is not limited, so limit it yourself when it comes from other people.

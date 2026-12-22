@@ -78,7 +78,7 @@ as text. Items below a number of three or more digits are indented by its width,
 which a version before 1.4 rejects with `UnsupportedRichTextJsonVersionException`. Every other
 document is written as before.
 
-The editor has no form for the new content yet. `setJson` and `setRichTextDocument` load it as plain
+To show the new content, use [`RichTextViewer`](viewer.md). The editor has no form for it yet. `setJson` and `setRichTextDocument` load it as plain
 text, and saving the editor writes that text, so `toJson` does not write version 3 yet. See [Limitations](rich_text_document.md#limitations).
 
 The span kind `"math"` now belongs to the library. Registering a custom span style with that kind
@@ -106,6 +106,7 @@ Markdown now ignore such a value:
 | Letter spacing, text indent | over 1000 sp |
 | Shadow | offset or blur over 1000 pixels |
 | Baseline shift | over 10 times the font size |
+| Font weight in a `RichTextDocument` | below 1, or over 1000 |
 
 An ignored value is gone from the next `toHtml` or `toJson`, also when 1.3 could draw it, such as
 `line-height:16` where `16px` was meant. `rememberRichTextState` saves the content as HTML, so a size over a

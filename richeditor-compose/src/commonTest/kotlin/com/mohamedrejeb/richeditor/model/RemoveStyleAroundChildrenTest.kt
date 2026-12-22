@@ -183,6 +183,37 @@ class RemoveStyleAroundChildrenTest {
     }
 
     @Test
+    fun `code can be removed from text that lost bold inside it`() {
+        val state = RichTextState().setHtml("<p><code>ab<b>cd</b></code> xyz</p>")
+        state.selection = TextRange(2, 4)
+        state.toggleSpanStyle(bold)
+        state.toggleCodeSpan()
+        assertEquals(
+            RichTextState().setHtml("<p><code>ab</code>cd xyz</p>").characters(),
+            state.characters(),
+        )
+    }
+
+    @Test
+    fun `text that replaces plain text after bold code or a bold link is plain`() {
+        for (tag in listOf("<code>ab<b>cd</b></code>", "<a href=\"https://a.b\">ab<b>cd</b></a>")) {
+            val state = RichTextState().setHtml("<p>$tag xyz</p>")
+            state.selection = TextRange(4, 7)
+            state.onTextFieldValueChange(TextFieldValue("abcdQz", TextRange(5)))
+            assertEquals("Q [] []", state.characters()[4], tag)
+        }
+    }
+
+    @Test
+    fun `everything typed without bold in a bold part of code is not bold`() {
+        val state = RichTextState().setHtml("<p><code>a<b>bcd</b>e</code></p>")
+        state.selection = TextRange(2)
+        state.toggleSpanStyle(bold)
+        for (typed in listOf("X", "Y")) state.addTextAfterSelection(typed)
+        assertEquals(listOf("X [code] []", "Y [code] []"), state.characters().subList(2, 4))
+    }
+
+    @Test
     fun `text loses bold when its list marker is selected with it`() {
         val state = RichTextState().setHtml("<ol><li><b>one <a href=\"https://a.b\">two</a> three</b></li></ol>")
         val text = state.annotatedString.text

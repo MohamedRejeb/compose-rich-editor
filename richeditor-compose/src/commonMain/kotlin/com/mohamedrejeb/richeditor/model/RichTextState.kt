@@ -5045,8 +5045,12 @@ public class RichTextState internal constructor(
         // it moves out next to the new span, in the order of the text. Every span keeps only its own
         // style: a relative font size that an outer span has too would multiply.
         val parentRichSpan =
-            if (toRemoveRichSpanStyleKClass == RichSpanStyle.Default::class && newRichSpanStyle is RichSpanStyle.Default)
-                // The text keeps the link or code it is in, so it can stay inside that span.
+            if (
+                toRemoveRichSpanStyleKClass == RichSpanStyle.Default::class &&
+                newRichSpanStyle is RichSpanStyle.Default &&
+                !richSpan.fullStyle.acceptsNewTextAtEdges
+            )
+                // The text stays inside its link. In a link of its own, nothing typed after it would join it.
                 generateSequence(richSpan.parent) { it.parent }.firstOrNull {
                     !it.richSpanStyle.isAtomic && newSpanStyle.isSpecifiedFieldsEquals(it.fullSpanStyle, strict = true)
                 }

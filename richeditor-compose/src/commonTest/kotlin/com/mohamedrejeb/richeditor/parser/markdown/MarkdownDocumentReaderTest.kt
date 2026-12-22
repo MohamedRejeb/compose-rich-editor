@@ -352,4 +352,18 @@ class MarkdownDocumentReaderTest {
 
         assertEquals("b1999", (blocks.last().spans.single() as RichTextSpanMark.Link).url)
     }
+
+    @Test
+    fun `a formula in brackets can hold another one`() {
+        assertEquals(listOf("\\text{for \\(n\\)}"), formulas("(\$\\text{for \\(n\\)}\$)"))
+    }
+
+    @Test
+    fun `spaces behind a formula on its own line do not put it in the text`() {
+        listOf("\$\$x\$\$ ", "\$\$x\$\$   ", "\$\$x\$\$  \n\na", "\$\$x\$\$  \na").forEach { markdown ->
+            assertEquals(RichTextBlockType.Math("x"), blocks(markdown).first().type, "'$markdown'")
+        }
+        assertEquals("a", blocks("\$\$x\$\$  \na").last().text)
+        assertEquals(RichTextBlockType.Paragraph, blocks("\$\$x\$\$ a").single().type)
+    }
 }

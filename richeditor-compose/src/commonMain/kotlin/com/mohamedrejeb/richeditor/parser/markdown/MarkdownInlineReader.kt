@@ -129,16 +129,22 @@ internal class MarkdownInlineReader(
             if (options.readMath && node.type == GFMTokenTypes.DOLLAR) {
                 end = formulaEnd(nodes, index)
                 if (end > index) {
-                    appendFormula(markdown.substring(node.endOffset, nodes[end].startOffset))
+                    appendFormula(formulas.restore(markdown.substring(node.endOffset, nodes[end].startOffset)))
                     return@forEachIndexed
                 }
             }
             // `<a@b.c>` is three tokens.
             val isMailBracket = (node.type == MarkdownTokenTypes.LT && nodes.getOrNull(index + 1)?.type == MarkdownTokenTypes.EMAIL_AUTOLINK) ||
                 (node.type == MarkdownTokenTypes.GT && nodes.getOrNull(index - 1)?.type == MarkdownTokenTypes.EMAIL_AUTOLINK)
-            val next = nodes.getOrNull(index + 1)?.type
-            if (!isMailBracket) readNode(node, depth, endsLine = next == null || next == MarkdownTokenTypes.EOL)
+            if (!isMailBracket) readNode(node, depth, endsLine = node.type == GFMElementTypes.BLOCK_MATH && isLineEnd(nodes, index + 1))
         }
+    }
+
+    /** Whether only spaces are left on the line from the node at [start]. */
+    private fun isLineEnd(nodes: List<ASTNode>, start: Int): Boolean {
+        var index = start
+        while (nodes.getOrNull(index)?.type.let { it == MarkdownTokenTypes.WHITE_SPACE || it == MarkdownTokenTypes.HARD_LINE_BREAK }) index++
+        return index >= nodes.size || nodes[index].type == MarkdownTokenTypes.EOL
     }
 
     /** Where the formula ends that the dollar sign at [start] opens, or -1. "It costs $5 and $10" has none. */

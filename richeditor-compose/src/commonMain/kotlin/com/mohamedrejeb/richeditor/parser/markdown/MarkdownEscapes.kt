@@ -178,6 +178,9 @@ internal class MarkdownTextEscaper(
     fun isWord(start: Int, end: Int): Boolean =
         text.getOrNull(start - 1)?.isWhitespace() != false && text.getOrNull(end)?.let { it.isWhitespace() || it in ".,;:!?" } != false
 
+    /** Whether a `>` behind [index], also one in the lines below, could end a tag. */
+    fun hasTagEndBehind(index: Int): Boolean = lastTagEnd > index
+
     /** Passes over text that is written in another way. */
     fun skip(length: Int) {
         position += length

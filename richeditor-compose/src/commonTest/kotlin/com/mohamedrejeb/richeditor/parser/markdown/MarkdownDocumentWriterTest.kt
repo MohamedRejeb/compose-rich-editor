@@ -135,4 +135,43 @@ class MarkdownDocumentWriterTest {
         assertTrue('\r' !in MarkdownDocumentWriter.tableLines(table).joinToString())
         assertTrue('\r' !in written(RichTextBlock("a\r# b"), RichTextBlock("c\rd", type = RichTextBlockType.CodeBlock())))
     }
+
+    @Test
+    fun `a formula adds no tag for readers without formulas`() {
+        val tag = "<img src=x onerror=y>"
+        fun marked(text: String, latex: String) =
+            RichTextTableCell(text, listOf(RichTextSpanMark.Math(text.indexOf(latex) until text.indexOf(latex) + latex.length)))
+        fun written(text: String, latex: String) = marked(text, latex).let { written(RichTextBlock(it.text, spans = it.spans)) }
+
+        assertEquals("\\(< img src=x onerror=y>\\)", written(tag, latex = tag))
+        assertEquals("\\(< img title=\"\\) \">", written("<img title=\" \">", latex = "<img title=\""))
+        assertEquals("```math\n$tag\n```", written(RichTextBlock(type = RichTextBlockType.Math(tag))))
+        val table = RichTextTable(header = listOf(marked(tag, tag)), rows = emptyList(), columnAlignments = emptyList())
+        assertEquals("| \\(< img src=x onerror=y>\\) |", MarkdownDocumentWriter.tableLines(table).first())
+
+        assertEquals("\\(0<x \\le 1\\)", written("0<x \\le 1", latex = "0<x \\le 1"))
+        assertEquals("$$\n0<x \\le 1\n$$", written(RichTextBlock(type = RichTextBlockType.Math("0<x \\le 1"))))
+    }
+
+    @Test
+    fun `a mark over a part of a mention or a formula goes around all of it`() {
+        val mention = RichTextSpanMark.Token(2..6, trigger = "t", id = "x", label = "@abcd")
+        val whole = written(RichTextBlock("a @abcd", spans = listOf(mention, RichTextSpanMark.Bold(2..6))))
+
+        assertEquals(whole, written(RichTextBlock("a @abcd", spans = listOf(mention, RichTextSpanMark.Bold(2..3)))))
+        assertEquals(whole, written(RichTextBlock("a @abcd", spans = listOf(mention, RichTextSpanMark.Bold(5..6)))))
+        assertEquals(1, Regex("@abcd").findAll(written(RichTextBlock("a @abcd", spans = listOf(mention, RichTextSpanMark.Bold(0..4))))).count())
+        assertEquals("a **\\(x+y\\)**", written(RichTextBlock("a x+y", spans = listOf(RichTextSpanMark.Math(2..4), RichTextSpanMark.Bold(4..4)))))
+    }
+
+    @Test
+    fun `an alert of another kind is a plain quote`() {
+        assertEquals("> a", written(RichTextBlock("a", quote = RichTextQuote(depth = 1, alert = RichTextAlert("info")))))
+    }
+
+    @Test
+    fun `an empty document is empty`() {
+        assertEquals("", MarkdownDocumentWriter.write(RichTextDocument.empty()))
+        assertEquals("<br>\n\n<br>", written(RichTextBlock(), RichTextBlock()))
+    }
 }

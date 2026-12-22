@@ -138,7 +138,7 @@ class MarkdownDocumentRoundTripFuzzTest {
         }
 
         private fun formula(): String =
-            List(random.nextInt(1, 4)) { listOf("x", "\\frac{a}{b}", "- y", "+ z", "a_1 * b_2", "\\\\", "# b", "> 1", "1. a").random(random) }.joinToString("\n")
+            List(random.nextInt(1, 4)) { listOf("x", "\\frac{a}{b}", "- y", "+ z", "a_1 * b_2", "\\\\", "# b", "> 1", "1. a", "<b>").random(random) }.joinToString("\n")
 
         private fun line(): String {
             val words = List(random.nextInt(1, 5)) { if (hasSymbols && chance(40)) Symbols.random(random) else Words.random(random) }
@@ -164,8 +164,8 @@ class MarkdownDocumentRoundTripFuzzTest {
                     5 -> marks += RichTextSpanMark.Underline(range)
                     6 -> marks += RichTextSpanMark.CodeSpan(range)
                     7 -> marks += RichTextSpanMark.Link(range, "https://x.y/${random.nextInt(9)}")
-                    // LaTeX has no `\)` in a formula.
-                    8 -> if ("\\)" !in word) marks += RichTextSpanMark.Math(range)
+                    // LaTeX has no `\)` in a formula, and a tag in one gets a space.
+                    8 -> if ("\\)" !in word && !TagStart.containsMatchIn(word)) marks += RichTextSpanMark.Math(range)
                     9 -> if (headingLevel == 0) {
                         marks += RichTextSpanMark.Bold(range)
                         marks += RichTextSpanMark.Italic(range)

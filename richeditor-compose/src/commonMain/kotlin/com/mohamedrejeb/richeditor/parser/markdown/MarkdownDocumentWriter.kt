@@ -83,8 +83,9 @@ internal object MarkdownDocumentWriter {
     /** The lines of the formula [latex] on lines of its own. */
     fun formulaLines(latex: String): List<String> {
         val lines = latex.lines()
-        // An empty line or the delimiter would end it.
-        if (lines.none { it.isBlank() || "$$" in it }) return listOf("$$") + lines + "$$"
+        // An empty line or the delimiter would end it, and a reader without formulas would read a tag.
+        val hasTag = TagStart.containsMatchIn(latex) && ('>' in latex || lines.any { it.trimStart().startsWith('<') })
+        if (!hasTag && lines.none { it.isBlank() || "$$" in it }) return listOf("$$") + lines + "$$"
         val fence = fenceFor(latex)
         return listOf(fence + "math") + lines + fence
     }
@@ -108,6 +109,8 @@ private class MarkdownBlockWriter(private val blocks: List<RichTextBlock>) {
     private val containers = mutableListOf<Container>()
 
     fun write(): String {
+        // The `<br>` of an empty paragraph is only needed between others.
+        if (blocks.singleOrNull() == RichTextBlock()) return ""
         var index = 0
         while (index < blocks.size) {
             val end = groupEnd(index)
@@ -186,7 +189,7 @@ private class MarkdownBlockWriter(private val blocks: List<RichTextBlock>) {
 
         var lines = linesOf(group, next = blocks.getOrNull(end))
         // Text such as `[!NOTE]` at the start of a quote would make it an alert.
-        val startsQuote = (containers.lastOrNull() as? Quote)?.alert == null && containers.size > kept
+        val startsQuote = (containers.lastOrNull() as? Quote)?.alert !in KnownAlerts && containers.size > kept
         if (startsQuote && item == null && block.isText && AlertTitle.matches(lines.first())) lines = listOf("\\" + lines.first()) + lines.drop(1)
         lines.forEachIndexed { index, line ->
             if (index > 0) result.append('\n')
@@ -229,7 +232,7 @@ private class MarkdownBlockWriter(private val blocks: List<RichTextBlock>) {
         for (level in open + 1..depth) {
             val alert = if (level == depth) quote.alert else alertOfQuote(level, index)
             containers += Quote(alert)
-            if (alert != null && AlertName.matches(alert.toString())) result.append(prefix()).append("[!").append(alert.toString().uppercase()).append("]\n")
+            if (alert != null && alert in KnownAlerts) result.append(prefix()).append("[!").append(alert.toString().uppercase()).append("]\n")
         }
     }
 
@@ -309,7 +312,8 @@ private class MarkdownBlockWriter(private val blocks: List<RichTextBlock>) {
     }
 
     private companion object {
-        val AlertName = Regex("[A-Za-z]+")
+        // Every other reader shows the title of another one as text.
+        val KnownAlerts = setOf(RichTextAlert.Note, RichTextAlert.Tip, RichTextAlert.Important, RichTextAlert.Warning, RichTextAlert.Caution)
         val AlertTitle = Regex("\\[![A-Za-z]+\\](?!\\().*")
 
         // CommonMark nests below `- ` from two spaces and below `1. ` from three.

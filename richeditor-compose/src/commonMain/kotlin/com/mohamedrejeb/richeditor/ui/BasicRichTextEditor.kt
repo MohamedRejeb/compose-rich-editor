@@ -248,6 +248,8 @@ public fun BasicRichTextEditor(
 
     ClipboardEventEffect(richTextState = state, readOnly = readOnly)
 
+    val textLayoutSource = rememberTextLayoutSource(state, isEditor = true)
+
     // rememberRichTextState can restore content before the editor composes, so the buffer
     // starts out empty while the state already holds text. Seed it once per state.
     LaunchedEffect(state) {
@@ -366,6 +368,7 @@ public fun BasicRichTextEditor(
             modifier = modifier
                 .onFocusChanged { focusState ->
                     state.onFocusChanged(focusState.isFocused)
+                    state.onTextLayoutSourceFocusChanged(textLayoutSource, focusState.isFocused)
                 }
                 .onPreviewKeyEvent { event ->
                     if (event.isClipboardShortcutKeyDown())
@@ -383,6 +386,7 @@ public fun BasicRichTextEditor(
                 }
                 .drawRichSpanStyle(
                     richTextState = state,
+                    source = textLayoutSource,
                     topPadding = with(density) { contentPadding.calculateTopPadding().toPx() },
                     startPadding = with(density) { contentPadding.calculateStartPadding(layoutDirection).toPx() },
                     endPadding = with(density) { contentPadding.calculateEndPadding(layoutDirection).toPx() },
@@ -472,11 +476,11 @@ public fun BasicRichTextEditor(
             },
             textStyle = textStyle,
             keyboardOptions = keyboardOptions,
-            onKeyboardAction = keyboardActions.toKeyboardActionHandler(keyboardOptions.imeAction),
+            onKeyboardAction = keyboardActions.toKeyboardActionHandler(keyboardOptions.imeAction, singleLine),
             lineLimits = computeLineLimits(singleLine, minLines, maxLines),
             onTextLayout = textLayoutCallback@{ resultProvider ->
                 val result = resultProvider() ?: return@textLayoutCallback
-                state.onTextLayout(textLayoutResult = result, density = density)
+                state.onTextLayout(textLayoutResult = result, density = density, source = textLayoutSource)
                 onTextLayout(result)
             },
             interactionSource = interactionSource,
@@ -515,6 +519,7 @@ private fun computeLineLimits(
 
 private fun KeyboardActions.toKeyboardActionHandler(
     imeAction: ImeAction,
+    singleLine: Boolean,
 ): KeyboardActionHandler =
     KeyboardActionHandler { performDefaultAction ->
         val callback = when (imeAction) {
@@ -524,6 +529,8 @@ private fun KeyboardActions.toKeyboardActionHandler(
             ImeAction.Previous -> onPrevious
             ImeAction.Search -> onSearch
             ImeAction.Send -> onSend
+            // The keyboard shows its Done key for a single line field that names no action.
+            ImeAction.Unspecified, ImeAction.Default -> if (singleLine) onDone else null
             else -> null
         }
         val scope = object : KeyboardActionScope {

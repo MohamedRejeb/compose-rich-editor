@@ -158,6 +158,7 @@ private fun BasicRichTextContent(
         mutableStateOf(PointerIcon.Default)
     }
     val maxImageWidthProvider = remember { RichTextMaxImageWidthProvider() }
+    val textLayoutSource = rememberTextLayoutSource(state, isEditor = false)
 
     // Before the first read of the annotated string, so the first frame has the final indent.
     state.measureStartTextWidths(rememberTextMeasurer(), style, density)
@@ -172,7 +173,7 @@ private fun BasicRichTextContent(
         withCodeBlocks.withHighlights(state.highlights)
     }
 
-    CodeBlockActionLayout(state = state, modifier = modifier, action = codeBlockAction) { textModifier ->
+    CodeBlockActionLayout(state = state, source = textLayoutSource, modifier = modifier, action = codeBlockAction) { textModifier ->
         CompositionLocalProvider(
             LocalImageLoader provides imageLoader,
             LocalRichTextMaxImageWidthProvider provides maxImageWidthProvider,
@@ -180,9 +181,9 @@ private fun BasicRichTextContent(
             BasicText(
                 text = text,
                 modifier = textModifier
-                    .drawRichSpanStyle(state)
+                    .drawRichSpanStyle(state, textLayoutSource)
                     .pointerHoverIcon(pointerIcon.value)
-                    .pointerInput(state, effectiveTokenClick != null, effectiveTokenHover) {
+                    .pointerInput(state, textLayoutSource, effectiveTokenClick != null, effectiveTokenHover) {
                         var lastHoveredToken: RichSpanStyle.Token? = null
                         try {
                             awaitEachGesture {
@@ -191,9 +192,9 @@ private fun BasicRichTextContent(
                                 val exited = event.type == PointerEventType.Exit
 
                                 val tokenUnderPointer =
-                                    if (exited) null else state.getTokenByOffset(position)
+                                    if (exited) null else state.getTokenByOffset(position, textLayoutSource.layoutResult)
                                 val isInteractive = !exited && (
-                                    state.isLink(position) ||
+                                    state.isLink(position, textLayoutSource.layoutResult) ||
                                         (effectiveTokenClick != null && tokenUnderPointer != null)
                                     )
 
@@ -212,15 +213,15 @@ private fun BasicRichTextContent(
 
                         }
                     }
-                    .pointerInput(state, effectiveTokenClick) {
+                    .pointerInput(state, textLayoutSource, effectiveTokenClick) {
                         detectTapGestures(
                             onTap = { offset ->
-                                val token = state.getTokenByOffset(offset)
+                                val token = state.getTokenByOffset(offset, textLayoutSource.layoutResult)
                                 if (token != null && effectiveTokenClick != null) {
                                     effectiveTokenClick.invoke(token, offset)
                                     return@detectTapGestures
                                 }
-                                state.getLinkByOffset(offset)?.let { url ->
+                                state.getLinkByOffset(offset, textLayoutSource.layoutResult)?.let { url ->
                                     try {
                                         uriHandler.openUri(url)
                                     } catch (e: Exception) {
@@ -229,8 +230,8 @@ private fun BasicRichTextContent(
                                 }
                             },
                             consumeDown = { offset ->
-                                state.isLink(offset) ||
-                                    (effectiveTokenClick != null && state.isToken(offset))
+                                state.isLink(offset, textLayoutSource.layoutResult) ||
+                                    (effectiveTokenClick != null && state.isToken(offset, textLayoutSource.layoutResult))
                             },
                         )
                     }
@@ -245,6 +246,7 @@ private fun BasicRichTextContent(
                     state.onTextLayout(
                         textLayoutResult = it,
                         density = density,
+                        source = textLayoutSource,
                     )
                     onTextLayout(it)
                 },

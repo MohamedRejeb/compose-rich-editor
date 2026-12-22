@@ -2636,17 +2636,26 @@ public class RichTextState internal constructor(
         newType: ParagraphType,
         textFieldValue: TextFieldValue,
     ): TextFieldValue {
-        val selection = textFieldValue.selection
+        val edits = MarkerEdits(textFieldValue)
+        updateParagraphType(paragraph, newType, edits)
+        return edits.result()
+    }
+
+    private fun updateParagraphType(
+        paragraph: RichParagraph,
+        newType: ParagraphType,
+        edits: MarkerEdits,
+    ) {
         val paragraphOldStartTextLength = paragraph.type.startText.length
-        val textFieldValueDiff = this.textFieldValue.text.length - textFieldValue.text.length
+        val textFieldValueDiff = this.textFieldValue.text.length - edits.textLength
         val firstNonEmptyChildIndex = paragraph.getFirstNonEmptyChild()?.textRange?.min?.let {
-            if (it >= selection.min)
+            if (it >= edits.selectionMin)
                 it - textFieldValueDiff
             else
                 it
         }
         val paragraphFirstChildStartIndex =
-            (firstNonEmptyChildIndex ?: selection.min).coerceAtLeast(0)
+            (firstNonEmptyChildIndex ?: edits.selectionMin).coerceAtLeast(0)
 
         // Renumbering an ordered item is not a change of its kind, so its <br> lines stay with it
         val isRenumber = paragraph.type is OrderedList && newType is OrderedList
@@ -2658,30 +2667,12 @@ public class RichTextState internal constructor(
 
         // If the paragraph type start text length didn't change, we don't need to update the text field value
         if (paragraphOldStartTextLength == newType.startText.length)
-            return textFieldValue
+            return
 
-        val beforeText = textFieldValue.text.substring(
-            0,
-            (paragraphFirstChildStartIndex - paragraphOldStartTextLength)
-                .fastCoerceAtLeast(0)
-        )
-        val afterText = textFieldValue.text.substring(paragraphFirstChildStartIndex)
-
-        val newSelectionMin =
-            if (selection.min > paragraphFirstChildStartIndex) selection.min + newType.startText.length - paragraphOldStartTextLength
-            else if (selection.min == paragraphFirstChildStartIndex) paragraphFirstChildStartIndex + newType.startText.length - paragraphOldStartTextLength
-            else selection.min
-        val newSelectionMax =
-            if (selection.max > paragraphFirstChildStartIndex) selection.max + newType.startText.length - paragraphOldStartTextLength
-            else if (selection.max == paragraphFirstChildStartIndex) paragraphFirstChildStartIndex + newType.startText.length - paragraphOldStartTextLength
-            else selection.max
-
-        return textFieldValue.copy(
-            text = beforeText + newType.startText + afterText,
-            selection = TextRange(
-                newSelectionMin.coerceAtLeast(0),
-                newSelectionMax.coerceAtLeast(0),
-            ),
+        edits.replaceMarker(
+            contentStart = paragraphFirstChildStartIndex,
+            oldLength = paragraphOldStartTextLength,
+            newMarker = newType.startText,
         )
     }
 
@@ -4162,7 +4153,7 @@ public class RichTextState internal constructor(
         startNumber: Int,
         textFieldValue: TextFieldValue,
     ): TextFieldValue {
-        var newTextFieldValue = textFieldValue
+        val edits = MarkerEdits(textFieldValue)
         // The map to store the list number of each list level, level -> number
         val levelNumberMap = mutableMapOf<Int, Int>()
 
@@ -4208,7 +4199,7 @@ public class RichTextState internal constructor(
 
             levelNumberMap[currentParagraphType.level] = currentNumber
 
-            newTextFieldValue = updateParagraphType(
+            updateParagraphType(
                 paragraph = currentParagraph,
                 newType = OrderedList(
                     number = currentNumber,
@@ -4218,11 +4209,11 @@ public class RichTextState internal constructor(
                     startFrom = restartNumber ?: 1,
                     styleTypeOverride = currentParagraphType.styleTypeOverride,
                 ),
-                textFieldValue = newTextFieldValue,
+                edits = edits,
             )
         }
 
-        return newTextFieldValue
+        return edits.result()
     }
 
     /**
@@ -4285,6 +4276,7 @@ public class RichTextState internal constructor(
 
         // Update the paragraph type of the paragraphs after the new paragraph;
         // a negative start means "renumber from the beginning".
+        val edits = MarkerEdits(tempTextFieldValue)
         for (i in (startParagraphIndex + 1).coerceAtLeast(0)..richParagraphList.lastIndex) {
             val currentParagraph = richParagraphList[i]
             val currentParagraphType = currentParagraph.type
@@ -4312,7 +4304,7 @@ public class RichTextState internal constructor(
 
                 levelNumberMap[currentParagraphType.level] = number
 
-                tempTextFieldValue = updateParagraphType(
+                updateParagraphType(
                     paragraph = currentParagraph,
                     newType = OrderedList(
                         number = number,
@@ -4322,7 +4314,7 @@ public class RichTextState internal constructor(
                         startFrom = if (previousNumber == null) currentParagraphType.startFrom else restartNumber ?: 1,
                         styleTypeOverride = currentParagraphType.styleTypeOverride,
                     ),
-                    textFieldValue = tempTextFieldValue,
+                    edits = edits,
                 )
             }
 
@@ -4335,6 +4327,8 @@ public class RichTextState internal constructor(
                     break
             }
         }
+
+        tempTextFieldValue = edits.result()
     }
 
     private fun checkForParagraphs() {

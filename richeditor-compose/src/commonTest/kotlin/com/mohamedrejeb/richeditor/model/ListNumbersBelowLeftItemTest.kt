@@ -169,7 +169,9 @@ class ListNumbersBelowLeftItemTest {
 
     @Test
     fun `the caret and the selection stay on their text when an item changes`() {
-        val html = "<ol><li>a</li><li>b</li><li>cde</li><li>f</li><li></li><li>g</li></ol>"
+        // The item is the tenth or later, so its marker changes its length too.
+        val html = "<ol>" + "<li>a</li>".repeat(9) + "<li>cde</li><li>f</li><li></li><li>g</li></ol>"
+        val emptyItem = 11
         val actions = listOf<Pair<String, RichTextState.() -> Unit>>(
             "increase" to { increaseListLevel() },
             "increase and decrease" to { increaseListLevel(); decreaseListLevel() },
@@ -192,10 +194,10 @@ class ListNumbersBelowLeftItemTest {
 
             // The empty item: its text starts before the separator and the marker of the last item.
             val state = RichTextState().setHtml(html)
-            state.selection = TextRange(state.richParagraphList[4].getFirstNonEmptyChild()!!.textRange.min)
+            state.selection = TextRange(state.richParagraphList[emptyItem].getFirstNonEmptyChild()!!.textRange.min)
             state.action()
             assertEquals(
-                TextRange(state.richParagraphList[4].getFirstNonEmptyChild()!!.textRange.min),
+                TextRange(state.richParagraphList[emptyItem].getFirstNonEmptyChild()!!.textRange.min),
                 state.selection,
                 "$name on the empty item",
             )

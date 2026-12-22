@@ -60,7 +60,9 @@ private fun ToolbarButton(
 }
 ```
 
-A heading is bold by its level, so `currentSpanStyle.fontWeight` is `Bold` inside one. Expect the bold button to look active in a heading.
+A heading is bold by its level, so `currentSpanStyle.fontWeight` is `Bold` inside one. Expect the bold button to look active in a heading. In 1.3.0, turn the button off there (`enabled = state.currentHeadingStyle == HeadingStyle.Normal`): toggling bold in a heading that also has a link or inline code moves its text and links around.
+
+The editor has shortcuts for undo and redo, and Tab and Shift+Tab change the level of a list item. It has none for formatting. For Ctrl+B and others, add `Modifier.onPreviewKeyEvent` to the editor and call the same functions as the buttons.
 
 When a control has to take focus, such as a font size field next to the editor, set `state.config.preserveSelectionOnFocusLoss = true` (experimental), or save `state.selection` before the focus moves and assign it back afterwards.
 
@@ -78,6 +80,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
 import com.mohamedrejeb.richeditor.model.RichTextState
 
 @Composable
@@ -95,7 +98,10 @@ fun LinkDialog(state: RichTextState, onDismiss: () -> Unit) {
                 enabled = url.isNotBlank(),
                 onClick = {
                     when {
-                        state.isLink -> state.updateLink(url)
+                        state.isLink -> {
+                            state.moveCaretIntoLink()
+                            state.updateLink(url)
+                        }
                         state.selection.collapsed -> state.addLink(text = url, url = url)
                         else -> state.addLinkToSelection(url)
                     }
@@ -107,14 +113,27 @@ fun LinkDialog(state: RichTextState, onDismiss: () -> Unit) {
         },
         dismissButton = {
             if (state.isLink) {
-                TextButton(onClick = { state.removeLink(); onDismiss() }) { Text("Remove") }
+                TextButton(
+                    onClick = {
+                        state.moveCaretIntoLink()
+                        state.removeLink()
+                        onDismiss()
+                    },
+                ) {
+                    Text("Remove")
+                }
             }
         },
     )
 }
+
+/** In 1.3.0, updateLink and removeLink do nothing when exactly the whole link is selected. */
+private fun RichTextState.moveCaretIntoLink() {
+    if (selection.length > 1) selection = TextRange(selection.min + 1)
+}
 ```
 
-`addLinkToSelection` does nothing when the selection is empty.
+`addLinkToSelection` does nothing when the selection is empty. A link of one character that is selected still cannot be changed in 1.3.0.
 
 A typed or pasted URL that starts with `http://`, `https://` or `www.` becomes a link on its own. Turn that off with `state.config.autoLinkEnabled = false` (experimental).
 

@@ -185,6 +185,9 @@ state.setHtml("""<p><img src="https://.../hero.png" width="600" height="400" alt
 val roundTripped = state.toHtml()
 ```
 
+Sizes are read as pixels (`600`, `600.0` or `600px`) and written as whole pixels. A size that is
+not known yet, and an empty description, are left out of the exported tag.
+
 Before 1.4, `toHtml()` does not write `alt`, and on most targets the sizes it writes
 come back as `0`. With those versions, use [JSON](json_import_export.md) to keep them.
 
@@ -214,6 +217,6 @@ need to preserve explicit dimensions.
 ## Sample
 
 See the [Images sample][images-sample] for a live demo that exercises the
-container-width clamp with preset and custom images.
+container-width clamp with preset images.
 
 [images-sample]: https://github.com/MohamedRejeb/Compose-Rich-Editor/blob/main/sample/common/src/commonMain/kotlin/com/mohamedrejeb/richeditor/sample/common/images/ImagesSampleScreen.kt

@@ -1,6 +1,6 @@
 # Documentation and skill guidelines
 
-How `docs/` and the agent skill in `skills/` stay right as the library changes. The public API itself is covered by `API_GUIDELINES.md`, once that file is there. Every rule has an id, so a reviewer, human or agent, can name the rule a change breaks.
+How `docs/` and the agent skill in `skills/` stay right as the library changes. The public API itself is covered by `API_GUIDELINES.md`. Every rule has an id, so a reviewer, human or agent, can name the rule a change breaks.
 
 `skills/compose-rich-editor` teaches coding agents to use this library in other people's apps. Users install it with `npx skills add MohamedRejeb/compose-rich-editor --skill compose-rich-editor`, see [Using a coding agent](docs/coding_agents.md).
 

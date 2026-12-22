@@ -42,7 +42,7 @@ import com.mohamedrejeb.richeditor.model.withHighlights
 /**
  * Read-only rich text.
  *
- * @param codeBlockAction drawn over the top end corner of each code block and given the block,
+ * @param codeBlockAction drawn over the top right corner of each code block and given the block,
  * for example a [CodeBlockCopyButton]. Null draws nothing.
  * @param codeBlockOverflow what happens to a line of a code block that is wider than the text:
  * it wraps, or its block scrolls sideways.

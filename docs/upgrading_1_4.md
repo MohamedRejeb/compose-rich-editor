@@ -66,3 +66,24 @@ limit that your app sets itself is gone after a restore. Keep the original docum
 matters to you.
 
 A very large image is [drawn smaller](images.md#very-large-images). Its size in the document does not change.
+
+## Undo
+
+`insertHtml`, `insertMarkdown` and their `AfterSelection` forms are one undo step per call. In 1.3
+they recorded nothing, and the next undo also discarded what they inserted. An app that inserts a
+streamed answer chunk by chunk now fills the undo stack. Create a state that only displays content
+with `historyLimit = 0`. A state restored by `rememberRichTextState` keeps its `historyLimit`.
+See [Limits](rich_text_state.md#limits).
+
+## Editor
+
+- `onDone` in `KeyboardActions` runs in a single line editor that sets no `imeAction`, as it did in
+  1.2. Like every such callback it replaces the default, so the keyboard no longer hides by itself.
+- `TriggerSuggestions` shows results that load after the query opened. `suggestions` can run several
+  times for one query, so start the loading outside it. A `key(results) { ... }` around the call is
+  no longer needed.
+- A trigger no longer opens inside a code block.
+- When `config.codeBlockTokenizer` throws an exception, it is printed and the library colours the
+  block. In 1.3 the exception reached the caller and left the state half updated.
+- Editors on one state use the text layout of the focused one. See
+  [One state in several places](rich_text_state.md#one-state-in-several-places).

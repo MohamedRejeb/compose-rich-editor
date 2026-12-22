@@ -98,7 +98,7 @@ fun RichTextState.loadUntrustedHtml(html: String): Boolean {
 
 `state.insertHtml(html, position)` inserts at an offset, and `state.insertHtmlAfterSelection(html)` at the caret. `insertMarkdown` and `insertMarkdownAfterSelection` do the same for Markdown.
 
-The first and last block of the snippet merge into the paragraph around the caret. A leading heading then turns into large bold text, and the text after the caret joins the last list item. To keep the blocks whole, put an empty paragraph on each side:
+The first and last block of the snippet merge into the paragraph around the caret. A leading heading then turns into large bold text (since 1.4.0 it stays a heading when the caret is in an empty paragraph), and the text after the caret joins the last list item. To keep the blocks whole, put an empty paragraph on each side:
 
 ```kotlin
 import com.mohamedrejeb.richeditor.model.RichTextState

@@ -185,6 +185,10 @@ state.setHtml("""<p><img src="https://.../hero.png" width="600" height="400" alt
 val roundTripped = state.toHtml()
 ```
 
+Sizes do not survive a full round trip in 1.3.0. `toHtml()` writes them with a
+decimal, such as `width="600.0"`, and `setHtml` reads only whole numbers, so
+they come back as `0`. Use [JSON](json_import_export.md) to keep them.
+
 ## Markdown Round-Trip
 
 Standard Markdown image syntax is supported on import and export:
@@ -194,7 +198,8 @@ Standard Markdown image syntax is supported on import and export:
 ```
 
 Markdown has no native width/height syntax, so programmatic sizes are lost in a
-Markdown round-trip. Prefer HTML if you need to preserve explicit dimensions.
+Markdown round-trip. Use [JSON](json_import_export.md) if you need to preserve explicit
+dimensions.
 
 ## Notes
 

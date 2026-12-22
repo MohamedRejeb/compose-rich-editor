@@ -173,6 +173,35 @@ class ViewerEntryTest {
     }
 
     @Test
+    fun `lines after a break in an item line up with its text and keep their marks`() {
+        val item = RichTextBlock(
+            text = "one\ntwo\n",
+            type = RichTextBlockType.ListItem(ordered = false),
+            spans = listOf(
+                RichTextSpanMark.TextColor(1..1, 1),
+                RichTextSpanMark.Bold(2..5),
+                RichTextSpanMark.Italic(3..3),
+                RichTextSpanMark.TextColor(0..6, 2),
+            ),
+        )
+
+        val entries = viewerEntries(RichTextDocument(listOf(item)))
+
+        assertEquals(listOf(0, 1, 1), entries.map { it.listDepth })
+        assertEquals(listOf(true, false, false), entries.map { (it.content as ViewerContent.Text).marker != null })
+        val blocks = entries.map { (it.content as ViewerContent.Text).block }
+        assertEquals(listOf("one", "two", ""), blocks.map { it.text })
+        assertEquals(
+            listOf(
+                listOf(RichTextSpanMark.TextColor(1..1, 1), RichTextSpanMark.Bold(2..2), RichTextSpanMark.TextColor(0..2, 2)),
+                listOf(RichTextSpanMark.Bold(0..1), RichTextSpanMark.TextColor(0..2, 2)),
+                emptyList(),
+            ),
+            blocks.map { it.spans },
+        )
+    }
+
+    @Test
     fun `an unknown block shows its text and one without text nothing`() {
         val type = RichTextBlockType.Unknown("poll", "{}")
 

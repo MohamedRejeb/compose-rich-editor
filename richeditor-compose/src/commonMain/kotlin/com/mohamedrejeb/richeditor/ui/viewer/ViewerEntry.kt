@@ -13,6 +13,7 @@ import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 import com.mohamedrejeb.richeditor.document.RichTextTable
 import com.mohamedrejeb.richeditor.model.DefaultOrderedListStyleType
 import com.mohamedrejeb.richeditor.model.DefaultUnorderedListStyleType
+import com.mohamedrejeb.richeditor.model.withRange
 import com.mohamedrejeb.richeditor.paragraph.type.ListStyleTypeKeywords
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedListStyleType
 
@@ -127,7 +128,17 @@ private class ViewerEntryBuilder(private val blocks: List<RichTextBlock>) {
                     isItem && previousIsItem -> ViewerGap.Item
                     else -> ViewerGap.Block
                 }
-                entries += ViewerEntry(content, listDepth, gap)
+                if (isItem && block.headingLevel == 0 && '\n' in block.text) {
+                    // Android puts the marker's indent on each line after a break, so those lines get
+                    // a text of their own, below the text of the item. They are still copied as lines.
+                    block.lines().forEachIndexed { line, part ->
+                        entries +=
+                            if (line == 0) ViewerEntry(ViewerContent.Text(part, (content as ViewerContent.Text).marker), listDepth, gap)
+                            else ViewerEntry(ViewerContent.Text(part.copy(type = RichTextBlockType.Paragraph), marker = null), listDepth + 1, ViewerGap.None)
+                    }
+                } else {
+                    entries += ViewerEntry(content, listDepth, gap)
+                }
                 previousIsItem = isItem
             }
             index = next
@@ -201,6 +212,28 @@ private fun RichTextBlockType.ListItem.marker(number: Int, depth: Int): ListMark
         label = (styleType.format(number, level) + styleType.getSuffix(level)).trim(),
         checked = checked,
     )
+}
+
+/** This block split at its line breaks. A mark over several lines is on each of them. */
+@OptIn(ExperimentalRichTextApi::class)
+private fun RichTextBlock.lines(): List<RichTextBlock> {
+    // The order in the document says which mark counts where two disagree, so it is kept.
+    val drawn = spans.atMostAtOnce(MaxMarksAtOnce).toSet()
+    val marks = spans.withIndex().filter { it.value in drawn }.sortedBy { it.value.range.first }
+    val open = mutableListOf<IndexedValue<RichTextSpanMark>>()
+    var next = 0
+    var start = 0
+    return text.split('\n').map { line ->
+        val end = start + line.length
+        while (next < marks.size && marks[next].value.range.first < end) open += marks[next++]
+        open.removeAll { it.value.range.last < start }
+        val own = open.sortedBy { it.index }.mapNotNull { (_, mark) ->
+            val range = maxOf(mark.range.first, start) - start..minOf(mark.range.last, end - 1) - start
+            if (range.isEmpty()) null else mark.withRange(range)
+        }
+        start = end + 1
+        copy(text = line, spans = own)
+    }
 }
 
 /** The image that is all this paragraph holds, or null when there is text or another image. */

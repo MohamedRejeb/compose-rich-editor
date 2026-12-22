@@ -203,11 +203,15 @@ internal fun ViewerText(
     val naturalWidth =
         if (content.imageRanges.isEmpty()) null
         else naturalWidthOf(content, textStyle, inlineImages.map { it?.atLimit })
-    val indentModifier = if (indent == 0) Modifier else IndentedTextModifier(indent)
+    val indentModifier =
+        if (indent == 0 || isIndentInIntrinsicWidth()) Modifier
+        else IndentedTextModifier(with(LocalDensity.current) { textStyle.textIndent?.widthOnOneLine(content.text, this, textStyle) ?: 0 })
+    val tallestImage = inlineImages.maxOfOrNull { it?.content?.placeholder?.height?.value ?: 0f } ?: 0f
 
     BasicText(
         text = content.text,
-        style = textStyle,
+        // On Android a line with a fixed height does not grow for an image, which then covers the text above.
+        style = if (tallestImage > textStyle.lineHeightInSp()) textStyle.copy(lineHeight = TextUnit.Unspecified) else textStyle,
         onTextLayout = { layoutResult = it },
         inlineContent = prefixContent + inlineImages.mapIndexedNotNull { index, image ->
             image?.let { inlineImageId(index) to it.content }
@@ -265,18 +269,43 @@ private data class NaturalWidthModifier(private val width: Int) : LayoutModifier
         measurable.maxIntrinsicHeight(width)
 }
 
-private fun TextIndent.widestIn(density: Density, textStyle: TextStyle): Int {
-    fun TextUnit.pixels() = when {
-        isSp -> with(density) { toPx() }
-        isEm -> with(density) { (if (textStyle.fontSize.isSp) textStyle.fontSize else DefaultFontSize).toPx() } * value
-        else -> 0f
+private fun TextUnit.indentIn(density: Density, textStyle: TextStyle): Float = when {
+    isSp -> with(density) { toPx() }
+    isEm -> with(density) { (if (textStyle.fontSize.isSp) textStyle.fontSize else DefaultFontSize).toPx() } * value
+    else -> 0f
+}
+
+private fun TextIndent.widestIn(density: Density, textStyle: TextStyle): Int =
+    ceil(maxOf(firstLine.indentIn(density, textStyle), restLine.indentIn(density, textStyle), 0f)).toInt()
+
+/** The room this indent takes when [text] is not wrapped. */
+private fun TextIndent.widthOnOneLine(text: AnnotatedString, density: Density, textStyle: TextStyle): Int =
+    if ('\n' in text) widestIn(density, textStyle)
+    else ceil(firstLine.indentIn(density, textStyle).coerceAtLeast(0f)).toInt()
+
+private fun TextStyle.lineHeightInSp(): Float = when {
+    lineHeight.isSp -> lineHeight.value
+    lineHeight.isEm -> lineHeight.value * (if (fontSize.isSp) fontSize else DefaultFontSize).value
+    else -> Float.POSITIVE_INFINITY
+}
+
+/** Whether the width a text asks for has its indent in it. It is the same for every text on a platform. */
+private var isIndentCounted: Boolean? = null
+
+/** Android counts the indent of a text in the width it asks for, and the other platforms do not. */
+@Composable
+private fun isIndentInIntrinsicWidth(): Boolean {
+    val textMeasurer = rememberTextMeasurer(cacheSize = 0)
+    return isIndentCounted ?: remember(textMeasurer) {
+        fun width(indent: TextIndent?) =
+            textMeasurer.measure("a", TextStyle(textIndent = indent)).multiParagraph.maxIntrinsicWidth
+        (width(TextIndent(firstLine = 100.sp)) > width(null) * 2).also { isIndentCounted = it }
     }
-    return ceil(maxOf(firstLine.pixels(), restLine.pixels(), 0f)).toInt()
 }
 
 /**
- * Compose leaves an indent out of the width a text asks for, so a short text in a parent that wraps
- * its content would break into lines. This adds the [indent], in pixels.
+ * A text can leave its indent out of the width it asks for, and would then break into lines in a
+ * parent that wraps its content. This adds the [indent], in pixels.
  */
 private data class IndentedTextModifier(private val indent: Int) : LayoutModifier {
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {

@@ -17,7 +17,7 @@ import com.mohamedrejeb.richeditor.ui.RichTextStyle
 import com.mohamedrejeb.richeditor.utils.customMerge
 
 /** More marks than this over one character are not from an editor. The ones that start last are left out. */
-private const val MaxMarksAtOnce = 100
+internal const val MaxMarksAtOnce = 100
 
 internal val MonospaceSpanStyle = SpanStyle(fontFamily = FontFamily.Monospace)
 
@@ -144,7 +144,7 @@ internal fun viewerTextContent(
 
 /** These marks in text order, without the ones that start where [max] others already are. */
 @OptIn(ExperimentalRichTextApi::class)
-private fun List<RichTextSpanMark>.atMostAtOnce(max: Int): List<RichTextSpanMark> {
+internal fun List<RichTextSpanMark>.atMostAtOnce(max: Int): List<RichTextSpanMark> {
     val openEnds = mutableListOf<Int>()
     return distinct().sortedBy { it.range.first }.filter { mark ->
         openEnds.removeAll { it < mark.range.first }

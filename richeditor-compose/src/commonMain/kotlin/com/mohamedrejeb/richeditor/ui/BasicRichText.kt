@@ -1,7 +1,6 @@
 package com.mohamedrejeb.richeditor.ui
 
 import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.runtime.Composable
@@ -17,6 +16,7 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -69,8 +69,28 @@ public fun BasicRichText(
         state.renderedCodeBlocks.any { !it.range.collapsed }
 
     if (scrollCodeBlocks) {
+        val textMeasurer = rememberTextMeasurer()
+        state.measureStartTextWidths(textMeasurer, style, LocalDensity.current)
+        val fontFamilyResolver = LocalFontFamilyResolver.current
+        // Answers a parent that asks for intrinsic size, which BoxWithConstraints cannot.
+        val measurePolicy = remember(
+            state, style, overflow, softWrap, maxLines, minLines, inlineContent, textMeasurer, fontFamilyResolver,
+        ) {
+            ScrollingCodeBlocksMeasurePolicy(
+                state = state,
+                style = style,
+                overflow = overflow,
+                softWrap = softWrap,
+                maxLines = maxLines,
+                minLines = minLines,
+                inlineContent = inlineContent,
+                textMeasurer = textMeasurer,
+                fontFamilyResolver = fontFamilyResolver,
+            )
+        }
+
         // A scrolling block is sized for the width the text may take, which is only known here.
-        BoxWithConstraints(modifier = modifier, propagateMinConstraints = true) {
+        ScrollingCodeBlocksLayout(modifier = modifier, measurePolicy = measurePolicy) { maxWidth ->
             BasicRichTextContent(
                 state = state,
                 modifier = Modifier,
@@ -85,7 +105,7 @@ public fun BasicRichText(
                 onTokenClick = onTokenClick,
                 onTokenHover = onTokenHover,
                 codeBlockAction = codeBlockAction,
-                codeBlockMaxWidth = constraints.maxWidth,
+                codeBlockMaxWidth = maxWidth,
             )
         }
     } else {

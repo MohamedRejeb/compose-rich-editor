@@ -28,6 +28,7 @@ fun rememberCommentState(): RichTextState = rememberRichTextState().apply {
 - Set `features` before loading. Content that is already in the editor is not filtered again.
 - `RichTextFeature.All - RichTextFeature.Image` allows everything but images.
 - `emptySet()` makes a plain text editor.
+- All features: `Bold`, `Italic`, `Underline`, `Strikethrough`, `TextColor`, `Highlight`, `FontSize`, `FontWeight`, `LetterSpacing`, `BaselineShift`, `Shadow`, `Link`, `CodeSpan`, `Image`, `Token`, `CustomSpanStyle`, `OrderedList`, `UnorderedList`, `Heading`, `CodeBlock`, `ParagraphStyle` (alignment, direction, indent and line height). 1.4 adds `TaskList`, `Quote`, `Divider`, `Table` and `Math`.
 
 ## Options
 
@@ -50,7 +51,7 @@ Options marked E are experimental.
 | `richClipboardEnabled` (E) | `true` | Copy and paste carry formatting |
 | `preserveSelectionOnFocusLoss` (E) | `false` | The selection stays when focus moves |
 
-To give one list its own numbering, call `state.setOrderedListStyleType(OrderedListStyleType.LowerAlpha)`. Unlike the `config` option it is part of the document. The list types are in `com.mohamedrejeb.richeditor.paragraph.type`.
+To give one list its own numbering, call `state.setOrderedListStyleType(OrderedListStyleType.LowerAlpha)` (experimental). Unlike the `config` option it is part of the document. The list types are in `com.mohamedrejeb.richeditor.paragraph.type`.
 
 ## Search highlights
 

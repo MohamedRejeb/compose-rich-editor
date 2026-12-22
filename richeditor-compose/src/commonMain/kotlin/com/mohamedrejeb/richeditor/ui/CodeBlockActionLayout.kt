@@ -8,6 +8,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextState
+import com.mohamedrejeb.richeditor.model.TextLayoutSource
 import com.mohamedrejeb.richeditor.model.isForModelText
 import com.mohamedrejeb.richeditor.model.verticalBoundsOf
 import kotlin.math.roundToInt
@@ -22,6 +23,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun CodeBlockActionLayout(
     state: RichTextState,
+    source: TextLayoutSource,
     modifier: Modifier,
     action: (@Composable (block: CodeBlockInfo) -> Unit)?,
     text: @Composable (Modifier) -> Unit,
@@ -47,7 +49,7 @@ internal fun CodeBlockActionLayout(
 
         layout(textPlaceable.width, textPlaceable.height) {
             textPlaceable.placeRelative(0, 0)
-            val layoutResult = state.textLayoutResult
+            val layoutResult = source.layoutResult
                 ?.takeIf { it.isForModelText(state.annotatedString.length) }
                 ?: return@layout
             actionPlaceables.forEachIndexed { index, placeable ->

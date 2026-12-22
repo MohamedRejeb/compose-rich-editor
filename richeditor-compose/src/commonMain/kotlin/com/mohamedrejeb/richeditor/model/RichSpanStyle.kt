@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.isUnspecified
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEachIndexed
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.parser.utils.drawableImageSide
 import com.mohamedrejeb.richeditor.utils.getBoundingBoxes
 import kotlin.random.Random
 
@@ -249,8 +250,8 @@ public interface RichSpanStyle {
         ): InlineTextContent =
             InlineTextContent(
                 placeholder = Placeholder(
-                    width = width.value.coerceAtLeast(0f).sp,
-                    height = height.value.coerceAtLeast(0f).sp,
+                    width = drawableImageSide(width.value, otherSide = height.value).sp,
+                    height = drawableImageSide(height.value, otherSide = width.value).sp,
                     placeholderVerticalAlign = PlaceholderVerticalAlign.TextBottom
                 ),
                 children = {

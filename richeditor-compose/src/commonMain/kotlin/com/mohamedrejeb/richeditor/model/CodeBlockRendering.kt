@@ -80,11 +80,25 @@ internal class CodeBlockTokenCache {
         used += key
         return tokens.getOrPut(key) {
             // A token from outside the library is not trusted to lie inside the code.
-            tokenizer?.tokenize(code, language)?.filter { it.start >= 0 && it.start < it.end && it.end <= code.length }
+            tokenizer?.tokenizeOrNull(code, language)?.filter { it.start >= 0 && it.start < it.end && it.end <= code.length }
                 ?: language?.let { CodeLanguage.fromName(it) }?.let { CodeHighlighter.tokenize(code, it) }
                 ?: emptyList()
         }
     }
+
+    /**
+     * This runs in the middle of a rebuild of the state, where an exception would leave the text,
+     * the selection and the undo history out of step. Colours are not worth that.
+     */
+    private fun CodeTokenizer.tokenizeOrNull(code: String, language: String?): List<CodeToken>? =
+        try {
+            tokenize(code, language)
+        } catch (e: Throwable) {
+            // What JavaScript throws is no Exception, so this rules out Error instead.
+            if (e is Error) throw e
+            e.printStackTrace()
+            null
+        }
 
     /** Forgets every block that was not asked for since the last call. */
     fun keepOnlyUsed() {
@@ -135,16 +149,35 @@ internal fun renderCodeBlocks(
 /** The id of the inline content that stands for the code block at [index]. */
 internal fun codeBlockInlineId(index: Int): String = "richeditor-code-block-$index"
 
-/** The code of this block with its token styles, as a text of its own. */
-internal fun RenderedCodeBlock.codeText(): AnnotatedString =
-    AnnotatedString(
-        text = code,
-        spanStyles = styles.mapNotNull { style ->
-            val start = style.start - range.min
-            val end = minOf(style.end - range.min, code.length)
-            if (start in 0 until end) AnnotatedString.Range(style.item, start, end) else null
-        },
-    )
+/**
+ * The code of each of these blocks as a text of its own, with the styles a wrapping block has: those
+ * of [annotated], the text the blocks are in, then the tokens, then [highlights]. [baseStyle] is
+ * left out: a text of its own starts from that style, and a relative size in it would count twice.
+ */
+@OptIn(ExperimentalRichTextApi::class)
+internal fun List<RenderedCodeBlock>.codeTexts(
+    annotated: AnnotatedString,
+    highlights: List<RichTextHighlight>,
+    baseStyle: SpanStyle,
+): List<AnnotatedString> {
+    val paragraphBaseStyle = RichSpanStyle.DefaultSpanStyle.merge(baseStyle)
+    val spanStyles = List(size) { mutableListOf<AnnotatedString.Range<SpanStyle>>() }
+    val allStyles = annotated.spanStyles + flatMap { it.styles } +
+        highlights.toSpanStyleRanges(textLength = annotated.length)
+    allStyles.forEach { style ->
+        if (style.item == paragraphBaseStyle) return@forEach
+        // The blocks are in text order, so the ones under a style are next to each other.
+        val firstBlock = binarySearch { if (it.range.max <= style.start) -1 else 1 }.inv()
+        for (index in firstBlock until size) {
+            val block = this[index]
+            if (block.range.min >= style.end) break
+            val start = maxOf(style.start - block.range.min, 0)
+            val end = minOf(style.end - block.range.min, block.code.length)
+            if (start < end) spanStyles[index] += AnnotatedString.Range(style.item, start, end)
+        }
+    }
+    return mapIndexed { index, block -> AnnotatedString(text = block.code, spanStyles = spanStyles[index]) }
+}
 
 /**
  * This text with each of [blocks] turned into one paragraph that an inline placeholder stands

@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 
 class RichTextJsonSchemaTest {
     @Test
-    fun `current schema version is 2`() {
-        assertEquals(2, CURRENT_JSON_SCHEMA_VERSION)
+    fun `current schema version is 3`() {
+        assertEquals(3, CURRENT_JSON_SCHEMA_VERSION)
     }
 }

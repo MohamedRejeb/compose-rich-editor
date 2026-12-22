@@ -1,10 +1,14 @@
 package com.mohamedrejeb.richeditor.document
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.unit.TextUnit
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 
-/** A styling mark over an inclusive character [range] of a [RichTextBlock]'s text. */
+/**
+ * A styling mark over an inclusive character [range] of a [RichTextBlock]'s text. More marks can be
+ * added in a minor release, so a `when` over a mark needs an `else` branch.
+ */
 @ExperimentalRichTextApi
 public sealed interface RichTextSpanMark {
     public val range: IntRange
@@ -76,6 +80,16 @@ public sealed interface RichTextSpanMark {
         public val id: String,
         public val label: String,
     ) : RichTextSpanMark
+
+    /** A formula inside the text. The characters in [range] are its LaTeX source, without delimiters. */
+    @Immutable
+    public class Math(override val range: IntRange) : RichTextSpanMark {
+        override fun equals(other: Any?): Boolean = this === other || (other is Math && range == other.range)
+
+        override fun hashCode(): Int = range.hashCode()
+
+        override fun toString(): String = "Math(range=$range)"
+    }
 
     /** A mark kind this library version does not understand; preserved by the JSON codec. */
     public data class Unknown(

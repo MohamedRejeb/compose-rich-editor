@@ -99,6 +99,9 @@ RichText(
 `CodeBlockOverflow.Scroll` each block is a single line of the text layout, which is what
 `onTextLayout` and `maxLines` see. The editors always wrap.
 
+[Highlights](highlights.md) and styles set on the code are drawn in a scrolling block as in a
+wrapping one.
+
 ### Copy button
 
 A read-only `RichText` can draw an action at the top right corner of each code block. Pass
@@ -217,6 +220,8 @@ plain code.
 - The tokenizer runs while the text is built, so it has to be fast. Its result is kept until
   the code of the block or its language changes.
 - A token that does not lie inside the code is ignored.
+- An exception from the tokenizer does not stop the editor: it is printed, and the library
+  colours the block as if the tokenizer had returned null.
 
 ### Turning code blocks off
 
@@ -335,6 +340,10 @@ A `Text` of your own, for example with `highlightCode`, needs
 
 - A long line in a code block inside an editor always wraps. In a read-only `RichText` it wraps
   unless `codeBlockOverflow` is `CodeBlockOverflow.Scroll`.
+- In a block that scrolls, a link or mention added to the code looks like one, but a tap does not
+  find it where it is drawn. When the code starts with one, a tap on any part of the block can
+  open it. The drawing of a [custom span style](custom_span_styles.md), such as the box of an inline
+  code span, is not placed on the code either.
 - There is no editor action yet to turn text into a code block or to leave one. A code block
   that was loaded can be edited, and Enter adds a line to it.
 - Only fenced Markdown code is a code block. Code indented by four spaces is not.

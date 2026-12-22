@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.autoLinkInsertedText
 import com.mohamedrejeb.richeditor.model.richPasteEnabled
@@ -80,6 +81,7 @@ private fun isClipboardShortcut(event: KeyboardEvent): Boolean {
     }
 }
 
+@OptIn(ExperimentalRichTextApi::class)
 private fun RichTextState.pasteFrom(event: Event) {
     val html =
         if (config.richPasteEnabled) getClipboardDataHtml(event)?.toString()
@@ -90,9 +92,17 @@ private fun RichTextState.pasteFrom(event: Event) {
     event.preventDefault()
     event.stopPropagation()
     val position = selection.min
-    removeSelectedText()
-    if (!html.isNullOrBlank()) insertHtml(html = html, position = position)
-    else if (text != null) addTextAtIndex(index = position, text = text)
+    if (!html.isNullOrBlank()) {
+        // Replacing the selection is one undo step, not a removal and an insertion.
+        history.group {
+            removeSelectedText()
+            insertHtml(html = html, position = position)
+        }
+    } else if (text != null) {
+        // Not grouped: a typing shortcut the text completes is an undo step of its own.
+        removeSelectedText()
+        addTextAtIndex(index = position, text = text)
+    }
     (text ?: getClipboardDataText(event)?.toString())?.let { autoLinkInsertedText(at = position, inserted = it) }
 }
 

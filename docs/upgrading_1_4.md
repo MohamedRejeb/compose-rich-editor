@@ -1,0 +1,127 @@
+# Upgrading to 1.4
+
+This page lists what behaves differently from 1.3.
+
+## Document model
+
+`RichTextDocument` can hold quotes, alerts, tasks, tables, formulas, dividers and blocks inside a
+list item. See [Document model](rich_text_document.md#block-types). The document API is
+experimental, and these changes can need a change in your code:
+
+- `RichTextBlockType`, `RichTextSpanMark` and `RichTextFeature` have new entries, so a `when` over
+  one of them needs an `else` branch.
+- `RichTextBlock` and `RichTextBlockType.ListItem` have new properties at the end, all with a
+  default. A library that was compiled against 1.3 and uses them has to be compiled again.
+
+```kotlin
+// 1.3
+when (block.type) {
+    is RichTextBlockType.Paragraph -> paragraph(block)
+    is RichTextBlockType.ListItem -> item(block)
+    is RichTextBlockType.CodeBlock -> code(block)
+}
+
+// 1.4
+when (val type = block.type) {
+    is RichTextBlockType.ListItem -> item(block)
+    is RichTextBlockType.CodeBlock -> code(block)
+    is RichTextBlockType.Table -> table(type.table) // block.text is empty
+    is RichTextBlockType.Math -> formula(type.latex) // block.text is empty
+    is RichTextBlockType.Divider -> divider()
+    else -> paragraph(block)
+}
+```
+
+## Markdown
+
+`setMarkdown` and the `insertMarkdown` functions read at most 100 levels of nested quotes, list items, formatting and
+tags, as HTML import does. Deeper text, images and code are kept, without the formatting, links and list levels past the limit.
+Content that nests thousands of levels crashed before.
+
+Formatting with an `<img>`, `<hr>`, `<wbr>` or `<input>` in it now ends at its closing marker. In
+`<u>a <img src="b.png"> c</u> d`, `d` was underlined too. `<br/>` in a line now breaks it, like `<br>`.
+
+Export writes the spaces at the edges of underlined text inside `<u>`, where 1.3 moved them out, and import keeps all of
+them. Bold, italic and struck text still move them out, because Markdown reads no marker next to a space.
+
+## JSON
+
+`CURRENT_JSON_SCHEMA_VERSION` is 3. A document that uses the new content is written as version 3,
+which a version before 1.4 rejects with `UnsupportedRichTextJsonVersionException`. Every other
+document is written as before.
+
+The editor has no form for the new content yet. `setJson` and `setRichTextDocument` load it as plain
+text, and saving the editor writes that text, so `toJson` does not write version 3 yet. See [Limitations](rich_text_document.md#limitations).
+
+The span kind `"math"` now belongs to the library. Registering a custom span style with that kind
+throws an `IllegalArgumentException`. Use a kind with a namespace, such as `"app:math"`. A custom
+`"math"` mark in stored JSON or HTML no longer reaches your style: the editor drops it on load and
+keeps its text. Rename it before you load the content: `"k":"math"` marks that have `attrs` in JSON,
+and `data-richeditor-kind="math"` in HTML.
+
+## HTML
+
+`toHtml` writes the size of a heading inside a list item as an inline style and its weight as `<b>`,
+so it still looks like a heading when the HTML is loaded. In 1.3 it came back as plain text. The level itself is
+still not in the HTML. See [Headings](headings.md#html).
+
+## Sizes that cannot be drawn
+
+A negative line height or a huge font size in a document could crash the app, while loading or later in
+layout. `setHtml`, `setMarkdown`, `setJson`, `setRichTextDocument` and the functions that insert HTML or
+Markdown now ignore such a value:
+
+| Value | Ignored |
+| --- | --- |
+| Font size | below 0, or over 1000 sp, also when nested relative sizes multiply to it |
+| Line height | below 0, over 10 when relative (`em`, or without a unit), or over 1000 sp |
+| Letter spacing, text indent | over 1000 sp |
+| Shadow | offset or blur over 1000 pixels |
+| Baseline shift | over 10 times the font size |
+
+An ignored value is gone from the next `toHtml` or `toJson`, also when 1.3 could draw it, such as
+`line-height:16` where `16px` was meant. `rememberRichTextState` saves the content as HTML, so a size over a
+limit that your app sets itself is gone after a restore. Keep the original document if such a value
+matters to you.
+
+A very large image is [drawn smaller](images.md#very-large-images). Its size in the document does not change.
+
+## HTML
+
+- `toHtml` writes image sizes as whole pixels, leaves out an unknown size, and writes `alt`. `setHtml` also
+  reads sizes such as `600.0` and `600px`.
+- `setHtml` nests inline tags 100 deep. Deeper text and images are kept, deeper formatting is dropped. See
+  [Notes](html_import_export.md#notes).
+
+## Code blocks
+
+- Code is laid out left to right in every app. In a right to left app, the code block action is now in the
+  top right corner. A text direction set on a line of a code block no longer changes how it is drawn.
+- A block with `CodeBlockOverflow.Scroll` draws `highlights` and the styles set on its code.
+
+## Roman list numbers
+
+`OrderedListStyleType.LowerRoman` and `UpperRoman` write a number over 3999 as a decimal, `4000`, as
+browsers do. In 1.3 a number got one `M` per thousand, so a list could start with a marker of millions of
+characters.
+
+## Undo
+
+`insertHtml`, `insertMarkdown` and their `AfterSelection` forms are one undo step per call. In 1.3
+they recorded nothing, and the next undo also discarded what they inserted. An app that inserts a
+streamed answer chunk by chunk now fills the undo stack. Create a state that only displays content
+with `historyLimit = 0`. A state restored by `rememberRichTextState` keeps its `historyLimit`.
+See [Limits](rich_text_state.md#limits).
+
+## Editor
+
+- `onDone` in `KeyboardActions` runs in a single line editor that sets no `imeAction`, as it did in
+  1.2. Like every such callback it replaces the default, so the keyboard no longer hides by itself.
+- `TriggerSuggestions` shows results that load after the query opened. `suggestions` can run several
+  times for one query, so start the loading outside it. A `key(results) { ... }` around the call is
+  no longer needed.
+- A trigger no longer opens inside a code block.
+- When `config.codeBlockTokenizer` throws an exception, it is printed and the library colours the
+  block. In 1.3 the exception reached the caller and left the state half updated.
+- Editors on one state use the text layout of the focused one. See
+  [One state in several places](rich_text_state.md#one-state-in-several-places).

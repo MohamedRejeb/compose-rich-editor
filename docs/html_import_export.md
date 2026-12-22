@@ -97,5 +97,6 @@ HTML saved by earlier versions of the library, which wrote empty paragraphs as b
 - Nested lists are supported
 - Inline tags can be nested 100 deep. Past that, the text and images are kept, and further formatting, links, mentions and custom spans are dropped, so content from other people cannot overflow the stack
 - Inline `style` attributes are read for these properties: `color`, `background` / `background-color`, `font-size`, `font-weight`, `font-style`, `letter-spacing`, `text-decoration`, `text-shadow`, `baseline-shift`, `text-align`, `direction`, `line-height`, `text-indent` and, on lists, `list-style-type`. `<style>` blocks and class selectors are not supported
+- A value that cannot be drawn is ignored, as if it was not there: a negative or very large `line-height`, a negative `font-size` or one over 1000 sp (also when nested relative sizes multiply to it), and a very large `letter-spacing`, `text-indent`, `text-shadow` or `baseline-shift`. A very large image keeps its size in the document and is drawn smaller. A character reference that is no Unicode character, such as `&#xFFFFFFF;`, becomes the replacement character `U+FFFD`
 - The HTML output is clean and properly formatted
 - Register triggers **before** calling `setHtml` with content that contains tokens, otherwise the tokens are drawn in `config.linkColor` instead of their trigger's style

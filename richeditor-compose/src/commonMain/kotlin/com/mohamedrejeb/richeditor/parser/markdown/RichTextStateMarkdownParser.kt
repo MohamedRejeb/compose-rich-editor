@@ -23,11 +23,11 @@ import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
 import com.mohamedrejeb.richeditor.paragraph.type.ParagraphType
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedList
 import com.mohamedrejeb.richeditor.parser.RichTextStateParser
-import com.mohamedrejeb.ksoup.entities.KsoupEntities
 import com.mohamedrejeb.richeditor.parser.html.BrElement
 import com.mohamedrejeb.richeditor.parser.html.CustomSpanAttrsAttr
 import com.mohamedrejeb.richeditor.parser.html.CustomSpanKindAttr
 import com.mohamedrejeb.richeditor.parser.html.RichTextStateHtmlParser
+import com.mohamedrejeb.richeditor.parser.html.decodeHtmlEntities
 import com.mohamedrejeb.richeditor.parser.html.htmlElementsSpanStyleEncodeMap
 import com.mohamedrejeb.richeditor.parser.utils.*
 import com.mohamedrejeb.richeditor.utils.InlineContentPlaceholder
@@ -829,5 +829,5 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             .find(tag)
             ?.groupValues
             ?.getOrNull(1)
-            ?.let(KsoupEntities::decodeHtml)
+            ?.let(::decodeHtmlEntities)
 }

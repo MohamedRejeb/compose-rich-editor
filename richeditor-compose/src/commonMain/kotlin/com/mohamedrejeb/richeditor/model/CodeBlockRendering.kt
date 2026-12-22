@@ -7,6 +7,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.withStyle
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.highlight.CodeBlockColors
@@ -79,11 +80,25 @@ internal class CodeBlockTokenCache {
         used += key
         return tokens.getOrPut(key) {
             // A token from outside the library is not trusted to lie inside the code.
-            tokenizer?.tokenize(code, language)?.filter { it.start >= 0 && it.start < it.end && it.end <= code.length }
+            tokenizer?.tokenizeOrNull(code, language)?.filter { it.start >= 0 && it.start < it.end && it.end <= code.length }
                 ?: language?.let { CodeLanguage.fromName(it) }?.let { CodeHighlighter.tokenize(code, it) }
                 ?: emptyList()
         }
     }
+
+    /**
+     * This runs in the middle of a rebuild of the state, where an exception would leave the text,
+     * the selection and the undo history out of step. Colours are not worth that.
+     */
+    private fun CodeTokenizer.tokenizeOrNull(code: String, language: String?): List<CodeToken>? =
+        try {
+            tokenize(code, language)
+        } catch (e: Throwable) {
+            // What JavaScript throws is no Exception, so this rules out Error instead.
+            if (e is Error) throw e
+            e.printStackTrace()
+            null
+        }
 
     /** Forgets every block that was not asked for since the last call. */
     fun keepOnlyUsed() {
@@ -159,7 +174,7 @@ internal fun AnnotatedString.withCodeBlockPlaceholders(blocks: List<RenderedCode
             // An empty piece still carries the start of the paragraph after it, here the block's
             // own first line, and a layout rejects a placeholder that touches a second paragraph.
             if (from < block.range.min) append(source.subSequence(from, block.range.min))
-            withStyle(ParagraphStyle()) {
+            withStyle(ParagraphStyle(textDirection = TextDirection.Ltr)) {
                 appendInlineContent(codeBlockInlineId(index), source.text.substring(block.range.min, block.range.max))
             }
             from = block.range.max

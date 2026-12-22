@@ -186,6 +186,30 @@ class MarkdownMarkerSpacesTest {
     }
 
     @Test
+    fun `underscores inside asterisks are not taken for the ends of a phrase`() {
+        listOf(
+            "**Read __this__ first** and **then __that__ one**",
+            "__a **b** c__ d __e **f** g__",
+            "__a __b__ c__",
+            "*a _b_ c* d *e _f_ g*",
+        ).forEach { assertEquals(it, correctMarkdownText(it)) }
+        assertEquals("**a __b__ c** d **e** f", correctMarkdownText("**a __b__ c** d **e **f"))
+    }
+
+    @Test
+    fun `a closing asterisk after a space closes in front of a tag that ends the text`() {
+        assertEquals("italic", imported("*italic *<br>next").italicText())
+        assertEquals("italic", imported("<u>*italic *</u>").italicText())
+        assertEquals("*args and *<b>more</b>", correctMarkdownText("*args and *<b>more</b>"))
+    }
+
+    @Test
+    fun `a single tilde does not change how asterisks pair`() {
+        assertTextIsKept("rm *.bak *~")
+        assertEquals("not", imported("Pass **kwargs is **not** ok, see ~/x").boldText())
+    }
+
+    @Test
     fun `a closing asterisk after a space closes at the end of a link label`() {
         assertEquals("[*a* ](https://x.y)", correctMarkdownText("[*a *](https://x.y)"))
     }

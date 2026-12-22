@@ -4,6 +4,7 @@ import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedListStyleType
+import com.mohamedrejeb.richeditor.paragraph.type.SquareMarker
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedList
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedListStyleType
 import kotlin.test.Test
@@ -208,7 +209,7 @@ class Issue509ListStyleTypeHtmlTest {
         val output = state.toHtml()
 
         assertEquals(html, output)
-        assertEquals(listOf("▪ ", "A. ", "B. ", "▪ "), state.markers())
+        assertEquals(listOf("$SquareMarker ", "A. ", "B. ", "$SquareMarker "), state.markers())
     }
 
     @Test

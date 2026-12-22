@@ -7,6 +7,7 @@ import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.paragraph.type.ListMarkerStyleBehavior
 import com.mohamedrejeb.richeditor.paragraph.type.ListPrefixAlignment
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedListStyleType
+import com.mohamedrejeb.richeditor.paragraph.type.SquareMarker
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedListStyleType
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -55,7 +56,7 @@ class RichTextConfigTest {
 
         config.linkColor = Color(0xFF0000FF)
         config.codeSpanPadding = TextPaddingValues(horizontal = 2.sp, vertical = 2.sp)
-        config.unorderedListStyleType = UnorderedListStyleType.from("•", "◦", "▪")
+        config.unorderedListStyleType = UnorderedListStyleType.from("•", "◦", SquareMarker)
         config.codeSpanCornerRadius = 8.sp
 
         assertEquals(0, counted.rebuilds)

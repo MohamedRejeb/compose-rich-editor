@@ -97,12 +97,11 @@ RichText(
 
 `BasicRichText` and the Material and Material3 `RichText` all take `codeBlockOverflow`. With
 `CodeBlockOverflow.Scroll` each block is a single line of the text layout, which is what
-`onTextLayout` and `maxLines` see, and the composable no longer answers intrinsic size queries
-(it measures its width before it lays the blocks out). The editors always wrap.
+`onTextLayout` and `maxLines` see. The editors always wrap.
 
 ### Copy button
 
-A read-only `RichText` can draw an action at the top end corner of each code block. Pass
+A read-only `RichText` can draw an action at the top right corner of each code block. Pass
 `CodeBlockCopyButton` to get a button that copies the block's code exactly, line ends and
 indentation included:
 
@@ -218,6 +217,8 @@ plain code.
 - The tokenizer runs while the text is built, so it has to be fast. Its result is kept until
   the code of the block or its language changes.
 - A token that does not lie inside the code is ignored.
+- An exception from the tokenizer does not stop the editor: it is printed, and the library
+  colours the block as if the tokenizer had returned null.
 
 ### Turning code blocks off
 
@@ -249,7 +250,7 @@ BasicCodeText(
 | `code` | `String` | required | The code to show |
 | `language` | `CodeLanguage?` | required | The language to colour by, or null to draw the code plain |
 | `modifier` | `Modifier` | `Modifier` | Background, padding and shape come from here |
-| `style` | `TextStyle` | `TextStyle.Default` | The text style of the code. The font is monospace unless the style names one |
+| `style` | `TextStyle` | `TextStyle.Default` | The text style of the code. The font is monospace and the direction left to right, unless the style names another |
 | `colors` | `CodeBlockColors` | `CodeBlockColors.Default` | The style of each kind of token |
 | `softWrap` | `Boolean` | `false` | When false, a long line scrolls sideways instead of wrapping |
 | `onTextLayout` | `(TextLayoutResult) -> Unit` | `{}` | Called when the text is laid out |
@@ -321,6 +322,17 @@ Tokenizing is linear in the length of the code and never throws, whatever the in
 library does not know. A code block with an unknown language is drawn as plain code and keeps
 its language tag on export.
 
+## Right To Left Apps
+
+Code blocks and `BasicCodeText` lay code out left to right in every language: its lines start at
+the left edge, scroll from there, and the action sits at the top right corner. A text direction
+set on a line of a code block, or in the `style` of the composable around it, has no effect on
+how the code is drawn, while one in the `style` of `BasicCodeText` does. The text around a code block
+follows the layout direction as usual.
+
+A `Text` of your own, for example with `highlightCode`, needs
+`style = TextStyle(textDirection = TextDirection.Ltr)` for the same result.
+
 ## Limitations
 
 - A long line in a code block inside an editor always wraps. In a read-only `RichText` it wraps
@@ -341,7 +353,8 @@ its language tag on export.
   between paragraphs, so code selected that way loses its line ends. Copy and cut in the editors
   keep them.
 - `ExpandableBasicRichText` colours the code but draws no background behind it, and takes
-  neither `codeBlockAction` nor `codeBlockOverflow`.
+  neither `codeBlockAction` nor `codeBlockOverflow`. In a right to left app its code follows the
+  direction of the app.
 
 ## Related
 

@@ -1041,7 +1041,7 @@ public class RichTextState internal constructor(
     public val selectedLinkText: String?
         get() =
             if (isLink)
-                getRichSpanByTextIndex(textIndex = selection.min - 1)?.text
+                getSelectedLinkRichSpans().joinToString("") { it.fullText() }
             else
                 null
 
@@ -1737,9 +1737,7 @@ public class RichTextState internal constructor(
             url = url,
         )
 
-        val richSpan = getSelectedLinkRichSpan() ?: return@recordHistory
-
-        richSpan.richSpanStyle = linkStyle
+        getSelectedLinkRichSpans().fastForEach { it.richSpanStyle = linkStyle }
 
         updateTextFieldValue(textFieldValue)
     }
@@ -1750,9 +1748,7 @@ public class RichTextState internal constructor(
     public fun removeLink(): Unit = recordHistory(CommitTrigger.Formatting) {
         if (!isLink) return@recordHistory
 
-        val richSpan = getSelectedLinkRichSpan() ?: return@recordHistory
-
-        richSpan.richSpanStyle = RichSpanStyle.Default
+        getSelectedLinkRichSpans().fastForEach { it.richSpanStyle = RichSpanStyle.Default }
 
         updateTextFieldValue(textFieldValue)
     }
@@ -2373,11 +2369,16 @@ public class RichTextState internal constructor(
                 ?: DefaultParagraph()
         }
 
-    private fun getSelectedLinkRichSpan(): RichSpan? {
-        val richSpan = getRichSpanByTextIndex(selection.min - 1)
+    /** The link at the caret, or every link in the selection: a link that is partly bold can be several. */
+    private fun getSelectedLinkRichSpans(): List<RichSpan> {
+        val richSpans =
+            if (selection.collapsed) listOfNotNull(getRichSpanByTextIndex(selection.min - 1))
+            else getRichSpanListByTextRange(selection)
 
-        return getLinkRichSpan(richSpan)
+        return richSpans.mapNotNull(::getLinkRichSpan).distinct()
     }
+
+    private fun RichSpan.fullText(): String = text + children.joinToString("") { it.fullText() }
 
     /**
      * The items of every list a selected paragraph of a kind accepted by [isListKind]

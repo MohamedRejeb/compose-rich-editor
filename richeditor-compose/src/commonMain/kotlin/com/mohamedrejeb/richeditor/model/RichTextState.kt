@@ -3488,7 +3488,8 @@ public class RichTextState internal constructor(
      * call (nested mutation, should be attributed to the outer commit).
      */
     private fun beginHistoryRecord(): RichTextSnapshot? {
-        if (suppressHistoryRecording || historyRecordingDepth > 0) return null
+        // Without a history to add to, the copy of the document would be thrown away.
+        if (suppressHistoryRecording || historyRecordingDepth > 0 || history.limit == 0) return null
         historyRecordingDepth++
         return history.captureForCommit(timestampMs = currentMonotonicMs())
     }
@@ -6240,18 +6241,23 @@ public class RichTextState internal constructor(
     /**
      * Inserts the given [html] content after selection in the [RichTextState].
      *
+     * The insertion is one undo step.
+     *
      * @param html The html content to insert.
      */
     public fun insertHtmlAfterSelection(html: String) {
         val newParagraphs = admit(RichTextStateHtmlParser.encode(html, spanStyleRegistry).richParagraphList)
-        val position = selection.max
 
-        selection = TextRange(selection.max)
+        recordInsert(newParagraphs, position = selection.max) {
+            val position = selection.max
 
-        insertParagraphs(
-            newParagraphs = newParagraphs,
-            position = position,
-        )
+            selection = TextRange(selection.max)
+
+            insertParagraphs(
+                newParagraphs = newParagraphs,
+                position = position,
+            )
+        }
     }
 
     /**
@@ -6271,16 +6277,20 @@ public class RichTextState internal constructor(
      * - If position equals text length, the content is appended at the end
      * - If the HTML is empty, no changes are made
      *
+     * The insertion is one undo step.
+     *
      * @param html The html content to insert.
      * @param position The position at which to insert the html content.
      */
     public fun insertHtml(html: String, position: Int) {
         val newParagraphs = admit(RichTextStateHtmlParser.encode(html, spanStyleRegistry).richParagraphList)
 
-        insertParagraphs(
-            newParagraphs = newParagraphs,
-            position = position,
-        )
+        recordInsert(newParagraphs, position) {
+            insertParagraphs(
+                newParagraphs = newParagraphs,
+                position = position,
+            )
+        }
     }
 
     /**
@@ -6298,18 +6308,23 @@ public class RichTextState internal constructor(
     /**
      * Inserts the given [markdown] content after selection in the [RichTextState].
      *
+     * The insertion is one undo step.
+     *
      * @param markdown The markdown content to insert.
      */
     public fun insertMarkdownAfterSelection(markdown: String) {
         val newParagraphs = admit(RichTextStateMarkdownParser.encode(markdown, spanStyleRegistry).richParagraphList)
-        val position = selection.max
 
-        selection = TextRange(selection.max)
+        recordInsert(newParagraphs, position = selection.max) {
+            val position = selection.max
 
-        insertParagraphs(
-            newParagraphs = newParagraphs,
-            position = position,
-        )
+            selection = TextRange(selection.max)
+
+            insertParagraphs(
+                newParagraphs = newParagraphs,
+                position = position,
+            )
+        }
     }
 
     /**
@@ -6329,16 +6344,35 @@ public class RichTextState internal constructor(
      * - If position equals text length, the content is appended at the end
      * - If the Markdown is empty, no changes are made
      *
+     * The insertion is one undo step.
+     *
      * @param markdown The markdown content to insert.
      * @param position The position at which to insert the markdown content.
      */
     public fun insertMarkdown(markdown: String, position: Int) {
         val newParagraphs = admit(RichTextStateMarkdownParser.encode(markdown, spanStyleRegistry).richParagraphList)
 
-        insertParagraphs(
-            newParagraphs = newParagraphs,
-            position = position,
-        )
+        recordInsert(newParagraphs, position) {
+            insertParagraphs(
+                newParagraphs = newParagraphs,
+                position = position,
+            )
+        }
+    }
+
+    /** Records [insert] at [position] as one undo step, unless [newParagraphs] add nothing there. */
+    private inline fun recordInsert(newParagraphs: List<RichParagraph>, position: Int, insert: () -> Unit) {
+        val addsContent = newParagraphs.size > 1 || newParagraphs.any { it.isNotEmpty() } ||
+            newParagraphs.any { it.type is CodeBlock } && isEmptyTextAt(position)
+        recordHistory(CommitTrigger.Structural, enabled = addsContent, block = insert)
+    }
+
+    /** Where an empty code block is content: it turns the empty paragraph it lands in into code. */
+    private fun isEmptyTextAt(position: Int): Boolean {
+        val textIndex = position.coerceIn(0, annotatedString.text.length) - 1
+        val paragraph = getRichSpanByTextIndex(textIndex, ignoreCustomFiltering = true)?.paragraph
+            ?: richParagraphList.firstOrNull()
+        return paragraph == null || (paragraph.isEmpty() && paragraph.type !is CodeBlock)
     }
 
     /**
@@ -6981,6 +7015,7 @@ public class RichTextState internal constructor(
                     it.toHtml(),
                     it.selection.start.toString(),
                     it.selection.end.toString(),
+                    it.history.limit.toString(),
                 )
             },
             restore = {
@@ -6989,6 +7024,8 @@ public class RichTextState internal constructor(
                 val selectionEnd = it[2].toInt()
                 val selection = TextRange(selectionStart, selectionEnd)
                 val richTextState = RichTextState()
+                // Missing in what an older version of the library saved.
+                it.getOrNull(3)?.let { limit -> richTextState.history.limit = limit.toInt() }
                 richTextState.setHtml(html)
                 richTextState.updateTextFieldValue(
                     richTextState.textFieldValue.copy(

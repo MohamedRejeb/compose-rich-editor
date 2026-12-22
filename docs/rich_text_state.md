@@ -281,7 +281,7 @@ richTextState.setMarkdown(savedMarkdown)
 
 ### What `rememberRichTextState` keeps
 
-`rememberRichTextState` survives a configuration change by saving the content as HTML, together with the selection. It does not keep the undo history, `config`, registered triggers, the `spanStyleRegistry` or `highlights`. Set those in an effect that has the state as its key, so that a restored state gets them again:
+`rememberRichTextState` survives a configuration change by saving the content as HTML, together with the selection. It does not keep the undo history, `config`, registered triggers, the `spanStyleRegistry` or `highlights`, and `coalesceWindowMs` goes back to its default. Before 1.4 `historyLimit` does too. Set those in an effect that has the state as its key, so that a restored state gets them again:
 
 ```kotlin
 val state = rememberRichTextState()
@@ -339,6 +339,7 @@ into a single undo step. The following always start a new group:
 - Formatting toggles (bold, color, link, list, paragraph style, rich span style)
 - Structural changes (image/token insert, list level changes)
 - Paste operations
+- Inserted content (`insertHtml`, `insertMarkdown` and their `AfterSelection` forms)
 - Programmatic replacements (`setHtml`, `setMarkdown`, `setConfig` - these also
   clear the stacks entirely since they typically mean "load a new document")
 - Caret moves (do not push a snapshot but seal the pending group, so the next
@@ -381,9 +382,14 @@ back to `BasicTextField`'s native shortcuts. You can still call
 `state.history.limit` caps the undo stack (default 100 entries; oldest are
 evicted FIFO). `state.history.clear()` empties both stacks.
 
-`insertHtml` and `insertMarkdown`, and their `AfterSelection` variants, do not record
-an undo step. The next undo restores the content from before the last recorded edit,
-so it also discards what they inserted.
+Each step keeps a copy of the document from before and after it, and every call to `insertHtml` or
+`insertMarkdown` is a step. This matters in two cases:
+
+- **Streaming.** Inserting an answer chunk by chunk fills the stack and evicts the user's own
+  steps. Give a state that only displays content `historyLimit = 0`.
+- **Initial content.** Load it with `setHtml` or `setMarkdown`, which leave nothing to undo.
+
+Before 1.4 these inserts record no step, and the next undo also discards what they inserted.
 
 ## Scrolling
 

@@ -90,9 +90,17 @@ private fun RichTextState.pasteFrom(event: Event) {
     event.preventDefault()
     event.stopPropagation()
     val position = selection.min
-    removeSelectedText()
-    if (!html.isNullOrBlank()) insertHtml(html = html, position = position)
-    else if (text != null) addTextAtIndex(index = position, text = text)
+    if (!html.isNullOrBlank()) {
+        // Replacing the selection is one undo step, not a removal and an insertion.
+        history.group {
+            removeSelectedText()
+            insertHtml(html = html, position = position)
+        }
+    } else if (text != null) {
+        // Not grouped: a typing shortcut the text completes is an undo step of its own.
+        removeSelectedText()
+        addTextAtIndex(index = position, text = text)
+    }
     (text ?: getClipboardDataText(event))?.let { autoLinkInsertedText(at = position, inserted = it) }
 }
 

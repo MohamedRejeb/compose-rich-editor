@@ -62,7 +62,7 @@ private fun ToolbarButton(
 
 A heading is bold by its level, so `currentSpanStyle.fontWeight` is `Bold` inside one. Expect the bold button to look active in a heading. In 1.3.0, turn the button off there (`enabled = state.currentHeadingStyle == HeadingStyle.Normal`): toggling bold in a heading that also has a link or inline code moves its text and links around.
 
-The editor has keyboard shortcuts for undo and redo only. For Ctrl+B and others, add `Modifier.onPreviewKeyEvent` to the editor and call the same functions as the buttons.
+The editor has shortcuts for undo and redo, and Tab and Shift+Tab change the level of a list item. It has none for formatting. For Ctrl+B and others, add `Modifier.onPreviewKeyEvent` to the editor and call the same functions as the buttons.
 
 When a control has to take focus, such as a font size field next to the editor, set `state.config.preserveSelectionOnFocusLoss = true` (experimental), or save `state.selection` before the focus moves and assign it back afterwards.
 
@@ -129,7 +129,7 @@ fun LinkDialog(state: RichTextState, onDismiss: () -> Unit) {
 
 /** In 1.3.0, updateLink and removeLink do nothing when exactly the whole link is selected. */
 private fun RichTextState.moveCaretIntoLink() {
-    if (!selection.collapsed) selection = TextRange(selection.min + 1)
+    if (selection.length > 1) selection = TextRange(selection.min + 1)
 }
 ```
 

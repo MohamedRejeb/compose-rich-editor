@@ -57,7 +57,7 @@ In a list, give each item its own state and a stable `key`.
 
 ## Content from other people
 
-`setHtml` and `setMarkdown` accept most broken markup, but not all of it. In 1.3.0 a negative line height, a negative image size or a broken character reference throws, with different exception types. A huge font size or line height loads and then crashes in layout, where the app cannot catch it. So limit the formats and catch around the load:
+`setHtml` and `setMarkdown` accept most broken markup, but not all of it. In 1.3.0 a negative line height, a negative image size or a broken character reference throws, with different exception types. A huge font size, line height or `baseline-shift` loads and then crashes in layout, where the app cannot catch it. So limit the formats and catch around the load:
 
 ```kotlin
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
@@ -73,7 +73,7 @@ fun RichTextState.loadUntrustedHtml(html: String): Boolean {
         setOf(
             RichTextFeature.Image,
             RichTextFeature.FontSize,
-            RichTextFeature.LetterSpacing,
+            RichTextFeature.BaselineShift,
             RichTextFeature.ParagraphStyle,
         )
     return try {
@@ -88,6 +88,7 @@ fun RichTextState.loadUntrustedHtml(html: String): Boolean {
 ```
 
 - Leaving a feature out does not replace the catch. The value is parsed first, and that is where it throws.
+- This does not stop everything in 1.3.0. An ordered list with Roman numbers and a very large `start` or `value` gets a marker of millions of characters, which freezes the app or uses up its memory. Leaving out `OrderedList` does not help. Remove those two attributes on your server.
 - When a load throws, the state keeps its old content.
 - Before 1.4, thousands of nested HTML tags overflow the stack, and that is not an `Exception`. Thousands of nested Markdown quotes overflow it too. Limit nesting on your server.
 - A formatted paste is parsed in the same way, and there the app cannot catch. In an editor that must not crash on it, set `state.config.richClipboardEnabled = false` (experimental), which makes copy and paste plain text.

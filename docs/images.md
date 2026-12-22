@@ -97,7 +97,8 @@ state.insertHtml(
 
 A layout cannot measure every size, so the space an image takes up in the text is limited. When one side
 is at most 1,000 sp, the other can be up to 30,000 sp. Otherwise the longer side is limited to 8,000 sp and
-the shorter one to 4,000 sp. The document keeps the size you gave.
+the shorter one to 4,000 sp, and two equal sides to 4,000 sp each. This limit does not change the size in
+the document.
 
 ## Container-Width Clamping
 

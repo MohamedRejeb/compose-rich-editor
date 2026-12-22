@@ -56,7 +56,7 @@ Markdown now ignore such a value:
 | Value | Ignored |
 | --- | --- |
 | Font size | below 0, or over 1000 sp, also when nested relative sizes multiply to it |
-| Line height | below 0, over 10 times the font size, or over 1000 sp |
+| Line height | below 0, over 10 when relative (`em`, or without a unit), or over 1000 sp |
 | Letter spacing, text indent, shadow | over 1000 sp |
 | Baseline shift | over 10 times the font size |
 
@@ -65,4 +65,4 @@ An ignored value is gone from the next `toHtml` or `toJson`, also when 1.3 could
 limit that your app sets itself is gone after a restore. Keep the original document if such a value
 matters to you.
 
-A very large image keeps its size in the document and is [drawn smaller](images.md#very-large-images).
+A very large image is [drawn smaller](images.md#very-large-images). Its size in the document does not change.

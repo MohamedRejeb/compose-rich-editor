@@ -75,6 +75,36 @@ class HtmlUnusableValuesTest {
     }
 
     @Test
+    fun `font sizes are checked again after a line break`() {
+        val huge = state("<p><span style=\"font-size:99999999px;color:red\">a<br>b</span></p>")
+        assertTrue(huge.annotatedString.spanStyles.none { it.item.fontSize.isSp })
+
+        val nested = state("<p>" + "<span style=\"font-size:10em\">x".repeat(10) + "<br>last</p>")
+        val offset = nested.annotatedString.text.indexOf("last")
+        val factor = nested.annotatedString.spanStyles.filter { offset in it.start until it.end }
+            .map { it.item.fontSize }.filter { it.isEm }
+            .fold(1f) { product, size -> product * size.value }
+        assertEquals(10f, factor)
+    }
+
+    @Test
+    fun `a letter spacing relative to a large font size is checked`() {
+        val range = 0..3
+        val document = RichTextDocument(
+            blocks = listOf(
+                RichTextBlock(
+                    text = "text",
+                    spans = listOf(RichTextSpanMark.FontSize(range, 1000.sp), RichTextSpanMark.LetterSpacing(range, 62.em)),
+                )
+            )
+        )
+        val state = RichTextState().apply { setRichTextDocument(document) }
+
+        assertEquals(TextUnit.Unspecified, state.spanStyles().single().letterSpacing)
+        assertEquals(1000.sp, state.spanStyles().single().fontSize)
+    }
+
+    @Test
     fun `an unusable baseline shift is ignored`() {
         listOf("NaN", "Infinity", "-Infinity%", "1e30", "1000000000%", "-1000000000%").forEach {
             val state = state("<p><span style=\"baseline-shift:$it;color:red\">text</span></p>")

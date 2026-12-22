@@ -57,7 +57,7 @@ In a list, give each item its own state and a stable `key`.
 
 ## Content from other people
 
-`setHtml` and `setMarkdown` accept most broken markup, but not all of it. Before 1.4, a negative line height, a negative image size or a broken character reference throws, with different exception types, and a huge font size, line height, `baseline-shift` or image size loads and then crashes in layout, where the app cannot catch it. Since 1.4 such a value is ignored, and a huge image is drawn smaller. With a version before 1.4, limit the formats and catch around the load. Since 1.4, leave out only what you do not want to show:
+`setHtml` and `setMarkdown` accept most broken markup, but not all of it. Before 1.4, a negative line height, a negative image size or a broken character reference throws, with different exception types, and a huge font size, line height, `baseline-shift` or image size loads and then crashes in layout, where the app cannot catch it. Since 1.4 such a value is ignored, and a huge image is drawn smaller. The height of the whole text has no limit in any version: thousands of letters at a large font size still crash in layout. So limit the formats and the length, and before 1.4 also catch around the load:
 
 ```kotlin
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
@@ -87,7 +87,7 @@ fun RichTextState.loadUntrustedHtml(html: String): Boolean {
 }
 ```
 
-- Leaving a feature out does not replace the catch. The value is parsed first, and that is where it throws.
+- Before 1.4, leaving a feature out does not replace the catch. The value is parsed first, and that is where it throws.
 - This does not stop everything. An ordered list with Roman numbers and a very large `start` or `value` gets a marker of millions of characters, which freezes the app or uses up its memory. Leaving out `OrderedList` does not help. Remove those two attributes on your server. Markdown has the same problem: a nested list uses Roman numbers by default, so `- 999999999. x` gets a marker of a million characters. Limit list numbers to a few digits there.
 - When a load throws, the state keeps its old content.
 - Before 1.4, thousands of nested HTML tags overflow the stack, and that is not an `Exception`. Thousands of nested Markdown quotes overflow it too. Limit nesting on your server.

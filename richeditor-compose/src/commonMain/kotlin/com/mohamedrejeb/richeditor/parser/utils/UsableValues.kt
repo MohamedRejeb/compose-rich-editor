@@ -44,10 +44,15 @@ internal fun SpanStyle.withUsableValues(parent: RichSpan? = null): SpanStyle {
     val usableFontSize =
         if (fontSize.value >= 0f && fontSize.isUsable(if (fontSize.isEm) parent.largestFontSize() else BaseFontSize)) fontSize
         else TextUnit.Unspecified
-    val usableLetterSpacing = if (letterSpacing.isUsable()) letterSpacing else TextUnit.Unspecified
+    val letterSize = when {
+        usableFontSize.isSp -> usableFontSize.value
+        usableFontSize.isEm -> usableFontSize.value * parent.largestFontSize()
+        else -> parent.largestFontSize()
+    }
+    val usableLetterSpacing = if (letterSpacing.isUsable(letterSize)) letterSpacing else TextUnit.Unspecified
     val usableBaselineShift = baselineShift?.takeIf { abs(it.multiplier) <= MaxBaselineShift }
     val usableShadow = shadow?.takeIf {
-        abs(it.offset.x) <= MaxTextSize && abs(it.offset.y) <= MaxTextSize && it.blurRadius in 0f..MaxTextSize
+        abs(it.offset.x) <= MaxTextSize && abs(it.offset.y) <= MaxTextSize && abs(it.blurRadius) <= MaxTextSize
     }
     return copy(
         fontSize = usableFontSize,

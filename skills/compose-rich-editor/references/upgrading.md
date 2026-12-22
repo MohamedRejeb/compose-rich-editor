@@ -26,7 +26,7 @@ When the project cannot move to the version that has an API, say so. Do not imit
 - `RichTextBlock.text` is empty for `RichTextBlockType.Table`, `Math` and `Divider`. Read a table or a formula from `block.type`.
 - `setJson` and `setRichTextDocument` load that new content as plain text, and saving the editor writes that text. Keep the original document when it has such content.
 - A custom span with the kind `"math"` throws when it is registered. Rename it to a kind with a prefix, such as `"app:math"`, also in the stored content.
-- Loading drops sizes that cannot be drawn, such as a font size over 1000 sp or a line height over 10 times the font size, and a later export does not have them. Keep the original when such a value matters.
+- Loading drops sizes that cannot be drawn, such as a font size over 1000 sp or a relative line height over 10, and a later export does not have them. Keep the original when such a value matters.
 - A library compiled against 1.3 that constructs or copies `RichTextBlock` or `RichTextBlockType.ListItem` must be compiled again.
 
 Details: `https://raw.githubusercontent.com/MohamedRejeb/compose-rich-editor/main/docs/upgrading_1_4.md`

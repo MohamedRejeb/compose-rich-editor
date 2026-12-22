@@ -16,8 +16,8 @@ repo_url: 'https://github.com/MohamedRejeb/Compose-Rich-Editor'
 theme:
   name: 'material'
   language: 'en'
-  favicon: 'images/logo-dark.ico'
-  logo: 'images/logo-dark.svg'
+  favicon: 'images/favicon.ico'
+  logo: 'images/logo.svg'
   palette:
     - scheme: default
       toggle:

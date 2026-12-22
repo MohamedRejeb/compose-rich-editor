@@ -485,6 +485,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         var useLineBreak = false
 
         val codeGroups = richTextState.richParagraphList.toList().codeBlockGroups()
+        val listIndents = listIndentation(richTextState.richParagraphList)
 
         richTextState.richParagraphList.fastForEachIndexed { index, richParagraph ->
             val codeBlock = richParagraph.type as? CodeBlock
@@ -494,8 +495,13 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 if (index == group.first) {
                     val code = group.joinToString("\n") { paragraphs[it].plainText() }
                     val fence = fenceFor(code)
-                    builder.append(fence).append(codeBlock.language.orEmpty()).append('\n')
-                    builder.append(code).append('\n').append(fence)
+                    val indent = " ".repeat(listIndents[index])
+                    builder.append(indent).append(fence).append(codeBlock.language.orEmpty()).append('\n')
+                    code.split('\n').fastForEach { line ->
+                        if (line.isNotEmpty()) builder.append(indent)
+                        builder.append(line).append('\n')
+                    }
+                    builder.append(indent).append(fence)
                     if (group.last < paragraphs.lastIndex) {
                         builder.appendLine()
                         if (paragraphs[group.last + 1].type !is CodeBlock) builder.appendLine()
@@ -506,7 +512,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             }
 
             // Append paragraph start text
-            builder.appendParagraphStartText(richParagraph)
+            builder.appendParagraphStartText(richParagraph, indent = listIndents[index])
 
             // Read the heading prefix from the first-class field rather than fingerprinting
             // the first child's SpanStyle.
@@ -554,8 +560,42 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             }
         }
 
-        return widenListIndentation(builder.toString())
+        return builder.toString()
     }
+
+    /**
+     * How many spaces go in front of each paragraph. A code block between list items is indented like
+     * the item below it when that one is nested, or it would end the list the item belongs to.
+     */
+    private fun listIndentation(paragraphs: List<RichParagraph>): IntArray {
+        val indents = IntArray(paragraphs.size)
+        var lastDepth = -1
+        var isAfterBlank = false
+        paragraphs.fastForEachIndexed { index, paragraph ->
+            val type = paragraph.type
+            when {
+                type is CodeBlock -> Unit
+                type is ConfigurableListLevel -> {
+                    // An item can only be one level below the one above it.
+                    lastDepth = minOf(type.level - 1, lastDepth + 1)
+                    indents[index] = lastDepth * ListIndent
+                    isAfterBlank = false
+                }
+                // The second empty line in a row is written as <br>, which ends a list like text does.
+                paragraph.isBlank() && !isAfterBlank -> isAfterBlank = true
+                isAfterBlank -> lastDepth = -1
+            }
+        }
+
+        var indentBelow = 0
+        for (index in paragraphs.indices.reversed()) {
+            if (paragraphs[index].type is CodeBlock) indents[index] = indentBelow else indentBelow = indents[index]
+        }
+        return indents
+    }
+
+    // CommonMark nests below `- ` from two spaces and below `1. ` from three.
+    private const val ListIndent = 4
 
     private fun ParagraphType.isList(): Boolean =
         this is OrderedList || this is UnorderedList
@@ -630,13 +670,13 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             content.substring(innerStart + inner.length)
     }
 
-    private fun StringBuilder.appendParagraphStartText(paragraph: RichParagraph) {
+    private fun StringBuilder.appendParagraphStartText(paragraph: RichParagraph, indent: Int) {
         when (val type = paragraph.type) {
             is OrderedList ->
-                append("  ".repeat(type.level - 1) + "${type.number}. ")
+                append(" ".repeat(indent) + "${type.number}. ")
 
             is UnorderedList ->
-                append("  ".repeat(type.level - 1) + "- ")
+                append(" ".repeat(indent) + "- ")
 
             else ->
                 Unit

@@ -62,7 +62,7 @@
 
   .intro { display: flex; flex-direction: column; }
   .brand { display: flex; align-items: center; gap: 28px; }
-  .brand .icon { width: 210px; height: 183px; margin-left: -14px; flex: none; }
+  .brand .icon { width: 184px; height: 184px; margin-left: -18px; flex: none; }
   h1 { font-size: 104px; font-weight: 700; letter-spacing: -0.035em; line-height: 0.98; }
   .tagline { margin-top: 40px; font-size: 46px; line-height: 1.3; color: var(--muted); max-width: 18em; }
   .platforms { margin-top: 20px; font-size: 32px; color: var(--muted); }
@@ -119,7 +119,7 @@
 <body>
   <section class="intro">
     <div class="brand">
-      <svg class="icon" viewBox="150 650 3150 2750"><image id="logo" href="../docs/images/logo-large-light.svg" width="8192" height="4000"/></svg>
+      <img class="icon" id="logo" src="../docs/images/logo-mark-light.svg" alt="">
       <h1>Compose<br>Rich Editor</h1>
     </div>
     <p class="tagline">A rich text editor for Jetpack Compose and Compose Multiplatform.</p>
@@ -162,7 +162,7 @@ RichTextEditor(state = state)</pre>
 
   <script>
     if (location.search.includes("light")) document.documentElement.classList.add("light");
-    else document.getElementById("logo").setAttribute("href", "../docs/images/logo-large-dark.svg");
+    else document.getElementById("logo").setAttribute("src", "../docs/images/logo-mark-dark.svg");
   </script>
 </body>
 </html>

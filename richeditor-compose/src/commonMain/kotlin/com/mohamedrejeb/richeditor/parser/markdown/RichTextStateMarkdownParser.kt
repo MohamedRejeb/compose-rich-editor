@@ -49,10 +49,15 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
     /**
      * Parses [input] resolving custom spans in inline HTML through [registry], which should
-     * be the target state's [RichTextState.spanStyleRegistry].
+     * be the target state's [RichTextState.spanStyleRegistry]. [keepAlertTitles] is for the HTML in it,
+     * see [RichTextStateHtmlParser.encode].
      */
     @OptIn(ExperimentalRichTextApi::class)
-    fun encode(input: String, registry: RichSpanStyleRegistry): RichTextState {
+    fun encode(
+        input: String,
+        registry: RichSpanStyleRegistry,
+        keepAlertTitles: Boolean = false,
+    ): RichTextState {
         val openedNodes = mutableListOf<ASTNode>()
         // Whether each open tag has a span: those past MaxSpanDepth have none.
         val openedHtmlTags = mutableListOf<Boolean>()
@@ -463,8 +468,8 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 if (html.isNotBlank())
                     richParagraphList.addAll(
                         if (isLineBreakFirst && !needsHtmlParser(html))
-                            encode(html.trim('\n'), registry).richParagraphList.dropWhile { it.type is DefaultParagraph && it.isBlank() }
-                        else RichTextStateHtmlParser.encode(html, registry).richParagraphList
+                            encode(html.trim('\n'), registry, keepAlertTitles).richParagraphList.dropWhile { it.type is DefaultParagraph && it.isBlank() }
+                        else RichTextStateHtmlParser.encode(html, registry, keepAlertTitles).richParagraphList
                     )
 
                 // Todo: support HTML Block in markdown

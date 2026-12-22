@@ -61,7 +61,7 @@ A quote exports as a `<blockquote>`, and quotes inside quotes nest. An alert exp
 <div class="markdown-alert markdown-alert-note"><p class="markdown-alert-title">Note</p><p>A note</p></div>
 ```
 
-Import reads both forms. The title of an alert is not read as content when it only repeats the kind, such as `Note`. Another title stays as a paragraph in the alert, and without the feature every title stays as text. Export writes the default title of the kind above it, and none for a kind that GitHub does not have. A numbered list goes on after a quote in one of its items. A quote more than 100 deep is written and read at that depth.
+Import reads both forms. The title of an alert is not read as content when it is the default title of one of GitHub's kinds, such as `Note`. Another title stays as a paragraph in the alert, and without the feature every title stays as text. Export writes the default title of the kind above it, and none for a kind that GitHub does not have. Spaces in the name of a kind of your own become hyphens. A numbered list goes on after a quote in one of its items. A quote more than 100 deep is written and read at that depth.
 
 ## Document Model and JSON
 

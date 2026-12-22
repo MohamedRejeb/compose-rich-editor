@@ -6574,6 +6574,8 @@ public class RichTextState internal constructor(
         val wasSuppressed = suppressHistoryRecording
         suppressHistoryRecording = true
         try {
+            // The new text takes the place of the first paragraph, and is in no quote.
+            if (renderedQuotes.isNotEmpty()) changeQuotes(richParagraphList.toList()) { null }
             onTextFieldValueChange(
                 newTextFieldValue = textFieldValue
             )
@@ -6599,6 +6601,12 @@ public class RichTextState internal constructor(
     private fun paragraphsOfHtml(html: String): List<RichParagraph> =
         RichTextStateHtmlParser
             .encode(html, spanStyleRegistry, keepAlertTitles = RichTextFeature.Quote !in config.features)
+            .richParagraphList
+
+    /** See [paragraphsOfHtml], for the HTML in [markdown]. */
+    private fun paragraphsOfMarkdown(markdown: String): List<RichParagraph> =
+        RichTextStateMarkdownParser
+            .encode(markdown, spanStyleRegistry, keepAlertTitles = RichTextFeature.Quote !in config.features)
             .richParagraphList
 
     /**
@@ -6663,7 +6671,7 @@ public class RichTextState internal constructor(
      */
     public fun setMarkdown(markdown: String): RichTextState {
         history.onProgrammaticReplace()
-        val richParagraphList = admit(RichTextStateMarkdownParser.encode(markdown, spanStyleRegistry).richParagraphList)
+        val richParagraphList = admit(paragraphsOfMarkdown(markdown))
         updateRichParagraphList(richParagraphList)
         return this
     }
@@ -6676,7 +6684,7 @@ public class RichTextState internal constructor(
      * @param markdown The markdown content to insert.
      */
     public fun insertMarkdownAfterSelection(markdown: String) {
-        val newParagraphs = admit(RichTextStateMarkdownParser.encode(markdown, spanStyleRegistry).richParagraphList)
+        val newParagraphs = admit(paragraphsOfMarkdown(markdown))
 
         recordInsert(newParagraphs, position = selection.max) {
             val position = selection.max
@@ -6713,7 +6721,7 @@ public class RichTextState internal constructor(
      * @param position The position at which to insert the markdown content.
      */
     public fun insertMarkdown(markdown: String, position: Int) {
-        val newParagraphs = admit(RichTextStateMarkdownParser.encode(markdown, spanStyleRegistry).richParagraphList)
+        val newParagraphs = admit(paragraphsOfMarkdown(markdown))
 
         recordInsert(newParagraphs, position) {
             insertParagraphs(
@@ -6818,7 +6826,9 @@ public class RichTextState internal constructor(
         if (takesFirstType) {
             targetParagraphFirstHalf.paragraphStyle = firstNewParagraph.paragraphStyle
             targetParagraphFirstHalf.type = firstNewParagraph.type
-            if (targetParagraphFirstHalf.quote == null) targetParagraphFirstHalf.quote = firstNewParagraph.quote
+            // Like a heading, one quoted paragraph in front of text joins that text.
+            if (targetParagraphFirstHalf.quote == null && (newParagraphs.size > 1 || targetParagraphSecondHalf.isEmpty()))
+                targetParagraphFirstHalf.quote = firstNewParagraph.quote
             if (takesHeading) targetParagraphFirstHalf.headingStyle = firstNewParagraph.headingStyle
         }
 

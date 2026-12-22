@@ -345,6 +345,7 @@ class QuoteTest {
 
         val withoutQuotes = RichTextState().apply { config.features = RichTextFeature.All - RichTextFeature.Quote }
         assertEquals("Note a", withoutQuotes.setHtml(alert("Note")).text())
+        assertEquals("Note a", withoutQuotes.setMarkdown(alert("Note")).text().trim())
     }
 
     @Test
@@ -437,6 +438,27 @@ class QuoteTest {
                 "<div class=\"markdown-alert markdown-alert-danger\"><p class=\"markdown-alert-title\">Danger</p><p>a</p></div>",
             ).text(),
         )
+    }
+
+    @Test
+    fun `new text is in no quote`() {
+        for (text in listOf("hello", "", "q", "a\nb")) {
+            val state = quoted(">q").setText(text)
+            assertEquals(RichTextState().setText(text).toHtml(), state.toHtml())
+            assertFalse(state.isQuote)
+        }
+        val joined = quoted("a", ">b").apply { selection = TextRange(2) }.setText("ab")
+        assertEquals("<p>ab</p>", joined.toHtml())
+        val list = "<ol><li>a</li></ol><blockquote><ol><li>b</li></ol></blockquote>"
+        assertEquals("<p>x</p>", RichTextState().setHtml(list).setText("x").toHtml())
+    }
+
+    @Test
+    fun `a quoted word pasted in front of text joins the text`() {
+        val word = "<blockquote><p>x</p></blockquote>"
+        assertEquals("<p>xa</p>", quoted("a").apply { insertHtml(word, 0) }.toHtml())
+        assertEquals("<p>ax</p>", quoted("a").apply { insertHtml(word, 1) }.toHtml())
+        assertEquals("<p>a</p>$word", quoted("a", "").apply { insertHtml(word, 2) }.toHtml())
     }
 
     private fun quotedNested() =

@@ -108,10 +108,10 @@ state.config.features = RichTextFeature.All - RichTextFeature.TaskList
 
 ## Quotes in the editor
 
-- A `<blockquote>` in HTML, and a quote in JSON or a `RichTextDocument`, now loads as a quote with a bar and is
+- A `<blockquote>` in HTML, also in HTML inside Markdown, and a quote in JSON or a `RichTextDocument`, now loads as a quote with a bar and is
   exported as one. In 1.3 its paragraphs loaded without the quote. See [Quotes](quotes.md).
 - An alert in HTML, `<div class="markdown-alert markdown-alert-note">`, loads as an alert. Its title is no longer
-  text when it only repeats the kind. `toHtml` writes the title again, so 1.3 shows it as a paragraph.
+  text when it is the default one, such as `Note`. `toHtml` writes the title again, so 1.3 shows it as a paragraph.
   `toMarkdown` and `toText` do not have it any more.
 - `Enter` on an empty line of a quote leaves it, and `Backspace` at its start takes the first paragraph out.
 - An ordered list starts again at the edges of a quote, and goes on around a quote in one of its items. In 1.3 the

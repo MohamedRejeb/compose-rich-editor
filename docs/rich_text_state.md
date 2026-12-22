@@ -379,6 +379,10 @@ back to `BasicTextField`'s native shortcuts. You can still call
 `state.history.limit` caps the undo stack (default 100 entries; oldest are
 evicted FIFO). `state.history.clear()` empties both stacks.
 
+`insertHtml` and `insertMarkdown`, and their `AfterSelection` variants, do not record
+an undo step. The next undo restores the content from before the last recorded edit,
+so it also discards what they inserted.
+
 ## Scrolling
 
 `RichTextState` exposes the editor's internal scroll position as `scrollState`, a standard Compose `ScrollState`. It's hoisted on the state so app code can read, observe, or drive the editor's scrolling from outside the composable. Custom span overlays (rich span backgrounds, underlines, and similar custom drawing) track it automatically, no extra wiring required.

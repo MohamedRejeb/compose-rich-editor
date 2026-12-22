@@ -68,7 +68,7 @@ fun NoteEditor(onSave: (html: String) -> Unit) {
 
 | Need | Composable | Package |
 |---|---|---|
-| Filled or outlined Material 3 editor | `RichTextEditor`, `OutlinedRichTextEditor` | `com.mohamedrejeb.richeditor.ui.material3` |
+| Material 3 editor | Filled: `RichTextEditor`. Outlined: `OutlinedRichTextEditor`, which needs `@OptIn(ExperimentalMaterial3Api::class)` | `com.mohamedrejeb.richeditor.ui.material3` |
 | Material 2 editor | `OutlinedRichTextEditor` only. The filled `RichTextEditor` there is deprecated and does not compile | `com.mohamedrejeb.richeditor.ui.material` |
 | Editor with your own design | `BasicRichTextEditor` | `com.mohamedrejeb.richeditor.ui` |
 | Read-only text | `RichText` | `ui.material3` or `ui.material` |
@@ -85,8 +85,8 @@ To show content, use `RichText`. Do not use an editor with `readOnly = true` for
 - **Test decorations with `contains`.** Underline and strikethrough share `textDecoration`, so `== TextDecoration.Underline` is false when both are on.
 - **Use the dedicated calls for structure.** Headings are `setHeadingStyle(HeadingStyle.H1)`, not a large bold `SpanStyle`. Lists are `toggleUnorderedList()` and `toggleOrderedList()`, not typed bullet characters.
 - **Inline code and code blocks are different.** `toggleCodeSpan()` is inline code. A code block is only created by loading or pasting one; no call turns a paragraph into a code block.
-- **Loading replaces everything.** The `set...` functions clear the undo history. Use `insertHtml` or `insertMarkdown` to add to what is there.
-- **`toText()` and `annotatedString.text` use different offsets.** Selections, ranges and highlights are offsets in `annotatedString.text`, which includes list markers.
+- **Loading replaces everything.** The `set...` functions clear the undo history. Use `insertHtml` or `insertMarkdown` to add to what is there. In 1.3.0 those two do not record an undo step, and the next undo also discards what they inserted.
+- **Ranges count list markers.** Selections, ranges and highlights are offsets in `annotatedString.text`, where a list item starts with its marker, such as `• `. The `text` of a `RichTextBlock` has no markers, so its offsets differ.
 - **Experimental API needs an opt-in.** Annotate with `@OptIn(ExperimentalRichTextApi::class)` from `com.mohamedrejeb.richeditor.annotation`. `RichText` and `BasicRichText` need it too, because some of their parameters have experimental types. It is also needed for JSON, the document model, mentions, images, code block options, highlights and `config.features`.
 - **The library does not sanitize HTML.** It does not run scripts, but link URLs are kept as they are. For untrusted content, check the URL in a custom `UriHandler`.
 

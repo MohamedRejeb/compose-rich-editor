@@ -84,7 +84,7 @@ fun HighlightMatches(state: RichTextState, query: String) {
 }
 ```
 
-Search `annotatedString.text`, not `toText()`: their offsets differ. Highlights do not move with edits, so compute them again when the text changes.
+Highlights do not move with edits, so compute them again when the text changes.
 
 ## Custom spans
 

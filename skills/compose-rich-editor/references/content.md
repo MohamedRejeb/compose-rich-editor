@@ -4,7 +4,7 @@
 
 | Format | Calls | Use it when | What is lost |
 |---|---|---|---|
-| JSON | `toJson()`, `setJson()` from `richeditor-compose-json` | The editor owns the stored content | Nothing the editor supports. Custom spans need a registered descriptor |
+| JSON | `toJson()`, `setJson()` from `richeditor-compose-json` | The editor owns the stored content | Font family. Custom spans without a registered descriptor |
 | HTML | `toHtml()`, `setHtml()` | A website, email or server also reads it | Font family, image descriptions |
 | Markdown | `toMarkdown()`, `setMarkdown()` | The content is Markdown elsewhere | Colors, font sizes, alignment, image sizes, custom spans |
 | Plain text | `toText()`, `setText()` | Search, previews | All formatting |
@@ -14,7 +14,7 @@ Rules for these formats:
 - `toHtml`, `toMarkdown`, `toText` and `toRichTextDocument` take an optional `TextRange`, for example `state.toHtml(state.selection)`.
 - In Markdown, `__text__` is bold. Underline is written as `<u>text</u>`.
 - HTML import reads inline `style` attributes. It ignores `<style>` blocks and CSS classes.
-- Tables, block quotes and task lists are not supported. Their text is kept as plain paragraphs or text.
+- Tables, block quotes and task lists are not supported. Their text is kept without the structure, and the cells of a table row run together.
 - `setJson` throws `MalformedRichTextJsonException` or `UnsupportedRichTextJsonVersionException`. Both are `IllegalArgumentException`. `setHtml` and `setMarkdown` do not throw on bad input.
 - An empty editor does not export an empty HTML string. Use `state.toText().isBlank()` to check for no text.
 
@@ -39,9 +39,11 @@ The block runs once. It does not run again when `html` changes, and it does not 
 ```kotlin
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.rememberRichTextState
 import com.mohamedrejeb.richeditor.ui.material3.RichText
 
+@OptIn(ExperimentalRichTextApi::class)
 @Composable
 fun PostBody(markdown: String) {
     val state = rememberRichTextState()

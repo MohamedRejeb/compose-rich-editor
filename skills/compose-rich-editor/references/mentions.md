@@ -4,6 +4,7 @@ A trigger is a character that starts a query while the user types. Picking a sug
 
 ```kotlin
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,7 +17,7 @@ import com.mohamedrejeb.richeditor.ui.material3.TriggerSuggestions
 
 data class Person(val id: String, val name: String)
 
-@OptIn(ExperimentalRichTextApi::class)
+@OptIn(ExperimentalRichTextApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun CommentEditor(people: List<Person>) {
     val state = rememberRichTextState()
@@ -89,7 +90,7 @@ fun CommentBody(html: String, openProfile: (userId: String) -> Unit) {
 }
 ```
 
-Register the trigger before loading, on viewers too, because the trigger holds the token's style.
+Register the trigger before loading, on viewers too, because the trigger holds the token's style. Without it the token is still a token, drawn in `config.linkColor`.
 
 ## Stored form
 

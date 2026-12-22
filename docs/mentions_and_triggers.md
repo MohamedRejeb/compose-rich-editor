@@ -16,7 +16,7 @@ typing adjacent to it creates a sibling span).
 ## Quick Start
 
 ```kotlin
-@OptIn(ExperimentalRichTextApi::class)
+@OptIn(ExperimentalRichTextApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun MentionsSample() {
     val state = rememberRichTextState()
@@ -293,9 +293,10 @@ so server-side rendering stays consistent.
 ### HTML
 
 Committed tokens are serialized as `<span>` elements carrying `data-trigger`
-and `data-id` attributes. On `setHtml`, unknown trigger ids render as
-plain text - so make sure to `registerTrigger(...)` **before** loading content
-that contains tokens.
+and `data-id` attributes. On `setHtml` they become tokens again, even when
+no trigger with that id is registered. An unregistered token is drawn in
+`config.linkColor`, because its style comes from the trigger, so call
+`registerTrigger(...)` **before** loading content that contains tokens.
 
 ### Markdown
 

@@ -13,7 +13,7 @@ To convert Markdown to `RichTextState`, use the `setMarkdown` method:
 ```kotlin
 // Basic formatting
 val simpleMarkdown = """
-    **Bold** and *italic* text with __underline__
+    **Bold** and *italic* text with ~~strikethrough~~
 """.trimIndent()
 richTextState.setMarkdown(simpleMarkdown)
 
@@ -54,6 +54,7 @@ The following Markdown syntax elements are supported:
 - `**text**` or `__text__` - Bold text
 - `*text*` or `_text_` - Italic text
 - `~~text~~` - Strikethrough text
+- `<u>text</u>` - Underlined text. Markdown has no underline syntax, so the HTML tag is used
 - `` `code` `` - Code spans
 - Fenced code with a language after the opening fence - Code blocks (see [Code Blocks](code_blocks.md))
 

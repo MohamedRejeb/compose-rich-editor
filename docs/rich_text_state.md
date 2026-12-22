@@ -279,6 +279,20 @@ richTextState.setHtml(savedHtml)
 richTextState.setMarkdown(savedMarkdown)
 ```
 
+### What `rememberRichTextState` keeps
+
+`rememberRichTextState` survives a configuration change by saving the content as HTML, together with the selection. It does not keep the undo history, `config`, registered triggers, the `spanStyleRegistry` or `highlights`. Set those in an effect that has the state as its key, so that a restored state gets them again:
+
+```kotlin
+val state = rememberRichTextState()
+
+LaunchedEffect(state) {
+    state.config.linkColor = Color.Blue
+}
+```
+
+[Custom span styles](custom_span_styles.md) are lost in that restore, because the HTML is read before a descriptor can be registered. If your content uses them, hold the `RichTextState` somewhere that outlives the configuration change, such as a `ViewModel`.
+
 ### Exporting a Range
 
 `toText`, `toHtml`, `toMarkdown` and `toRichTextDocument` also take a `TextRange` and export only that part of the content with its formatting. Pass the selection to get what the user selected:

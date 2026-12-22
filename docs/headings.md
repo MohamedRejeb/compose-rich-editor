@@ -18,8 +18,7 @@ richTextState.setHeadingStyle(HeadingStyle.Normal)
 ```
 
 `setHeadingStyle` applies to **every paragraph that intersects the current
-selection**. Wrap the call in `recordHistory` automatically so undo/redo
-restores heading changes alongside other formatting.
+selection**. The change is one undo step, like other formatting.
 
 ### Reading the current level
 
@@ -114,13 +113,8 @@ the heading paragraph.
 // From an integer (e.g. a toolbar picker)
 val style = HeadingStyle.fromLevel(3)  // H3
 
-// From an HTML tag name
-val fromHtml = HeadingStyle.fromHtmlTag("h2")  // H2
-val unknown  = HeadingStyle.fromHtmlTag("div") // Normal
-
-// Access the serialization constants directly
-HeadingStyle.H3.markdownPrefix   // "### "
-HeadingStyle.H3.htmlTag          // "h3"
+// Any number outside 1..6 is Normal
+val normal = HeadingStyle.fromLevel(0) // Normal
 ```
 
 ## Typing shortcut
@@ -183,7 +177,7 @@ Earlier revisions of the library modeled headings as a bundle of
 must be an H1"). That approach breaks the moment a user applies partial
 formatting - italicizing one word in an H1 shouldn't demote it.
 
-Storing the level directly on `RichParagraph.headingStyle` means:
+Storing the level on the paragraph means:
 
 - **Toolbar highlighting stays accurate** regardless of partial inline styling.
 - **Round-trips are lossless** - `setHtml → toHtml` and `setMarkdown →

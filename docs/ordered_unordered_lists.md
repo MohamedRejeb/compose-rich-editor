@@ -213,9 +213,6 @@ With `InheritFromText` (the default), markers match the paragraph's typography s
 
 Use `AlwaysDefault` when you want bullets that look identical no matter how the line is formatted (for example, editors that style markers entirely through a separate theme).
 
-## Common Operations
-
-
 ### Styling the markers directly
 
 To style the bullets and numbers on their own, set `listMarkerStyle`. It is applied on top of the marker style behavior above, so anything it leaves unset still follows that behavior:
@@ -229,6 +226,8 @@ richTextState.config.listMarkerStyle = SpanStyle(color = Color.Gray, fontWeight 
 ```
 
 It is an appearance setting of the editor, like the link and code span colors: it applies to every list in the editor and is not saved in the document, so `toHtml()` and `toMarkdown()` do not include it. Reset it with `SpanStyle()`.
+
+## Common Operations
 
 ### Default Values
 By default, the Rich Text Editor uses these configurations:
@@ -291,9 +290,9 @@ When working with lists:
 #### Ordered List Example
 ```
 1. First level item
-   a. Second level item
-      i. Third level item
-   b. Another second level
+   i. Second level item
+      a. Third level item
+   ii. Another second level
 2. Back to first level
 ```
 

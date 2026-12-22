@@ -52,8 +52,11 @@ The following HTML tags are supported:
 ### Text Formatting
 - `<b>`, `<strong>` - Bold text
 - `<i>`, `<em>` - Italic text
-- `<u>` - Underlined text
-- `<s>`, `<del>` - Strikethrough text
+- `<u>`, `<ins>` - Underlined text
+- `<s>`, `<strike>`, `<del>` - Strikethrough text
+- `<sub>`, `<sup>` - Subscript and superscript
+- `<mark>` - Highlighted text
+- `<small>` - Smaller text
 - `<code>` - Code spans
 
 ### Structure

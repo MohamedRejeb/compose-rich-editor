@@ -51,9 +51,9 @@ Rules:
 - The token's `label` must start with the trigger character. Otherwise the insert throws.
 - `triggerId` in the token must be the `id` of the trigger. Neither that id nor the token's id may contain `:`.
 - Put `TriggerSuggestions` in the same `Box` as the editor, with one `TriggerSuggestions` for each trigger.
-- `suggestions` is a plain function that returns a list, so it cannot suspend. For a server search, observe `state.activeTriggerQuery?.query`, load the results into Compose state, and return them. The popup asks for suggestions once per query, so results that arrive later are not shown unless you wrap the call: `key(results) { TriggerSuggestions(suggestions = { results }, ...) }`.
+- `suggestions` is a plain function that returns a list, so it cannot suspend. For a server search, observe `state.activeTriggerQuery?.query`, load the results into Compose state, and return that state. It can run several times per query, so do not start the search in it. Before 1.4 the popup asks for suggestions once per query, so results that arrive later are not shown unless you wrap the call: `key(results) { TriggerSuggestions(suggestions = { results }, ...) }`.
 - `TriggerSuggestions` is Material 3. For another design, draw your own popup from `state.activeTriggerQuery` and commit with `state.insertToken(triggerId, id, label)`. That call throws when no query for the trigger is active.
-- Two triggers on one state cannot share a character.
+- Two triggers on one state cannot share a character. Registering a trigger with an `id` that is already used replaces the old one. Do that when the theme changes, then call `state.invalidateStyles()` to redraw the tokens.
 
 ## Show tokens and handle clicks
 
@@ -96,5 +96,7 @@ Register the trigger before loading, on viewers too, because the trigger holds t
 
 - HTML: `<span data-trigger="mention" data-id="u1">@Amy</span>`
 - Markdown: `[@Amy](trigger:mention:u1)`
+
+A mention picked in the editor also stores the color that the trigger had, as `style="color: ..."`. The trigger's own style wins when it is drawn. Do not compare the HTML with a fixed string.
 
 To find who was mentioned, read the `RichTextSpanMark.Token` marks in `state.toRichTextDocument().blocks`. Do not search the text for `@`.

@@ -378,9 +378,11 @@ public class RichTextConfig internal constructor(
      * Content entering the editor through [RichTextState.setHtml], [RichTextState.setMarkdown],
      * [RichTextState.setRichTextDocument], the HTML and Markdown inserts, or a clipboard paste
      * keeps only these features: a disallowed mark is removed and its text kept, a disallowed
-     * list item or heading becomes a plain paragraph, and a disallowed image is removed. An
-     * empty set makes every paste a plain text paste. Changing the set affects content that
-     * enters afterwards; existing content is not re-filtered.
+     * list item or heading becomes a plain paragraph, and a disallowed image is removed. A
+     * disallowed table or formula becomes paragraphs with its text, a task becomes a plain list
+     * item, a quoted block leaves its quote, and a divider is removed. An empty set makes every
+     * paste a plain text paste. Changing the set affects content that enters afterwards;
+     * existing content is not re-filtered.
      */
     @ExperimentalRichTextApi
     public var features: Set<RichTextFeature> = RichTextFeature.All

@@ -259,6 +259,7 @@ internal object RichTextDocumentEncoder {
         is RichTextSpanMark.Token -> 14
         is RichTextSpanMark.Unknown -> 15
         is RichTextSpanMark.Custom -> 16
+        is RichTextSpanMark.Math -> 17
     }
 
     private fun Color.toArgbLong(): Long = toArgb().toLong() and 0xFFFFFFFFL

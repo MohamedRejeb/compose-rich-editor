@@ -66,7 +66,7 @@ public class RichSpanStyleRegistry {
         public val BuiltInKinds: Set<String> = setOf(
             "bold", "italic", "underline", "strike", "code", "link", "color", "highlight",
             "font-size", "font-weight", "letter-spacing", "baseline-shift", "shadow",
-            "image", "token",
+            "image", "token", "math",
         )
     }
 }

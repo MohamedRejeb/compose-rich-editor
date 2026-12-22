@@ -55,11 +55,16 @@ if (RichTextFeature.Link in state.config.features) {
 | `CustomSpanStyle` | Every app-defined `RichSpanStyle` |
 | `OrderedList` | Ordered list items |
 | `UnorderedList` | Unordered list items |
+| `TaskList` | The checked state of a list item |
 | `Heading` | Heading levels 1 to 6 |
 | `CodeBlock` | Multi-line code blocks |
+| `Quote` | Quotes and alerts |
+| `Divider` | Horizontal dividers |
+| `Table` | Tables |
+| `Math` | Formulas, inside text and on a line of their own |
 | `ParagraphStyle` | Paragraph alignment, direction, first-line indent and line height |
 
-Each feature corresponds to one `RichTextSpanMark` or one block attribute of the [document model](rich_text_document.md). `RichTextFeature.All` is computed from the enum, so a library version that adds a feature keeps it allowed for editors on the default and excluded for editors with an explicit set.
+Each feature corresponds to one `RichTextSpanMark` or one block attribute of the [document model](rich_text_document.md). `RichTextFeature.All` is computed from the enum, so a library version that adds a feature, which can be any minor release, keeps it allowed for editors on the default and excluded for editors with an explicit set.
 
 ## What the set applies to
 
@@ -67,6 +72,9 @@ Each feature corresponds to one `RichTextSpanMark` or one block attribute of the
 
 - A disallowed span mark is removed and its text kept. A link becomes its text, a code span becomes plain text, a token keeps its label.
 - A disallowed list item or heading becomes a plain paragraph with the same text.
+- A disallowed task becomes a plain list item, and a disallowed quote leaves its blocks in place without the quote.
+- A disallowed table becomes one paragraph per row, and a disallowed formula its LaTeX source.
+- A disallowed divider is removed. Two numbered lists that only a divider kept apart become one list, so the numbers of the second one go on.
 - A disallowed paragraph style (alignment, direction, indent, line height) is reset.
 - A disallowed image is removed together with its placeholder character. A paragraph that held only an image is dropped, and a paste that held only images inserts nothing.
 

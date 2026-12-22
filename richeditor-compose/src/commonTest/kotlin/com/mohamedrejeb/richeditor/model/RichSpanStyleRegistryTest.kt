@@ -96,6 +96,7 @@ class RichSpanStyleRegistryTest {
     fun `built-in kinds are listed read-only`() {
         assertTrue("bold" in RichSpanStyleRegistry.BuiltInKinds)
         assertTrue("token" in RichSpanStyleRegistry.BuiltInKinds)
+        assertTrue("math" in RichSpanStyleRegistry.BuiltInKinds)
     }
 
     @Test

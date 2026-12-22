@@ -20,11 +20,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.node.Ref
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -49,6 +53,7 @@ import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.trigger.Trigger
 import com.mohamedrejeb.richeditor.platform.currentPlatform
+import kotlinx.coroutines.flow.first
 
 /**
  * Material 3 suggestions popup that renders while a matching [Trigger] is active.
@@ -68,7 +73,9 @@ import com.mohamedrejeb.richeditor.platform.currentPlatform
  *
  * @param state The editor's rich text state.
  * @param triggerId Id of the trigger this popup serves (e.g. `"mention"`).
- * @param suggestions Pure function mapping the current query text to a list of candidates.
+ * @param suggestions Maps the current query text to a list of candidates. When it reads snapshot
+ * state, such as results loaded from a server, the popup follows that state. It can run several
+ * times for one query, so it must have no side effects: start the loading outside it.
  * @param onSelect Invoked when a row is committed; must return a [RichSpanStyle.Token]
  * whose [RichSpanStyle.Token.triggerId] equals [triggerId] and whose
  * [RichSpanStyle.Token.label] starts with the trigger's char.
@@ -112,12 +119,24 @@ public fun <T> TriggerSuggestions(
     val caretRect = query.caretRect ?: return
     if (caretRect.bottom <= 0f) return
 
-    val items = remember(query.query) { suggestions(query.query) }
+    // Derived, so that results which arrive later in a state the lambda reads are shown.
+    // Read here once, as a copy: the key handler below has to commit from the list on screen.
+    val items = remember(query.query, suggestions) { derivedStateOf { suggestions(query.query).toList() } }.value
     if (items.isEmpty()) return
 
     // `highlighted` state is read inside the key handler - we pass the delegate reference
     // via a separate ref so the handler always sees the latest value, never a stale closure.
-    val highlightedState = remember(query.query) { mutableStateOf(0) }
+    // New results for the same query keep the highlight on its item. A list of the same length
+    // without that item is taken for an update of its rows, any other goes back to the first row.
+    val lastShown = remember(query.query) { Ref<Pair<List<T>, State<Int>>>() }
+    val highlightedState = remember(query.query, items) {
+        val index = lastShown.value?.let { (shown, highlighted) ->
+            items.indexOf(shown[highlighted.value]).takeIf { it >= 0 }
+                ?: highlighted.value.takeIf { shown.size == items.size }
+        }
+        mutableStateOf(index ?: 0)
+            .also { lastShown.value = items to it }
+    }
     val safeHighlighted = highlightedState.value.coerceIn(0, items.lastIndex)
 
     val density = LocalDensity.current
@@ -184,7 +203,7 @@ public fun <T> TriggerSuggestions(
     // Install key handler while popup is visible. Consumes ↑/↓/Enter/Esc before they
     // reach the text field. The lambda reads `highlightedState.value` afresh each call,
     // so Enter always commits the CURRENTLY-highlighted row, not the one at install time.
-    DisposableEffect(state, triggerId, items) {
+    DisposableEffect(state, triggerId, items, highlightedState) {
         state.triggerKeyHandler = { event: KeyEvent ->
             if (event.type != KeyEventType.KeyDown) {
                 false
@@ -223,8 +242,11 @@ public fun <T> TriggerSuggestions(
     }
 
     // Keep the highlighted row visible. Scrolls only when the row is outside the
-    // current viewport; otherwise leaves the offset alone so the list stays stable.
+    // current viewport; otherwise leaves the offset alone so the list stays stable. Results that
+    // arrive without moving the highlight don't pull back a list the user scrolled.
     LaunchedEffect(safeHighlighted) {
+        // The rows of new results have no position until they are placed.
+        snapshotFlow { rowHeights.getOrNull(safeHighlighted) != 0 }.first { it }
         val rowY = rowYs.getOrNull(safeHighlighted) ?: return@LaunchedEffect
         val rowH = rowHeights.getOrNull(safeHighlighted) ?: return@LaunchedEffect
         val viewportH = scrollState.viewportSize.takeIf { it > 0 } ?: return@LaunchedEffect

@@ -54,6 +54,8 @@ public class RichTextHistory internal constructor(
             require(value >= 0) { "limit must be >= 0" }
             field = value
             trimUndoStackToLimit()
+            // Edits are not recorded at 0, so nothing would drop a redo they made stale.
+            if (value == 0) redoStack.clear()
             refreshDerivedState()
         }
 
@@ -117,6 +119,8 @@ public class RichTextHistory internal constructor(
                 groupingDepth--
             }
         }
+        // Nothing is recorded at 0, so there is no step to group.
+        if (limit == 0) return block()
         coalescer.reset()
         groupingDepth = 1
         groupingBefore = host.captureState(clock())

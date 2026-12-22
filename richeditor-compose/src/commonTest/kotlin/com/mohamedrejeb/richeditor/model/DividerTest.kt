@@ -161,6 +161,102 @@ class DividerTest {
     }
 
     @Test
+    fun `delete behind a divider keeps the format of the line below`() {
+        listOf("<h2>b</h2>", "<ul><li>b</li></ul>", "<p style=\"text-align: center;\">b</p>").forEach { below ->
+            val behind = html("<p>a</p><hr>$below", caret = 5)
+            behind.delete(TextRange(5, 6))
+            assertEquals("<p>a</p>$below", behind.toHtml())
+            assertEquals(TextRange(2), behind.selection)
+            assertConsistent(behind)
+
+            val first = html("<hr>$below", caret = 3)
+            first.delete(TextRange(3, 4))
+            assertEquals(below, first.toHtml())
+        }
+        val heading = html("<h2>a</h2><hr><h3>b</h3>", caret = 6)
+        heading.backspace()
+        assertEquals("<h2>a</h2><h3>b</h3>", heading.toHtml())
+
+        val lists = html("<ol><li>a</li></ol><hr><ol><li>b</li></ol>", caret = 4)
+        lists.delete(TextRange(4, 5))
+        assertEquals("1. a 2. b", lists.text())
+        assertConsistent(lists)
+    }
+
+    @Test
+    fun `a divider takes nothing from the paragraph it goes before`() {
+        val heading = html("<p>x</p><h2>ab</h2>", caret = 2)
+        heading.insertDivider()
+        assertEquals("<p>x</p><hr><h2>ab</h2>", heading.toHtml())
+        assertFalse("#  " in heading.toMarkdown() || "## \\-" in heading.toMarkdown(), heading.toMarkdown())
+        heading.selection = TextRange(5)
+        heading.addTextAfterSelection("c")
+        assertEquals("<p>x</p><hr><p>c</p><h2>ab</h2>", heading.toHtml())
+
+        val lineBreak = html("<p>a<br>b<br>c</p>", caret = 2)
+        lineBreak.insertDivider()
+        assertEquals("<p>a</p><hr><p>b<br>c</p>", lineBreak.toHtml())
+        assertConsistent(lineBreak)
+
+        assertEquals("<hr><p>b</p>", html("<h2><hr>b</h2>").toHtml())
+        assertEquals("<p>a</p><hr><p>b</p>", html("<p>a<br><hr>b</p>").toHtml())
+    }
+
+    @Test
+    fun `a divider that a list item is merged into has no marker`() {
+        val state = html("<ul><li>ab</li></ul><hr><p>c</p>")
+        state.delete(TextRange(2, 5))
+        assertEquals("<hr><p>c</p>", state.toHtml())
+        assertEquals("--- c", state.text())
+        assertTrue(state.selection.max <= 3, "${state.selection}")
+        assertConsistent(state)
+    }
+
+    @Test
+    fun `an editor with one paragraph has no dividers and keeps its text`() {
+        val state = RichTextState()
+        state.singleParagraphMode = true
+        state.setText("abc")
+        state.insertDivider()
+        state.insertHtml("<hr>", 3)
+        assertEquals("<p>abc</p>", state.toHtml())
+        state.setHtml("<hr>")
+        state.addTextAfterSelection("abc")
+        assertEquals("<p>abc</p>", state.toHtml())
+
+        // Set after the content was loaded.
+        val late = html("<hr>")
+        late.singleParagraphMode = true
+        late.addTextAfterSelection("abc")
+        assertTrue("abc" in late.toHtml())
+        assertTrue("abc" in late.toRichTextDocument().blocks.joinToString { it.text })
+    }
+
+    @Test
+    fun `a link added beside a divider gets its own line`() {
+        val behind = html("<p>a</p><hr><p>b</p>", caret = 5)
+        behind.addLink("x", "https://x.com")
+        assertEquals("<p>a</p><hr><p><a href=\"https://x.com\">x</a></p><p>b</p>", behind.toHtml().replace(" target=\"_blank\"", ""))
+        assertEquals(TextRange(7), behind.selection)
+        assertConsistent(behind)
+
+        val before = html("<p>a</p><hr><p>b</p>", caret = 2)
+        before.addLink("x", "https://x.com")
+        assertEquals("<p>a</p><p><a href=\"https://x.com\">x</a></p><hr><p>b</p>", before.toHtml().replace(" target=\"_blank\"", ""))
+        assertConsistent(before)
+    }
+
+    @Test
+    fun `a divider can be inserted behind a link below code`() {
+        val state = html("<pre><code>x</code></pre><p><a href=\"https://a.b\">link</a></p>")
+        state.insertDivider()
+        assertTrue("<hr>" in state.toHtml())
+        state.selection = TextRange(state.text().indexOf("---") + 3)
+        state.insertDivider()
+        assertEquals(2, Regex("<hr>").findAll(state.toHtml()).count())
+    }
+
+    @Test
     fun `items below a divider keep their numbers`() {
         val state = html("<ol><li>ab</li></ol><hr><ol><li>c</li><li>d</li></ol>")
         assertEquals("1. ab --- 1. c 2. d", state.text())

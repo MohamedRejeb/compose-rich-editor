@@ -1,6 +1,7 @@
 package com.mohamedrejeb.richeditor.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -17,10 +18,13 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextState
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class, ExperimentalRichTextApi::class)
 class DividerEditorTest {
@@ -81,6 +85,36 @@ class DividerEditorTest {
         val pixels = onNodeWithTag(EditorTag).captureToImage().toPixelMap()
         val rows = layout.getLineTop(1).toInt() until layout.getLineBottom(1).toInt()
         for (x in listOf(1, 150, 298)) assertEquals(1, rows.count { pixels[x, it] != Color.White }, "at $x")
+    }
+
+    @Test
+    fun `a URL pasted behind a divider becomes a link`() = editorTest("<p>a</p><hr><p>b</p>") { state ->
+        state.config.autoLinkEnabled = true
+        state.selection = TextRange(5)
+        waitForIdle()
+        onNodeWithTag(EditorTag).performTextInput("https://a.b")
+        waitForIdle()
+        assertTrue("<hr><p><a href=\"https://a.b\"" in state.toHtml(), state.toHtml())
+    }
+
+    @Test
+    fun `a line stays inside the padding of the editor`() = runDesktopComposeUiTest(width = 300, height = 200) {
+        val state = RichTextState().setHtml("<p>a</p><hr>".repeat(40))
+        state.config.dividerColor = Color.Red
+        setContent {
+            BasicRichTextEditor(
+                state = state,
+                contentPadding = PaddingValues(start = 20.dp, top = 30.dp, end = 40.dp, bottom = 30.dp),
+                modifier = Modifier.background(Color.White).fillMaxSize().testTag(EditorTag),
+            )
+        }
+        for (scroll in listOf(0, state.scrollState.maxValue / 2, state.scrollState.maxValue)) {
+            runOnIdle { runBlocking { state.scrollState.scrollTo(scroll) } }
+            val pixels = onNodeWithTag(EditorTag).captureToImage().toPixelMap()
+            val red = (0 until 200).flatMap { y -> (0 until 300).filter { x -> pixels[x, y] == Color.Red }.map { x -> x to y } }
+            assertEquals(20 to 259, red.minOf { it.first } to red.maxOf { it.first })
+            assertTrue(red.all { it.second in 30 until 170 })
+        }
     }
 
     private fun DesktopComposeUiTest.press(key: Key) {

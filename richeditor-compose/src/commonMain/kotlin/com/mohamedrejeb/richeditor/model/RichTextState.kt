@@ -32,10 +32,11 @@ import com.mohamedrejeb.richeditor.paragraph.next
 import com.mohamedrejeb.richeditor.paragraph.isQuoteEdge
 import com.mohamedrejeb.richeditor.paragraph.quoteSpanStyle
 import com.mohamedrejeb.richeditor.paragraph.joinQuote
-import com.mohamedrejeb.richeditor.paragraph.DividerText
 import com.mohamedrejeb.richeditor.paragraph.dividerParagraph
 import com.mohamedrejeb.richeditor.paragraph.isDivider
 import com.mohamedrejeb.richeditor.paragraph.movedBy
+import com.mohamedrejeb.richeditor.paragraph.next
+import com.mohamedrejeb.richeditor.paragraph.removeDividers
 import com.mohamedrejeb.richeditor.paragraph.separateDividers
 import com.mohamedrejeb.richeditor.paragraph.startsQuote
 import com.mohamedrejeb.richeditor.paragraph.quoteIndent
@@ -2255,14 +2256,15 @@ public class RichTextState internal constructor(
      * Adds a divider, a line across the text, after the selection. It splits the paragraph there, and
      * the caret goes to the line below. The divider stays in the quote of that paragraph.
      *
-     * Does nothing in a code block, without [RichTextFeature.Divider], or when the editor holds one
-     * paragraph only.
+     * Does nothing in a code block, without [RichTextFeature.Divider], or in an editor with
+     * `singleParagraph = true`.
      */
     @ExperimentalRichTextApi
     public fun insertDivider() {
         if (RichTextFeature.Divider !in config.features || singleParagraphMode) return
         val position = selection.max
-        val target = getRichParagraphByTextIndex(position - 1) ?: richParagraphList.firstOrNull()
+        val target = getRichSpanByTextIndex(position - 1, ignoreCustomFiltering = true)?.paragraph
+            ?: richParagraphList.firstOrNull()
         if (target?.type is CodeBlock) return
 
         val contentStart = target?.getFirstNonEmptyChild()?.textRange?.min ?: 0
@@ -3311,23 +3313,40 @@ public class RichTextState internal constructor(
     }
 
     /**
-     * Backspace on the line below a divider and Delete on the line above it remove the divider. The line break
-     * alone would put the line beside the divider, where it cannot be.
+     * Backspace on the line below a divider, and Delete on the line above it or right behind it, remove the
+     * divider. The line break alone would put that line beside the divider, where it cannot be.
      */
-    private fun TextRange.withDividerBeside(): TextRange {
+    private fun removeDividerBeside(range: TextRange): Boolean {
         val caret = textFieldValue.selection
-        if (isRemovedByCode || length != 1 || !caret.collapsed) return this
-        if (styledRichSpanList.none { it.richSpanStyle is DividerSpanStyle }) return this
+        if (isRemovedByCode || singleParagraphMode || range.length != 1 || !caret.collapsed) return false
+        if (styledRichSpanList.none { it.richSpanStyle is DividerSpanStyle }) return false
         val ranges = annotatedString.paragraphStyles
-        if (ranges.size != richParagraphList.size) return this
-        val below = ranges.binarySearch { it.start.compareTo(max) }
-        if (below <= 0) return this
-        return when {
-            caret.min == max && richParagraphList[below - 1].isDivider -> TextRange(ranges[below - 1].start, max)
-            caret.min == min && richParagraphList[below].isDivider && !richParagraphList[below - 1].isEmpty() ->
-                TextRange(min, max + DividerText.length)
-            else -> this
+        if (ranges.size != richParagraphList.size) return false
+        val belowIndex = ranges.binarySearch { it.start.compareTo(range.max) }
+        if (belowIndex <= 0) return false
+        val above = richParagraphList[belowIndex - 1]
+        val below = richParagraphList[belowIndex]
+        val index = when {
+            caret.min == range.max && above.isDivider -> belowIndex - 1
+            // Delete removes an empty line and leaves the divider beside it.
+            caret.min == range.min && above.isDivider && !below.isEmpty() -> belowIndex - 1
+            caret.min == range.min && below.isDivider && !above.isEmpty() -> belowIndex
+            else -> return false
         }
+
+        val quote = richParagraphList[index].quote
+        richParagraphList.removeAt(index)
+        // The first line of a quote says where the quote starts.
+        richParagraphList.getOrNull(index)?.let { next ->
+            if (quote?.isQuoteStart == true && next.quote == quote.next()) next.quote = quote
+        }
+        tempTextFieldValue = textFieldValue.copy(
+            text = computeTextFromTree(),
+            selection = TextRange(if (index == belowIndex) range.min else ranges[index].start),
+        )
+        checkOrderedListsNumbers(startParagraphIndex = index - 1, endParagraphIndex = index)
+        updateTextFieldValue()
+        return true
     }
 
     /**
@@ -3346,8 +3365,9 @@ public class RichTextState internal constructor(
         // that inserts something disarms it, before the removal half can read it.
         if (newText.isNotEmpty()) justInsertedListParagraph = false
         if (newText.isEmpty() && leaveQuoteOnBackspace(normalizedRange.min, normalizedRange.max)) return
+        if (newText.isEmpty() && removeDividerBeside(normalizedRange)) return
         if (!normalizedRange.collapsed) {
-            deleteRange(if (newText.isEmpty()) normalizedRange.withDividerBeside() else normalizedRange)
+            deleteRange(normalizedRange)
         }
         if (newText.isNotEmpty()) {
             // The removal may have rewritten the text around it (a list prefix dropped, a
@@ -3460,11 +3480,11 @@ public class RichTextState internal constructor(
             checkForParagraphs()
 
             if (styledRichSpanList.any { it.richSpanStyle is DividerSpanStyle }) {
-                val separators = richParagraphList.separateDividers()
-                if (separators.isNotEmpty()) {
+                val edits = richParagraphList.separateDividers()
+                if (edits.isNotEmpty()) {
                     tempTextFieldValue = tempTextFieldValue.copy(
                         text = computeTextFromTree(),
-                        selection = tempTextFieldValue.selection.movedBy(separators),
+                        selection = tempTextFieldValue.selection.movedBy(edits),
                     )
                     // The items below a divider counted on while it was part of the item above.
                     checkOrderedListsNumbers(startParagraphIndex = -1, endParagraphIndex = richParagraphList.lastIndex)
@@ -5412,6 +5432,16 @@ public class RichTextState internal constructor(
 
         val activeRichSpan = getRichSpanByTextIndex(previousIndex)
 
+        // A divider takes nothing in, so the spans go beside it. They get a line of their own later.
+        val divider = (activeRichSpan ?: getRichSpanByTextIndex(previousIndex, ignoreCustomFiltering = true))
+            ?.takeIf { it.richSpanStyle is DividerSpanStyle }
+        if (divider != null) {
+            val siblings = divider.paragraph.children
+            richSpan.forEach { it.paragraph = divider.paragraph }
+            siblings.addAll(siblings.indexOf(divider) + if (index > divider.textRange.min) 1 else 0, richSpan.toList())
+            return
+        }
+
         // If there is no active rich span, add the rich span to the last paragraph
         if (activeRichSpan == null) {
             val lastParagraph = richParagraphList.last()
@@ -5915,7 +5945,8 @@ public class RichTextState internal constructor(
             currentOrderedListStyleType = (richParagraph?.type as? OrderedList)?.styleTypeOverride
             currentUnorderedListStyleType = (richParagraph?.type as? UnorderedList)?.styleTypeOverride
         } else {
-            val richParagraphList = getTextParagraphs(selection)
+            val selectedParagraphs = getRichParagraphListByTextRange(selection)
+            val richParagraphList = selectedParagraphs.withoutDividers()
 
             currentRichParagraphType = richParagraphList
                 .getCommonType()
@@ -5929,7 +5960,7 @@ public class RichTextState internal constructor(
             isTaskList = richParagraphList.all { it.type.isTask }
             isTaskListItemChecked = richParagraphList.all { (it.type as? ConfigurableListLevel)?.checked == true }
             isList = richParagraphList.all { it.type is ConfigurableListLevel }
-            isQuote = getRichParagraphListByTextRange(selection).all { it.quote != null }
+            isQuote = selectedParagraphs.all { it.quote != null }
             canIncreaseListLevel = canIncreaseListLevel(richParagraphList)
             canDecreaseListLevel = canDecreaseListLevel(richParagraphList)
             currentOrderedListStyleType =
@@ -6577,10 +6608,11 @@ public class RichTextState internal constructor(
     }
 
     /** The paragraphs in [textRange] that can be an item or a heading, or the dividers when it has only those. */
-    private fun getTextParagraphs(textRange: TextRange): List<RichParagraph> {
-        val paragraphs = getRichParagraphListByTextRange(textRange)
-        return paragraphs.filterNot { it.isDivider }.ifEmpty { paragraphs }
-    }
+    private fun getTextParagraphs(textRange: TextRange): List<RichParagraph> =
+        getRichParagraphListByTextRange(textRange).withoutDividers()
+
+    private fun List<RichParagraph>.withoutDividers(): List<RichParagraph> =
+        filterNot { it.isDivider }.ifEmpty { this }
 
     /**
      * Internal helper for testing
@@ -7004,7 +7036,7 @@ public class RichTextState internal constructor(
     ) {
         if (richParagraphList.isEmpty())
             richParagraphList.add(RichParagraph())
-        if (!singleParagraphMode) richParagraphList.separateDividers()
+        if (singleParagraphMode) richParagraphList.removeDividers() else richParagraphList.separateDividers()
 
         val beforeTextLength = annotatedString.text.length
         // Read before the rebuild below replaces `annotatedString`: after it, the computed

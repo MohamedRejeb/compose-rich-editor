@@ -9,7 +9,7 @@ import com.mohamedrejeb.richeditor.paragraph.QuoteGroup
 import com.mohamedrejeb.richeditor.paragraph.MaxWrittenQuoteDepth
 import com.mohamedrejeb.richeditor.paragraph.DividerText
 import com.mohamedrejeb.richeditor.paragraph.dividerParagraph
-import com.mohamedrejeb.richeditor.paragraph.isDivider
+import com.mohamedrejeb.richeditor.paragraph.isOnlyDivider
 import com.mohamedrejeb.richeditor.paragraph.isQuoteEdge
 import com.mohamedrejeb.richeditor.ui.QuoteStyle
 import com.mohamedrejeb.richeditor.document.RichTextAlert
@@ -702,7 +702,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 openQuotes = quotes
             }
 
-            if (richParagraph.isDivider) {
+            if (richParagraph.isOnlyDivider) {
                 closeListsDownTo(0)
                 hostItemLevel = 0
                 builder.append("<$DividerTagName>")

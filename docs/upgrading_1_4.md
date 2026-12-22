@@ -126,12 +126,15 @@ state.config.features = RichTextFeature.All - RichTextFeature.Quote
 
 ## Dividers in the editor
 
-- An `<hr>` in HTML, and a divider in JSON or a `RichTextDocument`, now loads as a line and is exported as one. In
+- An `<hr>` in HTML, also in HTML inside Markdown, and a divider in JSON or a `RichTextDocument`, now loads as a line and is exported as one. In
   1.3 an `<hr>` loaded as an empty line. See [Dividers](dividers.md).
-- The text of a divider is `---`: `annotatedString.text`, `toText()` and `toMarkdown()` have it.
+- The text of a divider is `---`: `annotatedString.text`, `toText()` and `toMarkdown()` have it. Markdown with an `<hr>` that
+  is loaded and saved has the text `---` in its place, where 1.3 had an empty line.
 - JSON with a divider has version 3, which 1.3 rejects. When apps on 1.3 read the same JSON, remove dividers from the
   features until all of them are on 1.4.
-- An editor without dividers removes them from the features:
+- An editor without dividers removes them from the features. Then an `<hr>` is removed, also the empty line that 1.3
+  had for it, and numbered lists above and below it become one list. This is also so for an app that already sets its
+  own `config.features`:
 
 ```kotlin
 state.config.features = RichTextFeature.All - RichTextFeature.Divider

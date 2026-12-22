@@ -464,7 +464,7 @@ internal data object DividerSpanStyle : RichSpanStyle {
         if (textRange.start >= layoutResult.getLineEnd(layoutResult.lineCount - 1)) return
         val line = layoutResult.getLineForOffset(textRange.start)
         val y = topPadding + (layoutResult.getLineTop(line) + layoutResult.getLineBottom(line)) / 2
-        // From the indent of the paragraph to the other side. The caller clips the padding there.
+        // From the indent of the paragraph to the other side. drawRichSpanStyle clips the padding there.
         val start = startPadding + layoutResult.getHorizontalPosition(textRange.start, usePrimaryDirection = true)
         val isRtl = layoutResult.getParagraphDirection(textRange.start) == ResolvedTextDirection.Rtl
         drawLine(

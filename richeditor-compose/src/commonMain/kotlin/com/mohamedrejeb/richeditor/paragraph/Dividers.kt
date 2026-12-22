@@ -6,7 +6,9 @@ import androidx.compose.ui.util.fastForEach
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextQuote
 import com.mohamedrejeb.richeditor.model.DividerSpanStyle
+import com.mohamedrejeb.richeditor.model.HeadingStyle
 import com.mohamedrejeb.richeditor.model.RichSpan
+import com.mohamedrejeb.richeditor.paragraph.type.DefaultParagraph
 
 /** The text of a divider. It is not drawn, and is what plain text and a screen reader have of the line. */
 internal const val DividerText = "---"
@@ -19,11 +21,14 @@ internal fun dividerParagraph(quote: RichTextQuote? = null): RichParagraph {
     return paragraph
 }
 
-internal val RichParagraph.isDivider: Boolean get() = children.fastAny { it.hasDivider() }
+/** Whether a divider is in this paragraph. It can have text beside it only until [separateDividers] ran. */
+internal val RichParagraph.isDivider: Boolean get() = children.fastAny { it.isDivider }
 
-@OptIn(ExperimentalRichTextApi::class)
-private fun RichSpan.hasDivider(): Boolean =
-    (richSpanStyle is DividerSpanStyle && text.isNotEmpty()) || children.fastAny { it.hasDivider() }
+/** Whether this paragraph is a divider and has no text that an export would lose. */
+internal val RichParagraph.isOnlyDivider: Boolean
+    get() = isDivider && children.all { it.isDivider || it.isEmpty() }
+
+private val RichSpan.isDivider: Boolean get() = richSpanStyle is DividerSpanStyle && text.isNotEmpty()
 
 private fun RichSpan.textLength(): Int {
     var length = text.length
@@ -31,21 +36,27 @@ private fun RichSpan.textLength(): Int {
     return length
 }
 
-/**
- * Gives each divider a paragraph of its own again. An edit puts text next to one when the user types beside
- * it, pastes there, or removes the line break between it and a line of text.
- *
- * @return the offsets, in the text before this call, that now have a separator behind them.
- */
-internal fun MutableList<RichParagraph>.separateDividers(): List<Int> {
-    if (none { it.isDivider && it.children.size > 1 }) return emptyList()
+/** [length] characters more, or fewer when negative, behind [offset] of the text before [separateDividers]. */
+internal class SeparatorEdit(val offset: Int, val length: Int)
 
-    val separators = mutableListOf<Int>()
+/**
+ * Gives each divider a plain paragraph of its own again. An edit puts text next to one when the user types
+ * beside it, pastes there, or removes the line break between it and a line of text. A divider put in the
+ * place of a paragraph has that paragraph's heading.
+ */
+@OptIn(ExperimentalRichTextApi::class)
+internal fun MutableList<RichParagraph>.separateDividers(): List<SeparatorEdit> {
+    if (indices.none { needsSeparation(it) }) return emptyList()
+
+    val edits = mutableListOf<SeparatorEdit>()
     val separated = mutableListOf<RichParagraph>()
     var offset = 0
     fastForEach { paragraph ->
-        offset += paragraph.type.startRichSpan.text.length
+        val startLength = paragraph.type.startRichSpan.text.length
+        offset += startLength
         if (!paragraph.isDivider) {
+            // A line that a `<br>` put below another one is not below that one any more.
+            if (separated.lastOrNull()?.isDivider == true) paragraph.isFromLineBreak = false
             separated += paragraph
             paragraph.children.fastForEach { offset += it.textLength() }
         } else {
@@ -53,10 +64,11 @@ internal fun MutableList<RichParagraph>.separateDividers(): List<Int> {
             var isParagraphUsed = false
             var textRun: RichParagraph? = null
             var pieces = 0
-            fun add(piece: RichParagraph) {
+            fun add(piece: RichParagraph, startLength: Int) {
                 if (pieces++ > 0) {
-                    separators += offset
+                    edits += SeparatorEdit(offset, 1 + startLength)
                     piece.quote = paragraph.quote?.next()
+                    piece.isFromLineBreak = false
                 }
                 separated += piece
             }
@@ -64,14 +76,15 @@ internal fun MutableList<RichParagraph>.separateDividers(): List<Int> {
             paragraph.children.clear()
             children.fastForEach { child ->
                 val length = child.textLength()
-                if (child.hasDivider()) {
-                    add(dividerParagraph(paragraph.quote))
+                if (child.isDivider) {
+                    if (pieces == 0 && startLength > 0) edits += SeparatorEdit(offset, -startLength)
+                    add(dividerParagraph(paragraph.quote), startLength = 0)
                     textRun = null
                 } else if (length > 0) {
                     val run = textRun ?: run {
                         val new = if (isParagraphUsed) RichParagraph(paragraphStyle = paragraph.paragraphStyle) else paragraph
+                        add(new, startLength = if (isParagraphUsed) 0 else startLength)
                         isParagraphUsed = true
-                        add(new)
                         new
                     }
                     textRun = run
@@ -87,11 +100,28 @@ internal fun MutableList<RichParagraph>.separateDividers(): List<Int> {
     }
     clear()
     addAll(separated)
-    return separators
+    return edits
 }
 
-/** Where a selection is after [separateDividers] added a separator behind each of [separators]. */
-internal fun TextRange.movedBy(separators: List<Int>): TextRange {
-    fun moved(offset: Int) = offset + separators.count { it < offset }
+private fun List<RichParagraph>.needsSeparation(index: Int): Boolean {
+    val paragraph = this[index]
+    if (index > 0 && paragraph.isFromLineBreak && this[index - 1].isDivider) return true
+    val isPlain = paragraph.children.size == 1 &&
+        paragraph.type is DefaultParagraph &&
+        paragraph.headingStyle == HeadingStyle.Normal &&
+        paragraph.paragraphStyle == RichParagraph.DefaultParagraphStyle &&
+        !paragraph.isFromLineBreak
+    return !isPlain && paragraph.isDivider
+}
+
+/** Takes the dividers out, for an editor with one paragraph, which has no line for them. */
+internal fun List<RichParagraph>.removeDividers() {
+    fastForEach { paragraph -> paragraph.children.removeAll { it.isDivider } }
+}
+
+/** Where a selection is after [separateDividers] made [edits]. */
+internal fun TextRange.movedBy(edits: List<SeparatorEdit>): TextRange {
+    // Text behind a marker that goes away moves up to where the marker began.
+    fun moved(offset: Int) = offset + edits.sumOf { if (it.offset < offset || (it.length < 0 && it.offset == offset)) it.length else 0 }
     return TextRange(moved(start), moved(end))
 }

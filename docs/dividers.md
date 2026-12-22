@@ -15,11 +15,11 @@ richTextState.insertDivider()
 
 At the start of a paragraph the divider goes above it. In the middle it splits the paragraph, and the text below stays a list item or a heading. In a quote the divider is part of the quote. One undo takes the divider away again.
 
-`insertDivider` does nothing in a code block and in an editor with `singleParagraphMode`.
+`insertDivider` does nothing in a code block and in an editor with `singleParagraph = true`. Such an editor also removes dividers from content that is inserted into it.
 
 ## Keyboard and Typing
 
-- `Backspace` on the line below a divider removes the divider, and so does `Delete` at the end of the line above it. On an empty line above it, `Delete` removes that line.
+- `Backspace` on the line below a divider removes the divider, and so does `Delete` at the end of the line above it or right behind the divider. When the line next to it is empty, `Delete` removes that line.
 - `Backspace` right behind a divider leaves an empty line in its place.
 - A divider is always on a line of its own. Text typed or pasted beside one goes to a new line above or below it.
 - List, heading, paragraph and text styles do not change a divider. When it is inside the selection, they apply to the text around it.
@@ -54,7 +54,7 @@ richTextState.config.features = RichTextFeature.All - RichTextFeature.Divider
 
 ## Limitations
 
-- Markdown does not have dividers yet: `---` loads as an empty line, and export writes a divider as the text `---`.
+- Markdown does not have dividers yet: `---` loads as an empty line. An `<hr>` in it loads as a divider. Export writes every divider as the text `---`, which loads as that text and not as a line.
 - Typing `---` does not make a divider.
 - A divider inside a list item moves out of the list.
 

@@ -18,6 +18,7 @@ import com.mohamedrejeb.richeditor.paragraph.indent
 import com.mohamedrejeb.richeditor.paragraph.RenderedQuote
 import com.mohamedrejeb.richeditor.paragraph.between
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.model.DividerSpanStyle
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.TextLayoutSource
@@ -79,6 +80,20 @@ internal fun Modifier.drawRichSpanStyle(
                                     visible = scrolledBy - topPadding..scrolledBy + this@drawBehind.size.height,
                                 )
                             }
+                            val firstLine = textLayoutResult.getLineForVerticalPosition(scrolledBy - topPadding)
+                            val lastLine = textLayoutResult.getLineForVerticalPosition(scrolledBy + size.height)
+                            val visibleText = textLayoutResult.getLineStart(firstLine)..textLayoutResult.getLineEnd(lastLine)
+                            styledRichSpanList.fastForEach { (style, textRange) ->
+                                if (style is DividerSpanStyle && textRange.start in visibleText) with(style) {
+                                    drawCustomStyle(
+                                        layoutResult = textLayoutResult,
+                                        textRange = textRange,
+                                        config = richTextState.config,
+                                        topPadding = topPadding,
+                                        startPadding = leftPadding,
+                                    )
+                                }
+                            }
                             richTextState.renderedCodeBlocks.fastForEach { block ->
                                 val bounds = textLayoutResult.verticalBoundsOf(block) ?: return@fastForEach
                                 val gap = CodeBlockVerticalGap.toPx()
@@ -106,6 +121,8 @@ internal fun Modifier.drawRichSpanStyle(
 
             translate(top = -scrolledBy) {
                 styledRichSpanList.fastForEach { (style, textRange) ->
+                    // Drawn above, inside the text area.
+                    if (style is DividerSpanStyle) return@fastForEach
                     source.layoutResult?.let { textLayoutResult ->
                         with(style) {
                             if (textLayoutResult.isForModelText(richTextState.annotatedString.length)) {

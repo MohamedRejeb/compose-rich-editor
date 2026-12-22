@@ -17,10 +17,8 @@ Public API means everything an app can see or depend on:
 
 ## 1. Review a change
 
-1. Compare the `.api` files with the base branch. `apiCheck` only proves that they match the code. It
-   says nothing about whether the change is good or compatible. Use the desktop and klib files. The
-   `api/android` files were last updated for 1.1 and `apiCheck` does not check them (seen December 2026), so
-   an unchanged Android file proves nothing.
+1. Compare the `.api` files with the base branch. `checkKotlinAbi` only proves that they match the
+   code. It says nothing about whether the change is good or compatible.
 2. Read the diff for what the `.api` files cannot show: default values, behaviour, output formats,
    opt-in annotations, deprecation levels, targets and dependency versions.
 3. Find the highest level in the table that applies. One item is enough to raise the whole change.
@@ -209,7 +207,7 @@ A stable declaration keeps working for apps that are compiled again (source) and
   schema version goes up when an older reader would lose or misread content. A document that does not use the
   new element is still written with the old version number. HTML and Markdown exports load back to the same
   document.
-- **C5. The `.api` files are changed on purpose.** Run `./gradlew apiDump` and commit the result in the same pull
+- **C5. The `.api` files are changed on purpose.** Run `./gradlew updateKotlinAbi` and commit the result in the same pull
   request. Each line removed from an `.api` file is explained in the description.
 
 ### Deprecation

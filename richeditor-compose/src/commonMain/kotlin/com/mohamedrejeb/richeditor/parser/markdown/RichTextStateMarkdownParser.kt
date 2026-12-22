@@ -518,12 +518,12 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             // imply bold/font-size/etc., so suppress redundant ** formatting on heading-implied
             // attributes.
             val isHeading = richParagraph.headingStyle != HeadingStyle.Normal
+            val isBlank = richParagraph.isBlank()
             richParagraph.children.fastForEach { richSpan ->
-                builder.append(decodeRichSpanToMarkdown(richSpan, isHeading = isHeading))
+                builder.append(decodeRichSpanToMarkdown(richSpan, isHeading = isHeading, isParagraphBlank = isBlank))
             }
 
             // Append line break if needed
-            val isBlank = richParagraph.isBlank()
             val isLineBreak = useLineBreak && isBlank
 
             if (isLineBreak)
@@ -565,6 +565,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         richSpan: RichSpan,
         isHeading: Boolean = false,
         isParentUnderlined: Boolean = false,
+        isParagraphBlank: Boolean = false,
     ): String {
         val stringBuilder = StringBuilder()
 
@@ -602,7 +603,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
         val childrenMarkdown = buildString {
             richSpan.children.fastForEach { child ->
-                append(decodeRichSpanToMarkdown(child, isHeading, isParentUnderlined || isUnderlined))
+                append(decodeRichSpanToMarkdown(child, isHeading, isParentUnderlined || isUnderlined, isParagraphBlank))
             }
         }
 
@@ -621,7 +622,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         if (content.isEmpty()) return ""
         if (isBlank) {
             // A line that only holds underlined spaces is written as an empty line.
-            val isVisible = isUnderlined && !richSpan.paragraph.isBlank()
+            val isVisible = isUnderlined && !isParagraphBlank
             return if (isVisible) "<u>$content</u>" else content
         }
 
@@ -655,6 +656,9 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 before += "<u>$spaces</u>"
                 val rest = text.substring(spaces.length)
                 inner = if (rest.startsWith("</u>")) rest.removePrefix("</u>") else "<u>$rest"
+                // The parent can have spaces of its own behind the underlined ones.
+                before += inner.takeWhile { it.isWhitespace() }
+                inner = inner.trimStart()
             }
         }
         if (inner.endsWith("</u>")) {
@@ -664,6 +668,8 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 after = "<u>$spaces</u>$after"
                 val rest = text.substring(0, text.length - spaces.length)
                 inner = if (rest.endsWith("<u>")) rest.removeSuffix("<u>") else "$rest</u>"
+                after = inner.takeLastWhile { it.isWhitespace() } + after
+                inner = inner.trimEnd()
             }
         }
         return before + open + inner + close + after

@@ -123,6 +123,24 @@ class MarkdownUnderlinedSpacesTest {
     }
 
     @Test
+    fun `spaces of a bold parent next to underlined ones move out of the markers too`() {
+        assertEquals("a **b**\u00A0<u> </u>d", stateWithBoldParent("b\u00A0", " ").toMarkdown())
+        assertEquals(
+            "a<u> </u>\u00A0**b**",
+            RichTextState().apply { setHtml("<p>a<b><u> </u>&nbsp;b</b></p>") }.toMarkdown(),
+        )
+    }
+
+    @Test
+    fun `several underlined spaces between words are all kept`() {
+        val state = state("a" to SpanStyle(), "     " to underline, "b" to SpanStyle())
+        assertRoundTrip(state, markdown = "a<u>     </u>b", underlined = ".....")
+        assertEquals("a     b", RichTextState().apply { setMarkdown(state.toMarkdown()) }.annotatedString.text)
+        val edges = RichTextState().apply { setMarkdown("a<u>   b   </u>c") }
+        assertEquals("a   b   c", edges.annotatedString.text)
+    }
+
+    @Test
     fun `an underline inside an underline is written once`() {
         val state = RichTextState().apply { setHtml("<p><b><u>b<u>c </u></u></b>d</p>") }
 

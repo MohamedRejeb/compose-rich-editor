@@ -21,13 +21,19 @@ PUBLISHED = ("richeditor-compose/", "richeditor-compose-json/", "richeditor-comp
 # Files that decide what is built, published, checked or allowed.
 DECLARATION = re.compile(r"\b(?:fun|val|var|class|object|interface)\s+(?:<[^>]*>\s*)?(?:[\w<>?, ]+\.)?(\w{4,})")
 PROTECTED = re.compile(
-    r"^(\.github/|\.claude/|convention-plugins/|gradle/|gradlew|gradle\.properties$|LICENSE|mkdocs\.yml$"
-    r"|CODE_OF_CONDUCT|CLAUDE\.md$|API_GUIDELINES\.md$|DOCS_GUIDELINES\.md$|\.gitattributes$|\.gitmodules$)"
-    r"|(^|/)(karma\.config\.d/|[^/]*\.gradle(\.kts)?$|proguard-rules\.pro$)"
+    r"^(\.github/|convention-plugins/|gradle/|gradlew|gradle\.properties$|LICENSE|mkdocs\.yml$|CODE_OF_CONDUCT"
+    r"|API_GUIDELINES\.md$|DOCS_GUIDELINES\.md$)"
+    r"|(^|/)(\.[^/]+|CLAUDE(\.local)?\.md$|AGENTS\.md$|\w+\.config\.d/|[^/]*\.gradle(\.kts)?$|proguard-rules\.pro$)"
+)
+# Everything a pull request may touch without Mohamed. A path that is in neither list also waits for them.
+ORDINARY = re.compile(
+    r"^(richeditor-compose(-json|-coil3)?/(src/|api/.+\.api$)|sample/(\w+/)+src/"
+    r"|docs/.+\.(md|png|jpe?g|gif|svg|webp)$|skills/.+\.md$|[^/]+\.md$)"
 )
 CATALOG = "gradle/libs.versions.toml"
-# Raising these changes what apps need, or how the library is built and published.
-PINNED = re.compile(r"kotlin|compose|agp|material|publish|validator|bcv|dokka|sdk|java|ksoup|markdown", re.I)
+# The only versions a patch update may raise without Mohamed. The others change what apps need, or how the
+# library is built and published.
+LOW_RISK_VERSIONS = {"coil", "ktor", "coroutines", "androidx-appcompat", "activity-compose", "richeditor"}
 VERSION = re.compile(r'^[-+]\s*([\w-]+)\s*=\s*"(\d+)\.(\d+)\.(\d+)"\s*$')
 
 
@@ -48,7 +54,7 @@ def changed(patch, sign):
 
 
 def patch_bump_only(patch):
-    """True when a catalog diff only raises the patch number of versions that are not pinned."""
+    """True when a catalog diff only raises the patch number of versions in LOW_RISK_VERSIONS."""
     lines = changed(patch, "-") + changed(patch, "+")
     found = [VERSION.match(l) for l in lines]
     if not found or not all(found):
@@ -56,7 +62,7 @@ def patch_bump_only(patch):
     old = {m[1]: m for m in found if m[0][0] == "-"}
     new = {m[1]: m for m in found if m[0][0] == "+"}
     return old.keys() == new.keys() and all(
-        not PINNED.search(k) and old[k].group(2, 3) == new[k].group(2, 3) and int(old[k][4]) < int(new[k][4])
+        k in LOW_RISK_VERSIONS and old[k].group(2, 3) == new[k].group(2, 3) and int(old[k][4]) < int(new[k][4])
         for k in old
     )
 
@@ -79,6 +85,9 @@ def classify(pr, files):
     protected = sorted({p for p in paths if PROTECTED.search(p)})
     if protected and not bump:
         reasons.append("it changes build, release, CI or agent files: " + ", ".join(protected[:5]))
+    unknown = sorted({p for p in paths if not PROTECTED.search(p) and not ORDINARY.search(p)})
+    if unknown:
+        reasons.append("it changes files these rules do not know: " + ", ".join(unknown[:5]))
     if author == DEPENDABOT and not protected:
         reasons.append("a dependency update that does not touch the version catalog")
 
@@ -108,8 +117,9 @@ def classify(pr, files):
         reviewers.append("review-correctness")
     if any(not re.search(r"/parser/|compose-json/", p) for p in source):
         reviewers.append("review-compose-performance")
-    if outside or protected or any(
-        re.search(r"/parser/|compose-json/|compose-coil3/|lipboard|aste|[Ll]ink|[Uu]rl|[Uu]ri|mage", p) for p in source
+    if outside or protected or unknown or any(
+        re.search(r"/parser/|compose-json/|compose-coil3/|^skills/|lipboard|aste|[Ll]ink|[Uu]rl|[Uu]ri|mage", p)
+        for p in source + [p for p in paths if p.startswith("skills/")]
     ):
         reviewers.append("review-security")
     if source or any(is_api_dump(p) for p in paths):
@@ -121,6 +131,8 @@ def classify(pr, files):
         "number": pr["number"],
         "head": pr["head"]["sha"],
         "outside": outside,
+        # Dependabot quotes release notes, so strangers write part of its descriptions.
+        "untrusted_text": outside or author != OWNER,
         "decision": "needs Mohamed" if reasons else "may merge alone",
         "reasons": reasons,
         "reviewers": reviewers,
@@ -186,11 +198,17 @@ def self_test():
     assert not alone([{"filename": "docs/a.yml", "previous_filename": ".github/workflows/gradle.yml", "status": "renamed"}])
     assert not alone([{"filename": "richeditor-compose/src/androidMain/kotlin/A.kt", "patch": "+public fun a() {}"}])
     for p in (".github/dependabot.yml", ".claude/agents/a.md", "gradlew", "richeditor-compose/build.gradle.kts",
-              "richeditor-compose/karma.config.d/a.js", "gradle/wrapper/gradle-wrapper.jar"):
+              "richeditor-compose/karma.config.d/a.js", "gradle/wrapper/gradle-wrapper.jar", ".mcp.json", "AGENTS.md",
+              "sample/web/webpack.config.d/a.js", "docs/CLAUDE.md", "richeditor-compose/.claude/settings.json",
+              "skills/compose-rich-editor/run.sh", "docs/hook.py", "new-module/src/A.kt"):
         assert not alone([{"filename": p}]), p
     assert alone([{"filename": CATALOG, "patch": bump}], author=DEPENDABOT)
     assert not alone([{"filename": CATALOG, "patch": bump}])
-    for old, new, name in (("3.6.2", "3.7.0", "coil"), ("2.4.20", "2.4.21", "kotlin"), ("3.6.3", "3.6.2", "coil")):
+    assert run([{"filename": CATALOG, "patch": bump}], author=DEPENDABOT)["untrusted_text"]
+    assert not run([{"filename": kt}])["untrusted_text"]
+    assert "review-security" in run([{"filename": "skills/compose-rich-editor/SKILL.md"}])["reviewers"]
+    assert alone([{"filename": "sample/common/src/commonMain/kotlin/A.kt"}])
+    for old, new, name in (("3.6.2", "3.7.0", "coil"), ("2.4.20", "2.4.21", "kotlin"), ("3.6.3", "3.6.2", "coil"), ("1.0.0", "1.0.1", "some-plugin")):
         assert not alone([{"filename": CATALOG, "patch": f'-{name} = "{old}"\n+{name} = "{new}"'}], author=DEPENDABOT)
     assert run([{"filename": "richeditor-compose/src/commonMain/kotlin/parser/html/A.kt"}])["reviewers"] == [
         "review-correctness", "review-security", "review-api"]

@@ -340,8 +340,8 @@ A `Text` of your own, for example with `highlightCode`, needs
 
 - A long line in a code block inside an editor always wraps. In a read-only `RichText` it wraps
   unless `codeBlockOverflow` is `CodeBlockOverflow.Scroll`.
-- In a block that scrolls, a link or mention added to the code looks like one but does not work:
-  a tap on it does nothing, and when the code starts with one, a tap elsewhere on the block can
+- In a block that scrolls, a link or mention added to the code looks like one, but a tap does not
+  find it where it is drawn. When the code starts with one, a tap on any part of the block can
   open it. The drawing of a [custom span style](custom_span_styles.md), such as the box of an inline
   code span, is not placed on the code either.
 - There is no editor action yet to turn text into a code block or to leave one. A code block

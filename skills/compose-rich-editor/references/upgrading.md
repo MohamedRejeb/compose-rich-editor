@@ -27,6 +27,9 @@ When the project cannot move to the version that has an API, say so. Do not imit
 - `setJson` and `setRichTextDocument` load that new content as plain text, and saving the editor writes that text. Keep the original document when it has such content.
 - A custom span with the kind `"math"` throws when it is registered. Rename it to a kind with a prefix, such as `"app:math"`, also in the stored content.
 - A library compiled against 1.3 that constructs or copies `RichTextBlock` or `RichTextBlockType.ListItem` must be compiled again.
+- `insertHtml` and `insertMarkdown` add one undo step per call. Create a state that only displays a streamed answer with `historyLimit = 0`.
+- `suggestions` of `TriggerSuggestions` can run several times per query. Start the loading outside it, and remove a `key(results)` around the call.
+- `onDone` in `KeyboardActions` runs in a single line editor that sets no `imeAction`, and the keyboard then no longer hides by itself.
 
 Details: `https://raw.githubusercontent.com/MohamedRejeb/compose-rich-editor/main/docs/upgrading_1_4.md`
 

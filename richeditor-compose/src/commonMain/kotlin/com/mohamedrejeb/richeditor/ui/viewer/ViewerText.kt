@@ -154,6 +154,11 @@ private fun ListMarker.toAnnotatedString(style: SpanStyle): AnnotatedString = bu
     addStyle(style, 0, length)
 }
 
+/** What a text draws where an [InlineSlot] is placed over it. A lambda would be in the public ABI files. */
+@Suppress("UNUSED_PARAMETER")
+@Composable
+private fun RoomOnly(alternateText: String) = Unit
+
 /** Drawn, because the characters for a checkbox are colour emoji in some fonts. */
 @Composable
 private fun Checkbox(checked: Boolean, color: Color) {
@@ -234,7 +239,7 @@ internal fun ViewerText(
     val drawText: @Composable (List<Placeholder>, InlineOrder, (TextLayoutResult) -> Unit) -> Unit = { rooms, order, onLayout ->
         val inline = prefixContent +
             inlineImages.mapIndexedNotNull { index, image -> image?.let { inlineImageId(index) to it.content } } +
-            rooms.mapIndexed { index, room -> inlineSlotId(index) to InlineTextContent(room) {} }
+            rooms.mapIndexed { index, room -> inlineSlotId(index) to InlineTextContent(room, ::RoomOnly) }
         val tallest = maxOf(tallestImage, rooms.maxOfOrNull { it.height.value } ?: 0f)
         BasicText(
             text = order.textOf(content.text, LocalDensity.current),

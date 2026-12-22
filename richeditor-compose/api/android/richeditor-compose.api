@@ -1467,12 +1467,6 @@ public final class com/mohamedrejeb/richeditor/ui/material3/TriggerSuggestionsKt
 	public static final fun TriggerSuggestions-aF7bR5A (Lcom/mohamedrejeb/richeditor/model/RichTextState;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;FJJJLandroidx/compose/ui/graphics/Shape;ILkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;III)V
 }
 
-public final class com/mohamedrejeb/richeditor/ui/viewer/ComposableSingletons$ViewerTextKt {
-	public static final field INSTANCE Lcom/mohamedrejeb/richeditor/ui/viewer/ComposableSingletons$ViewerTextKt;
-	public fun <init> ()V
-	public final fun getLambda$895079582$com_mohamedrejeb_richeditor_richeditor_compose ()Lkotlin/jvm/functions/Function3;
-}
-
 public final class com/mohamedrejeb/richeditor/utils/FloatUtilsKt {
 	public static final fun maxDecimals (FI)F
 }

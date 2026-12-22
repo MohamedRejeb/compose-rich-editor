@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <!--
-  Source of docs/images/cover-light.png and cover-dark.png. To render them:
+  Source of docs/images/cover-light.png and cover-dark.png. Install the fonts Inter and JetBrains Mono
+  first (both are free), then render them:
 
   CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
   "$CHROME" --headless --hide-scrollbars --force-device-scale-factor=1 --window-size=2000,1000 \
@@ -52,19 +53,19 @@
   body {
     background: var(--bg);
     color: var(--text);
-    font-family: "Proxima Nova", "Avenir Next", sans-serif;
+    font-family: "Inter", sans-serif;
     display: grid;
     grid-template-columns: 1fr 820px;
     gap: 64px;
     padding: 96px;
   }
-  .mono { font-family: "SF Mono", ui-monospace, Menlo, monospace; }
+  .mono { font-family: "JetBrains Mono", monospace; }
 
   .intro { display: flex; flex-direction: column; }
   .brand { display: flex; align-items: center; gap: 28px; }
   .brand .icon { width: 184px; height: 184px; margin-left: -18px; flex: none; }
   h1 { font-size: 104px; font-weight: 700; letter-spacing: -0.035em; line-height: 0.98; }
-  .tagline { margin-top: 40px; font-size: 46px; line-height: 1.3; color: var(--muted); max-width: 18em; }
+  .tagline { margin-top: 40px; font-size: 42px; line-height: 1.3; color: var(--muted); max-width: 20em; }
   .platforms { margin-top: 20px; font-size: 32px; color: var(--muted); }
 
   .card {
@@ -101,7 +102,7 @@
   }
   .toolbar .on { background: var(--selected); color: var(--text); }
   .toolbar .sep { width: 2px; height: 34px; background: var(--card-edge); border-radius: 0; margin: 0 6px; }
-  .doc { padding: 40px 48px 0; font-size: 34px; line-height: 1.5; }
+  .doc { padding: 40px 48px 0; font-size: 31px; line-height: 1.5; }
   .doc h2 { font-size: 52px; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 16px; }
   .doc p + p, .doc ul, .doc .code { margin-top: 18px; }
   .doc ul { padding-left: 36px; }

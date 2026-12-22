@@ -373,9 +373,9 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                     .substringAfter("<")
                     .substringBefore(">")
                     .substringBefore(" ")
-                    .removeSuffix("/")
                     .trim()
                     .lowercase()
+                    .let { if (it == "br/") BrElement else it }
 
                 val isClosingTag = tag.startsWith("</")
 
@@ -495,7 +495,8 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         var useLineBreak = false
 
         val codeGroups = richTextState.richParagraphList.toList().codeBlockGroups()
-        val mathParagraphs = mathParagraphs(richTextState.richParagraphList)
+        val tagEndsBelow = tagEndsBelow(richTextState.richParagraphList)
+        val mathParagraphs = mathParagraphs(richTextState.richParagraphList, tagEndsBelow)
 
         richTextState.richParagraphList.fastForEachIndexed { index, richParagraph ->
             val codeBlock = richParagraph.type as? CodeBlock
@@ -534,6 +535,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 isHeading = isHeading,
                 isListItem = richParagraph.type.isList(),
                 isMath = index in mathParagraphs,
+                hasTagEndBelow = tagEndsBelow[index],
             )
             val content = StringBuilder()
             richParagraph.children.fastForEach { richSpan ->
@@ -588,24 +590,73 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
     /** Whether [html] has something the Markdown parser drops: a link, an image, code, a token or a style. */
     private fun needsHtmlParser(html: String): Boolean {
-        val hasAttribute = html.contains("style=", ignoreCase = true) || html.contains("data-trigger=", ignoreCase = true)
-        return html.indices.any { index ->
-            // `\<a ` is text.
-            html[index] == '<' && html.getOrNull(index - 1) != '\\' && html.getOrNull(index + 1)?.isLetter() == true &&
-                (
-                    hasAttribute || HtmlOnlyTags.any { html.startsWith(it, index + 1, ignoreCase = true) } ||
-                        // At the start of a line the Markdown parser hands it over itself.
-                        (html.substring(0, index).substringAfterLast('\n').isNotBlank() && HtmlBlockTag.matchesAt(html, index))
-                    )
+        val unpairedBackticks = mutableSetOf<Int>()
+        var isLineStart = true
+        var index = 0
+        while (index < html.length) {
+            when (html[index]) {
+                '\n' -> isLineStart = true
+                ' ', '\t' -> Unit
+                // `\<a ` is text.
+                '\\' -> {
+                    isLineStart = false
+                    index++
+                }
+                // So is `<a ` in a code span.
+                '`' -> {
+                    isLineStart = false
+                    var end = index
+                    while (end < html.length && html[end] == '`') end++
+                    val length = end - index
+                    val close = if (length in unpairedBackticks) -1 else html.backtickRunIndex(length, end)
+                    if (close < 0) unpairedBackticks += length
+                    index = if (close < 0) end else close + length
+                    continue
+                }
+                '<' -> {
+                    var end = index + 1
+                    while (end < html.length && html[end] != '>' && html[end] != '<') end++
+                    val tag = html.substring(index, minOf(end + 1, html.length))
+                    val isTag = html.getOrNull(end) == '>' && tag[1].isLetter()
+                    if (isTag && (HtmlOnlyTag.containsMatchIn(tag) || (!isLineStart && HtmlBlockTag.matchesAt(tag, 0)))) return true
+                    isLineStart = false
+                }
+                else -> isLineStart = false
+            }
+            index++
         }
+        return false
     }
 
-    private val HtmlOnlyTags = listOf("a ", "img ", "code")
+    /** The next run of exactly [length] backticks, or -1. */
+    private fun String.backtickRunIndex(length: Int, start: Int): Int {
+        var index = indexOf('`', start)
+        while (index >= 0) {
+            var end = index
+            while (end < this.length && this[end] == '`') end++
+            if (end - index == length) return index
+            index = indexOf('`', end)
+        }
+        return -1
+    }
 
-    private val HtmlBlockTag = Regex("<(p|div|ul|ol|li|pre|h[1-6])[ />]", RegexOption.IGNORE_CASE)
+    private val HtmlOnlyTag = Regex("^<(a|img)\\s|^<code|\\s(style|data-trigger)=", RegexOption.IGNORE_CASE)
+
+    // At the start of a line the Markdown parser hands it over itself.
+    private val HtmlBlockTag = Regex("<(p|div|ul|ol|li|pre|h[1-6])[\\s/>]", RegexOption.IGNORE_CASE)
+
+    /** For each paragraph, whether a `>` follows in the lines below it that belong to the same Markdown paragraph. */
+    private fun tagEndsBelow(paragraphs: List<RichParagraph>): List<Boolean> {
+        var isBelow = false
+        return paragraphs.asReversed().map { paragraph ->
+            val text = paragraph.plainText()
+            if (text.isBlank()) isBelow = false
+            isBelow.also { if ('>' in text) isBelow = true }
+        }.asReversed()
+    }
 
     /** The paragraphs of formulas with their `$$` on lines of their own. */
-    private fun mathParagraphs(paragraphs: List<RichParagraph>): Set<Int> {
+    private fun mathParagraphs(paragraphs: List<RichParagraph>, tagEndsBelow: List<Boolean>): Set<Int> {
         val result = mutableSetOf<Int>()
         var start = -1
         paragraphs.fastForEachIndexed { index, paragraph ->
@@ -616,7 +667,9 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 start < 0 -> start = index
                 else -> {
                     // Another block or a code span in between ends the formula, and what follows is read as Markdown.
-                    val isFormula = (start + 1 until index).all { MarkdownTextEscaper(paragraphs[it].plainText()).canBeInFormula() }
+                    val isFormula = (start + 1 until index).all {
+                        MarkdownTextEscaper(paragraphs[it].plainText(), hasTagEndBelow = tagEndsBelow[it]).canBeInFormula()
+                    }
                     if (isFormula) for (i in start..index) result += i
                     start = -1
                 }

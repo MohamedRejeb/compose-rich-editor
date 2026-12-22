@@ -3,6 +3,7 @@ package com.mohamedrejeb.richeditor.parser.markdown
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.HeadingStyle
 import com.mohamedrejeb.richeditor.model.RichSpan
@@ -281,6 +282,7 @@ class MarkdownEscapesTest {
 
     @Test
     fun `an address that is spread over spans is not escaped`() {
+        assertEquals("http${"s\\"}://x.y/a\\*b\\*", stateOf(listOf("http", "s://x.y/a*b*")).toMarkdown())
         assertEquals("https://x.y/user_id/_a b\\*c", stateOf(listOf("https://x.y/user", "_id/_a b*c")).toMarkdown())
     }
 
@@ -321,6 +323,51 @@ class MarkdownEscapesTest {
         val links = imported("[x](y)www.a".repeat(5_000))
         val time = measureTime { links.toMarkdown() }
         assertTrue(time < 5.seconds, "links $time")
+        val spaces = imported("a<u>" + "\u00A0".repeat(50_000) + "\\*a".repeat(50_000) + "</u>")
+        val spacesTime = measureTime { spaces.toMarkdown() }
+        assertTrue(spacesTime < 5.seconds, "spaces $spacesTime")
+    }
+
+    @Test
+    fun `tags below a line break are read in time`() {
+        listOf("<i", "<u>a</u> b ", "`", "`a``").forEach { part ->
+            val time = measureTime { imported("<br>\n" + part.repeat(if (part == "<i") 100_000 else 2_000)) }
+
+            assertTrue(time < 5.seconds, "$part $time")
+        }
+    }
+
+    @Test
+    fun `a tag in code below empty paragraphs does not show the escapes next to it`() {
+        listOf("<code>", "<a href>", "<div>", "<p style=x>").forEach { code ->
+            val state = imported("a\n\n<br>\n5\\*3 `$code` <u>x</u> style=y")
+
+            assertEquals("5*3 $code x style=y", state.richParagraphList.last().plainText())
+            assertEquals(state.toMarkdown(), imported(state.toMarkdown()).toMarkdown())
+        }
+    }
+
+    @Test
+    fun `a formula in formatted text or a label keeps its backslashes`() {
+        val math = "${'$'}${'$'}\\{x\\}\\_1 \\\\ y$$"
+        listOf(SpanStyle(fontWeight = FontWeight.Bold), SpanStyle(textDecoration = TextDecoration.Underline)).forEach { style ->
+            val state = RichTextState(
+                initialRichParagraphList = listOf(
+                    RichParagraph().also { it.children.add(RichSpan(text = math, paragraph = it, spanStyle = style)) },
+                )
+            )
+            assertEquals(math, textOf(state.toMarkdown()), state.toMarkdown())
+        }
+        val link = RichTextState().apply { addLink(math, "https://x.y") }
+        assertEquals(math, textOf(link.toMarkdown()), link.toMarkdown())
+        assertEquals(math, unescapeMarkdown(escapeMarkdownLabel(math)))
+    }
+
+    @Test
+    fun `a tag that ends behind a formula stays escaped`() {
+        listOf("\\$\\$\\<img src=x//\\$\\$ >", "\\$\\$\n\\<img src=x\nx>\n\\$\\$", "\\$\\$\\<img src=x\\$\\$\nx>").forEach { markdown ->
+            assertTrue("\\<img" in imported(markdown).toMarkdown(), imported(markdown).toMarkdown())
+        }
     }
 
     @Test

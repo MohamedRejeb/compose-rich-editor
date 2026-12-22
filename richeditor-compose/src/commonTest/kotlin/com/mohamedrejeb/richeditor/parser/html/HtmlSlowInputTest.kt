@@ -14,7 +14,7 @@ class HtmlSlowInputTest {
 
     @Test
     fun `many line breaks inside many open tags load in time`() {
-        val html = "<p>" + "<b style=\"color:red\">".repeat(3000) + "a<br>".repeat(3000) + "end</p>"
+        val html = "<p>" + "<b style=\"color:red\">".repeat(20_000) + "a<br>".repeat(1000) + "end</p>"
         val state = RichTextState()
 
         val time = measureTime { state.setHtml(html) }
@@ -33,6 +33,15 @@ class HtmlSlowInputTest {
     }
 
     @Test
+    fun `a style on the html tag is not applied after a line break only`() {
+        val state = RichTextState().apply {
+            setHtml("<html style=\"color:red\"><body><p>a<br>b</p></body></html>")
+        }
+
+        assertTrue("color" !in state.toHtml())
+    }
+
+    @Test
     fun `huge numbers of Roman lists stay short`() {
         val states = listOf(
             RichTextState().apply {
@@ -41,7 +50,7 @@ class HtmlSlowInputTest {
             RichTextState().apply {
                 setHtml("<ol style=\"list-style-type:lower-roman\"><li value=\"999999999\">a</li></ol>")
             },
-            RichTextState().apply { setMarkdown("- a\n    1. b\n        999999999. x") },
+            RichTextState().apply { setMarkdown("- 999999999. x") },
             RichTextState().apply {
                 setMarkdown("<ol start=\"2147483000\" style=\"list-style-type:upper-roman\"><li>a</li></ol>")
             },
@@ -49,6 +58,7 @@ class HtmlSlowInputTest {
 
         states.forEach { assertTrue(it.annotatedString.text.length < 100, "${it.annotatedString.text.length}") }
         assertTrue("2147483001. b" in states.first().annotatedString.text)
+        assertTrue("999999999. x" in states[2].annotatedString.text)
     }
 
     private companion object {

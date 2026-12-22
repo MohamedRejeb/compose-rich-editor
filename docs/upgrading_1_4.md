@@ -68,6 +68,19 @@ matters to you.
 
 A very large image is [drawn smaller](images.md#very-large-images). Its size in the document does not change.
 
+## HTML
+
+- `toHtml` writes image sizes as whole pixels, leaves out an unknown size, and writes `alt`. `setHtml` also
+  reads sizes such as `600.0` and `600px`.
+- `setHtml` nests inline tags 100 deep. Deeper text and images are kept, deeper formatting is dropped. See
+  [Notes](html_import_export.md#notes).
+
+## Code blocks
+
+- Code is laid out left to right in every app. In a right to left app, the code block action is now in the
+  top right corner. A text direction set on a line of a code block no longer changes how it is drawn.
+- A block with `CodeBlockOverflow.Scroll` draws `highlights` and the styles set on its code.
+
 ## Roman list numbers
 
 `OrderedListStyleType.LowerRoman` and `UpperRoman` write a number over 3999 as a decimal, `4000`, as

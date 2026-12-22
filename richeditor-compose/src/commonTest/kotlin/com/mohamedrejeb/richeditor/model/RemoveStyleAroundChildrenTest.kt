@@ -219,6 +219,17 @@ class RemoveStyleAroundChildrenTest {
     }
 
     @Test
+    fun `Enter after text typed without bold in a link keeps the link`() {
+        val state = RichTextState().setHtml("<p><a href=\"https://a.b\">a<b>bcd</b>e</a> f</p>")
+        state.selection = TextRange(2)
+        state.toggleSpanStyle(bold)
+        for (typed in listOf("X", "\n")) state.addTextAfterSelection(typed)
+        assertEquals(2, state.richParagraphList.size)
+        assertEquals("abXcde f", state.characters().joinToString("") { it.take(1) })
+        assertEquals(6, state.characters().count { "link https://a.b" in it }, state.characters().toString())
+    }
+
+    @Test
     fun `text typed with bold and the link switched off is plain`() {
         val state = RichTextState().setHtml("<p><a href=\"https://a.b\">a<b>bcd</b>e</a> f</p>")
         state.selection = TextRange(2)

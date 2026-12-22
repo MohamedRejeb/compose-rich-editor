@@ -103,7 +103,14 @@ internal class MarkdownTextEscaper(
     /** The last `$` that could end a formula, or -1. */
     private val lastMathEnd = text.indices.lastOrNull { it > 0 && text[it] == '$' && text[it - 1] != ' ' } ?: -1
 
+    /** The last `](` inside a web address, where it cannot be escaped, or -1. */
+    private val lastLinkEndInUrl = lastLinkEndInUrl()
+
     private var position = 0
+
+    /** Whether only the plain text up to here is [written], and a block could still start. */
+    fun isPlainSoFar(written: CharSequence): Boolean =
+        position <= blockMarker && written.length == position && text.startsWith(written.toString())
 
     /** Passes over text that is written in another way. */
     fun skip(length: Int) {
@@ -145,7 +152,8 @@ internal class MarkdownTextEscaper(
                     // A link can follow this piece, and `![` starts an image.
                     '!' -> index + 1 < text.length && (index + 1 == end || text[index + 1] == '[')
                     '$' -> index < lastMathEnd && text[index + 1] != ' '
-                    '[' -> escapeBrackets
+                    // `[https://a.b](c)` is a link as long as its first bracket is one.
+                    '[' -> escapeBrackets || index < lastLinkEndInUrl
                     ']' -> escapeBrackets || text.getOrNull(index + 1) == '('
                     else -> false
                 }
@@ -181,6 +189,20 @@ internal class MarkdownTextEscaper(
         var urlEnd = index
         while (urlEnd < end && !text[urlEnd].isWhitespace() && text[urlEnd] != '<') urlEnd++
         return urlEnd
+    }
+
+    private fun lastLinkEndInUrl(): Int {
+        var last = -1
+        var isInUrl = false
+        text.forEachIndexed { index, char ->
+            when {
+                char.isWhitespace() || char == '<' -> isInUrl = false
+                char.lowercaseChar() in "hfw" ->
+                    isInUrl = isInUrl || UrlStarts.any { text.startsWith(it, index, ignoreCase = true) }
+                isInUrl && char == ']' && text.getOrNull(index + 1) == '(' -> last = index
+            }
+        }
+        return last
     }
 
     /** The parser drops a `>` at the start of a heading. */

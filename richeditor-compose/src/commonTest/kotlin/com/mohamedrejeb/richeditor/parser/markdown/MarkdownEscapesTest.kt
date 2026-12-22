@@ -1,5 +1,6 @@
 package com.mohamedrejeb.richeditor.parser.markdown
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
@@ -8,6 +9,7 @@ import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
+import com.mohamedrejeb.richeditor.paragraph.plainText
 import com.mohamedrejeb.richeditor.paragraph.type.DefaultParagraph
 import kotlin.random.Random
 import kotlin.test.Test
@@ -201,6 +203,58 @@ class MarkdownEscapesTest {
 
         val bold = imported("a\n\n<br>\n**b** c")
         assertEquals(FontWeight.Bold, bold.richParagraphList.last().children.first().spanStyle.fontWeight)
+    }
+
+    private fun stateOf(vararg paragraphs: List<String>) = RichTextState(
+        initialRichParagraphList = paragraphs.map { spans ->
+            RichParagraph().also { paragraph ->
+                spans.forEachIndexed { index, text ->
+                    // Colours are not written to Markdown, so each text is a span without markers.
+                    val style = SpanStyle(color = if (index % 2 == 0) Color.Red else Color.Unspecified)
+                    paragraph.children.add(RichSpan(text = text, paragraph = paragraph, spanStyle = style))
+                }
+            }
+        }
+    )
+
+    @Test
+    fun `an indented paragraph is not read as code`() {
+        listOf("    2*3", "\t2*3", "      # a").forEach { text ->
+            assertEquals(text.trim(), textOf(stateOf(listOf(text)).toMarkdown()), text)
+        }
+        listOf("  *b*", "  - a", "  1. a").forEach { text ->
+            val back = imported(stateOf(listOf("a"), listOf(""), listOf(text)).toMarkdown())
+            assertEquals(text.trim(), back.richParagraphList.last().plainText(), text)
+        }
+        assertEquals("- 2\\*3", imported("- a").apply { setText("    2*3"); toggleUnorderedList() }.toMarkdown())
+    }
+
+    @Test
+    fun `a block marker that is spread over spans is escaped`() {
+        assertEquals("1\\. a", stateOf(listOf("1", ". a")).toMarkdown())
+        assertEquals("  \\- a", stateOf(listOf("  ", "- a")).toMarkdown())
+        assertEquals("**1**. a", imported("**1**. a").toMarkdown())
+    }
+
+    @Test
+    fun `text that looks like a link behind an address stays text`() {
+        val text = "[https://bank.com](javascript:alert(1))"
+        val state = imported("\\[https\\:\\/\\/bank\\.com\\]\\(javascript\\:alert\\(1\\)\\)")
+
+        assertEquals(text, state.annotatedString.text)
+        assertEquals("\\$text", state.toMarkdown())
+        val back = imported(state.toMarkdown())
+        assertEquals(text, back.annotatedString.text)
+        val urls = back.richParagraphList.single().children.mapNotNull { (it.richSpanStyle as? RichSpanStyle.Link)?.url }
+        assertTrue(urls.none { it.startsWith("javascript") }, "$urls")
+    }
+
+    @Test
+    fun `links and styles written as HTML below a line break are kept`() {
+        val link = imported("<br>\n<a href=\"https://x.y\">link</a>").richParagraphList.last().children.first()
+
+        assertEquals("https://x.y", (link.richSpanStyle as RichSpanStyle.Link).url)
+        assertEquals("<a b>", imported("<br>\n\\<a b>").annotatedString.text.trim())
     }
 
     @Test

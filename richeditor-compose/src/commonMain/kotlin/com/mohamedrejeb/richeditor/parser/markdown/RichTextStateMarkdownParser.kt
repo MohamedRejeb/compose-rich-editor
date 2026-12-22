@@ -423,7 +423,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
                 // Export writes an empty paragraph as a line of its own with <br>. The lines below it
                 // belong to the HTML block for the parser, but they are Markdown.
-                val isBelowLineBreak = html.trimStart().startsWith("<br>")
+                val isLineBreakFirst = html.trimStart().startsWith("<br>")
 
                 while (true) {
                     val brIndex = html.indexOf("<br>")
@@ -438,7 +438,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
                 if (html.isNotBlank())
                     richParagraphList.addAll(
-                        if (isBelowLineBreak) encode(html.trim('\n'), registry).richParagraphList
+                        if (isLineBreakFirst && !needsHtmlParser(html)) encode(html.trim('\n'), registry).richParagraphList
                         else RichTextStateHtmlParser.encode(html, registry).richParagraphList
                     )
 
@@ -530,14 +530,20 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 isHeading = isHeading,
                 isListItem = richParagraph.type.isList(),
             )
-            richParagraph.children.fastForEachIndexed { spanIndex, richSpan ->
-                builder.append(
-                    decodeRichSpanToMarkdown(richSpan, escaper, isHeading = isHeading, isLineStart = spanIndex == 0)
-                )
+            val content = StringBuilder()
+            richParagraph.children.fastForEach { richSpan ->
+                val isLineStart = escaper.isPlainSoFar(content)
+                content.append(decodeRichSpanToMarkdown(richSpan, escaper, isHeading = isHeading, isLineStart = isLineStart))
             }
 
-            // Append line break if needed
             val isBlank = richParagraph.isBlank()
+            val text = content.trimStart(' ', '\t')
+            // Import drops the spaces a paragraph starts with, but reads four of them as code. Below
+            // the first line it can also double them.
+            val keepsIndent = isBlank || (index == 0 && content.length - text.length < 4 && !content.startsWith('\t'))
+            builder.append(if (keepsIndent) content else text)
+
+            // Append line break if needed
             val isLineBreak = useLineBreak && isBlank
 
             if (isLineBreak)
@@ -573,6 +579,18 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
     private fun ParagraphType.isList(): Boolean =
         this is OrderedList || this is UnorderedList
+
+    /** Whether [html] has something the Markdown parser drops: a link, an image or a style. */
+    private fun needsHtmlParser(html: String): Boolean =
+        hasTag(html, "<a ") || hasTag(html, "<img ") ||
+            (hasTag(html, "<span ") && html.contains("style=", ignoreCase = true))
+
+    private fun hasTag(html: String, start: String): Boolean {
+        var index = html.indexOf(start, ignoreCase = true)
+        // `\<a ` is text.
+        while (index > 0 && html[index - 1] == '\\') index = html.indexOf(start, index + 1, ignoreCase = true)
+        return index >= 0
+    }
 
     private fun StringBuilder.appendSpanText(richSpan: RichSpan) {
         append(richSpan.text)

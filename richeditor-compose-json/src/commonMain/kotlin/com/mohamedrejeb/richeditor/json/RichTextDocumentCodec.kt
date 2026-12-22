@@ -4,8 +4,10 @@ package com.mohamedrejeb.richeditor.json
 
 import com.mohamedrejeb.richeditor.document.RichTextBlockType
 import com.mohamedrejeb.richeditor.document.RichTextDocument
+import com.mohamedrejeb.richeditor.json.internal.MaxJsonDepth
 import com.mohamedrejeb.richeditor.json.internal.decodeBlock
 import com.mohamedrejeb.richeditor.json.internal.encodeBlock
+import com.mohamedrejeb.richeditor.json.internal.isNestedDeeperThan
 import com.mohamedrejeb.richeditor.json.internal.requiredVersion
 import com.mohamedrejeb.richeditor.model.RichSpanStyleRegistry
 import kotlinx.serialization.SerializationException
@@ -64,6 +66,8 @@ internal object RichTextDocumentCodec {
         jsonString: String,
         registry: RichSpanStyleRegistry,
     ): RichTextDocument {
+        if (jsonString.isNestedDeeperThan(MaxJsonDepth))
+            throw MalformedRichTextJsonException("JSON nested deeper than $MaxJsonDepth levels")
         val element = try {
             json.parseToJsonElement(jsonString)
         } catch (e: SerializationException) {

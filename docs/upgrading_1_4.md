@@ -122,6 +122,11 @@ A very large image is [drawn smaller](images.md#very-large-images). Its size in 
 - `setHtml` nests inline tags 100 deep. Deeper text and images are kept, deeper formatting is dropped. See
   [Notes](html_import_export.md#notes).
 
+## JSON
+
+- `setJson` throws `MalformedRichTextJsonException` for JSON nested more than 120 deep. Before, JSON nested about a
+  thousand deep overflowed the stack. See [JSON](json_import_export.md#stability-guarantees).
+
 ## Code blocks
 
 - Code is laid out left to right in every app. In a right to left app, the code block action is now in the

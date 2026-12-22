@@ -15,7 +15,7 @@ Rules for these formats:
 - In Markdown, `__text__` is bold. Underline is written as `<u>text</u>`.
 - HTML import reads inline `style` attributes. It ignores `<style>` blocks and CSS classes.
 - The editor does not support tables, block quotes and task lists. `RichTextDocument` can hold them since 1.4.0, see [upgrading.md](upgrading.md). In HTML and Markdown their text is kept without the structure, and the cells of a table row run together.
-- `setJson` throws `MalformedRichTextJsonException` or `UnsupportedRichTextJsonVersionException`. Both are `IllegalArgumentException`. `setHtml` and `setMarkdown` accept most broken markup. Before 1.4, an image with a negative width and height throws `IllegalArgumentException`, and thousands of nested HTML tags, or of nested quotes, lists or formatting in Markdown, overflow the stack. For content from other people, limit its length and nesting on your server, and with a version before 1.4 also catch the exception around the call.
+- `setJson` throws `MalformedRichTextJsonException` or `UnsupportedRichTextJsonVersionException`. Both are `IllegalArgumentException`. `setHtml` and `setMarkdown` can throw too, see [Content from other people](#content-from-other-people).
 - When you stream an answer into a read-only state with `insertMarkdownAfterSelection`, create the state with `historyLimit = 0`. Every insert is an undo step that keeps copies of the document.
 - An empty editor does not export an empty HTML string. Use `state.toText().isBlank()` to check for no text.
 
@@ -55,6 +55,61 @@ fun PostBody(markdown: String) {
 
 In a list, give each item its own state and a stable `key`.
 
+## Content from other people
+
+`setHtml` and `setMarkdown` accept most broken markup, but not all of it. In 1.3.0 a negative line height, a negative image size or a broken character reference throws, with different exception types. A huge font size, line height or `baseline-shift` loads and then crashes in layout, where the app cannot catch it. So limit the formats and catch around the load:
+
+```kotlin
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.model.RichTextFeature
+import com.mohamedrejeb.richeditor.model.RichTextState
+
+private const val MaxLength = 100_000
+
+/** Returns false when the content could not be loaded. Do not save the state over the original then. */
+@OptIn(ExperimentalRichTextApi::class)
+fun RichTextState.loadUntrustedHtml(html: String): Boolean {
+    config.features = RichTextFeature.All -
+        setOf(
+            RichTextFeature.Image,
+            RichTextFeature.FontSize,
+            RichTextFeature.BaselineShift,
+            RichTextFeature.ParagraphStyle,
+        )
+    return try {
+        require(html.length <= MaxLength)
+        setHtml(html)
+        true
+    } catch (_: Exception) {
+        setText("This content cannot be shown.")
+        false
+    }
+}
+```
+
+- Leaving a feature out does not replace the catch. The value is parsed first, and that is where it throws.
+- This does not stop everything in 1.3.0. An ordered list with Roman numbers and a very large `start` or `value` gets a marker of millions of characters, which freezes the app or uses up its memory. Leaving out `OrderedList` does not help. Remove those two attributes on your server. Markdown has the same problem: a nested list uses Roman numbers by default, so `- 999999999. x` gets a marker of a million characters. Limit list numbers to a few digits there.
+- When a load throws, the state keeps its old content.
+- Before 1.4, thousands of nested HTML tags, or of nested quotes, lists or formatting in Markdown, overflow the stack, and that is not an `Exception`. With those versions, limit nesting on your server.
+- A formatted paste is parsed in the same way, and there the app cannot catch. In an editor that must not crash on it, set `state.config.richClipboardEnabled = false` (experimental), which makes copy and paste plain text.
+- Links and exported HTML need a check as well, see [SKILL.md](../SKILL.md).
+
+## Insert into existing content
+
+`state.insertHtml(html, position)` inserts at an offset, and `state.insertHtmlAfterSelection(html)` at the caret. `insertMarkdown` and `insertMarkdownAfterSelection` do the same for Markdown.
+
+The first and last block of the snippet merge into the paragraph around the caret. A leading heading then turns into large bold text (since 1.4.0 it stays a heading when the caret is in an empty paragraph), and the text after the caret joins the last list item. To keep the blocks whole, put an empty paragraph on each side:
+
+```kotlin
+import com.mohamedrejeb.richeditor.model.RichTextState
+
+fun insertAgenda(state: RichTextState) {
+    state.insertHtmlAfterSelection("<p></p><h2>Agenda</h2><ul><li>First topic</li></ul><p></p>")
+}
+```
+
+Next to an empty line this leaves an extra empty paragraph.
+
 ## Save while the user types
 
 ```kotlin
@@ -81,7 +136,8 @@ fun AutoSave(state: RichTextState, save: suspend (html: String) -> Unit) {
 
 - `toHtml()` walks the whole document. Convert after a pause, not on every key press.
 - `annotatedString` is the rendered text. A change that does not alter the text or its look, such as `updateLink` with a new URL, does not emit. Save from the action itself in that case.
-- This also emits after your own `setHtml`. Do not write the saved value back into the editor on every emission.
+- This also emits after your own `setHtml`, and when a color in `config` changes, such as on a theme switch. Compare the HTML with the last saved value before you save, and do not write the saved value back into the editor on every emission.
+- When the composable leaves the screen or `state` changes, the pending save is canceled and the last edits are lost. Save once more in the `onDispose` of a `DisposableEffect(state)`, in a scope that outlives the screen.
 
 ## What survives a configuration change
 

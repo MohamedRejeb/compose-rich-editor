@@ -59,6 +59,7 @@ import com.mohamedrejeb.richeditor.document.RichTextBlock
 import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 import com.mohamedrejeb.richeditor.model.HeadingStyle
 import com.mohamedrejeb.richeditor.parser.utils.takeIfUsable
+import com.mohamedrejeb.richeditor.platform.currentPlatform
 import com.mohamedrejeb.richeditor.ui.RichTextStyle
 import com.mohamedrejeb.richeditor.utils.getBoundingBoxes
 import kotlin.math.ceil
@@ -221,7 +222,11 @@ internal fun ViewerText(
     BasicText(
         text = content.text,
         // On Android a line with a fixed height does not grow for an image, which then covers the text above.
-        style = if (tallestImage > textStyle.lineHeightInSp()) textStyle.copy(lineHeight = TextUnit.Unspecified) else textStyle,
+        // Without one, the other lines of the text are closer together there. LineHeightStyle.Mode.Minimum
+        // does not help, because it gives every line the height of the first one.
+        style =
+            if (currentPlatform.isAndroid && tallestImage > textStyle.lineHeightInSp()) textStyle.copy(lineHeight = TextUnit.Unspecified)
+            else textStyle,
         onTextLayout = { layoutResult = it },
         inlineContent = prefixContent + inlineImages.mapIndexedNotNull { index, image ->
             image?.let { inlineImageId(index) to it.content }
@@ -369,7 +374,11 @@ private fun DrawScope.drawSpanBackgrounds(layout: TextLayoutResult, content: Vie
     val cornerRadius = CornerRadius(style.inlineCode.cornerRadius.toPx())
     val overhang = InlineCodeOverhang * density
     content.codeRanges.fastForEach { range ->
+        // Code that ends where its line breaks also has a box on the next line, with no code in it.
+        val nextLine = layout.getLineForOffset(range.max).takeIf { layout.getLineStart(it) == range.max }
+        val nextLineTop = nextLine?.let { layout.getLineTop(it) }
         layout.getBoundingBoxes(range.min, range.max).fastForEach { box ->
+            if (box.top == nextLineTop) return@fastForEach
             val left = minOf(box.left, box.right) - overhang
             val right = maxOf(box.left, box.right) + overhang
             drawRoundRect(
@@ -392,18 +401,15 @@ private const val InlineCodeOverhang = 2f
 @OptIn(ExperimentalRichTextApi::class)
 internal fun RichTextStyle.headingTextStyle(heading: HeadingStyle, base: TextStyle): TextStyle {
     val defaults = heading.defaultSpanStyle
-    val baseSize = if (base.fontSize.isSp) base.fontSize else DefaultFontSize
-    val own = headings[heading]
-    fun sized(size: TextUnit) = if (size.isEm) baseSize * size.value else size
-    val merged = base.merge(
-        // The line height around the heading is for smaller text.
-        TextStyle(
-            fontSize = sized(defaults.fontSize),
-            fontWeight = defaults.fontWeight,
-            lineHeight = HeadingLineHeight,
-        )
-    ).merge(own)
-    return if (merged.fontSize.isEm) merged.copy(fontSize = sized(merged.fontSize)) else merged
+    // The line height around the heading is for smaller text.
+    val default = TextStyle(fontSize = defaults.fontSize, fontWeight = defaults.fontWeight, lineHeight = HeadingLineHeight)
+    return base.mergeSized(default.merge(headings[heading]))
+}
+
+/** This style with [other] over it. A font size in `em` in [other] is relative to the size of this style. */
+internal fun TextStyle.mergeSized(other: TextStyle): TextStyle {
+    val merged = merge(other)
+    return if (other.fontSize.isEm) merged.copy(fontSize = (if (fontSize.isSp) fontSize else DefaultFontSize) * other.fontSize.value) else merged
 }
 
 private val HeadingLineHeight = 1.3.em

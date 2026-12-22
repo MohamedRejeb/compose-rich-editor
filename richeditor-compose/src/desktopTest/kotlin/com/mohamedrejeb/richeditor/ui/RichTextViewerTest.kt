@@ -1,13 +1,14 @@
 package com.mohamedrejeb.richeditor.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
@@ -25,6 +26,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
@@ -40,24 +42,28 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -464,6 +470,104 @@ class RichTextViewerTest {
         }
         fun height(text: String) = onNodeWithText(text).getUnclippedBoundsInRoot().let { it.bottom - it.top }.value
         assertEquals(2f, height("large") / height("small"), absoluteTolerance = 0.1f)
+    }
+
+    @Test
+    fun `relative sizes of code and table headers follow the text around them`() = runDesktopComposeUiTest(width = 400, height = 300) {
+        setContent {
+            BasicRichTextViewer(
+                RichTextDocument(listOf(code("val a"), table(listOf("Plan"), listOf("Pro")))),
+                textStyle = TextStyle(fontSize = 40.sp),
+                style = RichTextStyle(
+                    codeBlock = CodeBlockStyle(textStyle = SpanStyle(fontSize = 0.5.em)),
+                    table = TableStyle(headerTextStyle = TextStyle(fontSize = 0.5.em)),
+                ),
+            )
+        }
+
+        listOf("val a", "Plan").forEach { assertEquals(20.sp, textLayoutOf(it).layoutInput.style.fontSize, it) }
+        assertEquals(40.sp, textLayoutOf("Pro").layoutInput.style.fontSize)
+    }
+
+    @Test
+    fun `lines beside an image between words keep their height and the image does not cover them`() =
+        runDesktopComposeUiTest(width = 400, height = 900) {
+            val words = "word ".repeat(30)
+            fun tall(at: Int, name: String) = RichTextSpanMark.Image(at..at, "a.png", description = name)
+            var trim by mutableStateOf<LineHeightStyle?>(null)
+            setContent {
+                BasicRichTextViewer(
+                    RichTextDocument(
+                        listOf(
+                            text("above"),
+                            text("\uFFFC $words\uFFFC", tall(0, "first"), tall(words.length + 2, "last")),
+                            text("below"),
+                        )
+                    ),
+                    Modifier.width(300.dp),
+                    textStyle = TextStyle(fontSize = 14.sp, lineHeight = 30.sp, lineHeightStyle = trim),
+                    imageLoader = Images(Size(20f, 90f)),
+                )
+            }
+
+            listOf(null, LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)).forEach { style ->
+                trim = style
+                waitForIdle()
+
+                val layout = textLayoutOf("\uFFFC $words\uFFFC")
+                assertTrue(layout.lineCount > 3)
+                assertEquals(30f, layout.getLineTop(2) - layout.getLineTop(1), 1f)
+                fun bounds(name: String) = onNodeWithContentDescription(name).getUnclippedBoundsInRoot()
+                val top = onNodeWithText("\uFFFC $words\uFFFC").getUnclippedBoundsInRoot().top.value
+                assertTrue(bounds("first").top >= onNodeWithText("above").getUnclippedBoundsInRoot().bottom, "$style")
+                assertTrue(bounds("first").bottom.value <= top + layout.getLineBottom(0) + 1f, "$style")
+                assertTrue(bounds("last").top.value >= top + layout.getLineBottom(layout.lineCount - 2) - 1f, "$style")
+                assertTrue(bounds("last").bottom <= onNodeWithText("below").getUnclippedBoundsInRoot().top, "$style")
+            }
+        }
+
+    @Test
+    fun `code that ends at a line break has no background on the next line`() {
+        listOf(TextDirection.Ltr to "aaaa bbbb", TextDirection.Rtl to "\u05D0\u05D0\u05D0\u05D0 \u05D1\u05D1\u05D1\u05D1").forEach { (direction, words) ->
+            listOf(RichTextBlockType.Paragraph, RichTextBlockType.ListItem(ordered = false)).forEach { type ->
+                codeAtLineBreak(RichTextBlock(words, type, listOf(RichTextSpanMark.CodeSpan(0..4)), textDirection = direction))
+            }
+        }
+    }
+
+    @Test
+    fun `code that ends with a line break keeps the background of its last line`() = runDesktopComposeUiTest(width = 400, height = 300) {
+        show(
+            listOf(text("aaaa\nbbbb\n", RichTextSpanMark.CodeSpan(0..9))),
+            style = RichTextStyle(inlineCode = InlineCodeStyle(background = Color.Red)),
+        )
+
+        val pixels = onRoot().captureToImage().toPixelMap()
+        val layout = textLayoutOf("aaaa\nbbbb\n")
+        listOf(0, 1).forEach { line ->
+            val y = ((layout.getLineTop(line) + layout.getLineBottom(line)) / 2).toInt()
+            assertTrue((0 until pixels.width).count { x -> pixels[x, y] == Color.Red } > 5, "line $line")
+        }
+    }
+
+    private fun codeAtLineBreak(block: RichTextBlock) = runDesktopComposeUiTest(width = 400, height = 300) {
+        setContent {
+            BasicRichTextViewer(
+                RichTextDocument(listOf(block)),
+                Modifier.padding(20.dp).width(if (block.type is RichTextBlockType.ListItem) 95.dp else 65.dp),
+                textStyle = TextStyle(fontSize = 20.sp),
+                style = RichTextStyle(inlineCode = InlineCodeStyle(background = Color.Red)),
+            )
+        }
+        waitForIdle()
+
+        val layout = textLayoutOf(if (block.type is RichTextBlockType.ListItem) "• ${block.text}" else block.text)
+        assertEquals(2, layout.lineCount, "$block")
+        val pixels = onRoot().captureToImage().toPixelMap()
+        fun redIn(line: Int) = (layout.getLineTop(line).toInt() + 21 until layout.getLineBottom(line).toInt() + 19)
+            .sumOf { y -> (0 until pixels.width).count { x -> pixels[x, y] == Color.Red } }
+        assertTrue(redIn(0) > 0, "$block")
+        assertEquals(0, redIn(1), "$block")
     }
 
     @Test

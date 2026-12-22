@@ -151,7 +151,7 @@ private fun ViewerCodeText(
         // The font and the direction of the text around the code are not for code.
         TextStyle(color = context.textStyle.color, fontSize = context.textStyle.fontSize, lineHeight = context.textStyle.lineHeight)
             .merge(MonospaceSpanStyle)
-            .merge(style.textStyle)
+            .mergeSized(TextStyle.Default.merge(style.textStyle))
     }
     BasicCodeText(code, language, modifier, textStyle, style.colors, softWrap)
 }

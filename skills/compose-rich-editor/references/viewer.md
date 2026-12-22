@@ -52,5 +52,5 @@ fun Answer(document: RichTextDocument) {
 - It takes a document only. `setMarkdown(...)` or `setJson(...)` followed by `toRichTextDocument()` works, but tables, quotes and tasks are plain text by then. To show them, build the `RichTextDocument` in code.
 - There is no formula renderer in the library. Without a `math` entry the LaTeX source is shown.
 - `javascript:`, `vbscript:` and `data:` links are shown as text. Check other schemes in a custom `UriHandler` for untrusted content, and use an `ImageLoader` that accepts only your own hosts.
-- The length of a document is not limited. Limit it for untrusted content.
+- The length of a document and the number of its images are not limited, and a layout that gets too high crashes. Limit both for untrusted content.
 - Mentions are drawn but do not react to taps.

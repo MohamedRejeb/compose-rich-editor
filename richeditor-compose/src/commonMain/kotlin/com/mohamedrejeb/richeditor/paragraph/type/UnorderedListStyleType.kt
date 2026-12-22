@@ -36,6 +36,7 @@ public data class UnorderedListStyleType private constructor(
             prefixes = listOf("◦")
         )
 
+        /** A square: `▪`, or `⬝` on iOS and macOS, where `▪` is drawn as an emoji. */
         public val Square: UnorderedListStyleType = UnorderedListStyleType(
             prefixes = listOf(SquareMarker)
         )

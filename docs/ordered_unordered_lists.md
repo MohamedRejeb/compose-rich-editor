@@ -85,7 +85,7 @@ You can customize the style of unordered lists using different bullet types:
 // Set unordered list style type
 richTextState.config.unorderedListStyleType = UnorderedListStyleType.Disc    // •
 richTextState.config.unorderedListStyleType = UnorderedListStyleType.Circle  // ◦
-richTextState.config.unorderedListStyleType = UnorderedListStyleType.Square  // ▪
+richTextState.config.unorderedListStyleType = UnorderedListStyleType.Square  // ▪ (⬝ on iOS and macOS)
 
 // Use custom markers for different nesting levels
 richTextState.config.unorderedListStyleType = UnorderedListStyleType.from(
@@ -94,6 +94,8 @@ richTextState.config.unorderedListStyleType = UnorderedListStyleType.from(
     "▪"   // Third level
 )
 ```
+
+On iOS and macOS `▪` is drawn as an emoji that ignores the text color. Use `⬝` there for a square, or keep the default markers, which already do.
 
 ### Per-List Style Types
 

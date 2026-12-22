@@ -31,8 +31,10 @@ for searching and nothing else.
 - **Round trips.** HTML, Markdown and JSON that is exported and loaded again gives the same document. JSON
   written by an earlier version still loads.
 - **Platforms.** `commonMain` runs on Android, desktop, iOS, JS and Wasm. Look for regex features, number
-  parsing and text input that differ. Neither the Android device behaviour nor JS tests run in CI, so say
-  when a change depends on them.
+  parsing and text input that differ. The checks on a pull request run the tests on desktop (Linux) only, and
+  compile the library for every target. The iOS, Wasm and Android host tests run on `main` after the merge.
+  Android devices and JS are never tested. Say when a change depends on a platform that has not run, and
+  look harder at it.
 - **State.** Snapshot state read or written at the wrong time, and a new property missing from `copy()`, a
   `Saver` or `equals`.
 

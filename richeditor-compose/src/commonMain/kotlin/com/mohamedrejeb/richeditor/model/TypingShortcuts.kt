@@ -114,7 +114,7 @@ private fun RichTextState.applyHeadingShortcut(paragraph: RichParagraph, content
 
 @OptIn(ExperimentalRichTextApi::class)
 private fun RichTextState.applyQuoteShortcut(paragraph: RichParagraph, contentStart: Int, caret: Int): Boolean {
-    if (!config.quoteTypingShortcutEnabled || RichTextFeature.Quote !in config.features) return false
+    if (!config.quoteTypingShortcutsEnabled || RichTextFeature.Quote !in config.features) return false
     if (paragraph.type !is DefaultParagraph || paragraph.quote != null) return false
     if (textFieldValue.text.substring(contentStart, caret) != "> ") return false
 

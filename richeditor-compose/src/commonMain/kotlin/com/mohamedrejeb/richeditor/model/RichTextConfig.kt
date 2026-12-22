@@ -113,6 +113,8 @@ public class RichTextConfig internal constructor(
      * How a quote looks: its bar, the room around the bar, and the color of its text. The bar of an
      * alert has the color of its kind, and its title is not shown. The room is measured like text, so
      * it grows with the font size the user sets for the device.
+     *
+     * Default is `QuoteStyle()`. It is not part of the document.
      */
     @ExperimentalRichTextApi
     public var quoteStyle: QuoteStyle = QuoteStyle()
@@ -356,7 +358,7 @@ public class RichTextConfig internal constructor(
      * Default is `false`.
      */
     @ExperimentalRichTextApi
-    public var quoteTypingShortcutEnabled: Boolean = false
+    public var quoteTypingShortcutsEnabled: Boolean = false
 
     /**
      * Whether Markdown marks typed around text format it: `**bold**` or `__bold__`,

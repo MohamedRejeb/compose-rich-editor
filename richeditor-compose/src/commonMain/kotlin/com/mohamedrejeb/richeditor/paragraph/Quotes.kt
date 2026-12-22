@@ -33,6 +33,30 @@ internal fun List<RichParagraph>.isQuoteEdge(index: Int): Boolean {
     return getOrNull(index)?.isQuoteEdge(previous) == true
 }
 
+/** Whether a quote starts at this paragraph, below [previous]. One that goes on after a quote inside it does not. */
+@OptIn(ExperimentalRichTextApi::class)
+internal fun RichParagraph.startsQuote(previous: RichParagraph): Boolean {
+    val quote = quote ?: return false
+    return isQuoteEdge(previous) && (quote.isQuoteStart || quote.depth >= (previous.quote?.depth ?: 0))
+}
+
+/**
+ * Moves these paragraphs, which are pasted into [target], into that quote. The first one becomes part
+ * of a paragraph of [target], and the others keep their depth relative to it.
+ */
+@OptIn(ExperimentalRichTextApi::class)
+internal fun List<RichParagraph>.joinQuote(target: RichTextQuote) {
+    fun RichTextQuote?.writtenDepth() = minOf(this?.depth ?: 0, MaxWrittenQuoteDepth)
+    val firstDepth = first().quote.writtenDepth()
+    forEach { paragraph ->
+        val quote = paragraph.quote
+        val depth = target.writtenDepth() + quote.writtenDepth() - firstDepth
+        paragraph.quote =
+            if (quote == null || depth <= target.writtenDepth()) target.next()
+            else RichTextQuote(depth, quote.alert, quote.isQuoteStart)
+    }
+}
+
 /** The quote of a paragraph that goes on below one in this quote. */
 @OptIn(ExperimentalRichTextApi::class)
 internal fun RichTextQuote.next(): RichTextQuote = withStart(false)
@@ -111,6 +135,13 @@ internal fun RichParagraph.quoteSpanStyle(style: QuoteStyle): SpanStyle? {
 
 /** A paragraph in the rendered text and the colors of the bars before it, outermost first. */
 internal data class RenderedQuote(val start: Int, val lastOffset: Int, val barColors: List<Color>)
+
+/** Those of these paragraphs, which are in the order of the text, that have text between two offsets. */
+internal fun List<RenderedQuote>.between(start: Int, end: Int): List<RenderedQuote> {
+    val first = binarySearch { if (it.lastOffset < start) -1 else 1 }.inv()
+    val last = binarySearch(fromIndex = first) { if (it.start <= end) -1 else 1 }.inv()
+    return subList(first, last)
+}
 
 /** The quoted ones of [paragraphs] located in [annotated], the text built from them. */
 @OptIn(ExperimentalRichTextApi::class)

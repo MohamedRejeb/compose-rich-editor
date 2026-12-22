@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.richeditor.paragraph.quoteGroups
 import com.mohamedrejeb.richeditor.paragraph.QuoteGroup
 import com.mohamedrejeb.richeditor.paragraph.MaxWrittenQuoteDepth
+import com.mohamedrejeb.richeditor.paragraph.isQuoteEdge
 import com.mohamedrejeb.richeditor.ui.QuoteStyle
 import com.mohamedrejeb.richeditor.document.RichTextAlert
 import com.mohamedrejeb.ksoup.html.parser.KsoupHtmlHandler
@@ -43,9 +44,15 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
     /**
      * Parses [input] resolving custom spans (`data-richeditor-kind`) through [registry],
      * which should be the target state's [RichTextState.spanStyleRegistry].
+     *
+     * The title of an alert is left out when it only repeats the kind, unless [keepAlertTitles].
      */
     @OptIn(ExperimentalRichTextApi::class)
-    fun encode(input: String, registry: RichSpanStyleRegistry): RichTextState {
+    fun encode(
+        input: String,
+        registry: RichSpanStyleRegistry,
+        keepAlertTitles: Boolean = false,
+    ): RichTextState {
         val openedTags = mutableListOf<OpenedTag>()
         val stringBuilder = StringBuilder()
         val richParagraphList = mutableListOf(RichParagraph())
@@ -84,8 +91,8 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         var currentQuote: HtmlQuote? = null
         val openedQuoteTags = mutableListOf<OpenedTag>()
         val quotes = mutableMapOf<RichParagraph, HtmlQuote>()
-        // The title of an alert says what its kind says already, so it is not read as text.
-        var alertTitleTag: OpenedTag? = null
+        // The titles of alerts, with the alert each belongs to.
+        val alertTitles = mutableMapOf<RichParagraph, RichTextAlert>()
 
         fun RichParagraph.setQuote(quote: HtmlQuote?) {
             if (quote == null) quotes.remove(this) else quotes[this] = quote
@@ -98,8 +105,6 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                     buffer.append(decodeHtmlEntities(it))
                     return@onText
                 }
-
-                if (alertTitleTag != null) return@onText
 
                 // In html text inside ul/ol tags is skipped
                 val lastOpenedTag = openedTags.lastOrNull()?.name
@@ -158,14 +163,6 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 // of invalid nesting (implied opens/closes). See #779.
                 if (name == "p" || name in HeadingStyle.headingTags)
                     explicitParagraphOpens.add(!isImplied)
-
-                if (alertTitleTag != null) return@onOpenTag
-                if (currentQuote?.alert != null && preText == null &&
-                    AlertTitleClass in attributes["class"].orEmpty().split(' ')
-                ) {
-                    alertTitleTag = openedTag
-                    return@onOpenTag
-                }
 
                 val openPre = preText
                 if (openPre != null) {
@@ -288,6 +285,10 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                             RichParagraph()
 
                     newRichParagraph.setQuote(currentQuote)
+                    currentQuote?.alert?.let { alert ->
+                        if (AlertTitleClass in attributes["class"].orEmpty().split(' '))
+                            alertTitles[newRichParagraph] = alert
+                    }
 
                     // A recycled paragraph stops being the spare added after the
                     // previous block close; forget its spare bookkeeping so an
@@ -449,11 +450,6 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                     else
                         false
 
-                alertTitleTag?.let {
-                    if (it === closedTag) alertTitleTag = null
-                    return@onCloseTag
-                }
-
                 if (closedTag != null && openedQuoteTags.lastOrNull() === closedTag) {
                     openedQuoteTags.removeLastOrNull()
                     closedTag.quote?.let { currentQuote = it.parent }
@@ -591,6 +587,12 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         parser.end()
 
         for (i in richParagraphList.lastIndex downTo 0) {
+            val titledAlert = alertTitles[richParagraphList[i]]
+            if (!keepAlertTitles && titledAlert != null && richParagraphList[i].isDefaultTitleOf(titledAlert)) {
+                richParagraphList.removeAt(i)
+                continue
+            }
+
             // Keep empty paragraphs if they are line breaks <br>, kept block elements,
             // or empty list items (whose marker is visible content)
             if (
@@ -613,6 +615,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             if (!richParagraph.isEmpty())
                 richParagraph.removeEmptyChildren()
         }
+        richParagraphList.keepNumbersAcrossQuotes()
 
         return RichTextState(
             initialRichParagraphList = richParagraphList,
@@ -904,9 +907,39 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         }
         // A class has no spaces.
         val kind = escapeHtmlAttribute(alert.name.trim().replace(WhitespaceRegex, "-"))
-        val title = QuoteStyle.DefaultAlerts[alert]?.title ?: alert.name.replaceFirstChar { it.uppercase() }
+        val title = alert.defaultTitle()
         append("<div class=\"$AlertClass $AlertKindClassPrefix$kind\">")
         append("<p class=\"$AlertTitleClass\">${encodeHtmlText(title)}</p>")
+    }
+
+    private fun RichTextAlert.defaultTitle(): String =
+        QuoteStyle.DefaultAlerts[this]?.title ?: name.replaceFirstChar { it.uppercase() }
+
+    private fun RichParagraph.isDefaultTitleOf(alert: RichTextAlert): Boolean {
+        val title = StringBuilder()
+        fun add(span: RichSpan) {
+            title.append(span.text)
+            span.children.fastForEach(::add)
+        }
+        children.fastForEach(::add)
+        return title.trim().toString().equals(alert.defaultTitle(), ignoreCase = true)
+    }
+
+    /**
+     * The editor starts a list again at the edges of a quote. In HTML the list around a quote in one of its items
+     * goes on, so the next item takes its number there as the start of the new run.
+     */
+    private fun List<RichParagraph>.keepNumbersAcrossQuotes() {
+        val numberedLevels = mutableSetOf<Int>()
+        var isBelowEdge = false
+        fastForEachIndexed { index, paragraph ->
+            if (isQuoteEdge(index)) {
+                numberedLevels.clear()
+                isBelowEdge = true
+            }
+            val type = paragraph.type as? OrderedList ?: return@fastForEachIndexed
+            if (isBelowEdge && numberedLevels.add(type.level)) paragraph.type = type.copy(startFrom = type.number)
+        }
     }
 
     private val WhitespaceRegex = Regex("\\s+")

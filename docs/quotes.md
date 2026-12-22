@@ -27,14 +27,14 @@ An ordered list starts again at 1 at the edges of a quote, as it does in HTML.
 ## Keyboard and Typing
 
 - `Enter` in a quote starts a new paragraph in the same quote.
-- `Enter` on an empty line of a quote leaves the quote. In a list, the first `Enter` on an empty item leaves the list and the next one leaves the quote.
-- `Backspace` at the start of the first paragraph of a quote takes that paragraph out of it.
-- Text pasted into a quote joins it.
+- `Enter` on an empty line of a quote leaves the quote, also the quotes around it. In a list, the first `Enter` on an empty item leaves the list and the next one leaves the quote.
+- `Backspace` at the start of the first paragraph of a quote takes that paragraph out of it and of the quotes around it.
+- Text pasted into a quote joins it. A quote in the pasted text stays a quote inside it only when it is deeper than the first pasted paragraph.
 
-With `quoteTypingShortcutEnabled`, typing `> ` at the start of a paragraph puts it in a quote. It is off by default, and one undo brings the typed marker back:
+With `quoteTypingShortcutsEnabled`, typing `> ` at the start of a paragraph puts it in a quote. It is off by default, and one undo brings the typed marker back:
 
 ```kotlin
-richTextState.config.quoteTypingShortcutEnabled = true
+richTextState.config.quoteTypingShortcutsEnabled = true
 ```
 
 ## Appearance
@@ -61,7 +61,7 @@ A quote exports as a `<blockquote>`, and quotes inside quotes nest. An alert exp
 <div class="markdown-alert markdown-alert-note"><p class="markdown-alert-title">Note</p><p>A note</p></div>
 ```
 
-Import reads both forms. The title of an alert is not read as content, because the kind says it. A quote more than 100 deep is written and read at that depth.
+Import reads both forms. The title of an alert is not read as content when it only repeats the kind, such as `Note`. Another title stays as a paragraph in the alert, and without the feature every title stays as text. A numbered list goes on after a quote in one of its items. A quote more than 100 deep is written and read at that depth.
 
 ## Document Model and JSON
 
@@ -89,7 +89,7 @@ richTextState.setRichTextDocument(document)
 | `removeQuote()` | function | Takes the selected paragraphs out of every quote |
 | `isQuote` | state | Whether every selected paragraph is in a quote |
 | `config.quoteStyle` | setting | The bar, the room around it and the text color |
-| `config.quoteTypingShortcutEnabled` | setting | Whether typing `> ` starts a quote, `false` by default |
+| `config.quoteTypingShortcutsEnabled` | setting | Whether typing `> ` starts a quote, `false` by default |
 | `RichTextFeature.Quote` | feature | Allows quotes in an editor. See [Editor features](features.md) |
 
 ## Restricting the Feature
@@ -102,8 +102,9 @@ richTextState.config.features = RichTextFeature.All - RichTextFeature.Quote
 
 ## Limitations
 
-- Markdown import and export do not keep quotes yet: their text is kept without the quote.
+- Markdown import and export do not keep quotes yet: their text is kept without the quote, and a numbered list right below a quoted one goes on with its numbers.
 - There is no function that makes an alert or adds a level to a quote. Load them from HTML or a document.
+- When a quote is the first thing in the editor, `Backspace` leaves it only if the keyboard sends a key event at the start of the text. Some on-screen keyboards may not. A toolbar button with `toggleQuote()` always works.
 - `toText()` has the text of a quote without a marker.
 - The bar and its room are measured like text, so they grow with the font size that the user sets for the device.
 

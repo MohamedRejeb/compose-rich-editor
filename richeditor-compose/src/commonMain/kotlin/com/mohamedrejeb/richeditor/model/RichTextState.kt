@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.richeditor.paragraph.next
 import com.mohamedrejeb.richeditor.paragraph.isQuoteEdge
 import com.mohamedrejeb.richeditor.paragraph.quoteSpanStyle
+import com.mohamedrejeb.richeditor.paragraph.joinQuote
+import com.mohamedrejeb.richeditor.paragraph.startsQuote
 import com.mohamedrejeb.richeditor.paragraph.quoteIndent
 import com.mohamedrejeb.richeditor.paragraph.indentedBy
 import com.mohamedrejeb.richeditor.paragraph.renderQuotes
@@ -1345,16 +1347,24 @@ public class RichTextState internal constructor(
         if (textRange.collapsed)
             return
 
-        onTextFieldValueChange(
-            newTextFieldValue = textFieldValue.copy(
-                text = textFieldValue.text.removeRange(
-                    startIndex = textRange.min,
-                    endIndex = textRange.max,
-                ),
-                selection = TextRange(textRange.min),
+        isRemovedByCode = true
+        try {
+            onTextFieldValueChange(
+                newTextFieldValue = textFieldValue.copy(
+                    text = textFieldValue.text.removeRange(
+                        startIndex = textRange.min,
+                        endIndex = textRange.max,
+                    ),
+                    selection = TextRange(textRange.min),
+                )
             )
-        )
+        } finally {
+            isRemovedByCode = false
+        }
     }
+
+    /** Set during [removeTextRange], which removes the line break before a quote where Backspace leaves the quote. */
+    private var isRemovedByCode = false
 
     /**
      * Replaces the currently selected text with the provided text.
@@ -2247,7 +2257,7 @@ public class RichTextState internal constructor(
             if (quote == paragraph.quote) return@fastForEach
             // The lines after its line breaks become paragraphs of their own.
             lastChangedIndex = maxOf(lastChangedIndex, lastLineBreakLineIndex(index))
-            clearLineBreakContinuations(paragraph)
+            clearLineBreakContinuations(paragraph, index)
             paragraph.quote = quote
         }
         if (lastChangedIndex == -1) return
@@ -3272,6 +3282,7 @@ public class RichTextState internal constructor(
         // The IME startText echo is only absorbed until the user actually types; an edit
         // that inserts something disarms it, before the removal half can read it.
         if (newText.isNotEmpty()) justInsertedListParagraph = false
+        if (newText.isEmpty() && leaveQuoteOnBackspace(normalizedRange.min, normalizedRange.max)) return
         if (!normalizedRange.collapsed) {
             deleteRange(normalizedRange)
         }
@@ -3895,7 +3906,11 @@ public class RichTextState internal constructor(
             // An empty line ends the list of the item above it. With text it is part of the item again.
             if (filledLine != null) {
                 val index = richParagraphList.indexOf(filledLine)
-                checkOrderedListsNumbers(startParagraphIndex = index - 1, endParagraphIndex = index + 1)
+                checkOrderedListsNumbers(
+                    startParagraphIndex = index - 1,
+                    endParagraphIndex = index + 1,
+                    changeStart = startTypeIndex,
+                )
             }
         } else {
             if (richParagraphList.isEmpty()) {
@@ -3937,19 +3952,20 @@ public class RichTextState internal constructor(
      * text keeps the line break that the key was about to remove. Returns whether it did.
      */
     private fun leaveQuoteOnBackspace(minRemoveIndex: Int, maxRemoveIndex: Int): Boolean {
-        val caret = textFieldValue.selection
-        if (singleParagraphMode || maxRemoveIndex - minRemoveIndex != 1 || caret != TextRange(maxRemoveIndex)) return false
+        if (renderedQuotes.isEmpty() || isRemovedByCode || singleParagraphMode) return false
+        if (maxRemoveIndex - minRemoveIndex != 1 || textFieldValue.selection != TextRange(maxRemoveIndex)) return false
         val paragraph = getRichParagraphByTextIndex(minRemoveIndex) ?: return false
         if (paragraph.quote == null || paragraph.type.startText.isNotEmpty()) return false
         val index = richParagraphList.indexOf(paragraph)
-        if (index <= 0 || !richParagraphList.isQuoteEdge(index)) return false
+        if (index <= 0 || !paragraph.startsQuote(previous = richParagraphList[index - 1])) return false
         if (paragraph.getFirstNonEmptyChild()?.textRange?.min != maxRemoveIndex) return false
 
         val endIndex = lastLineBreakLineIndex(index)
-        clearLineBreakContinuations(paragraph)
+        clearLineBreakContinuations(paragraph, index)
         paragraph.quote = null
         tempTextFieldValue = textFieldValue
         checkOrderedListsNumbers(startParagraphIndex = index - 1, endParagraphIndex = endIndex + 1)
+        updateTextFieldValue()
         return true
     }
 
@@ -3971,8 +3987,6 @@ public class RichTextState internal constructor(
         val maxRemoveIndex =
             (minRemoveIndex + removedCharsCount)
                 .coerceAtMost(textFieldValue.text.length)
-
-        if (leaveQuoteOnBackspace(minRemoveIndex, maxRemoveIndex)) return
 
         val removeRange = TextRange(minRemoveIndex, maxRemoveIndex)
 
@@ -5774,9 +5788,11 @@ public class RichTextState internal constructor(
      * This ensures that when a paragraph's style or type changes, its `<br>`
      * continuations become independent paragraphs in the HTML output.
      */
-    private fun clearLineBreakContinuations(paragraph: RichParagraph) {
+    private fun clearLineBreakContinuations(
+        paragraph: RichParagraph,
+        index: Int = richParagraphList.indexOf(paragraph),
+    ) {
         paragraph.isFromLineBreak = false
-        val index = richParagraphList.indexOf(paragraph)
         if (index < 0) return
         for (i in (index + 1)..richParagraphList.lastIndex) {
             if (!richParagraphList[i].isFromLineBreak) break
@@ -6503,7 +6519,7 @@ public class RichTextState internal constructor(
         richTextState.config.listTypingShortcutsEnabled = config.listTypingShortcutsEnabled
         richTextState.config.autoLinkEnabled = config.autoLinkEnabled
         richTextState.config.headingTypingShortcutsEnabled = config.headingTypingShortcutsEnabled
-        richTextState.config.quoteTypingShortcutEnabled = config.quoteTypingShortcutEnabled
+        richTextState.config.quoteTypingShortcutsEnabled = config.quoteTypingShortcutsEnabled
         richTextState.config.quoteStyle = config.quoteStyle
         richTextState.config.inlineTypingShortcutsEnabled = config.inlineTypingShortcutsEnabled
         richTextState.config.listMarkerStyle = config.listMarkerStyle
@@ -6560,10 +6576,16 @@ public class RichTextState internal constructor(
      */
     public fun setHtml(html: String): RichTextState {
         history.onProgrammaticReplace()
-        val richParagraphList = admit(RichTextStateHtmlParser.encode(html, spanStyleRegistry).richParagraphList)
+        val richParagraphList = admit(paragraphsOfHtml(html))
         updateRichParagraphList(richParagraphList)
         return this
     }
+
+    /** Without quotes the title is all that is left of an alert, so it stays as text. */
+    private fun paragraphsOfHtml(html: String): List<RichParagraph> =
+        RichTextStateHtmlParser
+            .encode(html, spanStyleRegistry, keepAlertTitles = RichTextFeature.Quote !in config.features)
+            .richParagraphList
 
     /**
      * Inserts the given [html] content after selection in the [RichTextState].
@@ -6573,7 +6595,7 @@ public class RichTextState internal constructor(
      * @param html The html content to insert.
      */
     public fun insertHtmlAfterSelection(html: String) {
-        val newParagraphs = admit(RichTextStateHtmlParser.encode(html, spanStyleRegistry).richParagraphList)
+        val newParagraphs = admit(paragraphsOfHtml(html))
 
         recordInsert(newParagraphs, position = selection.max) {
             val position = selection.max
@@ -6610,7 +6632,7 @@ public class RichTextState internal constructor(
      * @param position The position at which to insert the html content.
      */
     public fun insertHtml(html: String, position: Int) {
-        val newParagraphs = admit(RichTextStateHtmlParser.encode(html, spanStyleRegistry).richParagraphList)
+        val newParagraphs = admit(paragraphsOfHtml(html))
 
         recordInsert(newParagraphs, position) {
             insertParagraphs(
@@ -6755,14 +6777,7 @@ public class RichTextState internal constructor(
         val firstNewParagraph = newParagraphs.first()
 
         // Whatever lands inside a quote stays in it.
-        targetParagraph.quote?.let { targetQuote ->
-            newParagraphs.fastForEach { paragraph ->
-                val quote = paragraph.quote
-                paragraph.quote =
-                    if (quote == null) targetQuote.next()
-                    else RichTextQuote(quote.depth + targetQuote.depth, quote.alert, quote.isQuoteStart)
-            }
-        }
+        targetParagraph.quote?.let { newParagraphs.joinQuote(it) }
 
         val sliceIndex = max(position, richSpan.textRange.min)
 

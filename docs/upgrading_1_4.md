@@ -110,8 +110,11 @@ state.config.features = RichTextFeature.All - RichTextFeature.TaskList
 
 - A `<blockquote>` in HTML, and a quote in JSON or a `RichTextDocument`, now loads as a quote with a bar and is
   exported as one. In 1.3 its paragraphs loaded without the quote. See [Quotes](quotes.md).
+- An alert in HTML, `<div class="markdown-alert markdown-alert-note">`, loads as an alert. Its title is no longer
+  text when it only repeats the kind. `toHtml` writes the title again, so 1.3 shows it as a paragraph.
 - `Enter` on an empty line of a quote leaves it, and `Backspace` at its start takes the first paragraph out.
-- An ordered list starts again at the edges of a quote.
+- An ordered list starts again at the edges of a quote, and goes on around a quote in one of its items. In 1.3 the
+  item below such a quote could start at 1 again.
 - JSON with a quote has version 3, which 1.3 rejects. Loading HTML with a quote and saving JSON is enough to get one.
   When apps on 1.3 read the same JSON, remove quotes from the features until all of them are on 1.4.
 - An editor without quotes removes them from the features:
@@ -174,6 +177,7 @@ characters.
   by typing `1. ` or `- ` still leaves the numbers below as they are.
 - When a numbered item is turned off or its marker is deleted, an item below that was loaded with its own
   number, such as `5.`, keeps it. Leaving the list with Enter still starts the items below at `1.`.
+- Text typed again in an emptied `<br>` line of an item gives the items below their numbers back. Before, they stayed at `1.`.
 
 ## Undo
 

@@ -1,12 +1,17 @@
 package com.mohamedrejeb.richeditor.model
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextAlert
 import com.mohamedrejeb.richeditor.document.RichTextBlock
 import com.mohamedrejeb.richeditor.document.RichTextBlockType
 import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.document.RichTextQuote
+import com.mohamedrejeb.richeditor.paragraph.RenderedQuote
+import com.mohamedrejeb.richeditor.paragraph.between
+import com.mohamedrejeb.richeditor.ui.QuoteStyle
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -26,7 +31,9 @@ class QuoteTest {
 
     private fun RichTextState.backspace() {
         val caret = selection.min
-        removeTextRange(TextRange(caret - 1, caret))
+        onTextFieldValueChange(
+            TextFieldValue(text().removeRange(caret - 1, caret), TextRange(caret - 1)),
+        )
     }
 
     @Test
@@ -163,7 +170,7 @@ class QuoteTest {
         off.type("> a")
         assertEquals("> a", off.text())
 
-        val state = RichTextState().apply { config.quoteTypingShortcutEnabled = true }
+        val state = RichTextState().apply { config.quoteTypingShortcutsEnabled = true }
         state.type("> ")
         assertEquals(listOf(1), state.depths())
         assertEquals("", state.text())
@@ -273,6 +280,115 @@ class QuoteTest {
         }
         assertEquals(left.text(), RichTextState().setHtml(left.toHtml()).text())
     }
+
+    @Test
+    fun `quoted paragraphs pasted into a quote stay on its level`() {
+        val two = "<blockquote><p>x</p><p>y</p></blockquote>"
+        fun pasted(html: String, at: Int, into: String) =
+            RichTextState().setHtml(into).apply { insertHtml(html, at) }.toHtml()
+
+        val target = "<blockquote><p>a</p><p>cd</p></blockquote>"
+        assertEquals("<blockquote><p>a</p><p>cx</p><p>yd</p></blockquote>", pasted(two, 3, target))
+        assertEquals(
+            "<blockquote><p>a</p><p>x</p><p>y</p></blockquote>",
+            pasted(two, 2, "<blockquote><p>a</p><p></p></blockquote>"),
+        )
+        // The outer level of the copy is the quote it lands in, and the inner one stays.
+        assertEquals(
+            "<blockquote><p>a</p><p>cx</p><blockquote><p>yd</p></blockquote></blockquote>",
+            pasted("<blockquote><p>x</p><blockquote><p>y</p></blockquote></blockquote>", 3, target),
+        )
+        assertEquals(
+            "<blockquote><p>a</p><p>cx</p><p>yd</p></blockquote>",
+            pasted("<blockquote><blockquote><p>x</p></blockquote><p>y</p></blockquote>", 3, target),
+        )
+        assertEquals(
+            "<blockquote><p>a</p><p>cx</p><blockquote><p>yd</p></blockquote></blockquote>",
+            pasted("<p>x</p><blockquote><p>y</p></blockquote>", 3, target),
+        )
+    }
+
+    @Test
+    fun `a quote pasted into the deepest one is accepted`() {
+        val document = RichTextDocument(listOf(RichTextBlock("a", quote = RichTextQuote(depth = Int.MAX_VALUE))))
+        val state = RichTextState().setRichTextDocument(document)
+        state.insertHtml("<p>b</p><blockquote><p>c</p></blockquote>", position = 1)
+        assertEquals("ab c", state.text())
+    }
+
+    @Test
+    fun `an ordered list goes on around the quotes in its items`() {
+        fun loaded(html: String) = RichTextState().setHtml(html).also {
+            assertEquals(it.text(), RichTextState().setHtml(it.toHtml()).text())
+        }.text()
+
+        assertEquals(
+            "1. a 2. b",
+            loaded("<ol><li><blockquote>a</blockquote></li><li><blockquote>b</blockquote></li></ol>"),
+        )
+        assertEquals("1. a 2. b 3. c", loaded("<ol><li><blockquote>a</blockquote></li><li>b</li><li>c</li></ol>"))
+        assertEquals("1. a q 2. b", loaded("<ol><li>a<blockquote>q</blockquote></li><li>b</li></ol>"))
+        assertEquals("1. a i. q 2. b", loaded("<ol><li><blockquote>a</blockquote><ol><li>q</li></ol></li><li>b</li></ol>"))
+        assertEquals("1. a 1. b", loaded("<blockquote><ol><li>a</li></ol></blockquote><ol><li>b</li></ol>"))
+    }
+
+    @Test
+    fun `the title of an alert stays when it says more than the kind`() {
+        fun alert(title: String) =
+            "<div class=\"markdown-alert markdown-alert-note\"><p class=\"markdown-alert-title\">$title</p><p>a</p></div>"
+
+        assertEquals("a", RichTextState().setHtml(alert("Note")).text())
+        assertEquals("a", RichTextState().setHtml(alert("<svg><path d=\"\"></path></svg>NOTE")).text())
+        val custom = RichTextState().setHtml(alert("Before you <b>deploy</b>"))
+        assertEquals("Before you deploy a", custom.text())
+        assertEquals(custom.text(), RichTextState().setHtml(custom.toHtml()).text())
+
+        val withoutQuotes = RichTextState().apply { config.features = RichTextFeature.All - RichTextFeature.Quote }
+        assertEquals("Note a", withoutQuotes.setHtml(alert("Note")).text())
+    }
+
+    @Test
+    fun `Backspace below a nested quote joins the line above`() {
+        val state = quotedNested()
+        state.selection = TextRange(4)
+        state.backspace()
+        assertEquals("a bc", state.text())
+        assertEquals(listOf(1, 2), state.depths())
+    }
+
+    @Test
+    fun `code removes the line break before a quote`() {
+        val removed = quoted("a", ">b").apply { selection = TextRange(2); removeTextRange(TextRange(1, 2)) }
+        assertEquals("ab", removed.text())
+        val replaced = quoted("a", ">b").apply { selection = TextRange(2); replaceTextRange(TextRange(1, 2), "-") }
+        assertEquals("a-b", replaced.text())
+    }
+
+    @Test
+    fun `a copy has the settings of quotes`() {
+        val state = RichTextState()
+        state.config.quoteStyle = QuoteStyle(barColor = Color.Red)
+        state.config.quoteTypingShortcutsEnabled = true
+
+        val copy = state.copy().config
+
+        assertEquals(state.config.quoteStyle, copy.quoteStyle)
+        assertTrue(copy.quoteTypingShortcutsEnabled)
+    }
+
+    @Test
+    fun `only the quotes between two offsets are drawn`() {
+        val quotes = List(5) { RenderedQuote(start = it * 10, lastOffset = it * 10 + 3, barColors = emptyList()) }
+        fun starts(start: Int, end: Int) = quotes.between(start, end).map { it.start }
+        assertEquals(listOf(10, 20), starts(13, 20))
+        assertEquals(listOf(20), starts(14, 29))
+        assertEquals(emptyList(), starts(14, 19))
+        assertEquals(emptyList(), starts(44, 90))
+        assertEquals(listOf(0, 10, 20, 30, 40), starts(0, 90))
+    }
+
+    private fun quotedNested() =
+        RichTextState().setHtml("<blockquote><p>a</p><blockquote><p>b</p></blockquote><p>c</p></blockquote>")
 
     private companion object {
         const val alertHtml =

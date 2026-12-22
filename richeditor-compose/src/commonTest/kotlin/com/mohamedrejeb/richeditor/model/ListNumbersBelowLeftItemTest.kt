@@ -216,4 +216,17 @@ class ListNumbersBelowLeftItemTest {
         assertEquals("1. a 2. b e 3. d", state.annotatedString.text)
         assertEquals(TextRange(line + 1), state.selection)
     }
+
+    @Test
+    fun `the caret stays behind a word typed in an emptied line of an item`() {
+        val items = "<ol><li>1</li><li>2<br>c</li><li>3</li></ol>"
+        val state = RichTextState().setHtml("<ol><li>a$items</li></ol>")
+        val line = state.annotatedString.text.indexOf("c")
+        state.removeTextRange(TextRange(line, line + 1))
+
+        state.addTextAfterSelection("suggestion")
+
+        assertEquals("1. a i. 1 ii. 2 suggestion iii. 3", state.annotatedString.text)
+        assertEquals(TextRange(line + "suggestion".length), state.selection)
+    }
 }

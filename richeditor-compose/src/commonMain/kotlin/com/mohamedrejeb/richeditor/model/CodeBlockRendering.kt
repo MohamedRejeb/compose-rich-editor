@@ -169,11 +169,17 @@ internal fun List<RenderedCodeBlock>.codeTexts(
     baseStyle: SpanStyle,
 ): List<AnnotatedString> {
     val paragraphBaseStyle = RichSpanStyle.DefaultSpanStyle.merge(baseStyle)
+    // In a quote the paragraph starts from that style in the color of the quote.
+    fun SpanStyle.withoutBase(): SpanStyle? = when {
+        this == paragraphBaseStyle -> null
+        copy(color = paragraphBaseStyle.color) == paragraphBaseStyle -> SpanStyle(color = color)
+        else -> this
+    }
     val spanStyles = List(size) { mutableListOf<AnnotatedString.Range<SpanStyle>>() }
     val allStyles = annotated.spanStyles + flatMap { it.styles } +
         highlights.toSpanStyleRanges(textLength = annotated.length)
     allStyles.forEach { style ->
-        if (style.item == paragraphBaseStyle) return@forEach
+        val item = style.item.withoutBase() ?: return@forEach
         // The blocks are in text order, so the ones under a style are next to each other.
         val firstBlock = binarySearch { if (it.range.max <= style.start) -1 else 1 }.inv()
         for (index in firstBlock until size) {
@@ -181,7 +187,7 @@ internal fun List<RenderedCodeBlock>.codeTexts(
             if (block.range.min >= style.end) break
             val start = maxOf(style.start - block.range.min, 0)
             val end = minOf(style.end - block.range.min, block.code.length)
-            if (start < end) spanStyles[index] += AnnotatedString.Range(style.item, start, end)
+            if (start < end) spanStyles[index] += AnnotatedString.Range(item, start, end)
         }
     }
     return mapIndexed { index, block -> AnnotatedString(text = block.code, spanStyles = spanStyles[index]) }

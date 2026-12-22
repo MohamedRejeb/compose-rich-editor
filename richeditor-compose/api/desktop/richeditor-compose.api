@@ -740,7 +740,7 @@ public final class com/mohamedrejeb/richeditor/model/RichTextConfig {
 	public final fun getPreserveSelectionOnFocusLoss ()Z
 	public final fun getPreserveStyleOnEmptyLine ()Z
 	public final fun getQuoteStyle ()Lcom/mohamedrejeb/richeditor/ui/QuoteStyle;
-	public final fun getQuoteTypingShortcutEnabled ()Z
+	public final fun getQuoteTypingShortcutsEnabled ()Z
 	public final fun getRichClipboardEnabled ()Z
 	public final fun getUnorderedListIndent ()I
 	public final fun getUnorderedListStyleType ()Lcom/mohamedrejeb/richeditor/paragraph/type/UnorderedListStyleType;
@@ -773,7 +773,7 @@ public final class com/mohamedrejeb/richeditor/model/RichTextConfig {
 	public final fun setPreserveSelectionOnFocusLoss (Z)V
 	public final fun setPreserveStyleOnEmptyLine (Z)V
 	public final fun setQuoteStyle (Lcom/mohamedrejeb/richeditor/ui/QuoteStyle;)V
-	public final fun setQuoteTypingShortcutEnabled (Z)V
+	public final fun setQuoteTypingShortcutsEnabled (Z)V
 	public final fun setRichClipboardEnabled (Z)V
 	public final fun setUnorderedListIndent (I)V
 	public final fun setUnorderedListStyleType (Lcom/mohamedrejeb/richeditor/paragraph/type/UnorderedListStyleType;)V

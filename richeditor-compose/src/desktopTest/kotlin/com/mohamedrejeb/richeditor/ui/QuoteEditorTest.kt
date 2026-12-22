@@ -16,10 +16,15 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextState
+import com.mohamedrejeb.richeditor.paragraph.codeBlockBaseStyle
+import com.mohamedrejeb.richeditor.model.codeTexts
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -75,6 +80,34 @@ class QuoteEditorTest {
             onNodeWithTag(EditorTag).captureToImage()
             assertEquals("a b", state.annotatedString.text)
         }
+
+    @Test
+    fun `bars are drawn where the editor is scrolled to`() =
+        editorTest("<blockquote>" + "<p>a</p>".repeat(100) + "</blockquote>" + "<p>b</p>".repeat(2)) { state ->
+            state.config.quoteStyle = QuoteStyle(barColor = Color.Red, barWidth = 4.dp, contentPadding = 6.dp)
+            fun redRows() = onNodeWithTag(EditorTag).captureToImage().toPixelMap().let { pixels ->
+                (0 until pixels.height).count { pixels[2, it] == Color.Red }
+            }
+            runOnIdle { runBlocking { state.scrollState.scrollTo(0) } }
+            assertEquals(200, redRows())
+            runOnIdle { runBlocking { state.scrollState.scrollTo(state.scrollState.maxValue / 2) } }
+            assertEquals(200, redRows())
+            runOnIdle { runBlocking { state.scrollState.scrollTo(state.scrollState.maxValue) } }
+            val layout = checkNotNull(state.textLayoutResult)
+            assertEquals(layout.getLineBottom(99) - state.scrollState.maxValue, redRows().toFloat(), 1f)
+        }
+
+    @Test
+    fun `code in a quote takes the color of the quote and its own size once`() {
+        val state = RichTextState()
+        state.config.codeBlockTextStyle = SpanStyle(fontSize = 2.em)
+        state.config.quoteStyle = QuoteStyle(textColor = Color.Red)
+        state.setHtml("<blockquote><pre><code>a</code></pre></blockquote>")
+
+        val code = state.renderedCodeBlocks.codeTexts(state.annotatedString, emptyList(), state.config.codeBlockBaseStyle())
+
+        assertEquals(listOf(SpanStyle(color = Color.Red)), code.single().spanStyles.map { it.item }.filter { it != SpanStyle() })
+    }
 
     private fun DesktopComposeUiTest.press(key: Key) {
         onNodeWithTag(EditorTag).performKeyInput { pressKey(key) }

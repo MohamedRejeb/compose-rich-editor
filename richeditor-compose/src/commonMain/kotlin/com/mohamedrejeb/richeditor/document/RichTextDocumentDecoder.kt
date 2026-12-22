@@ -192,16 +192,19 @@ internal object RichTextDocumentDecoder {
                 val quoteDepth = minOf(paragraph.quote?.depth ?: 0, MaxWrittenQuoteDepth)
                 val isNewQuote = previous?.quote?.depth == paragraph.quote?.depth
                 val keptDepth = if (isNewQuote) quoteDepth - 1 else quoteDepth
-                while (outerCounters.size > keptDepth) {
+                if (outerCounters.size > keptDepth) {
                     counters.clear()
-                    counters += outerCounters.removeAt(outerCounters.lastIndex)
+                    counters += outerCounters[keptDepth]
+                    while (outerCounters.size > keptDepth) outerCounters.removeAt(outerCounters.lastIndex)
                 }
                 if (outerCounters.size < quoteDepth) {
                     val openItems = (previous?.type as? ConfigurableListLevel)?.level
                         ?: blocks.getOrNull(index - 1)?.listDepth ?: 0
                     val nesting = (blocks[index].type as? RichTextBlockType.ListItem)?.indent ?: blocks[index].listDepth
                     counters.keys.retainAll { it <= minOf(openItems, nesting) }
-                    while (outerCounters.size < quoteDepth) outerCounters += counters.toMap()
+                    // One copy for all of them: a stored document can open many quotes in many levels, many times.
+                    val outer = counters.toMap()
+                    while (outerCounters.size < quoteDepth) outerCounters += outer
                 }
                 interruptedLevels += counters.keys
             }

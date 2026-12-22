@@ -1,6 +1,5 @@
 package com.mohamedrejeb.richeditor.ui
 
-import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastForEachIndexed
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.TextLayoutResult
@@ -17,6 +16,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.paragraph.indent
 import com.mohamedrejeb.richeditor.paragraph.RenderedQuote
+import com.mohamedrejeb.richeditor.paragraph.between
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
@@ -76,6 +76,7 @@ internal fun Modifier.drawRichSpanStyle(
                                     quotes = richTextState.renderedQuotes,
                                     style = richTextState.config.quoteStyle,
                                     width = this@drawBehind.size.width - leftPadding - rightPadding,
+                                    visible = scrolledBy - topPadding..scrolledBy + this@drawBehind.size.height,
                                 )
                             }
                             richTextState.renderedCodeBlocks.fastForEach { block ->
@@ -126,29 +127,45 @@ internal fun Modifier.drawRichSpanStyle(
 /** Left clear above and below a block's background, inside the room its first and last line make. */
 internal val CodeBlockVerticalGap = 2.dp
 
-/** The bars before each paragraph of [quotes], on the side its lines start. */
+/** The bars before each paragraph of [quotes] in the [visible] part, on the side its lines start. */
 @OptIn(ExperimentalRichTextApi::class)
 private fun DrawScope.drawQuoteBars(
     layout: TextLayoutResult,
     quotes: List<RenderedQuote>,
     style: QuoteStyle,
     width: Float,
+    visible: ClosedFloatingPointRange<Float>,
 ) {
     if (quotes.isEmpty() || layout.lineCount == 0) return
     val barWidth = style.barWidth.toPx()
     val indent = style.indent.toPx()
     val laidOutEnd = layout.getLineEnd(layout.lineCount - 1)
-    quotes.fastForEach { quote ->
+    val placeholders = layout.layoutInput.placeholders
+    // Like the quotes, in the order of the text.
+    val placeholderOrder = placeholders.indices.sortedBy { placeholders[it].start }
+    var nextPlaceholder = 0
+    // A placeholder is higher than its line. Only an editor scrolls here, and it has none.
+    val drawn = if (placeholders.isEmpty()) {
+        val firstLine = layout.getLineForVerticalPosition(visible.start)
+        val lastLine = layout.getLineForVerticalPosition(visible.endInclusive)
+        quotes.between(layout.getLineStart(firstLine), layout.getLineEnd(lastLine))
+    } else {
+        quotes
+    }
+    drawn.fastForEach { quote ->
         // Text below maxLines has no line, and asking for one throws.
         if (quote.start > laidOutEnd || (quote.start == laidOutEnd && laidOutEnd < layout.layoutInput.text.length)) return@fastForEach
-        val placeholders = layout.layoutInput.placeholders
+        while (nextPlaceholder < placeholderOrder.size && placeholders[placeholderOrder[nextPlaceholder]].end <= quote.start)
+            nextPlaceholder++
         // A code block that scrolls is one placeholder for all its lines, and its first line has the bar.
-        if (placeholders.fastAny { it.start < quote.start && quote.start < it.end }) return@fastForEach
+        if (nextPlaceholder < placeholderOrder.size && placeholders[placeholderOrder[nextPlaceholder]].start < quote.start)
+            return@fastForEach
         var top = layout.getLineTop(layout.getLineForOffset(quote.start))
         var bottom = layout.getLineBottom(layout.getLineForOffset(quote.lastOffset.coerceAtMost(laidOutEnd)))
-        placeholders.fastForEachIndexed { index, placeholder ->
+        for (i in nextPlaceholder until placeholderOrder.size) {
+            val index = placeholderOrder[i]
+            if (placeholders[index].start > quote.lastOffset) break
             // The metrics of the line around a placeholder only cover the font.
-            if (placeholder.start !in quote.start..quote.lastOffset) return@fastForEachIndexed
             layout.placeholderRects.getOrNull(index)?.let {
                 top = minOf(top, it.top)
                 bottom = maxOf(bottom, it.bottom)

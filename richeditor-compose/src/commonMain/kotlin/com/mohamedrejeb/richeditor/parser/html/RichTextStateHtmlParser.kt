@@ -630,8 +630,11 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             // If this paragraph carries a heading, the <hN> tag is meant to imply the
             // heading's typography. Strip the heading defaults from the paragraph CSS and the
             // child span CSS via diff so user-added styles ride on top, but the heading
-            // visuals stay implied by the tag alone.
-            val headingStyle = richParagraph.headingStyle
+            // visuals stay implied by the tag alone. A list item has no <hN> tag to imply them, so
+            // it writes them out.
+            val isLineBreakContinuation = richParagraph.isFromLineBreak && openItemTag != null
+            val writtenTag = if (isLineBreakContinuation) openItemTag else paragraphGroupTagName
+            val headingStyle = richParagraph.headingStyle.takeIf { it.htmlTag == writtenTag } ?: HeadingStyle.Normal
 
             val nextParagraph = paragraphs.getOrNull(index + 1)
             val nextIsLineBreakContinuation = nextParagraph != null &&
@@ -640,7 +643,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
             // A <br> continuation rides inside the still-open owning tag and must
             // bypass the list bookkeeping, or it would close the list mid-item.
-            if (richParagraph.isFromLineBreak && openItemTag != null) {
+            if (isLineBreakContinuation) {
                 builder.append("<$BrElement>")
                 val textContext = HtmlTextEmitContext(afterCollapsibleSpace = true)
                 richParagraph.children.fastForEach { richSpan ->

@@ -950,6 +950,50 @@ public class RichTextState internal constructor(
     }
 
     /**
+     * Checks or unchecks the task whose checkbox a tap ended on. Called before
+     * [onSelectionGesturePointerUp], with the release in the coordinates the press was
+     * reported in. A press that moved further than the slop is a scroll or a drag, and one
+     * held for the long press timeout is a selection.
+     */
+    internal fun toggleTaskOnTap(
+        releasePosition: Offset,
+        uptimeMillis: Long,
+        longPressTimeoutMillis: Long,
+    ) {
+        val pressPosition = pressSeriesPosition ?: return
+        if ((releasePosition - pressPosition).getDistance() >= pressSlop) return
+        if (uptimeMillis - pressSeriesUptimeMs >= longPressTimeoutMillis) return
+        val position = pressForCaretCorrection() ?: return
+        val task = getTaskByBoxPosition(position) ?: return
+        val isChecked = (task.type as? ConfigurableListLevel)?.checked ?: return
+
+        setTasksChecked(listOf(task), !isChecked)
+    }
+
+    /** The task whose checkbox is drawn at [position] of the text layout. */
+    private fun getTaskByBoxPosition(position: Offset): RichParagraph? {
+        val layout = textLayoutResult ?: return null
+        if (!layout.isForModelText(annotatedString.text.length)) return null
+
+        return richParagraphList.firstOrNull { paragraph ->
+            if (!paragraph.type.isTask) return@firstOrNull false
+            val boxEnd = paragraph.type.startRichSpan.textRange.max
+            val boxStart = boxEnd - TaskBoxLength
+            val line = layout.getLineForOffset(boxStart)
+            // A box past the last laid out line (maxLines) is not on screen.
+            if (boxEnd > layout.getLineEnd(line)) return@firstOrNull false
+            if (position.y < layout.getLineTop(line) || position.y >= layout.getLineBottom(line))
+                return@firstOrNull false
+
+            // The boxes of the characters, not the caret positions around them: the caret
+            // after a marker that wraps onto its own line is on the next line.
+            val first = layout.getBoundingBox(boxStart)
+            val last = layout.getBoundingBox(boxEnd - 1)
+            position.x >= minOf(first.left, last.left) && position.x < maxOf(first.right, last.right)
+        }
+    }
+
+    /**
      * @param releasePosition where the pointer came up, in the coordinates the press was
      * reported in, or null when unknown.
      */
@@ -1137,11 +1181,28 @@ public class RichTextState internal constructor(
             ?: DefaultParagraph()
     )
 
-    public var isUnorderedList: Boolean by mutableStateOf(currentRichParagraphType is UnorderedList)
+    /** Whether every paragraph of the selection is a bullet item. A task with a checkbox is not, see [isTaskList]. */
+    public var isUnorderedList: Boolean by mutableStateOf(currentRichParagraphType.isBullet)
         private set
+
+    /** Whether every paragraph of the selection is a numbered item, also when it has a checkbox. */
     public var isOrderedList: Boolean by mutableStateOf(currentRichParagraphType is OrderedList)
         private set
-    public var isList: Boolean by mutableStateOf(isUnorderedList || isOrderedList)
+
+    /** Whether every paragraph of the selection is a task, a list item with a checkbox. */
+    @ExperimentalRichTextApi
+    public var isTaskList: Boolean by mutableStateOf(currentRichParagraphType.isTask)
+        private set
+
+    /** Whether every paragraph of the selection is a checked task. */
+    @ExperimentalRichTextApi
+    public var isTaskListItemChecked: Boolean by mutableStateOf(
+        (currentRichParagraphType as? ConfigurableListLevel)?.checked == true
+    )
+        private set
+
+    /** Whether every paragraph of the selection is a list item of any kind. */
+    public var isList: Boolean by mutableStateOf(currentRichParagraphType is ConfigurableListLevel)
         private set
     public var canIncreaseListLevel: Boolean by mutableStateOf(false)
         private set
@@ -2019,7 +2080,7 @@ public class RichTextState internal constructor(
         val paragraphs = getRichParagraphListByTextRange(selection)
         if (paragraphs.isEmpty())
             return@recordHistory
-        val isFirstParagraphUnorderedList = paragraphs.first().type is UnorderedList
+        val isFirstParagraphUnorderedList = paragraphs.first().type.isBullet
         if (!isFirstParagraphUnorderedList && RichTextFeature.UnorderedList !in config.features)
             return@recordHistory
         paragraphs.fastForEach { paragraph ->
@@ -2079,6 +2140,92 @@ public class RichTextState internal constructor(
             removeOrderedList(paragraph)
         }
     }
+
+    /**
+     * Turns the selected paragraphs into unchecked tasks, list items with a checkbox, or back
+     * into plain paragraphs when the first of them is a task.
+     *
+     * Turning them into tasks needs [RichTextFeature.TaskList] and [RichTextFeature.UnorderedList].
+     */
+    @ExperimentalRichTextApi
+    public fun toggleTaskList(): Unit = recordHistory(CommitTrigger.Structural) {
+        val paragraphs = getRichParagraphListByTextRange(selection)
+        if (paragraphs.isEmpty())
+            return@recordHistory
+        val isFirstParagraphTask = paragraphs.first().type.isTask
+        if (!isFirstParagraphTask && !allowsTaskList)
+            return@recordHistory
+        paragraphs.fastForEach { paragraph ->
+            if (isFirstParagraphTask)
+                removeTaskList(paragraph)
+            else
+                addTaskList(paragraph)
+        }
+    }
+
+    /**
+     * Turns the selected paragraphs into unchecked tasks. A bullet or a numbered item keeps its
+     * nesting level, and a paragraph that is a task already does not change.
+     *
+     * Does nothing without [RichTextFeature.TaskList] and [RichTextFeature.UnorderedList].
+     */
+    @ExperimentalRichTextApi
+    public fun addTaskList(): Unit = recordHistory(CommitTrigger.Structural) {
+        if (!allowsTaskList) return@recordHistory
+        val paragraphs = getRichParagraphListByTextRange(selection)
+
+        paragraphs.fastForEach { paragraph ->
+            addTaskList(paragraph)
+        }
+    }
+
+    /** Turns the selected tasks back into plain paragraphs. Other list items do not change. */
+    @ExperimentalRichTextApi
+    public fun removeTaskList(): Unit = recordHistory(CommitTrigger.Structural) {
+        val paragraphs = getRichParagraphListByTextRange(selection)
+
+        paragraphs.fastForEach { paragraph ->
+            removeTaskList(paragraph)
+        }
+    }
+
+    /**
+     * Checks the selected tasks, or unchecks them when the first of them is checked. Paragraphs
+     * that are not tasks do not change.
+     */
+    @ExperimentalRichTextApi
+    public fun toggleTaskListItemChecked() {
+        val isFirstChecked = getRichParagraphListByTextRange(selection)
+            .firstNotNullOfOrNull { (it.type as? ConfigurableListLevel)?.checked }
+            ?: return
+        setTaskListItemsChecked(!isFirstChecked)
+    }
+
+    /** Checks or unchecks the selected tasks. Paragraphs that are not tasks do not change. */
+    @ExperimentalRichTextApi
+    public fun setTaskListItemsChecked(checked: Boolean) {
+        setTasksChecked(getRichParagraphListByTextRange(selection), checked)
+    }
+
+    private fun setTasksChecked(paragraphs: List<RichParagraph>, checked: Boolean) {
+        val tasks = paragraphs.filter { (it.type as? ConfigurableListLevel)?.checked == !checked }
+        if (tasks.isEmpty()) return
+
+        recordHistory(CommitTrigger.Formatting) {
+            tasks.fastForEach { paragraph ->
+                paragraph.type = (paragraph.type as ConfigurableListLevel).withChecked(checked)
+            }
+            // Both boxes have the same length, so the text keeps its offsets and the selection stays.
+            updateTextFieldValue(textFieldValue)
+        }
+    }
+
+    /** A task is a bullet item with a checkbox, so an editor without bullet items has no tasks either. */
+    private val allowsTaskList: Boolean
+        get() = RichTextFeature.TaskList in config.features && RichTextFeature.UnorderedList in config.features
+
+    private val ParagraphType.isBullet: Boolean
+        get() = this is UnorderedList && !isTask
 
     /**
      * Sets the style type of the ordered lists at the selection, or returns them to
@@ -2392,7 +2539,7 @@ public class RichTextState internal constructor(
 
     private fun addUnorderedList(paragraph: RichParagraph) {
         val paragraphType = paragraph.type
-        if (paragraphType is UnorderedList)
+        if (paragraphType.isBullet)
             return
 
         val index = richParagraphList.indexOf(paragraph)
@@ -2418,7 +2565,36 @@ public class RichTextState internal constructor(
     }
 
     private fun removeUnorderedList(paragraph: RichParagraph) {
-        if (paragraph.type is UnorderedList) removeFromList(paragraph)
+        if (paragraph.type.isBullet) removeFromList(paragraph)
+    }
+
+    private fun addTaskList(paragraph: RichParagraph) {
+        val paragraphType = paragraph.type
+        if (paragraphType.isTask)
+            return
+
+        val index = richParagraphList.indexOf(paragraph)
+
+        if (index == -1)
+            return
+
+        val listLevel = (paragraphType as? ConfigurableListLevel)?.level ?: 1
+
+        tempTextFieldValue = textFieldValue
+        changeListType(
+            paragraph = paragraph,
+            newType = UnorderedList(
+                config = config,
+                initialLevel = listLevel,
+                styleTypeOverride = (getListItemAbove(index, listLevel) as? UnorderedList)?.styleTypeOverride,
+                checked = false,
+            ),
+        )
+        updateTextFieldValue()
+    }
+
+    private fun removeTaskList(paragraph: RichParagraph) {
+        if (paragraph.type.isTask) removeFromList(paragraph)
     }
 
     private fun addOrderedList(paragraph: RichParagraph) {
@@ -4099,10 +4275,13 @@ public class RichTextState internal constructor(
         if (!config.listTypingShortcutsEnabled)
             return
 
-        if (richSpan.paragraph.type !is DefaultParagraph)
+        if (!richSpan.isFirstInParagraph)
             return
 
-        if (!richSpan.isFirstInParagraph)
+        if (checkTaskListStart(richSpan))
+            return
+
+        if (richSpan.paragraph.type !is DefaultParagraph)
             return
 
         val features = config.features
@@ -4127,6 +4306,45 @@ public class RichTextState internal constructor(
         richSpan.text = ""
         // A list item cannot ride inside the paragraph it continued.
         clearLineBreakContinuations(richSpan.paragraph)
+    }
+
+    /**
+     * Turns a paragraph or a list item whose text is a typed box, "[ ] " or "[x] ", into a task,
+     * so typing "- [ ] " the Markdown way ends up as one. The box is longer than the marker that
+     * takes its place, so the text after it moves back.
+     */
+    private fun checkTaskListStart(richSpan: RichSpan): Boolean {
+        val checked = when (richSpan.text) {
+            "[ ] " -> false
+            "[x] ", "[X] " -> true
+            else -> return false
+        }
+        if (RichTextFeature.TaskList !in config.features) return false
+
+        val oldType = richSpan.paragraph.type
+        val newType = when {
+            oldType is DefaultParagraph && allowsTaskList -> UnorderedList(config = config, checked = checked)
+            oldType is ConfigurableListLevel && !oldType.isTask -> oldType.withChecked(checked)
+            else -> return false
+        }
+        val oldStartLength = oldType.startText.length
+        val start = (richSpan.textRange.min - oldStartLength).coerceIn(0, tempTextFieldValue.text.length)
+        val end = (start + oldStartLength + richSpan.text.length).coerceAtMost(tempTextFieldValue.text.length)
+        val removedLength = end - start - newType.startText.length
+        val selection = tempTextFieldValue.selection
+
+        tempTextFieldValue = tempTextFieldValue.copy(
+            text = tempTextFieldValue.text.replaceRange(start, end, newType.startText),
+            selection = TextRange(
+                if (selection.start >= end) selection.start - removedLength else selection.start,
+                if (selection.end >= end) selection.end - removedLength else selection.end,
+            ),
+        )
+
+        richSpan.paragraph.type = newType
+        richSpan.text = ""
+        clearLineBreakContinuations(richSpan.paragraph)
+        return true
     }
 
     /**
@@ -4208,6 +4426,7 @@ public class RichTextState internal constructor(
                     initialLevel = currentParagraphType.level,
                     startFrom = restartNumber ?: 1,
                     styleTypeOverride = currentParagraphType.styleTypeOverride,
+                    checked = currentParagraphType.checked,
                 ),
                 edits = edits,
             )
@@ -4313,6 +4532,7 @@ public class RichTextState internal constructor(
                         initialLevel = currentParagraphType.level,
                         startFrom = if (previousNumber == null) currentParagraphType.startFrom else restartNumber ?: 1,
                         styleTypeOverride = currentParagraphType.styleTypeOverride,
+                        checked = currentParagraphType.checked,
                     ),
                     edits = edits,
                 )
@@ -5442,9 +5662,11 @@ public class RichTextState internal constructor(
             currentAppliedParagraphStyle = richParagraph?.paragraphStyle
                 ?: richParagraphList.firstOrNull()?.paragraphStyle
                         ?: RichParagraph.DefaultParagraphStyle
-            isUnorderedList = richParagraph?.type is UnorderedList
+            isUnorderedList = richParagraph?.type?.isBullet == true
             isOrderedList = richParagraph?.type is OrderedList
-            isList = isUnorderedList || isOrderedList
+            isTaskList = richParagraph?.type?.isTask == true
+            isTaskListItemChecked = (richParagraph?.type as? ConfigurableListLevel)?.checked == true
+            isList = richParagraph?.type is ConfigurableListLevel
             canIncreaseListLevel = richParagraph?.let { canIncreaseListLevel(listOf(it)) } == true
             canDecreaseListLevel = richParagraph?.let { canDecreaseListLevel(listOf(it)) } == true
             currentOrderedListStyleType = (richParagraph?.type as? OrderedList)?.styleTypeOverride
@@ -5459,9 +5681,11 @@ public class RichTextState internal constructor(
                 .getCommonStyle()
                 ?: ParagraphStyle()
 
-            isUnorderedList = richParagraphList.all { it.type is UnorderedList }
+            isUnorderedList = richParagraphList.all { it.type.isBullet }
             isOrderedList = richParagraphList.all { it.type is OrderedList }
-            isList = richParagraphList.all { it.type is UnorderedList || it.type is OrderedList }
+            isTaskList = richParagraphList.all { it.type.isTask }
+            isTaskListItemChecked = richParagraphList.all { (it.type as? ConfigurableListLevel)?.checked == true }
+            isList = richParagraphList.all { it.type is ConfigurableListLevel }
             canIncreaseListLevel = canIncreaseListLevel(richParagraphList)
             canDecreaseListLevel = canDecreaseListLevel(richParagraphList)
             currentOrderedListStyleType =
@@ -6658,6 +6882,7 @@ public class RichTextState internal constructor(
                         initialLevel = type.level,
                         startFrom = preservedStartFrom,
                         styleTypeOverride = type.styleTypeOverride,
+                        checked = type.checked,
                     ),
                     textFieldValue = tempTextFieldValue,
                 )
@@ -6878,8 +7103,8 @@ public class RichTextState internal constructor(
     /**
      * Replaces the editor content with [document]. Undo history is cleared, matching [setHtml].
      *
-     * The editor has no form for tables, formulas, dividers, quotes, tasks and unknown blocks yet
-     * and loads them as plain paragraphs and list items, so [toRichTextDocument] does not give
+     * The editor has no form for tables, formulas, dividers, quotes and unknown blocks yet and
+     * loads them as plain paragraphs, so [toRichTextDocument] does not give
      * them back. Keep [document] when it has such content.
      *
      * @param document The [RichTextDocument] to load.

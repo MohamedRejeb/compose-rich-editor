@@ -846,6 +846,7 @@ public final class com/mohamedrejeb/richeditor/model/RichTextState {
 	public final fun addRichSpan-FDrldGo (Lcom/mohamedrejeb/richeditor/model/RichSpanStyle;J)V
 	public final fun addSpanStyle (Landroidx/compose/ui/text/SpanStyle;)V
 	public final fun addSpanStyle-FDrldGo (Landroidx/compose/ui/text/SpanStyle;J)V
+	public final fun addTaskList ()V
 	public final fun addTextAfterSelection (Ljava/lang/String;)V
 	public final fun addTextAtIndex (ILjava/lang/String;)V
 	public final fun addUnorderedList ()V
@@ -895,6 +896,8 @@ public final class com/mohamedrejeb/richeditor/model/RichTextState {
 	public final fun isOrderedList ()Z
 	public final fun isRichSpan (Lcom/mohamedrejeb/richeditor/model/RichSpanStyle;)Z
 	public final fun isRichSpan (Lkotlin/reflect/KClass;)Z
+	public final fun isTaskList ()Z
+	public final fun isTaskListItemChecked ()Z
 	public final fun isUnorderedList ()Z
 	public final fun registerTrigger (Lcom/mohamedrejeb/richeditor/model/trigger/Trigger;)V
 	public final fun removeCode ()V
@@ -907,6 +910,7 @@ public final class com/mohamedrejeb/richeditor/model/RichTextState {
 	public final fun removeSelectedText ()V
 	public final fun removeSpanStyle (Landroidx/compose/ui/text/SpanStyle;)V
 	public final fun removeSpanStyle-FDrldGo (Landroidx/compose/ui/text/SpanStyle;J)V
+	public final fun removeTaskList ()V
 	public final fun removeTextRange-5zc-tL8 (J)V
 	public final fun removeUnorderedList ()V
 	public final fun replaceSelectedText (Ljava/lang/String;)V
@@ -922,6 +926,7 @@ public final class com/mohamedrejeb/richeditor/model/RichTextState {
 	public final fun setRichTextDocument-psREZIo (Lcom/mohamedrejeb/richeditor/document/RichTextDocument;Landroidx/compose/ui/text/TextRange;)Lcom/mohamedrejeb/richeditor/model/RichTextState;
 	public static synthetic fun setRichTextDocument-psREZIo$default (Lcom/mohamedrejeb/richeditor/model/RichTextState;Lcom/mohamedrejeb/richeditor/document/RichTextDocument;Landroidx/compose/ui/text/TextRange;ILjava/lang/Object;)Lcom/mohamedrejeb/richeditor/model/RichTextState;
 	public final fun setSelection-5zc-tL8 (J)V
+	public final fun setTaskListItemsChecked (Z)V
 	public final fun setText-FDrldGo (Ljava/lang/String;J)Lcom/mohamedrejeb/richeditor/model/RichTextState;
 	public static synthetic fun setText-FDrldGo$default (Lcom/mohamedrejeb/richeditor/model/RichTextState;Ljava/lang/String;JILjava/lang/Object;)Lcom/mohamedrejeb/richeditor/model/RichTextState;
 	public final fun setUnorderedListStyleType (Lcom/mohamedrejeb/richeditor/paragraph/type/UnorderedListStyleType;)V
@@ -939,6 +944,8 @@ public final class com/mohamedrejeb/richeditor/model/RichTextState {
 	public final fun toggleParagraphStyle (Landroidx/compose/ui/text/ParagraphStyle;)V
 	public final fun toggleRichSpan (Lcom/mohamedrejeb/richeditor/model/RichSpanStyle;)V
 	public final fun toggleSpanStyle (Landroidx/compose/ui/text/SpanStyle;)V
+	public final fun toggleTaskList ()V
+	public final fun toggleTaskListItemChecked ()V
 	public final fun toggleUnorderedList ()V
 	public final fun unregisterTrigger (Ljava/lang/String;)V
 	public final fun updateLink (Ljava/lang/String;)V

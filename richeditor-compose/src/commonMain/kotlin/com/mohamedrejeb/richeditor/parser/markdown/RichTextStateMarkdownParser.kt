@@ -205,6 +205,14 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                             )
                         }
 
+                        // "- [ ] " and "1. [x] ": the box is a token of the item, not part of its text.
+                        val checkBox = node.children
+                            .firstOrNull { it.type == GFMTokenTypes.CHECK_BOX }
+                            ?.getTextInNode(correctedMarkdown)
+                        val item = currentRichParagraphType
+                        if (checkBox != null && item is ConfigurableListLevel)
+                            currentRichParagraphType = item.withChecked(checkBox.contains('x', ignoreCase = true))
+
                         currentRichParagraph.type = currentRichParagraphType
                     }
 
@@ -765,6 +773,11 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
             else ->
                 Unit
+        }
+        when ((paragraph.type as? ConfigurableListLevel)?.checked) {
+            true -> append("[x] ")
+            false -> append("[ ] ")
+            null -> Unit
         }
     }
 

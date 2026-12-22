@@ -7,7 +7,8 @@
 | Mentions, undo history, headings, `ExpandableRichText`, `insertHtml` and `insertMarkdown` | 1.0.0 |
 | `richeditor-compose-json`, `RichTextDocument`, `history.group`, `spanStyleRegistry`, `richClipboardEnabled` | 1.1.0 |
 | `config.features`, code blocks, `highlights`, `setAnnotatedString`, `rememberRichTextState { }`, automatic links, Markdown shortcuts for headings and inline text, `headingTextStyles`, `listMarkerStyle`, `preserveSelectionOnFocusLoss` | 1.3.0 |
-| Quotes, tasks, tables, formulas and dividers in `RichTextDocument`. The editor, HTML and Markdown do not keep them yet | 1.4.0 |
+| Task lists: `toggleTaskList()`, `isTaskList`, `toggleTaskListItemChecked()` | 1.4.0 |
+| Quotes, tables, formulas and dividers in `RichTextDocument`. The editor, HTML and Markdown do not keep them yet | 1.4.0 |
 
 | Compose Rich Editor | Kotlin | Compose Multiplatform |
 |---|---|---|
@@ -24,7 +25,8 @@ When the project cannot move to the version that has an API, say so. Do not imit
 
 - `RichTextBlockType`, `RichTextSpanMark` and `RichTextFeature` have new entries, for tasks, quotes, dividers, tables and formulas. A `when` over one of them needs an `else`.
 - `RichTextBlock.text` is empty for `RichTextBlockType.Table`, `Math` and `Divider`. Read a table or a formula from `block.type`.
-- `setJson` and `setRichTextDocument` load that new content as plain text, and saving the editor writes that text. Keep the original document when it has such content.
+- `setJson` and `setRichTextDocument` load that new content as plain text, except tasks, and saving the editor writes that text. Keep the original document when it has such content.
+- List items with a checkbox load as tasks from HTML and Markdown, and typing `[ ] ` starts one. Remove `RichTextFeature.TaskList` from `config.features` when the app does not want tasks.
 - A custom span with the kind `"math"` throws when it is registered. Rename it to a kind with a prefix, such as `"app:math"`, also in the stored content.
 - `setMarkdown` and the `insertMarkdown` functions drop formatting, links and list levels past 100 levels of nesting, and keep the text.
 - Loading drops sizes that cannot be drawn, such as a font size over 1000 sp or a relative line height over 10, and a later export does not have them. Keep the original when such a value matters.

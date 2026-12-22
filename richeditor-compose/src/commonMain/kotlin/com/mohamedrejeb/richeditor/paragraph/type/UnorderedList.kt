@@ -24,27 +24,33 @@ internal class UnorderedList private constructor(
      * or null to follow [RichTextConfig.unorderedListStyleType].
      */
     val styleTypeOverride: UnorderedListStyleType? = null,
+    /** A task shows its checkbox in place of the bullet. */
+    override val checked: Boolean? = null,
 ): ParagraphType, ConfigurableStartTextWidth, ConfigurableListLevel {
 
     constructor(
         initialLevel: Int = 1,
         styleTypeOverride: UnorderedListStyleType? = null,
+        checked: Boolean? = null,
     ): this(
         initialIndent = DefaultListIndent,
         initialLevel = initialLevel,
         styleTypeOverride = styleTypeOverride,
+        checked = checked,
     )
 
     constructor(
         config: RichTextConfig,
         initialLevel: Int = 1,
         styleTypeOverride: UnorderedListStyleType? = null,
+        checked: Boolean? = null,
     ): this(
         initialIndent = config.unorderedListIndent,
         initialLevel = initialLevel,
         initialStyleType = config.unorderedListStyleType,
         initialPrefixAlignment = config.listPrefixAlignment,
         styleTypeOverride = styleTypeOverride,
+        checked = checked,
     )
 
     override var startTextWidth: TextUnit = startTextWidth
@@ -127,7 +133,7 @@ internal class UnorderedList private constructor(
             .getOrNull(prefixIndex)
             ?: "•"
 
-        val text = "$prefix "
+        val text = if (checked == null) "$prefix " else taskBox(checked)
 
         return RichSpan(
             paragraph = RichParagraph(type = this),
@@ -140,12 +146,19 @@ internal class UnorderedList private constructor(
     }
 
     override fun getNextParagraphType(): ParagraphType =
-        copy()
+        if (checked == true) withChecked(false) else copy()
 
     override fun copy(): ParagraphType =
         copy(styleTypeOverride = styleTypeOverride)
 
-    fun copy(styleTypeOverride: UnorderedListStyleType?): UnorderedList =
+    override fun withChecked(checked: Boolean?): UnorderedList =
+        copy(checked = checked, startTextWidth = 0.sp)
+
+    fun copy(
+        styleTypeOverride: UnorderedListStyleType? = this.styleTypeOverride,
+        checked: Boolean? = this.checked,
+        startTextWidth: TextUnit = this.startTextWidth,
+    ): UnorderedList =
         UnorderedList(
             initialIndent = indent,
             startTextWidth = startTextWidth,
@@ -153,6 +166,7 @@ internal class UnorderedList private constructor(
             initialStyleType = styleType,
             initialPrefixAlignment = prefixAlignment,
             styleTypeOverride = styleTypeOverride,
+            checked = checked,
         )
 
     override fun equals(other: Any?): Boolean {
@@ -165,6 +179,7 @@ internal class UnorderedList private constructor(
         if (styleType != other.styleType) return false
         if (styleTypeOverride != other.styleTypeOverride) return false
         if (prefixAlignment != other.prefixAlignment) return false
+        if (checked != other.checked) return false
 
         return true
     }
@@ -176,6 +191,7 @@ internal class UnorderedList private constructor(
         result = 31 * result + styleType.hashCode()
         result = 31 * result + styleTypeOverride.hashCode()
         result = 31 * result + prefixAlignment.hashCode()
+        result = 31 * result + checked.hashCode()
         return result
     }
 }

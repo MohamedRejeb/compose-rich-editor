@@ -67,7 +67,10 @@ public enum class RichTextFeature {
     /** Unordered list items. */
     UnorderedList,
 
-    /** The checked state of a list item. Without it a task is a plain list item. */
+    /**
+     * The checked state of a list item. Without it a task is a plain list item. A task without a
+     * number also needs [UnorderedList], and a numbered one [OrderedList].
+     */
     TaskList,
 
     /** Heading levels 1 to 6. */

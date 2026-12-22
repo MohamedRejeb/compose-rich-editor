@@ -98,6 +98,7 @@ To show content, use `RichText`. Do not use an editor with `readOnly = true` for
 | Alignment, line height, direction | `toggleParagraphStyle(ParagraphStyle(...))` | `currentParagraphStyle` |
 | Heading | `setHeadingStyle(HeadingStyle.H2)`, back with `HeadingStyle.Normal` | `currentHeadingStyle` |
 | Bulleted, numbered list | `toggleUnorderedList()`, `toggleOrderedList()` | `isUnorderedList`, `isOrderedList` |
+| Task list, a checkbox per item (since 1.4.0, experimental) | `toggleTaskList()`, `toggleTaskListItemChecked()` | `isTaskList`, `isTaskListItemChecked` |
 | List nesting | `increaseListLevel()`, `decreaseListLevel()` | `canIncreaseListLevel`, `canDecreaseListLevel` |
 | Inline code | `toggleCodeSpan()` | `isCodeSpan` |
 | Link on the selection | `addLinkToSelection(url)` | `isLink`, `selectedLinkUrl`, `selectedLinkText` |

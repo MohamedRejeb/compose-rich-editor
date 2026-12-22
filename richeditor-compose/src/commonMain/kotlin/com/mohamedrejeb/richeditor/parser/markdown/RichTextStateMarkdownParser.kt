@@ -594,10 +594,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             markdownClose += "~~"
         }
 
-        if (richSpan.spanStyle.textDecoration?.contains(TextDecoration.Underline) == true) {
-            markdownOpen += "<u>"
-            markdownClose += "</u>"
-        }
+        val isUnderlined = richSpan.spanStyle.textDecoration?.contains(TextDecoration.Underline) == true
 
         val childrenMarkdown = buildString {
             richSpan.children.fastForEach { child ->
@@ -616,17 +613,52 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         }
 
         val content = stringBuilder.toString()
-        if (isBlank || markdownOpen.isEmpty()) return content
+        if (isBlank) {
+            // A line that only holds underlined spaces is written as an empty line.
+            val isVisible = isUnderlined && content.isNotEmpty() && !richSpan.paragraph.isBlank()
+            return if (isVisible) "<u>$content</u>" else content
+        }
 
-        // Markdown reads a marker as formatting only when it touches the text, so the spaces at
-        // the edges of the span go outside its markers.
-        val inner = content.trim()
+        // An underline is visible on spaces, so the ones at the edges stay inside of its tags.
+        val hasEdgeSpaces = content.first().isWhitespace() || content.last().isWhitespace()
+        val open = markdownOpen.joinToString(separator = "")
+        val close = markdownClose.reversed().joinToString(separator = "")
+        return when {
+            !isUnderlined -> wrapInMarkers(content, open, close)
+            hasEdgeSpaces -> "<u>" + wrapInMarkers(content, open, close) + "</u>"
+            else -> "$open<u>$content</u>$close"
+        }
+    }
+
+    /**
+     * Markdown reads a marker as formatting only when it touches the text, so the spaces at the
+     * edges of [content] go outside the markers. Spaces that a child underlines keep their tags.
+     */
+    private fun wrapInMarkers(content: String, open: String, close: String): String {
+        if (open.isEmpty()) return content
+
+        var inner = content.trim()
         val innerStart = content.indexOf(inner)
-        return content.substring(0, innerStart) +
-            markdownOpen.joinToString(separator = "") +
-            inner +
-            markdownClose.reversed().joinToString(separator = "") +
-            content.substring(innerStart + inner.length)
+        var before = content.substring(0, innerStart)
+        var after = content.substring(innerStart + inner.length)
+
+        if (inner.startsWith("<u>")) {
+            val text = inner.removePrefix("<u>")
+            val spaces = text.takeWhile { it == ' ' }
+            if (spaces.isNotEmpty()) {
+                before += "<u>$spaces</u>"
+                inner = "<u>" + text.substring(spaces.length)
+            }
+        }
+        if (inner.endsWith("</u>")) {
+            val text = inner.removeSuffix("</u>")
+            val spaces = text.takeLastWhile { it == ' ' }
+            if (spaces.isNotEmpty()) {
+                after = "<u>$spaces</u>$after"
+                inner = text.substring(0, text.length - spaces.length) + "</u>"
+            }
+        }
+        return before + open + inner + close + after
     }
 
     private fun StringBuilder.appendParagraphStartText(paragraph: RichParagraph) {

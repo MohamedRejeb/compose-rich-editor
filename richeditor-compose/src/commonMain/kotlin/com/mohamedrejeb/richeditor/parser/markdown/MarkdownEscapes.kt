@@ -65,8 +65,9 @@ internal fun escapeMarkdownDestination(url: String): String {
     return buildString(url.length) {
         url.forEachIndexed { index, char ->
             when {
-                // The parser ends the address at `)` also with a backslash in front of it.
-                char <= ' ' || char == '<' || char == '>' || (escapeParentheses && (char == '(' || char == ')')) -> append("&#").append(char.code).append(';')
+                // The parser ends the address at `)` also with a backslash in front of it, and a code span or
+                // formula that starts in the address goes before the link.
+                char <= ' ' || char in "<>`$" || (escapeParentheses && (char == '(' || char == ')')) -> append("&#").append(char.code).append(';')
                 // What comes after it can be written as an entity.
                 char == '\\' && url.getOrNull(index + 1)?.let { it <= ' ' || it in Punctuation } != false -> append("\\\\")
                 char == '&' && url.entityAt(index) != null -> append("\\&")
@@ -115,6 +116,13 @@ internal class MarkdownTextEscaper(
     private var wordEnd = 0
     private var lastUnsafe = -1
 
+    // Where the host of the address read last ends, without and with its port. Also only searched once.
+    private var hostEnd = 0
+    private var portEnd = 0
+
+    // What is known of the word that goes on behind a link, whose label is read by itself.
+    private var wordBeforeLink = Triple(0, -1, 0 to 0)
+
     // Where the link label ends that is read, or the paragraph.
     private var partEnd = text.length
 
@@ -137,8 +145,9 @@ internal class MarkdownTextEscaper(
      *
      * @param isLineStart nothing is written in front of this piece on its line.
      * @param escapeBrackets the piece is a link label whose brackets do not pair up.
+     * @param isFormatted the piece is inside markers, which move past the spaces at its edges.
      */
-    fun escapeNext(length: Int, isLineStart: Boolean, escapeBrackets: Boolean = false): String {
+    fun escapeNext(length: Int, isLineStart: Boolean, escapeBrackets: Boolean = false, isFormatted: Boolean = false): String {
         val start = position
         val end = start + length
         position = end
@@ -183,8 +192,8 @@ internal class MarkdownTextEscaper(
 
                 val isEscaped = when (char) {
                     '`' -> true
-                    '*', '_', '~' -> (char == '~' && index == blockMarker) || isFormatting(index, runEnd, start, end)
-                    '\\' -> index + 1 >= end || text[index + 1] in Punctuation
+                    '*', '_', '~' -> (char == '~' && index == blockMarker) || isFormatting(index, runEnd, start, end, isFormatted)
+                    '\\' -> index + 1 >= end || text[index + 1] in Punctuation || (isFormatted && isBlank(index + 1, end))
                     '&' -> text.entityAt(index) != null
                     '<' -> text.getOrNull(index + 1)?.let { it.isAsciiLetterOrDigit() || it in "/!?" } == true
                     // A link can follow this piece, and `![` starts an image.
@@ -194,7 +203,13 @@ internal class MarkdownTextEscaper(
                     ']' -> escapeBrackets || text.getOrNull(index + 1) == '('
                     else -> false
                 }
+                // The parser does not close formatting behind the same character, also when that is escaped.
+                val isAtMarker = isFormatted && (char == '*' || char == '~') && isBlank(runEnd, end)
                 for (i in index until runEnd) {
+                    if (isAtMarker && i == runEnd - 1) {
+                        append("&#").append(char.code).append(';')
+                        continue
+                    }
                     if (isEscaped || (i == blockMarker && isLineStart) || i == closingHeadingMarker) append('\\')
                     append(text[i])
                 }
@@ -204,19 +219,29 @@ internal class MarkdownTextEscaper(
     }
 
     /** Whether the run of `*`, `_` or `~` could open or close formatting. */
-    private fun isFormatting(runStart: Int, runEnd: Int, start: Int, end: Int): Boolean {
+    private fun isFormatting(runStart: Int, runEnd: Int, start: Int, end: Int, isFormatted: Boolean): Boolean {
         val marker = text[runStart]
         if (marker == '~' && runEnd - runStart == 1) return false
 
         // Other markers can stand at the edges of a piece, so only the edges of the paragraph are safe.
-        val before = if (runStart > start) text[runStart - 1] else if (runStart == 0) ' ' else '*'
-        val after = if (runEnd < end) text[runEnd] else if (runEnd == text.length) ' ' else '*'
+        val before = when {
+            isFormatted && isBlank(start, runStart) -> '*'
+            runStart > start -> text[runStart - 1]
+            else -> if (runStart == 0) ' ' else '*'
+        }
+        val after = when {
+            isFormatted && isBlank(runEnd, end) -> '*'
+            runEnd < end -> text[runEnd]
+            else -> if (runEnd == text.length) ' ' else '*'
+        }
         return when {
             before.isWhitespace() && after.isWhitespace() -> false
             marker == '_' -> !before.isLetterOrDigit() || !after.isLetterOrDigit()
             else -> true
         }
     }
+
+    private fun isBlank(from: Int, to: Int): Boolean = (from until to).all { text[it].isWhitespace() }
 
     /** @property isBrokenUp the address needs an escape in it, but escapes are not read there. */
     private class Address(val end: Int, val isBrokenUp: Boolean)
@@ -230,14 +255,9 @@ internal class MarkdownTextEscaper(
 
         // `https://x.y*a*`: only an address with a path goes on to the end of the word.
         val hostStart = index + urlStart.length
-        var end = hostStart
-        while (end < wordEnd && (text[end].isLetterOrDigit() || text[end] in ".-_")) end++
-        if (end == hostStart) return null
-        if (text.getOrNull(end) == ':') {
-            var portEnd = end + 1
-            while (portEnd < wordEnd && text[portEnd] in '0'..'9') portEnd++
-            if (portEnd > end + 1) end = portEnd
-        }
+        readHost(hostStart)
+        if (hostEnd <= hostStart) return null
+        val end = portEnd
         if (end >= wordEnd || text[end] != '/') return Address(end, isBrokenUp = text[end - 1] == '_')
 
         val isBrokenUp = lastUnsafe > index || text[wordEnd - 1] in "*_~" || text.getOrNull(wordEnd) == '<'
@@ -245,14 +265,37 @@ internal class MarkdownTextEscaper(
     }
 
     /** The next [length] characters are the label of a link, where an address ends. */
-    fun startLink(length: Int) = startPart(end = position + length)
+    fun startLink(length: Int) {
+        wordBeforeLink = Triple(wordEnd, lastUnsafe, hostEnd to portEnd)
+        startPart(end = position + length)
+    }
 
-    fun endLink() = startPart(end = text.length)
+    fun endLink() {
+        startPart(end = text.length)
+        if (wordBeforeLink.first <= position) return
+        wordEnd = wordBeforeLink.first
+        lastUnsafe = wordBeforeLink.second
+        hostEnd = wordBeforeLink.third.first
+        portEnd = wordBeforeLink.third.second
+    }
 
     private fun startPart(end: Int) {
         partEnd = end
         wordEnd = position
         addressEnd = position
+        hostEnd = position
+        portEnd = position
+    }
+
+    private fun readHost(start: Int) {
+        if (start < hostEnd) return
+        hostEnd = start
+        while (hostEnd < wordEnd && (text[hostEnd].isLetterOrDigit() || text[hostEnd] in ".-_")) hostEnd++
+        portEnd = hostEnd
+        if (hostEnd >= wordEnd || text[hostEnd] != ':') return
+        var end = hostEnd + 1
+        while (end < wordEnd && text[end] in '0'..'9') end++
+        if (end > hostEnd + 1) portEnd = end
     }
 
     private fun readWord(index: Int) {
@@ -285,6 +328,11 @@ internal class MarkdownTextEscaper(
         // A code span goes before a formula.
         return if ((index until close).none { text[it] == '`' }) close + 2 else index
     }
+
+    /** Whether the text can be a line inside a formula, and cannot end it or be read as something else in it. */
+    fun canBeInFormula(): Boolean =
+        blockMarker < 0 && text.none { it == '`' || it == '$' } &&
+            text.indices.none { text[it] == '<' && text.getOrNull(it + 1)?.let { next -> next.isAsciiLetterOrDigit() || next in "/!?" } == true }
 
     /** The parser drops a `>` at the start of a heading. */
     private fun headingQuoteIndex(): Int = text.indexOfFirst { it != ' ' && it != '\t' }.takeIf { it >= 0 && text[it] == '>' } ?: -1

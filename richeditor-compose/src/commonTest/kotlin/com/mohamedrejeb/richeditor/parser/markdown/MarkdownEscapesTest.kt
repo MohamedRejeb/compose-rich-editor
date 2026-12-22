@@ -11,6 +11,7 @@ import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.paragraph.plainText
 import com.mohamedrejeb.richeditor.paragraph.type.DefaultParagraph
+import com.mohamedrejeb.richeditor.paragraph.type.UnorderedList
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -311,10 +312,67 @@ class MarkdownEscapesTest {
 
     @Test
     fun `a long word of address starts is exported in time`() {
-        val text = "www.".repeat(100_000) + "](x)"
-        val time = measureTime { exported(text) }
+        listOf("](x)", "/](x)", "_", "/a*", ":80/a*").forEach { end ->
+            val text = "www.".repeat(100_000) + end
+            val time = measureTime { exported(text) }
 
-        assertTrue(time < 5.seconds, "$time")
+            assertTrue(time < 5.seconds, "$end $time")
+        }
+        val links = imported("[x](y)www.a".repeat(5_000))
+        val time = measureTime { links.toMarkdown() }
+        assertTrue(time < 5.seconds, "links $time")
+    }
+
+    @Test
+    fun `text between two lines of dollar signs cannot become a link`() {
+        val link = "\\[click](javascript:alert(1))"
+        listOf("\\# a\n$link", "\\- a\n$link", "$link", "a \\$\\$ $link", "\\`a\n$link\\`", "\\<b>\n$link").forEach { lines ->
+            var state = imported("\\$\\$\n$lines\n\\$\\$")
+            val text = state.annotatedString.text
+            repeat(3) {
+                state = imported(state.toMarkdown())
+                assertEquals(text, state.annotatedString.text)
+                state.richParagraphList.forEach { paragraph ->
+                    assertTrue(paragraph.children.none { it.richSpanStyle is RichSpanStyle.Link }, state.toMarkdown())
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `an address cannot open a code span or a formula`() {
+        listOf("[a](x&#96;) `[b](c)`", "[a](x&#36;) and [b](y&#36;)").forEach { markdown ->
+            val state = imported(markdown)
+
+            assertEquals(markdown, state.toMarkdown())
+            assertEquals(state.annotatedString.text, imported(state.toMarkdown()).annotatedString.text)
+        }
+    }
+
+    @Test
+    fun `characters at the edges of formatted text stay text`() {
+        listOf("C:\\ ", "C:\\", "5 * ", "5*", "5**", "5 ~", " * 5", "*5", "~5").forEach { text ->
+            val state = RichTextState(
+                initialRichParagraphList = listOf(
+                    RichParagraph().also {
+                        it.children.add(RichSpan(text = "a ", paragraph = it))
+                        it.children.add(RichSpan(text = text, paragraph = it, spanStyle = SpanStyle(fontWeight = FontWeight.Bold)))
+                        it.children.add(RichSpan(text = " drive", paragraph = it))
+                    },
+                )
+            )
+            val back = imported(state.toMarkdown())
+
+            assertEquals("a $text drive".replace("  ", " "), back.annotatedString.text.replace(Regex(" +"), " "), state.toMarkdown())
+            assertTrue(back.richParagraphList.single().children.any { it.spanStyle.fontWeight == FontWeight.Bold }, state.toMarkdown())
+        }
+    }
+
+    @Test
+    fun `a list written as HTML behind text below a line break stays a list`() {
+        val state = imported("<br>\nIntro<ul><li>a</li></ul>")
+
+        assertTrue(state.richParagraphList.last().type is UnorderedList)
     }
 
     @Test

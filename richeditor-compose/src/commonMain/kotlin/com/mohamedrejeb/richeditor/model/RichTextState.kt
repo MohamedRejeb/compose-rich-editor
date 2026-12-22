@@ -6971,7 +6971,8 @@ public class RichTextState internal constructor(
      *
      * Text that Markdown would read as formatting is escaped: `**a**` typed as text is written as
      * `\*\*a\*\*`. When the content is only typed Markdown, pass its [toText] to [setMarkdown] to turn it
-     * into formatting. That replaces the content.
+     * into formatting. That replaces the content. Turn off [RichTextConfig.listTypingShortcutsEnabled]
+     * there, because [toText] writes the items of a list with `•`.
      *
      * @return The markdown string.
      */

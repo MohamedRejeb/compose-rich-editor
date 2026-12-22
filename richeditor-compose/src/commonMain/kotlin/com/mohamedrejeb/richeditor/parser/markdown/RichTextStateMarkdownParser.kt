@@ -592,11 +592,17 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         return html.indices.any { index ->
             // `\<a ` is text.
             html[index] == '<' && html.getOrNull(index - 1) != '\\' && html.getOrNull(index + 1)?.isLetter() == true &&
-                (hasAttribute || HtmlOnlyTags.any { html.startsWith(it, index + 1, ignoreCase = true) })
+                (
+                    hasAttribute || HtmlOnlyTags.any { html.startsWith(it, index + 1, ignoreCase = true) } ||
+                        // At the start of a line the Markdown parser hands it over itself.
+                        (html.substring(0, index).substringAfterLast('\n').isNotBlank() && HtmlBlockTag.matchesAt(html, index))
+                    )
         }
     }
 
     private val HtmlOnlyTags = listOf("a ", "img ", "code")
+
+    private val HtmlBlockTag = Regex("<(p|div|ul|ol|li|pre|h[1-6])[ />]", RegexOption.IGNORE_CASE)
 
     /** The paragraphs of formulas with their `$$` on lines of their own. */
     private fun mathParagraphs(paragraphs: List<RichParagraph>): Set<Int> {
@@ -609,7 +615,9 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 paragraph.plainText().trim() != "$$" -> Unit
                 start < 0 -> start = index
                 else -> {
-                    for (i in start..index) result += i
+                    // Another block or a code span in between ends the formula, and what follows is read as Markdown.
+                    val isFormula = (start + 1 until index).all { MarkdownTextEscaper(paragraphs[it].plainText()).canBeInFormula() }
+                    if (isFormula) for (i in start..index) result += i
                     start = -1
                 }
             }
@@ -632,6 +640,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         isHeading: Boolean = false,
         isLineStart: Boolean = false,
         escapeBrackets: Boolean = false,
+        isFormatted: Boolean = false,
     ): String {
         val stringBuilder = StringBuilder()
 
@@ -673,6 +682,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
         val richSpanStyle = richSpan.richSpanStyle
         val isLink = richSpanStyle is RichSpanStyle.Link
+        val isInMarkers = isFormatted || markdownOpen.isNotEmpty()
         val isTextFirst = isLineStart && markdownOpen.isEmpty() && !isLink
         val hasUnsafeBrackets = escapeBrackets ||
             (isLink && hasUnsafeBrackets(buildString { appendSpanText(richSpan) }))
@@ -685,7 +695,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 escaper.skip(richSpan.text.length)
                 richSpan.text
             } else {
-                escaper.escapeNext(richSpan.text.length, isLineStart = isTextFirst, escapeBrackets = hasUnsafeBrackets)
+                escaper.escapeNext(richSpan.text.length, isLineStart = isTextFirst, escapeBrackets = hasUnsafeBrackets, isFormatted = isInMarkers)
             }
 
         val childrenMarkdown = buildString {
@@ -697,6 +707,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                         isHeading = isHeading,
                         isLineStart = isTextFirst && index == 0 && richSpan.text.isEmpty(),
                         escapeBrackets = hasUnsafeBrackets,
+                        isFormatted = isInMarkers,
                     )
                 )
             }

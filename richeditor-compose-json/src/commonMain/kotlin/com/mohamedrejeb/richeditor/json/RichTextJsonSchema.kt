@@ -7,8 +7,8 @@ import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
  * to check compatibility before calling [setJson].
  *
  * A document is written with the lowest version that can hold it: 3 when it has a quote, a task,
- * a table, a formula, a divider or a block inside a list item, 2 when it has a code block, 1
- * otherwise. An older reader therefore still reads every document it can, and rejects the others
+ * a table, a formula, a divider, a block inside a list item or an unknown block, 2 when it has a
+ * code block, 1 otherwise. An older reader therefore still reads every document it can, and rejects the others
  * by their version.
  */
 @ExperimentalRichTextApi

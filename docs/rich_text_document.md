@@ -109,7 +109,9 @@ The document is canonical: adjacent runs with equal styling merge into a single 
 
 ## Character space
 
-Mark ranges are inclusive character ranges over the owning block's `text`, in the same UTF-16 units as `annotatedString.text`. Each block is one paragraph, and `toText()` joins paragraphs with `\n`, so for content without list prefixes the block texts joined with `\n` are exactly `toText()` and a mark's global offset is its block-local offset plus the lengths of the preceding blocks and one separator each. List prefixes ("1. ", "• ") exist only in the rendered text, never in block text or mark ranges.
+Mark ranges are inclusive character ranges over the owning block's `text`, in the same UTF-16 units as `annotatedString.text`. In a document from `toRichTextDocument()` each block is one paragraph, and `toText()` joins paragraphs with `\n`, so for content without list prefixes the block texts joined with `\n` are exactly `toText()` and a mark's global offset is its block-local offset plus the lengths of the preceding blocks and one separator each. List prefixes ("1. ", "• ") exist only in the rendered text, never in block text or mark ranges.
+
+This does not hold for a document you build with a `Table`, `Math` or `Divider` block: such a block has an empty `text`, and the editor loads it as one or more paragraphs. Load the document and take the offsets from `toRichTextDocument()`.
 
 ## Custom span styles
 

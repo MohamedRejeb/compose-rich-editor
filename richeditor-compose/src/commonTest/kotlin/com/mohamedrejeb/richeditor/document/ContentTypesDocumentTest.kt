@@ -201,7 +201,7 @@ class ContentTypesDocumentTest {
     fun `a removed first row leaves the start of the quote to the next one`() {
         val image = cell("\uFFFC", RichTextSpanMark.Image(0..0, url = "u"))
         val start = RichTextQuote(isQuoteStart = true)
-        val block = RichTextBlock(type = RichTextBlockType.Table(RichTextTable(listOf(image), listOf(listOf(cell("a"))))), quote = start)
+        val block = RichTextBlock(type = RichTextBlockType.Table(RichTextTable(listOf(image, image), listOf(listOf(cell("a"), image)))), quote = start)
 
         assertEquals(
             doc(RichTextBlock("a", quote = start)),

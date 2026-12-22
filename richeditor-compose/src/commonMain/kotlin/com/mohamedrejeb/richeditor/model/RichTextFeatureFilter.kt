@@ -56,22 +56,31 @@ private fun RichTextBlock.separatedFrom(previous: RichTextBlock?, code: Boolean,
 @OptIn(ExperimentalRichTextApi::class)
 private fun RichTextBlock.restrictedTo(features: Set<RichTextFeature>): List<RichTextBlock> = when (val type = type) {
     is RichTextBlockType.Divider if RichTextFeature.Divider !in features -> emptyList()
-    is RichTextBlockType.Table if RichTextFeature.Table !in features ->
-        textBlocksRestrictedTo(features)
-    is RichTextBlockType.Table -> listOfNotNull(
-        copy(type = RichTextBlockType.Table(type.table.restrictedTo(features))).withAllowedStyling(features),
-    )
-    is RichTextBlockType.Math if RichTextFeature.Math !in features ->
-        textBlocksRestrictedTo(features)
+    is RichTextBlockType.Table if RichTextFeature.Table !in features -> textBlocksRestrictedTo(features)
+    is RichTextBlockType.Table -> listOfNotNull(withRestrictedCells(features).withAllowedStyling(features))
+    is RichTextBlockType.Math if RichTextFeature.Math !in features -> textBlocksRestrictedTo(features)
     else -> listOfNotNull(withAllowedStyling(features))
 }
 
 /** The text of this block that is left. Its first paragraph starts the quote when the block did. */
 @OptIn(ExperimentalRichTextApi::class)
 private fun RichTextBlock.textBlocksRestrictedTo(features: Set<RichTextFeature>): List<RichTextBlock> =
-    toTextBlocks().mapNotNull { it.withAllowedStyling(features) }.mapIndexed { index, block ->
-        if (index == 0 && quote?.isQuoteStart == true) block.copy(quote = block.quote?.withStart(true)) else block
-    }
+    withRestrictedCells(features).toTextBlocks()
+        .zip(toTextBlocks()) { kept, original ->
+            // A row that held only images goes, like a paragraph that held only an image.
+            kept.takeUnless { it.text.isEmpty() && original.text.isNotEmpty() }?.withAllowedStyling(features)
+        }
+        .filterNotNull()
+        .mapIndexed { index, block ->
+            if (index == 0 && quote?.isQuoteStart == true) block.copy(quote = block.quote?.withStart(true)) else block
+        }
+
+/** This block with the marks and images [features] allows in the cells of its table, when it has one. */
+@OptIn(ExperimentalRichTextApi::class)
+private fun RichTextBlock.withRestrictedCells(features: Set<RichTextFeature>): RichTextBlock {
+    val table = (type as? RichTextBlockType.Table)?.table ?: return this
+    return copy(type = RichTextBlockType.Table(table.restrictedTo(features)))
+}
 
 @OptIn(ExperimentalRichTextApi::class)
 private fun RichTextTable.restrictedTo(features: Set<RichTextFeature>): RichTextTable {

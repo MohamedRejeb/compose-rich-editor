@@ -95,6 +95,7 @@ an earlier version saved can load differently for that reason: the text `C:\_tmp
 - Spaces and tabs at the start of a paragraph are not exported when import would read them as code, or in a list item. Import drops the others
 - Spaces, `<`, `>`, `` ` ``, `$` and unpaired parentheses in an address are exported as entities, such as `&#32;` for a space
 - Nested lists are supported with proper indentation
+- Quotes, lists, formatting and tags can be nested 100 deep. Past that, the text, images, code and bare web addresses are kept, and further formatting, `[text](url)` links and lists are dropped, so content from other people cannot overflow the stack
 - A space in front of a closing `*`, `**`, `***` or `~~` is accepted on import: `**bold **text` is read as `**bold** text`. A space after an opening `**`, `***` or `~~` is accepted when the marker touches the text before it, as in `text** bold**`. A single `*` closes after a space only when no text follows directly, so `*args and *more` stays text, and so does `*italic *text`. `_` and `__` follow CommonMark
 - The Markdown output is clean and properly formatted
 - Markdown has no native width/height syntax for images, so explicit dimensions are lost in a Markdown round-trip. Use [JSON](json_import_export.md), or HTML from 1.4, if you need to preserve them

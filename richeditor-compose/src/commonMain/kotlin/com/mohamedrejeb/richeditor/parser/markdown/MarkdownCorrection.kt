@@ -1,6 +1,8 @@
 package com.mohamedrejeb.richeditor.parser.markdown
 
 import androidx.compose.ui.util.fastForEach
+import androidx.compose.ui.util.fastForEachIndexed
+import com.mohamedrejeb.richeditor.parser.utils.MaxSpanDepth
 import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.MarkdownTokenTypes
 import org.intellij.markdown.ast.ASTNode
@@ -58,10 +60,15 @@ private val literalElements = setOf(
     MarkdownElementTypes.LINK_DEFINITION,
 )
 
-private fun correctInlineText(node: ASTNode, chars: CharArray) {
-    if (node.type in literalElements) return
-    if (node.type in inlineTextElements) MarkerCorrector(chars).correct(node)
-    node.children.fastForEach { if (it.children.isNotEmpty()) correctInlineText(it, chars) }
+private fun correctInlineText(tree: ASTNode, chars: CharArray) {
+    // Not recursive: quotes and lists can nest as deep as the text is long.
+    val nodes = mutableListOf(tree)
+    while (nodes.isNotEmpty()) {
+        val node = nodes.removeAt(nodes.lastIndex)
+        if (node.type in literalElements) continue
+        if (node.type in inlineTextElements) MarkerCorrector(chars).correct(node)
+        node.children.fastForEach { if (it.children.isNotEmpty()) nodes += it }
+    }
 }
 
 /** The number of markers on each side of an element the parser paired, or 0 for other elements. */
@@ -101,6 +108,9 @@ private class MarkerCorrector(private val chars: CharArray) {
     )
 
     private val openMarkers = mutableListOf<OpenMarker>()
+
+    // How many elements are open around the text.
+    private var depth = 0
 
     // The spaces read last, while only markers follow them. Closing markers go in front of them.
     private var spacesStart = 0
@@ -143,9 +153,13 @@ private class MarkerCorrector(private val chars: CharArray) {
             val child = node.children[index]
             val markers = child.markerLength()
             when {
-                markers > 0 && child.children.size >= markers * 2 ->
+                markers > 0 && child.children.size >= markers * 2 && depth < MaxSpanDepth ->
                     if (isBetweenPaddedPhrases(child, markers)) readUnpaired(child, markers) else readPaired(child, markers)
-                child.hasSingleTildes() -> readChildren(child, from = 0, to = child.children.size)
+                child.hasSingleTildes() && depth < MaxSpanDepth -> {
+                    depth++
+                    readChildren(child, from = 0, to = child.children.size)
+                    depth--
+                }
                 child.type == MarkdownTokenTypes.EMPH || child.type == GFMTokenTypes.TILDE ||
                     child.type == MarkdownTokenTypes.TEXT || child.type == MarkdownTokenTypes.WHITE_SPACE ->
                     readText(child.startOffset, child.endOffset)
@@ -165,7 +179,9 @@ private class MarkerCorrector(private val chars: CharArray) {
         endRun()
         openMarkers += OpenMarker(chars[node.startOffset], length, node.startOffset, isPaired = true)
         onText()
+        depth++
         readChildren(node, from = length, to = node.children.size - length)
+        depth--
         endRun()
         while (!openMarkers.removeAt(openMarkers.lastIndex).isPaired) Unit
         moveInFrontOfSpaces(node.endOffset - length, length)
@@ -197,7 +213,9 @@ private class MarkerCorrector(private val chars: CharArray) {
         runStart = node.startOffset
         runEnd = runStart + length
         endRun()
+        depth++
         readChildren(node, from = length, to = node.children.size - length)
+        depth--
         endRun()
         runStart = node.endOffset - length
         runEnd = node.endOffset
@@ -382,14 +400,27 @@ internal fun widenListIndentation(text: String): String {
     var isIndentFound = false
     var isTwoSpaceIndent = false
 
-    fun addedIndent(line: String): Int {
+    /** Whether the first list item that is indented, from [start] to the next fence, has two spaces. */
+    fun isNextItemIndentedByTwo(start: Int): Boolean {
+        for (index in start until lines.size) {
+            val line = lines[index]
+            val fence = fenceOpenedBy(line)
+            if (fence != null && !fence.isAfterListMarker) break
+            val indent = line.indexOfFirst { it != ' ' }
+            if (indent >= 2 && line.listContentStart() > 0) return indent == 2
+        }
+        return true
+    }
+
+    fun addedIndent(line: String, index: Int): Int {
         val indent = line.indexOfFirst { it != ' ' }
         return when {
             isFirstLine || indent < 0 -> 0
             isIndentFound -> if (isTwoSpaceIndent && indent >= 2) indent else 0
             else -> {
                 isIndentFound = indent >= 2
-                isTwoSpaceIndent = indent == 2
+                // `  text` above a list says nothing about the list.
+                isTwoSpaceIndent = indent == 2 && isNextItemIndentedByTwo(index)
                 if (isTwoSpaceIndent) indent else 0
             }
         }
@@ -399,7 +430,7 @@ internal fun widenListIndentation(text: String): String {
     // The code of a fence that opens on the line of a list marker moves together with that line.
     var codeIndent = 0
 
-    lines.fastForEach { line ->
+    lines.fastForEachIndexed { index, line ->
         val opened = openFence
         if (opened != null && !opened.endsBefore(line)) {
             // Never more than the line has, so that the text at most doubles.
@@ -412,12 +443,12 @@ internal fun widenListIndentation(text: String): String {
                     isTwoSpaceIndent = false
                 }
             }
-            return@fastForEach
+            return@fastForEachIndexed
         }
 
         val fence = fenceOpenedBy(line)
         openFence = fence
-        val added = if (fence != null && !fence.isAfterListMarker) 0 else addedIndent(line)
+        val added = if (fence != null && !fence.isAfterListMarker) 0 else addedIndent(line, index)
         codeIndent = added
         widened += " ".repeat(added) + line
         isFirstLine = false

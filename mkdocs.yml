@@ -2,7 +2,7 @@
 site_name: 'Compose Rich Editor'
 site_description: 'A rich text editor for Jetpack Compose and Compose multiplatform.'
 site_author: 'Mohamed Rejeb'
-site_url: 'https://github.com/MohamedRejeb/Compose-Rich-Editor'
+site_url: 'https://mohamedrejeb.github.io/compose-rich-editor/'
 remote_branch: gh-pages
 edit_uri: ""
 
@@ -16,8 +16,8 @@ repo_url: 'https://github.com/MohamedRejeb/Compose-Rich-Editor'
 theme:
   name: 'material'
   language: 'en'
-  favicon: 'images/logo-dark.ico'
-  logo: 'images/logo-dark.svg'
+  favicon: 'images/favicon.ico'
+  logo: 'images/logo.svg'
   palette:
     - scheme: default
       toggle:
@@ -79,6 +79,7 @@ nav:
     - 'JSON import/export': json_import_export.md
   - 'Reference':
     - 'FAQ': faq.md
+    - 'Using a coding agent': coding_agents.md
     - 'Upgrading to 1.3': upgrading_1_3.md
     - 'Upgrading from 0.x to 1.x': upgrading.md
     - 'Code of Conduct': code_of_conduct.md

@@ -13,7 +13,7 @@ Add the snapshots repository to your list of repositories in `build.gradle.kts`:
 ```kotlin
 allprojects {
     repositories {
-        maven("https://s01.oss.sonatype.org/content/repositories/snapshots")
+        maven("https://central.sonatype.com/repository/maven-snapshots/")
     }
 }
 ```
@@ -23,7 +23,7 @@ Or to your dependency resolution management in `settings.gradle.kts`:
 ```kotlin
 dependencyResolutionManagement {
     repositories {
-        maven("https://s01.oss.sonatype.org/content/repositories/snapshots")
+        maven("https://central.sonatype.com/repository/maven-snapshots/")
     }
 }
 ```
@@ -34,7 +34,7 @@ Use the snapshot version:
 implementation("com.mohamedrejeb.richeditor:richeditor-compose:1.4.0-SNAPSHOT")
 ```
 
-⚠️ **Warning**: Snapshots are deployed for each new commit on `main` that passes CI. They can potentially contain breaking changes or may be unstable. Use at your own risk.
+⚠️ **Warning**: Snapshots are deployed from `main` once the full tests pass. Merges close together can share one snapshot, and documentation-only changes do not publish one. They can potentially contain breaking changes or may be unstable. Use at your own risk.
 
 ### How do I customize the appearance of links?
 
@@ -72,7 +72,9 @@ CompositionLocalProvider(LocalUriHandler provides myUriHandler) {
 
 ### Can I set an `AnnotatedString` or a `VisualTransformation` on the editor?
 
-No. The content of the editor is a rich text document, so it is set with `setHtml`, `setMarkdown`, `setText` or `setRichTextDocument`, and `richTextState.annotatedString` is a read-only view of how that document renders. The editor is built on the state based `BasicTextField`, which has no `VisualTransformation`.
+You can load an `AnnotatedString` with [`setAnnotatedString`](rich_text_state.md#loading-an-annotatedstring), which converts it to the editor's document. You cannot assign `richTextState.annotatedString`: it is a read-only view of how that document renders.
+
+You cannot set a `VisualTransformation`. The editor is built on the state based `BasicTextField`, which has no `VisualTransformation`.
 
 To style ranges of the text for display only, for example the matches of a find-in-text feature, use [`richTextState.highlights`](highlights.md).
 

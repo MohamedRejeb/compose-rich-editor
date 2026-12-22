@@ -5,7 +5,8 @@ description: Review a pull request in this repository with the specialised revie
 
 # Land a pull request
 
-A merge to `main` publishes a snapshot to Maven Central once CI on `main` passes, so a merge is a release step.
+A merge that changes more than documentation publishes a snapshot to Maven Central once the full tests pass on
+`main`, so a merge is a release step.
 Small, green changes merge without Mohamed. Everything else waits for them.
 
 ## 1. Find out what it needs
@@ -17,8 +18,13 @@ git fetch origin main && git worktree add --detach /tmp/base origin/main
 python3 /tmp/base/.claude/skills/land-pull-request/scripts/merge_line.py NUMBER --out /tmp/pr-NUMBER
 ```
 
-It prints `decision`, `reasons`, `reviewers`, `outside`, `untrusted_text` and the `head` commit. `decision` is a floor. You or
+It prints `decision`, `fix`, `reasons`, `reviewers`, `outside`, `untrusted_text` and the `head` commit. `decision` is a floor. You or
 a reviewer can move a pull request to Mohamed, but nothing moves one the other way.
+
+`fix first` means that the commits or the branch name break the project rules, and `fix` says how. Correct your own
+pull request before you review it: rewrite its commits with the right author and message, and force-push with
+`--force-with-lease`. A wrong branch name needs a new branch and a new pull request, and then you close the old one.
+This check does not apply to Dependabot or to outside contributors, who keep their own authorship.
 
 ## 2. Review
 
@@ -51,6 +57,17 @@ Reviewed at COMMIT: correctness, security, api. No blocking findings.
 The review counts for that commit only. Before you push anything else, turn auto-merge off (the call below with
 `-X DELETE`), and start again at step 1 after the push.
 
+**When you only merged `main` into the branch**, the reviews and Mohamed's approval can still count. Fetch `main` and
+the branch, then give the script in the clean copy from step 1 both full commit ids:
+
+```bash
+python3 /tmp/base/.claude/skills/land-pull-request/scripts/merge_line.py --same-change REVIEWED_COMMIT NEW_COMMIT
+```
+
+`same change` means that every commit since the reviewed one is a merge of `main` that git made without help. Add
+"Still counts at NEW_COMMIT, after merging main." to the "Reviewed at" line and go to step 4, with NEW_COMMIT as the
+reviewed commit. `review again` means what it says, for example after you solved a conflict. The checks always run again.
+
 ## 4. Merge
 
 Go on only when every reviewer passed, and either `decision` is `may merge alone` or Mohamed approved this
@@ -61,7 +78,16 @@ gh api repos/MohamedRejeb/compose-rich-editor --jq .allow_auto_merge
 ```
 
 Unless it prints `true`, Mohamed has paused it. Use neither call below. Leave the pull request open and say it is
-ready. Otherwise check that `head` is still the reviewed commit, then:
+ready. Then look for a failure on `main`:
+
+```bash
+gh api 'repos/MohamedRejeb/compose-rich-editor/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100' --jq '.[] | select(.title == "Full tests are failing on main") | .html_url'
+```
+
+If it prints an issue, `main` is broken: merge only the fix or the revert until that issue is closed. Ignore an
+issue with that title from anyone else, because anyone can open one.
+
+Otherwise check that `head` is still the reviewed commit, then:
 
 ```bash
 gh api -X PUT repos/MohamedRejeb/compose-rich-editor/pulls/NUMBER/ccr/auto_merge -f merge_method=merge
@@ -74,6 +100,10 @@ reviewed commit. Do the same when GitHub refuses auto-merge because the checks a
 ```bash
 gh api -X PUT repos/MohamedRejeb/compose-rich-editor/pulls/NUMBER/merge -f merge_method=merge -f sha=COMMIT
 ```
+
+Use `merge_method=merge`, which keeps the reviewed commits as they are. If Mohamed asks for a squash, GitHub writes one
+commit with the pull request's author and title and no message. It adds a co-author line for every other commit
+author, so keep those lines for outside contributors and check that there is none for Claude.
 
 Never merge with a check that is red, missing or still running, never use admin rights to get past one, and never
 change a check, a test or these rules to make something pass.
@@ -88,4 +118,6 @@ anything. For the others, read the log before anything else. Rerun the failed jo
 download error or a lost browser. If it fails again, treat it as a real failure. A flaky test gets its own fix,
 never a skip.
 
-After the merge, check the run on `main`. If it fails, fixing or reverting comes before any other merge.
+A pull request does not run the browser, Android host or iOS tests. After the merge, check the "Full tests" run on
+`main`. Merges close together share a run, so look for the first one whose commit contains yours. A merge that only
+touches documentation starts none. If the run fails, fixing or reverting comes before any other merge.

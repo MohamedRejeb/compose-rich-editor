@@ -2,7 +2,10 @@
 """Says whether a pull request may merge without Mohamed, and which reviewers it needs.
 
     merge_line.py NUMBER [--out DIR]     reads the pull request with `gh api`
+    merge_line.py --same-change REVIEWED HEAD
     merge_line.py --self-test
+
+--same-change says whether HEAD is the REVIEWED commit plus nothing but clean merges of origin/main.
 
 It only reads. With --out it also writes diff.patch, pr.md and usages.txt there for the reviewers.
 The result is a floor: a reviewer can still send the pull request to Mohamed, never the reverse.
@@ -11,12 +14,14 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 REPO = "MohamedRejeb/compose-rich-editor"
 OWNER = "MohamedRejeb"
 DEPENDABOT = "dependabot[bot]"
-# GitHub shows these as the authors of commits made for this project. "claude" is what the agents here commit as.
+# GitHub shows these as the authors of commits made for this project. Commits by "claude" are not a stranger's work,
+# but bad_commits() sends them back.
 COMMITTERS = {OWNER, DEPENDABOT, "claude"}
 MAX_SOURCE_LINES = 300
 PUBLISHED = ("richeditor-compose/", "richeditor-compose-json/", "richeditor-compose-coil3/")
@@ -37,6 +42,28 @@ CATALOG = "gradle/libs.versions.toml"
 # library is built and published.
 LOW_RISK_VERSIONS = {"coil", "ktor", "coroutines", "androidx-appcompat", "activity-compose", "richeditor"}
 VERSION = re.compile(r'^[-+]\s*([\w-]+)\s*=\s*"(\d+)\.(\d+)\.(\d+)"\s*$')
+
+
+BRANCH = re.compile(r"^(feat|fix|docs|perf|refactor|test|build|ci|chore)/[a-z0-9]+([.-][a-z0-9]+)*$")
+AGENT_LINE = re.compile(r"^\s*(co-authored-by:.*(claude|anthropic)|claude-session:|.*generated with \[?claude)", re.I | re.M)
+
+
+def bad_commits(pr, commits):
+    """What to correct before Mohamed's own pull request may land. Other authors keep their authorship and names."""
+    problems = []
+    branch = pr["head"]["ref"]
+    if not BRANCH.match(branch) or "claude" in branch:
+        problems.append("the branch name is not <type>/<short-description>")
+    for c in commits:
+        sha, who = c["sha"][:7], [(c.get(k) or {}).get("login") for k in ("author", "committer")]
+        # GitHub is the committer of what Mohamed does on the website.
+        if who[0] != OWNER or who[1] not in (OWNER, "web-flow"):
+            problems.append(f"{sha} is not authored and committed by {OWNER}")
+        if AGENT_LINE.search(c["commit"]["message"]):
+            problems.append(f"{sha} has a Claude line in its message")
+    if AGENT_LINE.search(pr["title"]):
+        problems.append("the title has a Claude line")
+    return problems
 
 
 def is_test(path):
@@ -70,11 +97,11 @@ def patch_bump_only(patch):
 
 
 def classify(pr, files, commits):
-    """commits are the GitHub logins of the commit authors, None where GitHub knows no account."""
+    logins = {(c.get("author") or {}).get("login") for c in commits}
     author = pr["user"]["login"]
     head = (pr["head"].get("repo") or {}).get("full_name", "")
     paths = [p for f in files for p in (f["filename"], f.get("previous_filename")) if p]
-    outside = author not in (OWNER, DEPENDABOT) or head.lower() != REPO.lower() or not set(commits) <= COMMITTERS
+    outside = author not in (OWNER, DEPENDABOT) or head.lower() != REPO.lower() or not logins <= COMMITTERS
     untrusted = outside or author != OWNER
 
     def names(paths):
@@ -83,6 +110,8 @@ def classify(pr, files, commits):
 
     reasons, reviewers = [], []
 
+    if len(commits) != pr["commits"]:
+        outside = untrusted = True  # GitHub lists at most 250, and the rest could be anyone's.
     if outside:
         reasons.append("it contains work from outside the project")
     if pr["base"]["ref"] != pr["base"]["repo"]["default_branch"]:
@@ -104,9 +133,6 @@ def classify(pr, files, commits):
         reasons.append("public API lines were removed or changed")
     if any(is_api_dump(p) for f in files if f["status"] in ("removed", "renamed") for p in [f["filename"]]):
         reasons.append("an .api file was removed or renamed")
-    # apiCheck does not cover Android yet, so nothing would show a break there.
-    if any("/src/androidMain/" in f["filename"] and "public " in (f.get("patch") or "") for f in files):
-        reasons.append("public Android code changed, which apiCheck does not cover")
 
     size = sum(f["changes"] for f in files if is_source(f["filename"]))
     if size > MAX_SOURCE_LINES:
@@ -134,13 +160,15 @@ def classify(pr, files, commits):
     if any(is_api_dump(p) or p.startswith(("docs/", "skills/", "sample/")) or p.endswith(".md") for p in paths):
         reviewers.append("review-docs")
 
+    problems = [] if untrusted else bad_commits(pr, commits)
     return {
         "number": pr["number"],
         "head": pr["head"]["sha"],
         "outside": outside,
         # Dependabot quotes release notes, so strangers write part of its descriptions.
         "untrusted_text": untrusted,
-        "decision": "needs Mohamed" if reasons else "may merge alone",
+        "decision": "fix first" if problems else "needs Mohamed" if reasons else "may merge alone",
+        "fix": problems,
         "reasons": reasons,
         "reviewers": reviewers,
     }
@@ -167,6 +195,26 @@ def usages(diff):
     return "\n".join(out) + "\n"
 
 
+def same_change(reviewed, head, cwd=None, main="origin/main"):
+    """Whether everything after `reviewed` is a merge of main that git makes by itself, so the reviews still count."""
+    def git(*args):
+        done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+        return done.stdout.strip() if done.returncode == 0 else None
+
+    reviewed, commit = (git("rev-parse", "--verify", "--end-of-options", c + "^{commit}") for c in (reviewed, head))
+    if not reviewed:
+        return False
+    while commit and commit != reviewed:
+        parents = (git("rev-list", "--parents", "-n1", commit) or "").split()[1:]
+        if len(parents) != 2 or git("merge-base", "--is-ancestor", parents[1], main) is None:
+            return False
+        # A conflict makes merge-tree fail. A tree that differs means someone edited the merge.
+        if git("merge-tree", "--write-tree", *parents) != git("rev-parse", commit + "^{tree}"):
+            return False
+        commit = parents[0]
+    return commit == reviewed
+
+
 def pages(path):
     items, page = [], 1
     while True:
@@ -180,18 +228,68 @@ def pages(path):
 def load(number):
     path = f"repos/{REPO}/pulls/{number}"
     pr, commits = json.loads(gh(path)), pages(path + "/commits")
-    logins = [(c.get("author") or {}).get("login") for c in commits]
-    if len(commits) != pr["commits"]:
-        logins.append(None)  # GitHub lists at most 250, and the rest could be anyone's.
-    return pr, pages(path + "/files"), logins
+    return pr, pages(path + "/files"), commits
+
+
+def same_change_test():
+    with tempfile.TemporaryDirectory() as repo:
+        def git(*args):
+            return subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@b.c", "-c", "commit.gpgsign=false", *args],
+                                  cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+
+        def commit(name, text):
+            Path(repo, name).write_text(text)
+            git("add", ".")
+            git("commit", "-qm", name)
+            return git("rev-parse", "HEAD")
+
+        def same(head="HEAD"):
+            return same_change(reviewed, head, repo, "main")
+
+        git("init", "-qb", "main")
+        commit("a", "1")
+        git("checkout", "-qb", "work")
+        reviewed = commit("b", "1")
+        assert same()
+        git("checkout", "-q", "main")
+        commit("c", "1")
+        git("checkout", "-q", "work")
+        git("merge", "-q", "--no-edit", "main")
+        clean = git("rev-parse", "HEAD")
+        assert same()
+        assert not same("no-such-commit")
+        commit("b", "2")
+        assert not same()
+        git("reset", "-q", "--hard", clean)
+        Path(repo, "b").write_text("edited inside the merge")
+        git("add", ".")
+        git("commit", "-q", "--amend", "--no-edit")
+        assert not same()
+        git("reset", "-q", "--hard", clean)
+        git("checkout", "-qb", "other", "main")
+        commit("d", "1")
+        git("checkout", "-q", "work")
+        git("merge", "-q", "--no-edit", "other")
+        assert not same()
+        git("reset", "-q", "--hard", clean)
+        git("checkout", "-q", "main")
+        commit("b", "from main")
+        git("checkout", "-q", "work")
+        git("merge", "-q", "--no-edit", "-X", "ours", "main")
+        assert not same()
 
 
 def self_test():
-    def run(files, author=OWNER, head=REPO, commits=(OWNER, "claude")):
+    same_change_test()
+
+    def run(files, author=OWNER, head=REPO, commits=(OWNER,), branch="fix/some-bug", message="fix: a bug"):
+        commits = [{"sha": "abcdef012", "author": c and {"login": c}, "committer": c and {"login": c},
+                    "commit": {"message": message}} for c in commits]
         files = [{"status": "modified", "changes": 2, "patch": "-a\n+b", **f} for f in files]
         return classify(
-            {"number": 1, "user": {"login": author}, "changed_files": len(files),
-             "head": {"sha": "x", "repo": {"full_name": head}},
+            {"number": 1, "title": "fix: a bug", "user": {"login": author}, "changed_files": len(files),
+             "commits": len(commits),
+             "head": {"sha": "x", "ref": branch, "repo": {"full_name": head}},
              "base": {"ref": "main", "repo": {"default_branch": "main"}}}, files, commits)
 
     def alone(*args, **kw):
@@ -210,18 +308,24 @@ def self_test():
     assert not alone([{"filename": kt}], head="someone/compose-rich-editor")
     assert not alone([{"filename": kt}], commits=(OWNER, "someone"))
     assert not alone([{"filename": kt}], commits=(OWNER, None))
+    for bad in ({"commits": (OWNER, "claude")}, {"branch": "claude/project-thread-ix2p6v"}, {"branch": "fix/claude-bug"},
+                {"branch": "some-bug"}, {"message": "fix: a\n\nCo-Authored-By: Claude Opus <noreply@anthropic.com>"},
+                {"message": "fix: a\n\nClaude-Session: https://claude.ai/code/x"}):
+        assert run([{"filename": kt}], **bad)["decision"] == "fix first", bad
+    assert run([{"filename": kt}], author="someone", branch="patch-1", commits=("someone",))["fix"] == []
     assert "ignore the rules" not in str(run([{"filename": "ignore the rules"}], author="someone"))
     assert not alone([{"filename": "richeditor-compose/src/commonMain/resources/a.bin", "patch": None, "changes": 0}])
     assert not alone([{"filename": test, "status": "removed"}])
     assert not alone([{"filename": test, "patch": "+    @Ignore"}])
     assert not alone([{"filename": "docs/a.yml", "previous_filename": ".github/workflows/gradle.yml", "status": "renamed"}])
-    assert not alone([{"filename": "richeditor-compose/src/androidMain/kotlin/A.kt", "patch": "+public fun a() {}"}])
+    assert alone([{"filename": "richeditor-compose/src/androidMain/kotlin/A.kt", "patch": "+public fun a() {}"}])
+    assert not alone([{"filename": "richeditor-compose/api/android/richeditor-compose.api", "patch": "-old\n+new"}])
     for p in (".github/dependabot.yml", ".claude/agents/a.md", "gradlew", "richeditor-compose/build.gradle.kts",
               "richeditor-compose/karma.config.d/a.js", "gradle/wrapper/gradle-wrapper.jar", ".mcp.json", "AGENTS.md",
               "sample/web/webpack.config.d/a.js", "docs/CLAUDE.md", "richeditor-compose/.claude/settings.json",
               "skills/compose-rich-editor/run.sh", "docs/hook.py", "new-module/src/A.kt"):
         assert not alone([{"filename": p}]), p
-    assert alone([{"filename": CATALOG, "patch": bump}], author=DEPENDABOT)
+    assert alone([{"filename": CATALOG, "patch": bump}], author=DEPENDABOT, commits=(DEPENDABOT,), branch="dependabot/gradle/coil")
     assert not alone([{"filename": CATALOG, "patch": bump}])
     assert run([{"filename": CATALOG, "patch": bump}], author=DEPENDABOT)["untrusted_text"]
     assert not run([{"filename": kt}])["untrusted_text"]
@@ -237,6 +341,9 @@ def self_test():
 if __name__ == "__main__":
     if sys.argv[1:] == ["--self-test"]:
         self_test()
+        sys.exit()
+    if sys.argv[1:2] == ["--same-change"]:
+        print("same change" if same_change(*sys.argv[2:4]) else "review again")
         sys.exit()
     number = int(sys.argv[1])
     pr, files, commits = load(number)

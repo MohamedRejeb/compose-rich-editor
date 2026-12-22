@@ -52,6 +52,10 @@ class UnusableValuesLayoutTest {
             draws("<p><span style=\"letter-spacing:${value}px;text-shadow:red ${value}px 1px ${value}px\">letter</span></p>")
             draws("<p><span style=\"font-size:1000px;baseline-shift:$value%\">shift</span></p>")
         }
+        draws("<p style=\"text-indent:-1000px\"><span style=\"letter-spacing:-1000px;text-shadow:red -1000px 1px -1000px\">negative</span></p>")
+        draws("<p><span style=\"font-size:1000px;baseline-shift:-1000%\">negative</span></p>")
+        draws("<p style=\"line-height:20px\"><span style=\"font-size:0px\">no size</span></p>")
+        draws("<p style=\"line-height:1.5\"><span style=\"font-size:0px\">no size</span></p>")
         draws("<p>" + "<span style=\"font-size:10em\">x".repeat(50) + "nested</p>")
         draws("<p><span style=\"font-size:0px\"><span style=\"font-size:99999999em\">nested</span></span></p>")
     }

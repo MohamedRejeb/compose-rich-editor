@@ -281,7 +281,7 @@ richTextState.setMarkdown(savedMarkdown)
 
 ### What `rememberRichTextState` keeps
 
-`rememberRichTextState` survives a configuration change by saving the content as HTML, together with the selection. It does not keep the undo history, `config`, registered triggers, the `spanStyleRegistry` or `highlights`, and `coalesceWindowMs` goes back to its default. Before 1.4 `historyLimit` does too. A size over the [limits of the HTML import](html_import_export.md#notes) is lost too. Set those in an effect that has the state as its key, so that a restored state gets them again:
+`rememberRichTextState` survives a configuration change by saving the content as HTML, together with the selection. It does not keep the undo history, `config`, registered triggers, the `spanStyleRegistry` or `highlights`, and `coalesceWindowMs` goes back to its default. Before 1.4 `historyLimit` does too. Set those in an effect that has the state as its key, so that a restored state gets them again:
 
 ```kotlin
 val state = rememberRichTextState()
@@ -290,6 +290,8 @@ LaunchedEffect(state) {
     state.config.linkColor = Color.Blue
 }
 ```
+
+A size over the [limits of the HTML import](html_import_export.md#notes) is lost as well.
 
 Registering a trigger does not redraw tokens that are already in the content. If a trigger has its own `style`, call `state.invalidateStyles()` after `registerTrigger` in that effect. Until then the tokens are drawn in `config.linkColor`.
 

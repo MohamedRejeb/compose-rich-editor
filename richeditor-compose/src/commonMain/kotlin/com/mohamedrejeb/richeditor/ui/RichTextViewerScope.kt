@@ -25,7 +25,10 @@ public annotation class RichTextViewerDsl
 @ExperimentalRichTextApi
 @RichTextViewerDsl
 public sealed interface RichTextViewerScope {
-    /** Replaces headings. `level` is 1 to 6. */
+    /**
+     * Replaces headings, or puts something around their default content, which holds the text.
+     * `level` is 1 to 6.
+     */
     public fun heading(content: @Composable RichTextBlockScope.(level: Int) -> Unit)
 
     /**

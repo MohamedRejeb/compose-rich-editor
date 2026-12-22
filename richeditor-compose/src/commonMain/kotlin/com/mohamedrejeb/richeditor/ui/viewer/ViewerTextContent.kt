@@ -55,7 +55,8 @@ internal fun imagesOf(spans: List<RichTextSpanMark>): List<RichTextSpanMark.Imag
 
 /**
  * [prefix] followed by [text] with [spans] applied. The image at an index in [images] is inline
- * content when [isImageLoaded] says so and its description when not.
+ * content when [isImageLoaded] says so and its description when not. The text around the marks is
+ * [fontSize] sp large.
  */
 @OptIn(ExperimentalRichTextApi::class)
 internal fun viewerTextContent(
@@ -66,6 +67,7 @@ internal fun viewerTextContent(
     images: List<RichTextSpanMark.Image> = emptyList(),
     isImageLoaded: (index: Int) -> Boolean = { false },
     prefix: AnnotatedString = AnnotatedString(""),
+    fontSize: Float = DefaultFontSize.value,
 ): ViewerTextContent {
     val builder = AnnotatedString.Builder()
     builder.append(prefix)
@@ -136,7 +138,7 @@ internal fun viewerTextContent(
     forEachSegment(marks) { start, end, marksHere ->
         val active = marksHere.sortedBy { order[it] }
         val base = active.fold(SpanStyle()) { merged, mark -> merged.customMerge(baseStyleOf(mark)) }
-        val spanStyle = base.customMerge(with(RichTextDocumentDecoder) { active.mergedSpanStyle() }).drawable()
+        val spanStyle = base.customMerge(with(RichTextDocumentDecoder) { active.mergedSpanStyle() }).drawable(fontSize)
         if (spanStyle != SpanStyle()) builder.addStyle(spanStyle, offsets[start], offsets[end])
     }
     return ViewerTextContent(builder.toAnnotatedString(), codeRanges.merged(), customStyles, imageRanges)

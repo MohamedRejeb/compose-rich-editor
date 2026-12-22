@@ -202,6 +202,16 @@ class ViewerEntryTest {
     }
 
     @Test
+    fun `many equal marks over many lines count once`() {
+        val text = "\n".repeat(20_000) + "a"
+        val item = RichTextBlock(text, RichTextBlockType.ListItem(ordered = false), List(20_000) { RichTextSpanMark.Bold(text.indices) })
+
+        val last = viewerEntries(RichTextDocument(listOf(item))).last().content as ViewerContent.Text
+
+        assertEquals(listOf<RichTextSpanMark>(RichTextSpanMark.Bold(0..0)), last.block.spans)
+    }
+
+    @Test
     fun `an unknown block shows its text and one without text nothing`() {
         val type = RichTextBlockType.Unknown("poll", "{}")
 

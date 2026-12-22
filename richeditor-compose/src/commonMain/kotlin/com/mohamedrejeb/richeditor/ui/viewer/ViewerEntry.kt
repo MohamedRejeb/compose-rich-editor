@@ -219,7 +219,7 @@ private fun RichTextBlockType.ListItem.marker(number: Int, depth: Int): ListMark
 private fun RichTextBlock.lines(): List<RichTextBlock> {
     // The order in the document says which mark counts where two disagree, so it is kept.
     val drawn = spans.atMostAtOnce(MaxMarksAtOnce).toSet()
-    val marks = spans.withIndex().filter { it.value in drawn }.sortedBy { it.value.range.first }
+    val marks = spans.asReversed().distinct().asReversed().withIndex().filter { it.value in drawn }.sortedBy { it.value.range.first }
     val open = mutableListOf<IndexedValue<RichTextSpanMark>>()
     var next = 0
     var start = 0

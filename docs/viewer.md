@@ -67,7 +67,7 @@ RichTextViewer(document = document) {
 
 | Function | Is given |
 |---|---|
-| `heading` | The level, 1 to 6 |
+| `heading` | The level, 1 to 6. The default content holds the text |
 | `quote` | The `RichTextQuote`, with its depth and its alert. The default content holds the blocks in the quote |
 | `codeBlock(languages)` | A `CodeBlockInfo` with the `code` and the `language` |
 | `table` | The `RichTextTable` |

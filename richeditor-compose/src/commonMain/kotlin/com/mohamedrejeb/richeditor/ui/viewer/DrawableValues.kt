@@ -2,6 +2,9 @@ package com.mohamedrejeb.richeditor.ui.viewer
 
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.isSpecified
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 import com.mohamedrejeb.richeditor.parser.utils.usableLineHeightOrUnspecified
 import com.mohamedrejeb.richeditor.parser.utils.withUsableValues
 import kotlin.math.abs
@@ -13,11 +16,29 @@ import kotlin.math.abs
  */
 private const val MaxFontSp = 200f
 
-private fun TextUnit.unlessTooLarge(): TextUnit = if (isSp && abs(value) > MaxFontSp) TextUnit.Unspecified else this
+/** This size without the ones that are too large next to a font size of [fontSize] sp. */
+private fun TextUnit.unlessTooLarge(fontSize: Float): TextUnit =
+    if (abs(inSp(fontSize)) > MaxFontSp) TextUnit.Unspecified else this
 
-internal fun TextUnit.drawableLineHeightOrUnspecified(): TextUnit = usableLineHeightOrUnspecified().unlessTooLarge()
+/** This size in sp for a text of [fontSize] sp. */
+private fun TextUnit.inSp(fontSize: Float): Float = if (isEm) value * fontSize else value
 
-/** This style without the values that cannot be drawn. */
-internal fun SpanStyle.drawable(): SpanStyle = withUsableValues().run {
-    copy(fontSize = fontSize.unlessTooLarge(), letterSpacing = letterSpacing.unlessTooLarge())
+/** A line height for a paragraph whose largest text is [fontSize] sp. */
+internal fun TextUnit.drawableLineHeightOrUnspecified(fontSize: Float): TextUnit =
+    usableLineHeightOrUnspecified().unlessTooLarge(fontSize)
+
+/** This style without the values that cannot be drawn, for a span in a text of [fontSize] sp. */
+internal fun SpanStyle.drawable(fontSize: Float): SpanStyle = withUsableValues().run {
+    val ownSize = this.fontSize.unlessTooLarge(fontSize)
+    copy(
+        fontSize = ownSize,
+        letterSpacing = letterSpacing.unlessTooLarge(if (ownSize.isSpecified) ownSize.inSp(fontSize) else fontSize),
+    )
 }
+
+/** The size of the largest text among [spans] in a text of [fontSize] sp, in sp. */
+@OptIn(ExperimentalRichTextApi::class)
+internal fun largestFontSize(spans: List<RichTextSpanMark>, fontSize: Float): Float =
+    spans.maxOfOrNull { mark ->
+        (mark as? RichTextSpanMark.FontSize)?.size?.unlessTooLarge(fontSize)?.takeIf { it.isSpecified }?.inSp(fontSize) ?: fontSize
+    }?.coerceAtLeast(fontSize) ?: fontSize

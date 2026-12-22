@@ -79,7 +79,7 @@ fun ViewerSampleScreen(navigateBack: () -> Unit) {
         navigateBack = navigateBack,
     ) { paddingValues ->
         SampleColumn(paddingValues) {
-            SampleIntro("Each block of a document is a composable. The second panel replaces two kinds of blocks.")
+            SampleIntro("Each block of a document is a composable. The second panel replaces the code blocks, with a diagram for one language.")
 
             SamplePanel(title = "RichTextViewer") {
                 SelectionContainer { RichTextViewer(document = answer) }

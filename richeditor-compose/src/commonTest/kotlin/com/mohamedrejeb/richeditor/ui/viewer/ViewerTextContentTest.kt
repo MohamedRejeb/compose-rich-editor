@@ -7,6 +7,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
@@ -106,6 +107,16 @@ class ViewerTextContentTest {
         val marks = Array<RichTextSpanMark>(20_000) { RichTextSpanMark.TextColor(it..39_999 - it, it.toLong()) }
 
         assertEquals(40_000, contentOf("a".repeat(40_000), *marks).text.length)
+    }
+
+    @Test
+    fun `a relative size is limited by the size it comes to`() {
+        val spans = listOf(RichTextSpanMark.FontSize(0..0, 6.em), RichTextSpanMark.FontSize(1..1, 15.em))
+        fun sizes(fontSize: Float) =
+            viewerTextContent("ab", spans, RichTextStyle(), uriHandler, fontSize = fontSize).let { c -> (0..1).map { c.styleAt(it).fontSize } }
+
+        assertEquals(listOf(6.em, TextUnit.Unspecified), sizes(14f))
+        assertEquals(listOf(TextUnit.Unspecified, TextUnit.Unspecified), sizes(40f))
     }
 
     @Test

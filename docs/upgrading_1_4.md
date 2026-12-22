@@ -78,6 +78,7 @@ Markdown now ignore such a value:
 | Letter spacing, text indent | over 1000 sp |
 | Shadow | offset or blur over 1000 pixels |
 | Baseline shift | over 10 times the font size |
+| Font weight in a `RichTextDocument` | below 1, or over 1000 |
 
 An ignored value is gone from the next `toHtml` or `toJson`, also when 1.3 could draw it, such as
 `line-height:16` where `16px` was meant. `rememberRichTextState` saves the content as HTML, so a size over a

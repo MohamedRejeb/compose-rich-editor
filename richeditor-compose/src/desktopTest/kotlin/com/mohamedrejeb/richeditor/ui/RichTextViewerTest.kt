@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
@@ -72,6 +73,7 @@ import com.mohamedrejeb.richeditor.document.RichTextTable
 import com.mohamedrejeb.richeditor.document.RichTextTableCell
 import com.mohamedrejeb.richeditor.model.ImageData
 import com.mohamedrejeb.richeditor.model.ImageLoader
+import com.mohamedrejeb.richeditor.model.withRange
 import com.mohamedrejeb.richeditor.ui.material3.RichTextViewer
 import kotlin.math.abs
 import kotlin.test.Test
@@ -543,12 +545,17 @@ class RichTextViewerTest {
     }
 
     @Test
-    fun `an image between words takes the room at once when there is more`() = runDesktopComposeUiTest(width = 1200, height = 600) {
+    fun `an image between words takes the room at once when there is more`() {
+        imageTakesRoom(IntrinsicSize.Max)
+        imageTakesRoom(IntrinsicSize.Min)
+    }
+
+    private fun imageTakesRoom(size: IntrinsicSize) = runDesktopComposeUiTest(width = 1200, height = 600) {
         var room by mutableStateOf(300.dp)
         val document = RichTextDocument(listOf(text("a \uFFFC b", RichTextSpanMark.Image(2..2, "a.png", description = "wide"))))
         setContent {
             Box(Modifier.width(room)) {
-                Box(Modifier.width(IntrinsicSize.Max)) { BasicRichTextViewer(document, imageLoader = Images(Size(900f, 90f))) }
+                Box(Modifier.width(size)) { BasicRichTextViewer(document, imageLoader = Images(Size(900f, 90f))) }
             }
         }
         waitForIdle()
@@ -613,20 +620,28 @@ class RichTextViewerTest {
     @Test
     fun `long text at the largest size does not crash`() = runDesktopComposeUiTest(width = 400, height = 600) {
         val text = "W".repeat(6_000)
-        fun marks(size: Int) = listOf(RichTextSpanMark.FontSize(text.indices, size.sp), RichTextSpanMark.LetterSpacing(text.indices, size.sp))
-        val blocks = listOf(200, 1000).flatMap { size ->
+        fun marks(size: TextUnit) = listOf(RichTextSpanMark.FontSize(text.indices, size), RichTextSpanMark.LetterSpacing(text.indices, size))
+        val blocks = listOf(200.sp, 1000.sp, 9.em, 62.em).flatMap { size ->
             listOf(
+                RichTextBlock(text, headingLevel = 1, spans = marks(size)),
+                RichTextBlock(text, spans = marks(size), lineHeight = 10.em),
+                RichTextBlock("\n".repeat(6_000), spans = marks(size).map { it.withRange(0..5_999) }, lineHeight = size),
                 RichTextBlock(text, spans = marks(size)),
                 RichTextBlock(text, RichTextBlockType.ListItem(ordered = false), marks(size)),
                 RichTextBlock(type = RichTextBlockType.Table(RichTextTable(listOf(RichTextTableCell(text, marks(size)), RichTextTableCell("b")), emptyList()))),
             )
         }
+        var shown by mutableStateOf(0)
         setContent {
             CompositionLocalProvider(LocalDensity provides Density(3f)) {
-                Column(Modifier.verticalScroll(rememberScrollState())) { BasicRichTextViewer(RichTextDocument(blocks)) }
+                // One by one, because all of them together are longer than a layout can be.
+                BasicRichTextViewer(RichTextDocument(listOf(blocks[shown])), Modifier.verticalScroll(rememberScrollState()))
             }
         }
-        waitForIdle()
+        for (index in blocks.indices) {
+            shown = index
+            waitForIdle()
+        }
     }
 
     private companion object {

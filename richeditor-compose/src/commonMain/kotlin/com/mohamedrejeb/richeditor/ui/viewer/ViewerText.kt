@@ -69,7 +69,9 @@ private const val UncheckedText = "\u2610"
 private val CheckboxPlaceholder = Placeholder(1.1.em, 1.1.em, PlaceholderVerticalAlign.TextCenter)
 
 /** The font size Compose uses when a style names none. */
-private val DefaultFontSize = 14.sp
+internal val DefaultFontSize = 14.sp
+
+private fun TextStyle.fontSizeInSp(): Float = (if (fontSize.isSp) fontSize else DefaultFontSize).value
 
 /** A paragraph, heading or list item. */
 @OptIn(ExperimentalRichTextApi::class)
@@ -83,7 +85,9 @@ internal fun ViewerTextBlock(block: RichTextBlock, marker: ListMarker?, context:
             TextStyle(
                 textAlign = block.textAlign,
                 textDirection = block.textDirection,
-                lineHeight = block.lineHeight.drawableLineHeightOrUnspecified(),
+                lineHeight = block.lineHeight.drawableLineHeightOrUnspecified(
+                    largestFontSize(block.spans, base.fontSizeInSp())
+                ),
                 textIndent = block.textIndent?.takeIfUsable(),
             )
         )
@@ -108,9 +112,7 @@ internal fun ViewerTextBlock(block: RichTextBlock, marker: ListMarker?, context:
             text = markerText,
             style = blockStyle.copy(textIndent = null),
             softWrap = false,
-            placeholders = listOfNotNull(
-                marker.checkboxRange?.let { AnnotatedString.Range(CheckboxPlaceholder, it.min, it.max) }
-            ),
+            placeholders = checkboxPlaceholders(marker.checkboxRange),
         ).multiParagraph.maxIntrinsicWidth
         with(density) {
             val markerStart = (context.style.list.indent.toPx() - markerWidth).coerceAtLeast(0f)
@@ -124,7 +126,7 @@ internal fun ViewerTextBlock(block: RichTextBlock, marker: ListMarker?, context:
         if (marker.checked == null) emptyMap()
         else mapOf(CheckboxId to InlineTextContent(CheckboxPlaceholder) { Checkbox(marker.checked, color) })
     }
-    ViewerText(block.text, block.spans, itemStyle, context.style, modifier, markerText, checkbox)
+    ViewerText(block.text, block.spans, itemStyle, context.style, modifier, markerText, checkbox, marker.checkboxRange)
 }
 
 /** Whether a text of this style only looks right when it is as wide as the room for it. */
@@ -132,6 +134,9 @@ internal fun TextStyle.isAlignedInItsWidth(): Boolean =
     (textAlign != TextAlign.Unspecified && textAlign != TextAlign.Start) || textDirection != TextDirection.Unspecified
 
 private fun Color.takeOrElseColor(other: Color): Color = if (this == Color.Unspecified) other else this
+
+private fun checkboxPlaceholders(range: TextRange?): List<AnnotatedString.Range<Placeholder>> =
+    listOfNotNull(range?.let { AnnotatedString.Range(CheckboxPlaceholder, it.min, it.max) })
 
 /** Where the checkbox is in the text of this marker. */
 private val ListMarker.checkboxRange: TextRange?
@@ -185,6 +190,7 @@ internal fun ViewerText(
     modifier: Modifier = Modifier,
     prefix: AnnotatedString = AnnotatedString(""),
     prefixContent: Map<String, InlineTextContent> = emptyMap(),
+    checkboxRange: TextRange? = null,
     imageLimit: Int = Constraints.Infinity,
 ) {
     val uriHandler = LocalUriHandler.current
@@ -196,16 +202,20 @@ internal fun ViewerText(
         key(index) { rememberInlineImage(image, maxImageWidth, imageLimit) }
     }
     val loaded = inlineImages.map { it != null }
-    val content = remember(text, spans, style, uriHandler, prefix, loaded) {
-        viewerTextContent(text, spans, style, uriHandler, images, { loaded[it] }, prefix)
+    val fontSize = textStyle.fontSizeInSp()
+    val content = remember(text, spans, style, uriHandler, prefix, loaded, fontSize) {
+        viewerTextContent(text, spans, style, uriHandler, images, { loaded[it] }, prefix, fontSize)
     }
     var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
     val naturalWidth =
         if (content.imageRanges.isEmpty()) null
-        else naturalWidthOf(content, textStyle, inlineImages.map { it?.atLimit })
+        else naturalWidthOf(content, textStyle, inlineImages.map { it?.atLimit }, checkboxRange)
     val indentModifier =
         if (indent == 0 || isIndentInIntrinsicWidth()) Modifier
         else IndentedTextModifier(with(LocalDensity.current) { textStyle.textIndent?.widthOnOneLine(content.text, this, textStyle) ?: 0 })
+    val widestImage = with(LocalDensity.current) {
+        ceil(inlineImages.maxOfOrNull { it?.atLimit?.width?.toPx() ?: 0f } ?: 0f).toInt()
+    }
     val tallestImage = inlineImages.maxOfOrNull { it?.content?.placeholder?.height?.value ?: 0f } ?: 0f
 
     BasicText(
@@ -218,7 +228,7 @@ internal fun ViewerText(
         },
         modifier = modifier
             .then(indentModifier)
-            .then(if (naturalWidth == null) Modifier else NaturalWidthModifier(naturalWidth))
+            .then(if (naturalWidth == null) Modifier else NaturalWidthModifier(naturalWidth, widestImage))
             .then(if (images.isEmpty()) Modifier else Modifier.onMaxWidth { maxWidth = it })
             .then(
                 if (content.codeRanges.isEmpty() && content.customStyles.isEmpty()) Modifier
@@ -235,23 +245,23 @@ internal fun ViewerText(
  * let them be, so a layout that asked it for its width would make them smaller each time.
  */
 @Composable
-private fun naturalWidthOf(content: ViewerTextContent, textStyle: TextStyle, images: List<Placeholder?>): Int {
+private fun naturalWidthOf(content: ViewerTextContent, textStyle: TextStyle, images: List<Placeholder?>, checkboxRange: TextRange?): Int {
     val textMeasurer = rememberTextMeasurer(cacheSize = 1)
-    return remember(content, textStyle, images, textMeasurer) {
+    return remember(content, textStyle, images, checkboxRange, textMeasurer) {
         val width = textMeasurer.measure(
             text = content.text,
             style = textStyle,
             softWrap = false,
             placeholders = content.imageRanges.mapNotNull { (index, range) ->
                 images[index]?.let { AnnotatedString.Range(it, range.min, range.max) }
-            },
+            } + checkboxPlaceholders(checkboxRange),
         ).multiParagraph.maxIntrinsicWidth
         ceil(width).toInt().coerceAtMost(MaxContentWidth)
     }
 }
 
-/** Answers [width] when a parent asks how wide its content wants to be. */
-private data class NaturalWidthModifier(private val width: Int) : LayoutModifier {
+/** Answers [width] when a parent asks how wide its content wants to be, and [minWidth] or more for the least. */
+private data class NaturalWidthModifier(private val width: Int, private val minWidth: Int) : LayoutModifier {
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val placeable = measurable.measure(constraints)
         return layout(placeable.width, placeable.height) { placeable.place(0, 0) }
@@ -260,7 +270,7 @@ private data class NaturalWidthModifier(private val width: Int) : LayoutModifier
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int = width
 
     override fun IntrinsicMeasureScope.minIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
-        measurable.minIntrinsicWidth(height)
+        maxOf(measurable.minIntrinsicWidth(height), minWidth)
 
     override fun IntrinsicMeasureScope.minIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
         measurable.minIntrinsicHeight(width)
@@ -285,7 +295,7 @@ private fun TextIndent.widthOnOneLine(text: AnnotatedString, density: Density, t
 
 private fun TextStyle.lineHeightInSp(): Float = when {
     lineHeight.isSp -> lineHeight.value
-    lineHeight.isEm -> lineHeight.value * (if (fontSize.isSp) fontSize else DefaultFontSize).value
+    lineHeight.isEm -> lineHeight.value * fontSizeInSp()
     else -> Float.POSITIVE_INFINITY
 }
 

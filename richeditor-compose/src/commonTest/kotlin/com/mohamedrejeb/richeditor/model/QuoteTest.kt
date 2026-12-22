@@ -255,6 +255,25 @@ class QuoteTest {
         assertEquals("1. a q 2. b i. r 3. c 1. s 1. d", state.text())
     }
 
+    @Test
+    fun `items below a changed line break in a quote are numbered`() {
+        val html = "<ol><li>a</li><li>b<br>c</li><li>d</li></ol>"
+        fun state(html: String, caretBefore: String) =
+            RichTextState().setHtml(html).apply { selection = TextRange(text().indexOf(caretBefore)) }
+
+        val added = state(html, "b").apply { toggleQuote() }
+        assertEquals("1. a 1. b c 1. d", added.text())
+        assertEquals(added.text(), RichTextState().setHtml(added.toHtml()).text())
+
+        val left = state("<blockquote>$html</blockquote>", "c").apply {
+            removeTextRange(TextRange(selection.min, selection.min + 1))
+            type(" ")
+            selection = TextRange(selection.min - 1)
+            type("\n")
+        }
+        assertEquals(left.text(), RichTextState().setHtml(left.toHtml()).text())
+    }
+
     private companion object {
         const val alertHtml =
             "<div class=\"markdown-alert markdown-alert-note\"><p class=\"markdown-alert-title\">Note</p><p>a</p></div>"

@@ -3810,6 +3810,8 @@ public class RichTextState internal constructor(
             else
                 candidateRichSpan
 
+        val filledLine = activeRichSpan?.paragraph?.takeIf { it.isFromLineBreak && it.isEmpty() }
+
         if (activeRichSpan != null) {
             if (startTypeIndex < activeRichSpan.textRange.min) {
                 val indexDiff = activeRichSpan.textRange.min - startTypeIndex
@@ -3888,6 +3890,12 @@ public class RichTextState internal constructor(
                     newSpanStyle = newSpanStyle,
                     isTyped = true,
                 )
+            }
+
+            // An empty line ends the list of the item above it. With text it is part of the item again.
+            if (filledLine != null) {
+                val index = richParagraphList.indexOf(filledLine)
+                checkOrderedListsNumbers(startParagraphIndex = index - 1, endParagraphIndex = index + 1)
             }
         } else {
             if (richParagraphList.isEmpty()) {
@@ -4730,6 +4738,7 @@ public class RichTextState internal constructor(
                         selection = TextRange(tempTextFieldValue.selection.min - 1),
                     )
                     richSpan.paragraph.quote = null
+                    checkOrderedListsNumbers(paragraphIndex - 1, paragraphIndex + 1)
                     index--
                     continue
                 } else if (

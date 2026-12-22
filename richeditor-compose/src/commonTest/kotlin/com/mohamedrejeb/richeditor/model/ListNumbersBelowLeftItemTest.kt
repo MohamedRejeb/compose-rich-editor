@@ -203,4 +203,17 @@ class ListNumbersBelowLeftItemTest {
             )
         }
     }
+
+    @Test
+    fun `a line of an item typed again keeps the number below`() {
+        val state = RichTextState().setHtml("<ol><li>a</li><li>b<br>c</li><li>d</li></ol>")
+        val line = state.annotatedString.text.indexOf("c")
+
+        state.removeTextRange(TextRange(line, line + 1))
+        assertEquals("1. a 2. b  1. d", state.annotatedString.text)
+
+        state.addTextAfterSelection("e")
+        assertEquals("1. a 2. b e 3. d", state.annotatedString.text)
+        assertEquals(TextRange(line + 1), state.selection)
+    }
 }

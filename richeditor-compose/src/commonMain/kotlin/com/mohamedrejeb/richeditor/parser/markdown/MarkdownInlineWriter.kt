@@ -18,6 +18,9 @@ internal object FormulaStyle : RichSpanStyle {
     override fun getSpanStyle(config: RichTextConfig): SpanStyle = SpanStyle()
 }
 
+/** What a reader without formulas takes for the start of an HTML tag when a `>` is behind it. It is no tag in `x < y` and `x<y`. */
+internal val TagStart = Regex("<(?=/?[A-Za-z][A-Za-z0-9-]*(?:[\\s/>]|$)|[!?])")
+
 /** Writes the formatted text of one paragraph as Markdown. */
 @OptIn(ExperimentalRichTextApi::class)
 internal object MarkdownInlineWriter {
@@ -52,11 +55,6 @@ internal object MarkdownInlineWriter {
                 else -> Unit
             }
         }
-        bold.joined().mapTo(writable) { RichTextSpanMark.Bold(it) }
-        italic.joined().mapTo(writable) { RichTextSpanMark.Italic(it) }
-        underline.joined().mapTo(writable) { RichTextSpanMark.Underline(it) }
-        strikethrough.joined().mapTo(writable) { RichTextSpanMark.Strikethrough(it) }
-        code.joined().mapTo(writable) { RichTextSpanMark.CodeSpan(it) }
         // Half of one of these means nothing, so what overlaps the one before is left out.
         var atomEnd = -1
         atoms.sortedWith(outerFirst).fastForEach { atom ->
@@ -64,9 +62,22 @@ internal object MarkdownInlineWriter {
             writable += atom
             atomEnd = atom.range.last
         }
+        // Markdown that starts or ends in one of them would write it twice, so it goes around all of it.
+        val whole = writable.map { it.range }
+        fun IntRange.widened(): IntRange {
+            val first = whole.around(this.first)?.first ?: this.first
+            val last = whole.around(this.last)?.last ?: this.last
+            return first..last
+        }
+        fun List<IntRange>.joined(): List<IntRange> = map { if (it.isEmpty()) it else it.widened() }.joinedRanges()
+        bold.joined().mapTo(writable) { RichTextSpanMark.Bold(it) }
+        italic.joined().mapTo(writable) { RichTextSpanMark.Italic(it) }
+        underline.joined().mapTo(writable) { RichTextSpanMark.Underline(it) }
+        strikethrough.joined().mapTo(writable) { RichTextSpanMark.Strikethrough(it) }
+        code.joined().mapTo(writable) { RichTextSpanMark.CodeSpan(it) }
         // Markdown has no link in a link. The outer one stays, and another one starts behind it.
         var linkEnd = -1
-        links.sortedWith(outerFirst).fastForEach { link ->
+        links.map { if (it.range.isEmpty()) it else it.withRange(it.range.widened()) }.sortedWith(outerFirst).fastForEach { link ->
             val start = maxOf(link.range.first, linkEnd + 1)
             if (start > link.range.last) return@fastForEach
             writable += link.withRange(start..link.range.last)
@@ -77,8 +88,14 @@ internal object MarkdownInlineWriter {
 
     private val outerFirst = compareBy<RichTextSpanMark>({ it.range.first }, { -it.range.last })
 
+    /** The one of these ranges, which are in order and do not overlap, that has the [position] in it. */
+    private fun List<IntRange>.around(position: Int): IntRange? {
+        val index = binarySearch { if (it.last < position) -1 else if (it.first > position) 1 else 0 }
+        return getOrNull(index)
+    }
+
     /** The ranges in order, with those that touch or overlap as one. */
-    private fun List<IntRange>.joined(): List<IntRange> {
+    private fun List<IntRange>.joinedRanges(): List<IntRange> {
         val result = mutableListOf<IntRange>()
         sortedBy { it.first }.fastForEach { range ->
             val before = result.lastOrNull()
@@ -167,8 +184,10 @@ internal object MarkdownInlineWriter {
      * A formula that has `\)` in it, which LaTeX does not allow there, cannot always be read again.
      *
      * @param isAlone nothing touches the formula, or the parser would read the dollar signs as text.
+     * @param hasTagEnd a `>` in the formula or behind it could end a tag that starts in it. LaTeX ignores a space there.
      */
-    private fun formulaFor(latex: String, isAlone: Boolean): String {
+    private fun formulaFor(source: String, isAlone: Boolean, hasTagEnd: Boolean): String {
+        val latex = if (hasTagEnd) source.replace(TagStart, "< ") else source
         // A backslash at the end would escape what ends the formula.
         if (latex.endsWith('\\')) return "\\($latex \\)"
         val canHaveDollars = isAlone && latex.none { it in "`$<[]" } && "://" !in latex && "www." !in latex
@@ -287,7 +306,11 @@ internal object MarkdownInlineWriter {
         val spans = MarkdownSpans(
             when {
                 isLink -> text
-                richSpanStyle === FormulaStyle -> formulaFor(text, isAlone = !isInMarkers && !isLink && !escapeBrackets && escaper.isWord(start, escaper.position))
+                richSpanStyle === FormulaStyle -> formulaFor(
+                    source = text,
+                    isAlone = !isInMarkers && !isLink && !escapeBrackets && escaper.isWord(start, escaper.position),
+                    hasTagEnd = escaper.hasTagEndBehind(start),
+                )
                 else -> decodeMarkdownElementFromRichSpan(text, richSpanStyle)
             },
         )

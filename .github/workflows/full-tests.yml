@@ -48,7 +48,7 @@ jobs:
           distribution: 'temurin'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6.4.1
+        uses: gradle/actions/setup-gradle@v6.5.0
 
       # Two browser test programs are compiled at the same time, after everything else in the
       # same Kotlin daemon. The 4 GB from gradle.properties was not enough for that. The limit is
@@ -74,7 +74,7 @@ jobs:
           distribution: 'temurin'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6.4.1
+        uses: gradle/actions/setup-gradle@v6.5.0
 
       - name: Run tests
         run: ./gradlew iosSimulatorArm64Test desktopTest --continue
@@ -98,7 +98,7 @@ jobs:
           distribution: 'temurin'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6.4.1
+        uses: gradle/actions/setup-gradle@v6.5.0
 
       - name: Deploy snapshot
         env:

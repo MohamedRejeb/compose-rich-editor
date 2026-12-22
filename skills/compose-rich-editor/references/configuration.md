@@ -50,7 +50,7 @@ Options marked E are experimental.
 | `richClipboardEnabled` (E) | `true` | Copy and paste carry formatting |
 | `preserveSelectionOnFocusLoss` (E) | `false` | The selection stays when focus moves |
 
-To give one list its own numbering, call `state.setOrderedListStyleType(OrderedListStyleType.LowerAlpha)`. Unlike the `config` option it is part of the document. The list types are in `com.mohamedrejeb.richeditor.paragraph.type`.
+To give one list its own numbering, call `state.setOrderedListStyleType(OrderedListStyleType.LowerAlpha)` (experimental). Unlike the `config` option it is part of the document. The list types are in `com.mohamedrejeb.richeditor.paragraph.type`.
 
 ## Search highlights
 

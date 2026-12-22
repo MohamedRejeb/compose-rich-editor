@@ -5,7 +5,7 @@
 | Format | Calls | Use it when | What is lost |
 |---|---|---|---|
 | JSON | `toJson()`, `setJson()` from `richeditor-compose-json` | The editor owns the stored content | Font family. Custom spans without a registered descriptor |
-| HTML | `toHtml()`, `setHtml()` | A website, email or server also reads it | Font family. Before 1.4 also image sizes and descriptions |
+| HTML | `toHtml()`, `setHtml()` | A website, email or server also reads it | Font family. Custom spans without a registered descriptor. Before 1.4 also image sizes and descriptions |
 | Markdown | `toMarkdown()`, `setMarkdown()` | The content is Markdown elsewhere | Colors, font sizes, alignment, image sizes, custom spans |
 | Plain text | `toText()`, `setText()` | Search, previews | All formatting |
 
@@ -16,6 +16,7 @@ Rules for these formats:
 - HTML import reads inline `style` attributes. It ignores `<style>` blocks and CSS classes.
 - The editor does not support tables, block quotes and task lists. `RichTextDocument` can hold them since 1.4.0, see [upgrading.md](upgrading.md). In HTML and Markdown their text is kept without the structure, and the cells of a table row run together.
 - `setJson` throws `MalformedRichTextJsonException` or `UnsupportedRichTextJsonVersionException`. Both are `IllegalArgumentException`. `setHtml` and `setMarkdown` accept most broken markup. Before 1.4, an image with a negative width and height throws `IllegalArgumentException`, and thousands of nested HTML tags overflow the stack. Thousands of nested Markdown quotes overflow it too. For content from other people, limit its length and nesting on your server, and with a version before 1.4 also catch the exception around the call.
+- When you stream an answer into a read-only state with `insertMarkdownAfterSelection`, create the state with `historyLimit = 0`. Every insert is an undo step that keeps copies of the document.
 - An empty editor does not export an empty HTML string. Use `state.toText().isBlank()` to check for no text.
 
 ## Start with content
@@ -84,7 +85,7 @@ fun AutoSave(state: RichTextState, save: suspend (html: String) -> Unit) {
 
 ## What survives a configuration change
 
-`rememberRichTextState` saves the HTML and the selection. It does not save the undo history, `config`, registered triggers, the `spanStyleRegistry` or `highlights`. Apply those in an effect with the state as its key, so that a restored state gets them again:
+`rememberRichTextState` saves the HTML and the selection. It does not save the undo history, `config`, registered triggers, the `spanStyleRegistry` or `highlights`, and `coalesceWindowMs` goes back to its default. Before 1.4 `historyLimit` does too. Apply those in an effect with the state as its key, so that a restored state gets them again:
 
 ```kotlin
 import androidx.compose.material3.MaterialTheme

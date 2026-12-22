@@ -1018,7 +1018,6 @@ public final class com/mohamedrejeb/richeditor/paragraph/type/OrderedListStyleTy
 public final class com/mohamedrejeb/richeditor/paragraph/type/UnorderedListStyleType {
 	public static final field $stable I
 	public static final field Companion Lcom/mohamedrejeb/richeditor/paragraph/type/UnorderedListStyleType$Companion;
-	public synthetic fun <init> (Ljava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

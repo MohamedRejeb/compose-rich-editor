@@ -2,9 +2,9 @@ package com.mohamedrejeb.richeditor.document
 
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.withRange
+import com.mohamedrejeb.richeditor.paragraph.DividerText
 
 private const val CellSeparator = " | "
-private const val DividerText = "---"
 
 /**
  * This block as blocks of plain paragraphs, for a place that has no table, formula or divider:

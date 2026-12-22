@@ -723,6 +723,7 @@ public final class com/mohamedrejeb/richeditor/model/RichTextConfig {
 	public final fun getCodeSpanPadding ()Lcom/mohamedrejeb/richeditor/model/TextPaddingValues;
 	public final fun getCodeSpanStrokeColor-0d7_KjU ()J
 	public final fun getCodeSpanStrokeWidth-XSAIIZE ()J
+	public final fun getDividerColor-0d7_KjU ()J
 	public final fun getExitListOnEmptyItem ()Z
 	public final fun getFeatures ()Ljava/util/Set;
 	public final fun getHeadingTextStyles ()Ljava/util/Map;
@@ -756,6 +757,7 @@ public final class com/mohamedrejeb/richeditor/model/RichTextConfig {
 	public final fun setCodeSpanPadding (Lcom/mohamedrejeb/richeditor/model/TextPaddingValues;)V
 	public final fun setCodeSpanStrokeColor-8_81llA (J)V
 	public final fun setCodeSpanStrokeWidth--R2X_6o (J)V
+	public final fun setDividerColor-8_81llA (J)V
 	public final fun setExitListOnEmptyItem (Z)V
 	public final fun setFeatures (Ljava/util/Set;)V
 	public final fun setHeadingTextStyles (Ljava/util/Map;)V
@@ -888,6 +890,7 @@ public final class com/mohamedrejeb/richeditor/model/RichTextState {
 	public final fun getTokenByTextIndex (I)Lcom/mohamedrejeb/richeditor/model/RichSpanStyle$Token;
 	public final fun getTriggers ()Ljava/util/List;
 	public final fun increaseListLevel ()V
+	public final fun insertDivider ()V
 	public final fun insertHtml (Ljava/lang/String;I)V
 	public final fun insertHtmlAfterSelection (Ljava/lang/String;)V
 	public final fun insertMarkdown (Ljava/lang/String;I)V

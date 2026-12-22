@@ -69,6 +69,7 @@ The following HTML tags are supported:
 - `<ol>` - Ordered lists. `start="N"` sets the first item's number; `style="list-style-type: ..."` sets the numbering (`decimal`, `lower-alpha`, `upper-alpha`, `lower-roman`, `upper-roman`, `arabic-indic`, `arabic-abjad`)
 - `<li>` - List items. In an ordered list, `value="N"` renumbers the list from that item on (a later item cannot restart at 1). A `list-style-type` on the item applies to that item alone
 - `<blockquote>`, `<div class="markdown-alert markdown-alert-note">` - [Quotes and alerts](quotes.md#html)
+- `<hr>` - [Dividers](dividers.md)
 - `<li><input type="checkbox">` - [Tasks](task_lists.md#html), checked when the input has the `checked` attribute
 
 A `list-style-type` is kept per list and written back on the tag that opens the list; an item whose type differs from its list's gets it on the `<li>`. Other keywords are ignored and the list follows the editor config. See [Per-List Style Types](ordered_unordered_lists.md#per-list-style-types).

@@ -10,6 +10,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.sp
+import com.mohamedrejeb.richeditor.paragraph.dividerParagraph
 import com.mohamedrejeb.richeditor.paragraph.isQuoteEdge
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.HeadingStyle
@@ -31,14 +32,15 @@ import com.mohamedrejeb.richeditor.utils.customMerge
 internal object RichTextDocumentDecoder {
 
     fun decode(document: RichTextDocument): List<RichParagraph> {
-        // The editor has no paragraph for a table, a formula or a divider: it shows their text.
-        val blocks = document.blocks.flatMap { it.toTextBlocks() }
+        // The editor has no paragraph for a table or a formula: it shows their text.
+        val blocks = document.blocks.flatMap { if (it.type is RichTextBlockType.Divider) listOf(it) else it.toTextBlocks() }
         val paragraphs = blocks.map { decodeBlock(it) }
         applyOrderedNumbers(paragraphs, blocks)
         return paragraphs
     }
 
     private fun decodeBlock(block: RichTextBlock): RichParagraph {
+        if (block.type is RichTextBlockType.Divider) return dividerParagraph(block.quote)
         val paragraph = RichParagraph()
         paragraph.paragraphStyle = ParagraphStyle(
             textAlign = block.textAlign,

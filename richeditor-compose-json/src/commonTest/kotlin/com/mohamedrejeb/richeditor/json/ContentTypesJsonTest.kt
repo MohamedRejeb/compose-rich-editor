@@ -72,6 +72,12 @@ class ContentTypesJsonTest {
     }
 
     @Test
+    fun `the editor keeps a divider`() {
+        val json = RichTextState().setHtml("<p>a</p><hr><blockquote><hr></blockquote>").toJson()
+        assertEquals("<p>a</p><hr><blockquote><hr></blockquote>", RichTextState().setJson(json).toHtml())
+    }
+
+    @Test
     fun `a table`() {
         val table = RichTextTable(
             header = listOf(RichTextTableCell("a"), RichTextTableCell("b")),

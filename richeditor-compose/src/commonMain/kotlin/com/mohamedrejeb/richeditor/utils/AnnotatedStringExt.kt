@@ -9,6 +9,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.fastForEachIndexed
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.model.DividerSpanStyle
 import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
@@ -289,6 +290,8 @@ internal fun AnnotatedString.Builder.append(
  */
 @OptIn(ExperimentalRichTextApi::class)
 private fun effectiveSpanStyle(state: RichTextState, richSpan: RichSpan): SpanStyle {
+    // A color or a background put on the lines around it does not show the text of a divider.
+    if (richSpan.richSpanStyle is DividerSpanStyle) return richSpan.richSpanStyle.getSpanStyle(state.config)
     // A restyled heading renders its typography from the config around the whole paragraph,
     // so the level's default kept on the span is dropped here, the same way the HTML
     // encoder drops it to tell the heading's own typography from styles added on top.

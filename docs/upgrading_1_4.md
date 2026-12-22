@@ -78,7 +78,7 @@ as text. Items below a number of three or more digits are indented by its width,
 which a version before 1.4 rejects with `UnsupportedRichTextJsonVersionException`. Every other
 document is written as before.
 
-To show the new content, use [`RichTextViewer`](viewer.md). The editor holds tasks and quotes and has no form for the
+To show the new content, use [`RichTextViewer`](viewer.md). The editor holds tasks, quotes and dividers and has no form for the
 rest yet. `setJson` and `setRichTextDocument` load the rest as plain text, and saving the editor writes that
 text. See [Limitations](rich_text_document.md#limitations).
 
@@ -122,6 +122,19 @@ state.config.features = RichTextFeature.All - RichTextFeature.TaskList
 
 ```kotlin
 state.config.features = RichTextFeature.All - RichTextFeature.Quote
+```
+
+## Dividers in the editor
+
+- An `<hr>` in HTML, and a divider in JSON or a `RichTextDocument`, now loads as a line and is exported as one. In
+  1.3 an `<hr>` loaded as an empty line. See [Dividers](dividers.md).
+- The text of a divider is `---`: `annotatedString.text`, `toText()` and `toMarkdown()` have it.
+- JSON with a divider has version 3, which 1.3 rejects. When apps on 1.3 read the same JSON, remove dividers from the
+  features until all of them are on 1.4.
+- An editor without dividers removes them from the features:
+
+```kotlin
+state.config.features = RichTextFeature.All - RichTextFeature.Divider
 ```
 
 ## HTML

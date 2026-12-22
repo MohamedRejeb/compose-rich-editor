@@ -7,6 +7,9 @@ import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.richeditor.paragraph.quoteGroups
 import com.mohamedrejeb.richeditor.paragraph.QuoteGroup
 import com.mohamedrejeb.richeditor.paragraph.MaxWrittenQuoteDepth
+import com.mohamedrejeb.richeditor.paragraph.DividerText
+import com.mohamedrejeb.richeditor.paragraph.dividerParagraph
+import com.mohamedrejeb.richeditor.paragraph.isDivider
 import com.mohamedrejeb.richeditor.paragraph.isQuoteEdge
 import com.mohamedrejeb.richeditor.ui.QuoteStyle
 import com.mohamedrejeb.richeditor.document.RichTextAlert
@@ -349,6 +352,16 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                     } else {
                         currentRichSpan = null
                     }
+
+                    if (name == DividerTagName) {
+                        val divider = dividerParagraph()
+                        newRichParagraph.type = DefaultParagraph()
+                        newRichParagraph.paragraphStyle = divider.paragraphStyle
+                        newRichParagraph.children.clear()
+                        newRichParagraph.children.addAll(divider.children)
+                        newRichParagraph.updateChildrenParagraph(newRichParagraph)
+                        stringBuilder.append(DividerText)
+                    }
                 } else if (name != BrElement) {
                     // An image is content, not formatting, and nothing nests in it.
                     val isTooDeep = (currentRichSpan?.depth() ?: 0) >= MaxSpanDepth
@@ -687,6 +700,13 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 closeQuotesDownTo(shared)
                 for (i in shared..quotes.lastIndex) builder.appendQuoteStart(quotes[i].alert)
                 openQuotes = quotes
+            }
+
+            if (richParagraph.isDivider) {
+                closeListsDownTo(0)
+                hostItemLevel = 0
+                builder.append("<$DividerTagName>")
+                return@fastForEachIndexed
             }
 
             val codeBlock = richParagraph.type as? CodeBlock
@@ -1365,4 +1385,5 @@ internal const val CodeSpanTagName = "code"
 internal const val OldCodeSpanTagName = "code-span"
 internal const val PreTagName = "pre"
 internal const val BlockquoteTagName = "blockquote"
+internal const val DividerTagName = "hr"
 internal const val CodeLanguageClassPrefix = "language-"

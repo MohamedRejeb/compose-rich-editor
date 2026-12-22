@@ -34,6 +34,17 @@ class ListItemHeadingHtmlTest {
     }
 
     @Test
+    fun `the look of a list item heading is written as styles`() {
+        val item = "<li><span style=\"font-size: 2em;\"><b>Title</b></span></li>"
+        assertEquals("<ul>$item</ul>", RichTextState().setMarkdown("- # Title").toHtml())
+
+        val state = RichTextState().setHtml("<ul><li>Title<br>Title</li></ul>")
+        state.selection = TextRange(0, state.annotatedString.text.length)
+        state.setHeadingStyle(HeadingStyle.H1)
+        assertEquals(2, state.toHtml().split("2em").size - 1, state.toHtml())
+    }
+
+    @Test
     fun `a heading outside a list still leaves its look to the tag`() {
         assertEquals("<h1>Title</h1>", RichTextState().setMarkdown("# Title").toHtml())
         assertEquals("<h2>a<br>b</h2>", RichTextState().setHtml("<h2>a<br>b</h2>").toHtml())

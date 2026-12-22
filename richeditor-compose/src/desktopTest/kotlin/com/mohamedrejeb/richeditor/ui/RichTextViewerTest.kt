@@ -561,13 +561,36 @@ class RichTextViewerTest {
 
     @Test
     fun `it can sit in a row that scrolls`() = runDesktopComposeUiTest(width = 400, height = 1400) {
+        var overflow by mutableStateOf(CodeBlockOverflow.Scroll)
         setContent {
             Row(Modifier.horizontalScroll(rememberScrollState())) {
-                BasicRichTextViewer(RichTextDocument(everything), imageLoader = Images(Size(900f, 90f)))
+                BasicRichTextViewer(
+                    document = RichTextDocument(everything),
+                    style = RichTextStyle(codeBlock = CodeBlockStyle(overflow = overflow)),
+                    imageLoader = Images(Size(900f, 90f)),
+                ) {
+                    divider { Box(Modifier.testTag("divider")) { DefaultContent() } }
+                }
             }
         }
-        onNodeWithText("fun main() = Unit").assertExists()
-        onNodeWithText("Plan").assertExists()
+        for (next in listOf(CodeBlockOverflow.Scroll, CodeBlockOverflow.Wrap)) {
+            overflow = next
+            waitForIdle()
+            assertTrue(onNodeWithText("fun main() = Unit").getUnclippedBoundsInRoot().width > 50.dp, "$next")
+            assertTrue(onNodeWithText("Plan").getUnclippedBoundsInRoot().width > 10.dp, "$next")
+            assertTrue(onNodeWithTag("divider").getUnclippedBoundsInRoot().width > 50.dp, "$next")
+        }
+    }
+
+    @Test
+    fun `empty cells take their place and are not composed`() = runDesktopComposeUiTest(width = 400, height = 600) {
+        val wide = List(50) { "h$it" }
+        show(listOf(table(wide, *Array(50) { listOf("$it") }), table(listOf("a", "", "c"), listOf("", "", ""), listOf("", "", "z"))))
+
+        onAllNodesWithItemInfo().assertCountEquals(50 + 50 + 2 + 1 + 2)
+        val (c, z) = listOf("c", "z").map { onNodeWithText(it).getUnclippedBoundsInRoot() }
+        assertEquals(c.left, z.left)
+        assertTrue(z.top - c.bottom > 25.dp, "the empty row has a height")
     }
 
     @Test

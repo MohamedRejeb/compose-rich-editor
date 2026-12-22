@@ -153,7 +153,7 @@ private fun ViewerCodeText(
             .merge(MonospaceSpanStyle)
             .merge(style.textStyle)
     }
-    BasicCodeText(code, language, if (softWrap) modifier else modifier.boundedWidth(), textStyle, style.colors, softWrap)
+    BasicCodeText(code, language, modifier, textStyle, style.colors, softWrap)
 }
 
 @OptIn(ExperimentalRichTextApi::class)

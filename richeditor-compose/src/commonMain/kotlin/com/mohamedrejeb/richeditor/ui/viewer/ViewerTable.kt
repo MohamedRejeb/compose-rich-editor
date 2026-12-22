@@ -23,6 +23,7 @@ import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.ParentDataModifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CollectionInfo
@@ -48,6 +49,9 @@ private val MinColumnWidth = 96.dp
 /** A column of a table that scrolls sideways is not wider than this, and neither is an image in a cell. */
 private val MaxColumnWidth = 240.dp
 
+/** The width of a column without any text. */
+private val EmptyColumnWidth = 24.dp
+
 @OptIn(ExperimentalRichTextApi::class)
 @Composable
 internal fun ViewerTable(table: RichTextTable, context: ViewerContext) {
@@ -58,7 +62,7 @@ internal fun ViewerTable(table: RichTextTable, context: ViewerContext) {
             table = table,
             context = context,
             room = room,
-            modifier = Modifier.boundedWidth().fitOrFillWidth(room).horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fitOrFillWidth(room).horizontalScroll(rememberScrollState()),
         )
         if (style.showCopyButton) TableCopyButton(table)
     }
@@ -84,21 +88,6 @@ private fun Modifier.fitOrFillWidth(room: TableRoom): Modifier = layout { measur
     layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
-/**
- * Gives content that scrolls sideways its own width as the limit when there is none, such as in a
- * row that scrolls. Compose does not let it scroll without one.
- */
-internal fun Modifier.boundedWidth(): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(
-        if (constraints.hasBoundedWidth) constraints
-        else {
-            val width = measurable.maxIntrinsicWidth(constraints.maxHeight).coerceIn(constraints.minWidth, MaxContentWidth)
-            constraints.copy(maxWidth = width)
-        }
-    )
-    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-}
-
 /** Where the lines between columns and rows are, from the start and the top. */
 private class TableLines(val columns: List<Int>, val rows: List<Int>)
 
@@ -115,8 +104,12 @@ private fun TableGrid(table: RichTextTable, context: ViewerContext, room: TableR
         content = {
             (listOf(table.header) + table.rows).forEachIndexed { row, cells ->
                 cells.forEachIndexed { column, cell ->
+                    // A short table can be filled up with thousands of empty cells. The first cell of a
+                    // row gives an empty row its height.
+                    if (column > 0 && cell.text.isEmpty()) return@forEachIndexed
                     Box(
                         modifier = Modifier
+                            .then(CellPosition(row, column))
                             .semantics { collectionItemInfo = CollectionItemInfo(row, 1, column, 1) }
                             .padding(style.cellPadding),
                         // The text is as wide as its column, so its alignment shows.
@@ -157,7 +150,14 @@ private fun DrawScope.drawTable(lines: TableLines, style: TableStyle) {
     }
 }
 
-/** Measures the cells of a table row by row, every row with [columnCount] of them. */
+/** Tells the table where a cell goes. */
+private data class CellPosition(val row: Int, val column: Int) : ParentDataModifier {
+    override fun Density.modifyParentData(parentData: Any?): Any = this@CellPosition
+}
+
+private val IntrinsicMeasurable.cell: CellPosition get() = parentData as CellPosition
+
+/** Measures the cells of a table with [columnCount] columns. Each has a [CellPosition], and empty ones can be missing. */
 private class TableMeasurePolicy(
     private val columnCount: Int,
     private val room: TableRoom,
@@ -167,28 +167,32 @@ private class TableMeasurePolicy(
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
         val border = BorderWidth.roundToPx()
         val widths = columnWidths(measurables, viewerWidth = constraints.minWidth)
-        val rows = measurables.chunked(columnCount) { row ->
-            row.mapIndexed { column, cell -> cell.measure(Constraints.fixedWidth(widths[column])) }
-        }
+        val placeables = measurables.map { it.measure(Constraints.fixedWidth(widths[it.cell.column])) }
+        val rowHeights = rowHeights(measurables) { placeables[it].height }
         val columnLines = widths.runningFold(0) { start, width -> start + border + width }
-        val rowLines = rows.runningFold(0) { top, row -> top + border + row.maxOf { it.height } }
+        val rowLines = rowHeights.runningFold(0) { top, height -> top + border + height }
 
         return layout(columnLines.last() + border, rowLines.last() + border) {
             onLines(TableLines(columnLines, rowLines))
-            rows.forEachIndexed { row, cells ->
-                cells.forEachIndexed { column, cell ->
-                    cell.placeRelative(columnLines[column] + border, rowLines[row] + border)
-                }
+            placeables.forEachIndexed { index, placeable ->
+                val (row, column) = measurables[index].cell
+                placeable.placeRelative(columnLines[column] + border, rowLines[row] + border)
             }
         }
+    }
+
+    private inline fun rowHeights(cells: List<IntrinsicMeasurable>, heightOf: (index: Int) -> Int): List<Int> {
+        val heights = IntArray(cells.last().cell.row + 1)
+        cells.forEachIndexed { index, cell -> heights[cell.cell.row] = maxOf(heights[cell.cell.row], heightOf(index)) }
+        return heights.asList()
     }
 
     /** The widths that show all text on one line, or narrower ones when [viewerWidth] is set and too small. */
     private fun Density.columnWidths(cells: List<IntrinsicMeasurable>, viewerWidth: Int): List<Int> {
         val border = BorderWidth.roundToPx()
-        val natural = IntArray(columnCount)
-        cells.forEachIndexed { index, cell ->
-            val column = index % columnCount
+        val natural = IntArray(columnCount) { EmptyColumnWidth.roundToPx() }
+        cells.forEach { cell ->
+            val column = cell.cell.column
             natural[column] = maxOf(natural[column], cell.maxIntrinsicWidth(Constraints.Infinity)).coerceAtMost(MaxContentWidth)
         }
         return fitColumns(
@@ -214,8 +218,8 @@ private class TableMeasurePolicy(
         val available = if (width == Constraints.Infinity) room.width else width
         val limit = if (tableWidth(measurables) <= available) 0 else available
         val widths = columnWidths(measurables, viewerWidth = limit)
-        val rowHeights = measurables.chunked(columnCount) { row ->
-            row.withIndex().maxOf { (column, cell) -> cell.maxIntrinsicHeight(widths[column]) }
+        val rowHeights = rowHeights(measurables) { index ->
+            measurables[index].let { it.maxIntrinsicHeight(widths[it.cell.column]) }
         }
         return rowHeights.sum() + BorderWidth.roundToPx() * (rowHeights.size + 1)
     }

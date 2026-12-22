@@ -109,6 +109,17 @@ class ViewerTextContentTest {
     }
 
     @Test
+    fun `the last mark counts where two disagree`() {
+        val content = contentOf(
+            "abcd",
+            RichTextSpanMark.TextColor(1..2, 0xFFFF0000),
+            RichTextSpanMark.TextColor(0..3, 0xFF0000FF),
+        )
+
+        assertEquals(Color.Blue, content.styleAt(1).color)
+    }
+
+    @Test
     fun `overlapping code is drawn once and stacked links and styles have a limit`() {
         val code = Array<RichTextSpanMark>(2_000) { RichTextSpanMark.CodeSpan(it..it + 5_000) }
         val links = Array<RichTextSpanMark>(2_000) { RichTextSpanMark.Link(0..9_999, "https://$it") }

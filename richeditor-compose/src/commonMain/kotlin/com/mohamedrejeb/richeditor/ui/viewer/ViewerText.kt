@@ -300,6 +300,21 @@ private data class IndentedTextModifier(private val indent: Int) : LayoutModifie
 /** Constraints cannot hold any width. This is the largest one a viewer without a width gives its content. */
 internal const val MaxContentWidth = 100_000
 
+/**
+ * Gives a viewer the width of its content as the limit when there is none, such as in a row that
+ * scrolls. Without one, blocks that fill the width have none, and code and tables cannot scroll.
+ */
+internal fun Modifier.boundedWidth(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(
+        if (constraints.hasBoundedWidth) constraints
+        else {
+            val width = measurable.maxIntrinsicWidth(constraints.maxHeight).coerceAtMost(MaxContentWidth)
+            constraints.copy(maxWidth = maxOf(width, constraints.minWidth))
+        }
+    )
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
 /** Reports the width the content may take. Placing is not part of answering an intrinsic size. */
 private fun Modifier.onMaxWidth(action: (Int) -> Unit): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)

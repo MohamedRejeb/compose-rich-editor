@@ -130,7 +130,11 @@ internal fun viewerTextContent(
         is RichTextSpanMark.Custom -> mark.style.getSpanStyle(ViewerSpanConfig)
         else -> null
     }
-    forEachSegment(marks) { start, end, active ->
+    // Where marks disagree the last one in the document counts, as in the editor.
+    val order = HashMap<RichTextSpanMark, Int>()
+    spans.forEachIndexed { index, mark -> order[mark] = index }
+    forEachSegment(marks) { start, end, marksHere ->
+        val active = marksHere.sortedBy { order[it] }
         val base = active.fold(SpanStyle()) { merged, mark -> merged.customMerge(baseStyleOf(mark)) }
         val spanStyle = base.customMerge(with(RichTextDocumentDecoder) { active.mergedSpanStyle() }).drawable()
         if (spanStyle != SpanStyle()) builder.addStyle(spanStyle, offsets[start], offsets[end])

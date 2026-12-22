@@ -16,6 +16,7 @@ import com.mohamedrejeb.richeditor.model.ImageLoader
 import com.mohamedrejeb.richeditor.model.LocalImageLoader
 import com.mohamedrejeb.richeditor.ui.viewer.ViewerContext
 import com.mohamedrejeb.richeditor.ui.viewer.ViewerEntries
+import com.mohamedrejeb.richeditor.ui.viewer.boundedWidth
 import com.mohamedrejeb.richeditor.ui.viewer.viewerEntries
 
 /**
@@ -62,7 +63,7 @@ public fun BasicRichTextViewer(
     val entries = remember(document) { viewerEntries(document) }
 
     CompositionLocalProvider(LocalImageLoader provides imageLoader) {
-        Column(modifier = modifier) {
+        Column(modifier = modifier.boundedWidth()) {
             ViewerEntries(entries, context)
         }
     }

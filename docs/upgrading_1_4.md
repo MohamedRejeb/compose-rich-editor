@@ -41,14 +41,16 @@ Markdown import reads backslash escapes and entities, and export writes them. Se
   the typed Markdown back, use `toText()`, and turn off `config.listTypingShortcutsEnabled`: with it, a typed `- ` starts a list,
   whose items `toText()` writes with `•`.
 - Markdown that 1.3 saved can load differently. 1.3 did not escape, so a saved `C:\_tmp` is now read as `C:_tmp`, and
-  `&amp;` as `&`. Convert such content once, for example by loading it with 1.3 and storing it as JSON.
+  `&amp;` as `&`, in text and in the addresses of links and images. Convert such content once, for example by loading it with 1.3 and storing it as JSON.
+- A web address in plain text that needs an escape is written as `https\://x.y/a\*b\*`. It loads as text and not as a link.
+  Links, and addresses that need no escape, are written as before.
 - 1.3 shows the escapes that 1.4 writes as they are, so update every app that reads the content first.
 - Text below a `<br>` line is read as Markdown. 1.3 read it as HTML and showed its Markdown as text. With HTML
   such as a link, `<code>` or a `style` in it, it is still read as HTML.
 - The address in `[a](<b c>)` is read as `b c`, without its angle brackets. The label in `[https://a.b](https://c.d)` is no longer a
   second link inside the link, and `_` in `a _b` is no longer shown as `*`.
 - Spaces at the start of a paragraph are not exported where import would read them as code, and spaces, `<`, `>`,
-  `` ` ``, `$` and unpaired parentheses in an address are written as entities.
+  `` ` ``, `$` and parentheses other than a single pair in an address are written as entities.
 
 ```kotlin
 // The user typed **a** in an editor without formatting

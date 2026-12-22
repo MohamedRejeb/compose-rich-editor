@@ -391,6 +391,8 @@ class MarkdownEscapesTest {
         listOf("\\$\\$\\<img src=x//\\$\\$ >", "\\$\\$\n\\<img src=x\nx>\n\\$\\$", "\\$\\$\\<img src=x\\$\\$\nx>").forEach { markdown ->
             assertTrue("\\<img" in imported(markdown).toMarkdown(), imported(markdown).toMarkdown())
         }
+        val image = imported("\\$\\$\\<img src=x t='\\$\\$ ![' &gt;](https://x.y/z.png)").toMarkdown()
+        assertTrue(">" !in image, image)
     }
 
     @Test
@@ -454,6 +456,17 @@ class MarkdownEscapesTest {
             assertEquals(it, textOf(exported(it)), exported(it))
         }
         assertEquals("https://user@host/a", exported("https://user@host/a"))
+        listOf(
+            "https://www.tiktok.com/@some_user/video/1", "https://mastodon.social/@user_name",
+            "https://www.google.com/maps/@52.5,13.4,15z?entry=ttu&g_ep=x",
+        ).forEach {
+            assertEquals(it, exported(it))
+            val link = imported(it).richParagraphList.single().children.single().richSpanStyle
+            assertEquals(it, (link as RichSpanStyle.Link).url)
+        }
+        listOf("https://.../_id_/edit", "https://_dmarc_.example.com", "https://a_.b*c*", "https://a..b/_c_").forEach {
+            assertEquals(it, textOf(exported(it)), exported(it))
+        }
         val label = RichTextState().apply { addLink("https://x.y/a[b", "u") }.toMarkdown()
         assertEquals("https://x.y/a[b", textOf(label), label)
     }

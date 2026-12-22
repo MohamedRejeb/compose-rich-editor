@@ -285,19 +285,18 @@ internal class MarkdownTextEscaper(
         if (index > start && text[index - 1].isLetterOrDigit()) return null
         val urlStart = UrlStarts.firstOrNull { text.startsWith(it, index) } ?: return null
         readWord(index)
-        // What stands in front of an `@` can be a user name with any of these characters.
-        if (lastAt > index) return Address(wordEnd, isBrokenUp = lastSpecial > index || text.getOrNull(wordEnd) == '<')
 
-        // `https://x.y*a*`: only an address with a path goes on to the end of the word.
         val hostStart = index + urlStart.length
         readHost(hostStart)
+        val hasPath = hostEnd > hostStart && portEnd < wordEnd && text[portEnd] == '/'
+        // What stands in front of an `@` can be a user name with any of these characters.
+        if (!hasPath && lastAt > index) return Address(wordEnd, isBrokenUp = lastSpecial > index || text.getOrNull(wordEnd) == '<')
         if (hostEnd <= hostStart) return null
-        val end = portEnd
-        // The parser ends the address in front of a `_` at the end of the host.
-        if (end >= wordEnd || text[end] != '/' || text[end - 1] == '_') return Address(end, isBrokenUp = text[end - 1] == '_')
+        // `https://x.y*a*`: only an address with a path goes on to the end of the word.
+        if (!hasPath) return Address(portEnd, isBrokenUp = false)
 
-        // Behind a `_` the parser finds an address only sometimes.
-        val isBrokenUp = lastUnsafe > index || (escapeBrackets && lastBracket > index) || text.getOrNull(index - 1) == '_' ||
+        // Behind a `_` or `]` the parser finds an address only sometimes.
+        val isBrokenUp = lastUnsafe > index || (escapeBrackets && lastBracket > index) || (lastSpecial > index && index > 0 && text[index - 1] in "_]") ||
             text.getOrNull(wordEnd) == '<'
         return Address(wordEnd, isBrokenUp)
     }
@@ -333,7 +332,16 @@ internal class MarkdownTextEscaper(
     private fun readHost(start: Int) {
         if (start < hostEnd) return
         hostEnd = start
-        while (hostEnd < wordEnd && (text[hostEnd].isLetterOrDigit() || text[hostEnd] in ".-_")) hostEnd++
+        // Each part between two dots starts and ends with a letter or a digit.
+        var partStart = start
+        while (partStart < wordEnd && text[partStart].isLetterOrDigit()) {
+            var runEnd = partStart
+            while (runEnd < wordEnd && (text[runEnd].isLetterOrDigit() || text[runEnd] in "-_")) runEnd++
+            hostEnd = runEnd
+            while (text[hostEnd - 1] in "-_") hostEnd--
+            if (hostEnd < runEnd || runEnd >= wordEnd || text[runEnd] != '.') break
+            partStart = runEnd + 1
+        }
         portEnd = hostEnd
         if (hostEnd >= wordEnd || text[hostEnd] != ':') return
         var end = hostEnd + 1
@@ -476,10 +484,10 @@ internal fun hasUnsafeBrackets(label: String): Boolean {
     return depth != 0
 }
 
-/** Escapes a whole link label, such as the alt text of an image. */
+/** Escapes a whole link label, such as the alt text of an image. A `>` in it cannot end a tag in front of it. */
 internal fun escapeMarkdownLabel(label: String): String =
     MarkdownTextEscaper(label).apply { startLink(label.length) }.escapeNext(
         length = label.length,
         isLineStart = false,
         escapeBrackets = hasUnsafeBrackets(label),
-    )
+    ).replace(">", "&gt;")

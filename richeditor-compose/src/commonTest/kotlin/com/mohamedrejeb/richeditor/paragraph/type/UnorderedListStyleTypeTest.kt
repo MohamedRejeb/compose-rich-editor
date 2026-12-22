@@ -1,7 +1,9 @@
 package com.mohamedrejeb.richeditor.paragraph.type
 
 import com.mohamedrejeb.richeditor.model.DefaultUnorderedListStyleType
+import com.mohamedrejeb.richeditor.platform.usesAppleFonts
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class UnorderedListStyleTypeTest {
@@ -13,7 +15,9 @@ class UnorderedListStyleTypeTest {
     )
 
     @Test
-    fun `built in markers have no emoji form`() {
+    fun `built in markers have no emoji form on Apple platforms`() {
+        if (!usesAppleFonts) return
+
         val markers = DefaultUnorderedListStyleType.prefixes +
             UnorderedListStyleType.Disc.prefixes +
             UnorderedListStyleType.Circle.prefixes +
@@ -25,5 +29,18 @@ class UnorderedListStyleTypeTest {
                 "Marker $marker has an emoji form and would not follow the text colour",
             )
         }
+    }
+
+    @Test
+    fun `the Apple square has no emoji form`() {
+        assertTrue(AppleSquareMarker.single().code !in emojiShapes)
+    }
+
+    @Test
+    fun `a list made from the common square exports as a square list`() {
+        listOf(CommonSquareMarker, SquareMarker)
+            .forEach { marker ->
+                assertEquals("square", ListStyleTypeKeywords.keywordOf(UnorderedListStyleType.from(marker)))
+            }
     }
 }

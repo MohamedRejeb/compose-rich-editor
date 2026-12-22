@@ -1,10 +1,19 @@
 package com.mohamedrejeb.richeditor.paragraph.type
 
+import com.mohamedrejeb.richeditor.platform.usesAppleFonts
+
+/** U+25AA, the square most fonts have. It also has an emoji form. */
+internal const val CommonSquareMarker: String = "\u25AA"
+
+/** U+2B1D, about the same size and with no emoji form, but missing from many Linux fonts. */
+internal const val AppleSquareMarker: String = "\u2B1D"
+
 /**
- * The square list marker, U+2B1D. The more common U+25AA has an emoji form, and Skia on Apple
- * platforms draws it from the colour emoji font, so it ignores the text colour and stays black.
+ * The square list marker. Skia on Apple platforms draws [CommonSquareMarker] from the colour
+ * emoji font, so it ignores the text colour and stays black. [AppleSquareMarker] does not have
+ * that problem, but other platforms may have no font for it.
  */
-internal const val SquareMarker: String = "\u2B1D"
+internal val SquareMarker: String = if (usesAppleFonts) AppleSquareMarker else CommonSquareMarker
 
 @ConsistentCopyVisibility
 public data class UnorderedListStyleType private constructor(

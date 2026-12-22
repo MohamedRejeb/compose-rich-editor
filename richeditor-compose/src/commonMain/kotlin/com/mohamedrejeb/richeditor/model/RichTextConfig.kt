@@ -175,7 +175,8 @@ public class RichTextConfig internal constructor(
      *
      * If the list is nested more than the number of prefixes, the last prefix is used.
      *
-     * The default prefixes are `•`, `◦`, and `⬝`.
+     * The default prefixes are `•`, `◦`, and `▪`. On iOS and macOS the last one is `⬝`, which looks
+     * the same but follows the text colour there.
      */
     public var unorderedListStyleType: UnorderedListStyleType = DefaultUnorderedListStyleType
         set(value) {

@@ -5,6 +5,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.paragraph.type.DefaultParagraph
+import com.mohamedrejeb.richeditor.paragraph.type.SquareMarker
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedList
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedListStyleType
 import kotlin.test.Test
@@ -18,9 +19,9 @@ class RichTextStateUnorderedListTest {
     fun testDefaultUnorderedListStyleType() {
         val richTextState = RichTextState()
 
-        // Default style type should be "•", "◦", "⬝"
+        // Default style type should be "•", "◦" and the square
         assertEquals(
-            UnorderedListStyleType.from("•", "◦", "⬝"),
+            UnorderedListStyleType.from("•", "◦", SquareMarker),
             richTextState.config.unorderedListStyleType
         )
     }
@@ -88,7 +89,7 @@ class RichTextStateUnorderedListTest {
 
         assertEquals("• ", firstParagraph.type.startRichSpan.text)
         assertEquals("◦ ", secondParagraph.type.startRichSpan.text)
-        assertEquals("⬝ ", thirdParagraph.type.startRichSpan.text)
+        assertEquals("$SquareMarker ", thirdParagraph.type.startRichSpan.text)
     }
 
     @Test
@@ -148,7 +149,7 @@ class RichTextStateUnorderedListTest {
 
         // Should use the last available prefix when nesting level exceeds prefix list length
         val paragraph = richTextState.richParagraphList[3]
-        assertEquals("⬝ ", paragraph.type.startRichSpan.text)
+        assertEquals("$SquareMarker ", paragraph.type.startRichSpan.text)
     }
 
     @Test

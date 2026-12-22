@@ -4,6 +4,7 @@ import androidx.compose.ui.text.TextRange
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedListStyleType
+import com.mohamedrejeb.richeditor.paragraph.type.SquareMarker
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedList
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedListStyleType
 import kotlin.test.Test
@@ -53,7 +54,7 @@ class Issue509ListStyleTypeStateTest {
 
         state.setUnorderedListStyleType(UnorderedListStyleType.Square)
 
-        assertEquals(listOf("⬝ ", "⬝ "), state.markers())
+        assertEquals(listOf("$SquareMarker ", "$SquareMarker "), state.markers())
     }
 
     @Test
@@ -210,7 +211,7 @@ class Issue509ListStyleTypeStateTest {
 
         state.toggleUnorderedList()
 
-        assertEquals(listOf("⬝ ", "⬝ "), state.markers())
+        assertEquals(listOf("$SquareMarker ", "$SquareMarker "), state.markers())
     }
 
     @Test
@@ -269,7 +270,7 @@ class Issue509ListStyleTypeStateTest {
 
         val reloaded = RichTextState().apply { setRichTextDocument(state.toRichTextDocument()) }
 
-        assertEquals(listOf("I. ", "⬝ ", "", "1. "), reloaded.markers())
+        assertEquals(listOf("I. ", "$SquareMarker ", "", "1. "), reloaded.markers())
         assertEquals(state.toHtml(), reloaded.toHtml())
     }
 

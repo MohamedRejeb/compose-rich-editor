@@ -127,18 +127,15 @@ private val BlockTypesWithoutText = setOf("divider", "table", "math")
 private val KnownBlockTypes = setOf("paragraph", "heading", "list-item", "code-block") + BlockTypesWithoutText
 
 /**
- * Reads the text and the place of the block, and rejects nothing: what a later version put there is
- * not known. The raw JSON is what gets written again.
+ * Reads the text and the place of the block and does not check the rest: what a later version put
+ * there is not known. The raw JSON is what gets written again.
  */
 private fun unknownBlock(typeName: String, json: JsonObject): RichTextBlock = RichTextBlock(
     text = (json["text"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty(),
     type = RichTextBlockType.Unknown(
         type = typeName,
         // The type goes first, as it is written, so a block reads the same after it was saved.
-        rawJson = Json.encodeToString(
-            JsonObject.serializer(),
-            JsonObject(mapOf("type" to JsonPrimitive(typeName)) + (json - "id" - "type")),
-        ),
+        rawJson = JsonObject(mapOf("type" to JsonPrimitive(typeName)) + (json - "id" - "type")).toRawJson(),
     ),
     quote = try {
         json.decodeQuote()

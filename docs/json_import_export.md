@@ -26,6 +26,8 @@ state.setJson(json)
 
 These two extensions are the whole public API of the module. To work with the structural snapshot instead of a state, combine them with the [document model](rich_text_document.md): `state.toRichTextDocument()` after `setJson`, or `setRichTextDocument` before `toJson`.
 
+The editor has no form for tables, formulas, dividers, quotes and tasks yet. They become plain text on both routes, also when the version of the document is supported, see [Limitations](rich_text_document.md#limitations).
+
 ## Format
 
 The envelope is `{"v": 1, "blocks": [...]}` where `v` is the schema version. The newest version this library reads is exposed as `CURRENT_JSON_SCHEMA_VERSION` (3), so stored documents can be checked for compatibility before calling `setJson`. A document is written with the lowest version that can hold it: `3` when it has a quote, a task, a block inside a list item, a table, a formula, a divider or an unknown block, `2` when it has a code block, `1` otherwise. Example:

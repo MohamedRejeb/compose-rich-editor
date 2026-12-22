@@ -198,6 +198,18 @@ class ContentTypesDocumentTest {
     }
 
     @Test
+    fun `a removed first row leaves the start of the quote to the next one`() {
+        val image = cell("\uFFFC", RichTextSpanMark.Image(0..0, url = "u"))
+        val start = RichTextQuote(isQuoteStart = true)
+        val block = RichTextBlock(type = RichTextBlockType.Table(RichTextTable(listOf(image), listOf(listOf(cell("a"))))), quote = start)
+
+        assertEquals(
+            doc(RichTextBlock("a", quote = start)),
+            doc(block).restrictedTo(RichTextFeature.All - setOf(RichTextFeature.Table, RichTextFeature.Image)),
+        )
+    }
+
+    @Test
     fun `a disallowed mark is removed from the cells of a table`() {
         val restricted = doc(tableBlock()).restrictedTo(RichTextFeature.All - RichTextFeature.Bold)
 

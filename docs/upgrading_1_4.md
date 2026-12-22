@@ -22,9 +22,12 @@ when (block.type) {
 }
 
 // 1.4
-when (block.type) {
+when (val type = block.type) {
     is RichTextBlockType.ListItem -> item(block)
     is RichTextBlockType.CodeBlock -> code(block)
+    is RichTextBlockType.Table -> table(type.table) // block.text is empty
+    is RichTextBlockType.Math -> formula(type.latex) // block.text is empty
+    is RichTextBlockType.Divider -> divider()
     else -> paragraph(block)
 }
 ```
@@ -36,7 +39,7 @@ which a version before 1.4 rejects with `UnsupportedRichTextJsonVersionException
 document is written as before.
 
 The editor has no form for the new content yet. `setJson` and `setRichTextDocument` load it as plain
-text, and saving the editor writes that text. See [Limitations](rich_text_document.md#limitations).
+text, and saving the editor writes that text, so `toJson` does not write version 3 yet. See [Limitations](rich_text_document.md#limitations).
 
 The span kind `"math"` now belongs to the library. Registering a custom span style with that kind
 throws an `IllegalArgumentException`. Use a kind with a namespace, such as `"app:math"`. A custom

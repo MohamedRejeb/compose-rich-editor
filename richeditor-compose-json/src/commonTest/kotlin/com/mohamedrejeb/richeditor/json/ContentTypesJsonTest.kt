@@ -172,6 +172,8 @@ class ContentTypesJsonTest {
         assertMalformed("""{"type":"list-item","ordered":false,"checked":"maybe","text":""}""")
         assertMalformed("""{"type":"list-item","ordered":false,"listDepth":1,"text":""}""")
         assertMalformed("""{"type":"math"}""")
+        assertMalformed("""{"type":"poll","n":1e999}""")
+        assertMalformed("""{"type":"paragraph","text":"a","spans":[{"k":"app:x","r":[0,0],"n":1e999}]}""")
         assertMalformed("""{"type":"table","header":[],"rows":[]}""")
         assertMalformed("""{"type":"table","rows":[]}""")
         assertMalformed("""{"type":"table","header":[{"text":"a"}]}""")

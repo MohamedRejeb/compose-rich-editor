@@ -1,0 +1,379 @@
+package com.mohamedrejeb.richeditor.parser.markdown
+
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.fastForEach
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.document.InlineImagePlaceholder
+import com.mohamedrejeb.richeditor.document.RichTextDocumentEncoder
+import com.mohamedrejeb.richeditor.document.RichTextSpanMark
+import com.mohamedrejeb.richeditor.document.StyledText
+import com.mohamedrejeb.richeditor.model.HeadingStyle
+import com.mohamedrejeb.richeditor.model.RichSpanStyle
+import com.mohamedrejeb.richeditor.model.RichSpanStyleRegistry
+import com.mohamedrejeb.richeditor.parser.html.BrElement
+import com.mohamedrejeb.richeditor.parser.html.CustomSpanAttrsAttr
+import com.mohamedrejeb.richeditor.parser.html.CustomSpanKindAttr
+import com.mohamedrejeb.richeditor.parser.html.RichTextStateHtmlParser
+import com.mohamedrejeb.richeditor.parser.html.decodeHtmlEntities
+import com.mohamedrejeb.richeditor.parser.html.htmlElementsSpanStyleEncodeMap
+import com.mohamedrejeb.richeditor.parser.utils.BoldSpanStyle
+import com.mohamedrejeb.richeditor.parser.utils.ItalicSpanStyle
+import com.mohamedrejeb.richeditor.parser.utils.MaxSpanDepth
+import com.mohamedrejeb.richeditor.parser.utils.StrikethroughSpanStyle
+import com.mohamedrejeb.richeditor.utils.customMerge
+import org.intellij.markdown.MarkdownElementTypes
+import org.intellij.markdown.MarkdownTokenTypes
+import org.intellij.markdown.ast.ASTNode
+import org.intellij.markdown.ast.findChildOfType
+import org.intellij.markdown.ast.getTextInNode
+import org.intellij.markdown.flavours.gfm.GFMElementTypes
+import org.intellij.markdown.flavours.gfm.GFMTokenTypes
+
+/** What ends the line of text above. */
+internal enum class LineEnd { None, NewLine, Break }
+
+/**
+ * One line of a paragraph, or a formula on lines of its own when [formula] is not null.
+ *
+ * @property above what ended the line above.
+ * @property isBelowFormula the line above is a formula.
+ */
+@OptIn(ExperimentalRichTextApi::class)
+internal class InlineLine(
+    val text: String,
+    val spans: List<RichTextSpanMark>,
+    val above: LineEnd,
+    val formula: String? = null,
+    val isBelowFormula: Boolean = false,
+)
+
+/**
+ * Reads the text of a paragraph, a heading or a table cell in [document].
+ *
+ * @param isInCell the text is in a table cell.
+ */
+@OptIn(ExperimentalRichTextApi::class)
+internal class MarkdownInlineReader(
+    private val document: MarkdownDocument,
+    private val options: MarkdownReaderOptions,
+    private val references: Map<String, String>,
+    private val formulas: MarkdownFormulas,
+    private val registry: RichSpanStyleRegistry,
+    private val isInCell: Boolean = false,
+) {
+    private val markdown = document.text
+
+    /** The formatting at a place in the text. */
+    private class Style(
+        val spanStyle: SpanStyle = SpanStyle(),
+        val richSpanStyle: RichSpanStyle = RichSpanStyle.Default,
+        val linkUrl: String? = null,
+    ) {
+        fun with(
+            spanStyle: SpanStyle? = null,
+            richSpanStyle: RichSpanStyle = this.richSpanStyle,
+            linkUrl: String? = this.linkUrl,
+        ) = Style(if (spanStyle == null) this.spanStyle else this.spanStyle.customMerge(spanStyle), richSpanStyle, linkUrl)
+    }
+
+    /** Something that is open around the text: an HTML [tag], or an element of the Markdown when it is null. */
+    private class Open(val tag: String?, val change: (Style) -> Style, val style: Style)
+
+    private val open = mutableListOf<Open>()
+    private val style get() = open.lastOrNull()?.style ?: PlainStyle
+
+    // How many tags of each name are open past MaxSpanDepth. They format nothing, but their closing tags are theirs.
+    private val tooDeepTags = mutableMapOf<String, Int>()
+
+    private val lines = mutableListOf<InlineLine>()
+    private val text = StringBuilder()
+    private val leaves = mutableListOf<StyledText>()
+    private var above = LineEnd.None
+    private var hasFormulaLines = false
+
+    /**
+     * @param depth how many quotes and list items the text is in.
+     * @param hasFormulaLines a formula can have a line of its own. A heading and a cell only have formulas in the text.
+     */
+    fun read(nodes: List<ASTNode>, depth: Int = 0, hasFormulaLines: Boolean = !isInCell): List<InlineLine> {
+        this.hasFormulaLines = hasFormulaLines
+        lines.clear()
+        open.clear()
+        tooDeepTags.clear()
+        above = LineEnd.None
+        readNodes(nodes, depth)
+        endLine(LineEnd.None)
+        return lines.toList()
+    }
+
+    private fun readNodes(nodes: List<ASTNode>, depth: Int) {
+        nodes.forEachIndexed { index, node ->
+            // `<a@b.c>` is three tokens.
+            val isMailBracket = (node.type == MarkdownTokenTypes.LT && nodes.getOrNull(index + 1)?.type == MarkdownTokenTypes.EMAIL_AUTOLINK) ||
+                (node.type == MarkdownTokenTypes.GT && nodes.getOrNull(index - 1)?.type == MarkdownTokenTypes.EMAIL_AUTOLINK)
+            val next = nodes.getOrNull(index + 1)?.type
+            if (!isMailBracket) readNode(node, depth, endsLine = next == null || next == MarkdownTokenTypes.EOL)
+        }
+    }
+
+    private fun readNode(node: ASTNode, depth: Int, endsLine: Boolean = false) {
+        if (depth >= MaxSpanDepth && node.children.isNotEmpty() && node.type !in flatElements) {
+            forEachFlatNode(node) { readNode(it, depth) }
+            return
+        }
+        when (node.type) {
+            MarkdownTokenTypes.EOL -> endLine(LineEnd.NewLine)
+            // The line end after it breaks the line.
+            MarkdownTokenTypes.HARD_LINE_BREAK, MarkdownTokenTypes.BLOCK_QUOTE -> Unit
+            MarkdownTokenTypes.WHITE_SPACE -> append(if (isAtUnderlineEdge(node, markdown)) node.source() else " ")
+            MarkdownTokenTypes.HTML_TAG -> readTag(node.source())
+            MarkdownElementTypes.STRONG -> readFormatted(node, markers = 2, BoldSpanStyle, depth)
+            MarkdownElementTypes.EMPH -> readFormatted(node, markers = 1, ItalicSpanStyle, depth)
+            GFMElementTypes.STRIKETHROUGH ->
+                if (node.hasSingleTildes()) readNodes(node.children, depth + 1)
+                else readFormatted(node, markers = 2, StrikethroughSpanStyle, depth)
+            MarkdownElementTypes.CODE_SPAN -> readCode(node)
+            MarkdownElementTypes.INLINE_LINK, MarkdownElementTypes.FULL_REFERENCE_LINK, MarkdownElementTypes.SHORT_REFERENCE_LINK ->
+                readLink(node, depth)
+            MarkdownElementTypes.IMAGE -> readImage(node, depth)
+            MarkdownElementTypes.AUTOLINK -> {
+                val url = node.source().removeSurrounding("<", ">")
+                append(url, style.with(linkUrl = style.linkUrl ?: url))
+            }
+            MarkdownTokenTypes.EMAIL_AUTOLINK -> append(node.source(), style.with(linkUrl = style.linkUrl ?: "mailto:${node.source()}"))
+            // In `[https://a.b](https://a.b)` the label is no link of its own.
+            GFMTokenTypes.GFM_AUTOLINK -> append(node.source(), style.with(linkUrl = style.linkUrl ?: node.source()))
+            GFMElementTypes.INLINE_MATH, GFMElementTypes.BLOCK_MATH -> readMath(node, endsLine, depth)
+            else ->
+                if (node.children.isNotEmpty()) readNodes(node.children, depth + 1)
+                else appendText(unescapeMarkdown(node.getTextInNode(markdown).toString()))
+        }
+    }
+
+    private fun append(text: String, style: Style = this.style, isMath: Boolean = false) {
+        if (text.isEmpty()) return
+        val start = this.text.length
+        this.text.append(text)
+        leaves += StyledText(start, this.text.length, style.spanStyle, style.richSpanStyle, style.linkUrl, isMath)
+    }
+
+    /** Appends text that can hold formulas taken out of the Markdown before it was parsed. */
+    private fun appendText(text: String) {
+        formulas.split(text) { part, formula ->
+            when {
+                formula == null -> append(part)
+                formula.isBlock && hasFormulaLines -> addFormula(formula.latex)
+                else -> append(formula.latex.replace('\n', ' '), isMath = true)
+            }
+        }
+    }
+
+    private fun endLine(end: LineEnd) {
+        if (!options.keepBlankLines && end != LineEnd.Break && text.isBlank() && lines.isNotEmpty()) {
+            // `a<br>` at the end of a line breaks it once, and nothing is left of the line of a formula.
+            text.clear()
+            leaves.clear()
+            return
+        }
+        val line = line()
+        if (end != LineEnd.None || line.text.isNotEmpty() || above != LineEnd.None || lines.isEmpty()) lines += line
+        above = end
+    }
+
+    private fun line(): InlineLine {
+        val start = text.indexOfFirst { !it.isWhitespace() }.let { if (it < 0) text.length else it }
+        val end = text.indexOfLast { !it.isWhitespace() } + 1
+        val trimmed = if (end <= start) "" else text.substring(start, end)
+        val spans = RichTextDocumentEncoder.extractMarks(
+            leaves = leaves.mapNotNull { leaf ->
+                val leafStart = maxOf(leaf.start, start) - start
+                val leafEnd = minOf(leaf.endExclusive, end) - start
+                if (leafStart < leafEnd) leaf.copy(start = leafStart, endExclusive = leafEnd) else null
+            },
+            headingStyle = HeadingStyle.Normal,
+        )
+        text.clear()
+        leaves.clear()
+        return InlineLine(trimmed, spans, above, isBelowFormula = lines.lastOrNull()?.formula != null)
+    }
+
+    private fun addFormula(latex: String) {
+        if (text.isNotBlank()) endLine(LineEnd.NewLine)
+        text.clear()
+        leaves.clear()
+        lines += InlineLine(text = "", spans = emptyList(), above = LineEnd.NewLine, formula = latex)
+        above = LineEnd.NewLine
+    }
+
+    private fun ASTNode.source(): String = formulas.restore(getTextInNode(markdown).toString())
+
+    /** The characters of this node, without the `>` of a quote that starts each of its lines. */
+    private fun ASTNode.sourceInQuote(): String = buildString {
+        val nodes = mutableListOf(this@sourceInQuote)
+        while (nodes.isNotEmpty()) {
+            val node = nodes.removeAt(nodes.lastIndex)
+            if (node.type == MarkdownTokenTypes.BLOCK_QUOTE) continue
+            if (node.children.isEmpty()) append(node.source())
+            for (index in node.children.indices.reversed()) nodes += node.children[index]
+        }
+    }
+
+    /** Reads what is in an element of the Markdown. A tag that opens in it ends with it. */
+    private inline fun readInside(noinline change: (Style) -> Style, read: () -> Unit) {
+        val size = open.size
+        open += Open(tag = null, change = change, style = change(style))
+        read()
+        while (open.size > size) open.removeAt(open.lastIndex)
+    }
+
+    private fun readFormatted(node: ASTNode, markers: Int, spanStyle: SpanStyle, depth: Int) {
+        readInside(change = { it.with(spanStyle) }) {
+            readNodes(node.children.drop(markers).dropLast(markers), depth + 1)
+        }
+    }
+
+    private fun readCode(node: ASTNode) {
+        val code = readCodeSpan(node.sourceInQuote().replace('\n', ' '))
+        // A cell ends at a bar, also in code, so it is escaped there.
+        append(if (isInCell) code.replace("\\|", "|") else code, style.with(richSpanStyle = RichSpanStyle.Code()))
+    }
+
+    private fun readLink(node: ASTNode, depth: Int) {
+        val label = node.findChildOfType(MarkdownElementTypes.LINK_TEXT) ?: node.findChildOfType(MarkdownElementTypes.LINK_LABEL)
+        val url = node.linkUrl()
+        if (label == null || url == null) {
+            readNodes(node.children, depth + 1)
+            return
+        }
+        val token = RichTextStateMarkdownParser.parseTokenDestination(url, unescapeMarkdown(label.labelSource()))
+        if (token != null) {
+            append(token.label, style.with(richSpanStyle = token))
+        } else {
+            readInside(change = { it.with(linkUrl = url) }) { readNodes(label.children.drop(1).dropLast(1), depth + 1) }
+        }
+    }
+
+    private fun readImage(node: ASTNode, depth: Int) {
+        val link = node.children.lastOrNull { it.children.isNotEmpty() }
+        val label = link?.let { it.findChildOfType(MarkdownElementTypes.LINK_TEXT) ?: it.findChildOfType(MarkdownElementTypes.LINK_LABEL) }
+        val url = link?.linkUrl()
+        if (label == null || url == null) {
+            readNodes(node.children, depth + 1)
+            return
+        }
+        // The label is the description, without formatting.
+        val image = RichSpanStyle.Image(
+            model = url,
+            width = 0.sp,
+            height = 0.sp,
+            contentDescription = unescapeMarkdown(label.labelSource()),
+        )
+        append(InlineImagePlaceholder.toString(), style.with(richSpanStyle = image))
+    }
+
+    private fun ASTNode.labelSource(): String = sourceInQuote().replace('\n', ' ').removeSurrounding("[", "]")
+
+    /** The address of a link, or null when it refers to one that the document does not have. */
+    private fun ASTNode.linkUrl(): String? =
+        if (type == MarkdownElementTypes.INLINE_LINK) {
+            readMarkdownDestination(findChildOfType(MarkdownElementTypes.LINK_DESTINATION)?.source().orEmpty())
+        } else {
+            findChildOfType(MarkdownElementTypes.LINK_LABEL)?.let { references[referenceKey(it.source())] }
+        }
+
+    /** @param endsLine nothing follows the formula on its line. */
+    private fun readMath(node: ASTNode, endsLine: Boolean, depth: Int) {
+        val source = node.sourceInQuote()
+        if (!options.readMath) {
+            // The editor has always dropped single dollar signs.
+            val text = if (node.type == GFMElementTypes.INLINE_MATH) source.replace("$", "") else source
+            text.split('\n').forEachIndexed { index, line ->
+                if (index > 0) endLine(LineEnd.NewLine)
+                append(line)
+            }
+            return
+        }
+        val content = node.children.drop(1).dropLast(1)
+        if (content.any { it.type == GFMTokenTypes.DOLLAR }) {
+            // `$5 and $6 or $7$`: the parser takes the first one, and none of them is for sure a formula.
+            readNodes(node.children, depth + 1)
+            return
+        }
+        val latex = source.trim('$')
+        if (hasFormulaLines && node.type == GFMElementTypes.BLOCK_MATH && ('\n' in latex || (endsLine && text.isBlank()))) {
+            addFormula(latex.trimFormula())
+        } else {
+            append(latex.replace('\n', ' ').trim(), isMath = true)
+        }
+    }
+
+    private fun readTag(tag: String) {
+        // A comment or `<?x?>` formats nothing.
+        if (tag[1] == '!' || tag[1] == '?') return
+        val isClosing = tag.startsWith("</")
+        val name = tag.substring(if (isClosing) 2 else 1)
+            .takeWhile { !it.isWhitespace() && it != '>' && it != '/' }
+            .lowercase()
+        when {
+            name == BrElement -> if (!isClosing) endLine(LineEnd.Break)
+            name in voidHtmlElements -> Unit
+            isClosing -> closeTag(name)
+            open.size >= MaxSpanDepth -> tooDeepTags[name] = (tooDeepTags[name] ?: 0) + 1
+            else -> openTag(name, tag)
+        }
+    }
+
+    private fun openTag(name: String, tag: String) {
+        val spanStyle = htmlElementsSpanStyleEncodeMap[name]
+        // Inline HTML carries custom styles the same way full HTML does.
+        val customKind = if (name == "span") tagAttribute(tag, CustomSpanKindAttr) else null
+        val customStyle = customKind?.let {
+            RichTextStateHtmlParser.decodeCustomSpanStyle(
+                kind = it,
+                attrsPayload = tagAttribute(tag, CustomSpanAttrsAttr),
+                registry = registry,
+            )
+        }
+        val change = { style: Style -> style.with(spanStyle, customStyle ?: style.richSpanStyle) }
+        open += Open(tag = name, change = change, style = change(style))
+    }
+
+    private fun closeTag(name: String) {
+        val tooDeep = tooDeepTags[name] ?: 0
+        if (tooDeep > 0) {
+            tooDeepTags[name] = tooDeep - 1
+            return
+        }
+        val index = open.indexOfLast { it.tag == name }
+        if (index < 0) return
+        // What was opened inside of it stays open.
+        val inside = open.subList(index + 1, open.size).toList()
+        while (open.size > index) open.removeAt(open.lastIndex)
+        inside.fastForEach { open += Open(it.tag, it.change, it.change(style)) }
+    }
+
+    private companion object {
+        val PlainStyle = Style()
+    }
+}
+
+/** The formula without the empty lines around it. */
+internal fun String.trimFormula(): String = trim('\n', ' ', '\t', '\r')
+
+/** HTML elements without a closing tag, besides `<br>`. */
+private val voidHtmlElements = setOf(
+    "area", "base", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr",
+)
+
+/** The value in double quotes of an attribute of [tag]. */
+private fun tagAttribute(tag: String, name: String): String? =
+    Regex("""$name\s*=\s*"([^"]*)"""", RegexOption.IGNORE_CASE)
+        .find(tag)
+        ?.groupValues
+        ?.getOrNull(1)
+        ?.let(::decodeHtmlEntities)
+
+/** Whether the spaces touch a `<u>` or `</u>`. They are visible there, so all of them count. */
+private fun isAtUnderlineEdge(node: ASTNode, markdown: String): Boolean =
+    markdown.startsWith("<u>", node.startOffset - 3) || markdown.startsWith("</u>", node.endOffset)

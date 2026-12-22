@@ -76,6 +76,7 @@ an earlier version saved can load differently for that reason: the text `C:\_tmp
 
 ### Headings
 - `# Title` through `###### Title` - ATX headings H1..H6 (see [Headings](headings.md))
+- `Title` with a line of `===` or `---` below it - Underlined headings H1 and H2, from 1.4. Export writes them with `#`
 
 ### Lists
 - `* item` or `- item` - Unordered list items
@@ -84,6 +85,8 @@ an earlier version saved can load differently for that reason: the text `C:\_tmp
 
 ### Links
 - `[text](url)` - Hyperlinks
+- `[text][name]`, with `[name]: url` on a line of its own - Links by reference, from 1.4. Export writes them as `[text](url)`
+- `<https://example.com>` - The address as a link, from 1.4
 
 ### Rich Content
 - `![alt](url)` - Inline images (see [Images](images.md))
@@ -102,4 +105,4 @@ an earlier version saved can load differently for that reason: the text `C:\_tmp
 - The Markdown output is clean and properly formatted
 - Markdown has no native width/height syntax for images, so explicit dimensions are lost in a Markdown round-trip. Use [JSON](json_import_export.md), or HTML from 1.4, if you need to preserve them
 - HTML inside Markdown is partly supported: inline formatting tags such as `<b>`, `<i>`, `<u>`, `<br>` and `<span>` are applied, and block-level HTML is passed to the HTML parser. Inline `<a>` and `<img>` tags are not converted to links or images
-- Tables are planned for future releases
+- The editor shows the rows of a table as text, and leaves out horizontal lines

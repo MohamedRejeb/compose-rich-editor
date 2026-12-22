@@ -76,6 +76,18 @@ Formatting with a comment or an element without a closing tag in it, such as `<i
 Export writes the spaces at the edges of underlined text inside `<u>`, where 1.3 moved them out, and import keeps every
 space just inside `<u>` and `</u>`, where 1.3 read one. At the start and end of a paragraph import still drops them. Bold, italic and struck text still move them out, because Markdown reads no marker next to a space.
 
+Import reads more of what Markdown can hold:
+
+- An underlined heading, a text with a line of `===` or `---` below it, is a heading.
+- Links by reference, such as `[text][1]` with `[1]: https://example.com` on a line of its own, are links. The line with the
+  address is no longer shown.
+- `<https://example.com>` and `<me@example.com>` are links. 1.3 dropped the address and showed `<>`.
+- Bold, italic and struck text goes on over a line end. 1.3 formatted only the first of the lines.
+- A backtick without a second one stays in the text.
+- A list item that starts with another list, a quote or code is kept as an empty item. An item with only `<br>` is one empty item.
+- The rows of a table have ` | ` between their cells.
+- A tag alone on its line, such as `<b>` or `</div>`, no longer adds an empty paragraph.
+
 Export indents a code block above a nested list item like that item, so that the item stays in the list. In 1.3 it came back
 as text. Items below a number of three or more digits are indented by its width, for the same reason.
 
@@ -84,6 +96,9 @@ as text. Items below a number of three or more digits are indented by its width,
 `CURRENT_JSON_SCHEMA_VERSION` is 3. A document that uses the new content is written as version 3,
 which a version before 1.4 rejects with `UnsupportedRichTextJsonVersionException`. Every other
 document is written as before.
+
+An image, a mention or code inside a link is written with the link next to it, and loads with it. 1.3 lost the link of
+such content in JSON. It reads the new JSON, but shows code in a link as only a link.
 
 The editor has no form for the new content yet. `setJson` and `setRichTextDocument` load it as plain
 text, and saving the editor writes that text, so `toJson` does not write version 3 yet. See [Limitations](rich_text_document.md#limitations).

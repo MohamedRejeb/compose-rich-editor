@@ -1,0 +1,217 @@
+package com.mohamedrejeb.richeditor.parser.markdown
+
+/** A formula taken out of a Markdown text. [source] is the formula with its delimiters, as it was written. */
+internal class MarkdownFormula(val latex: String, val isBlock: Boolean, val source: String)
+
+/**
+ * The formulas that the Markdown parser does not know, or could cut in pieces: `\(x\)`, `\[x\]`, and a `$$` block, whose
+ * lines can look like a list. [takeOut] puts a short text in the place of each, and [split] and [restore] bring them back.
+ *
+ * @property marker the character around each of these texts, one that the document does not have.
+ */
+internal class MarkdownFormulas private constructor(private val marker: Char, private val formulas: List<MarkdownFormula>) {
+
+    /** Calls [action] for each part of [text], with the text or with the formula in its place. */
+    inline fun split(text: String, action: (part: String, formula: MarkdownFormula?) -> Unit) {
+        var start = 0
+        while (true) {
+            val open = if (formulas.isEmpty()) -1 else text.indexOf(marker, start)
+            val close = if (open < 0) -1 else text.indexOf(marker, open + 1)
+            val formula = if (close < 0) null else formulas.getOrNull(text.substring(open + 1, close).toIntOrNull() ?: -1)
+            if (formula == null) break
+            if (open > start) action(text.substring(start, open), null)
+            action("", formula)
+            start = close + 1
+        }
+        if (start < text.length) action(text.substring(start), null)
+    }
+
+    /** The text as it was written. */
+    fun restore(text: String): String {
+        if (formulas.isEmpty() || marker !in text) return text
+        return buildString { split(text) { part, formula -> append(formula?.source ?: part) } }
+    }
+
+    companion object {
+        val None = MarkdownFormulas(marker = ' ', formulas = emptyList())
+
+        /** The [markdown] with a short text in place of each formula, and the formulas. */
+        fun takeOut(markdown: String): Pair<String, MarkdownFormulas> {
+            if ("\\(" !in markdown && "\\[" !in markdown && "$$" !in markdown) return markdown to None
+            val used = markdown.filterTo(StringBuilder()) { it in PrivateCharacters }.toSet()
+            val marker = PrivateCharacters.firstOrNull { it !in used } ?: return markdown to None
+            val finder = FormulaFinder(markdown.split('\n'), marker)
+            val text = finder.takeOut()
+            return if (finder.formulas.isEmpty()) markdown to None else text to MarkdownFormulas(marker, finder.formulas)
+        }
+
+        // Unicode gives these characters no meaning.
+        private val PrivateCharacters = '\uE000'..'\uF8FF'
+    }
+}
+
+private class FormulaFinder(private val lines: List<String>, private val marker: Char) {
+
+    val formulas = mutableListOf<MarkdownFormula>()
+
+    // Up to which line there is no end for a formula that starts with the delimiter.
+    private val noEndBefore = mutableMapOf<String, Int>()
+
+    fun takeOut(): String {
+        val result = ArrayList<String>(lines.size)
+        var fence: MarkdownFence? = null
+        var index = 0
+        while (index < lines.size) {
+            val line = lines[index]
+            val openFence = fence
+            if (openFence != null && !openFence.endsBefore(line)) {
+                if (openFence.isClosedBy(line)) fence = null
+                result += line
+                index++
+                continue
+            }
+            fence = fenceOpenedBy(line)
+            val end = if (fence == null) blockEnd(index) else -1
+            if (end >= 0) {
+                result += takeOutBlock(index, end)
+                index = end + 1
+            } else {
+                result += if (fence == null) takeOutInline(line) else line
+                index++
+            }
+        }
+        return result.joinToString("\n")
+    }
+
+    /** Where the text of the line starts, behind list and quote markers. */
+    private fun String.contentStart(): Int {
+        val start = listContentStart()
+        return start + substring(start).indexOfFirst { it != ' ' && it != '\t' && it != '>' }.coerceAtLeast(0)
+    }
+
+    private fun String.withoutQuotes(depth: Int): String? {
+        var index = 0
+        repeat(depth) {
+            while (getOrNull(index) == ' ') index++
+            if (getOrNull(index) != '>') return null
+            index++
+        }
+        return substring(if (depth > 0 && getOrNull(index) == ' ') index + 1 else index)
+    }
+
+    /** The last line of the formula on lines of its own that starts at the line [start], or -1. */
+    private fun blockEnd(start: Int): Int {
+        val line = lines[start]
+        val contentStart = line.contentStart()
+        val open = BlockDelimiters.keys.firstOrNull { line.startsWith(it, contentStart) } ?: return -1
+        val close = BlockDelimiters.getValue(open)
+        if (start < (noEndBefore[open] ?: 0)) return -1
+
+        val firstLine = line.substring(contentStart + open.length)
+        // The parser reads `$$x$$` on one line.
+        if (close in firstLine) return if (open != "$$" && firstLine.endsWithDelimiter(close)) start else -1
+
+        val quotes = line.take(contentStart).count { it == '>' }
+        var index = start + 1
+        while (index < lines.size) {
+            val text = lines[index].withoutQuotes(quotes)
+            if (text.isNullOrBlank()) break
+            if (close in text) return if (text.endsWithDelimiter(close)) index else -1
+            index++
+        }
+        noEndBefore[open] = index
+        return -1
+    }
+
+    /** Whether the line ends with [delimiter], and has it nowhere else. */
+    private fun String.endsWithDelimiter(delimiter: String): Boolean =
+        trimEnd().let { it.endsWith(delimiter) && it.indexOf(delimiter) == it.length - delimiter.length }
+
+    private fun takeOutBlock(start: Int, end: Int): String {
+        val line = lines[start]
+        val contentStart = line.contentStart()
+        val quotes = line.take(contentStart).count { it == '>' }
+        val content = (start..end).joinToString("\n") { index ->
+            if (index == start) line.substring(contentStart)
+            else lines[index].withoutQuotes(quotes).orEmpty().let { text ->
+                // The indentation of a list item is not part of the formula.
+                text.drop(text.take(contentStart).takeWhile { it == ' ' }.length)
+            }
+        }
+        val latex = content.trimEnd().drop(2).dropLast(2).trimFormula()
+        if (latex.isEmpty()) return (start..end).joinToString("\n") { lines[it] }
+        return line.take(contentStart) + replacement(
+            MarkdownFormula(latex, isBlock = true, source = (start..end).joinToString("\n") { lines[it] }.substring(contentStart)),
+        )
+    }
+
+    private fun takeOutInline(line: String): String {
+        if ("\\(" !in line) return line
+        return buildString {
+            val unpairedBackticks = mutableSetOf<Int>()
+            var hasEnd = true
+            var index = 0
+            while (index < line.length) {
+                val char = line[index]
+                val end = when {
+                    char == '`' -> {
+                        var end = index
+                        while (end < line.length && line[end] == '`') end++
+                        val length = end - index
+                        val close = if (length in unpairedBackticks) -1 else line.backtickRunIndex(length, end)
+                        if (close < 0) unpairedBackticks += length
+                        if (close < 0) end else close + length
+                    }
+                    char == '\\' && line.getOrNull(index + 1) == '(' && hasEnd -> {
+                        val close = inlineEnd(line, index + 2)
+                        hasEnd = close >= 0
+                        val latex = if (close < 0) "" else line.substring(index + 2, close).trim()
+                        if (latex.isNotEmpty()) {
+                            append(replacement(MarkdownFormula(latex, isBlock = false, source = line.substring(index, close + 2))))
+                            index = close + 2
+                            continue
+                        }
+                        index + 2
+                    }
+                    char == '\\' -> minOf(index + 2, line.length)
+                    else -> index + 1
+                }
+                append(line, index, end)
+                index = end
+            }
+        }
+    }
+
+    private fun inlineEnd(line: String, start: Int): Int {
+        var index = start
+        while (index < line.length - 1) {
+            if (line[index] == '\\') {
+                if (line[index + 1] == ')') return index
+                index++
+            }
+            index++
+        }
+        return -1
+    }
+
+    private fun replacement(formula: MarkdownFormula): String {
+        formulas += formula
+        return "$marker${formulas.lastIndex}$marker"
+    }
+
+    private companion object {
+        val BlockDelimiters = mapOf("$$" to "$$", "\\[" to "\\]")
+    }
+}
+
+/** The next run of exactly [length] backticks, or -1. */
+internal fun String.backtickRunIndex(length: Int, start: Int): Int {
+    var index = indexOf('`', start)
+    while (index >= 0) {
+        var end = index
+        while (end < this.length && this[end] == '`') end++
+        if (end - index == length) return index
+        index = indexOf('`', end)
+    }
+    return -1
+}

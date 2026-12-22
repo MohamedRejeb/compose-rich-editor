@@ -155,6 +155,9 @@ class MarkdownMarkerSpacesTest {
         assertEquals("~~a.~~b ~~c.~~d", correctMarkdownText("~~a.~~b ~~c.~~d"))
         assertEquals("**Name:**John **Age:** 30", correctMarkdownText("**Name:**John **Age: **30"))
         assertEquals("(**a** b", correctMarkdownText("(**a **b"))
+        assertEquals("f**(x)** and g**(y)** end", correctMarkdownText("f**(x)** and g**(y)** end"))
+        assertEquals("Name**:** John, Age**:** 30", correctMarkdownText("Name**:** John, Age**:** 30"))
+        assertEquals("a**\uD83D\uDE00 b** c", correctMarkdownText("a**\uD83D\uDE00 b **c"))
     }
 
     @Test

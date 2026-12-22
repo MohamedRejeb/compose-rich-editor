@@ -88,13 +88,15 @@ private class MarkerCorrector(private val chars: CharArray) {
     /**
      * @property start where the marker is.
      * @property isPaired the parser found its closing marker, so no other one closes it.
+     * @property isRefused CommonMark does not open here, so the marker only waits for its other half.
      * @property spaces how many spaces are between the marker and its text.
      */
     private class OpenMarker(
         val marker: Char,
         val length: Int,
         val start: Int,
-        val isPaired: Boolean,
+        val isPaired: Boolean = false,
+        val isRefused: Boolean = false,
         val spaces: Int = 0,
     )
 
@@ -227,7 +229,7 @@ private class MarkerCorrector(private val chars: CharArray) {
         for (index in openMarkers.indices.reversed()) {
             val open = openMarkers[index]
             if (open.isPaired) break
-            if (open.marker != chars[start] || open.length > end - start) continue
+            if (open.isRefused || open.marker != chars[start] || open.length > end - start) continue
             // The parser pairs a closing marker that touches the text, unless the opening one does not.
             if (!isAfterSpaces && open.spaces == 0) continue
             // There is no text between them: `4*** **** **** 12`.
@@ -250,7 +252,19 @@ private class MarkerCorrector(private val chars: CharArray) {
         if (length > (if (chars[start] == '~') 2 else LongestMarker) || next == null) return false
         val isAfterText = spacesEnd == 0 && chars.getOrNull(start - 1)?.isWhitespace() == false
 
+        // Only the last open marker of a kind can be closed.
+        val sameMarker = openMarkers.indexOfLast { it.isPaired || (it.marker == chars[start] && it.length == length) }
+        val previous = openMarkers.getOrNull(sameMarker)?.takeIf { !it.isPaired }
+        if (previous != null) {
+            openMarkers.removeAt(sameMarker)
+            // `**Name:**John` and `f**(x)** and`: this is the other half of a marker that CommonMark
+            // does not pair up next to punctuation. Both stay text, and this one opens nothing.
+            val isOtherHalf = previous.isRefused || (previous.spaces == 0 && chars[start - 1].isPunctuation())
+            if (isAfterText && isOtherHalf) return false
+        }
+
         var spaces = 0
+        var isRefused = false
         if (next == ' ') {
             // `text** bold**`: only a marker that touches the text before it, and not a single one,
             // because `5* and 6*` are footnotes.
@@ -259,24 +273,18 @@ private class MarkerCorrector(private val chars: CharArray) {
             if (chars.getOrNull(end + spaces)?.isWhitespace() != false) return false
         } else if (next.isWhitespace()) {
             return false
-        } else if (isAfterText && !next.isLetterOrDigit() && chars[start - 1].isLetterOrDigit()) {
-            // CommonMark does not open here: `a**(b`.
-            return false
+        } else {
+            // `a**(b`
+            isRefused = isAfterText && next.isPunctuation() && !chars[start - 1].isPunctuation()
         }
 
-        // Only the last open marker of a kind can be closed.
-        val sameMarker = openMarkers.indexOfLast { it.isPaired || (it.marker == chars[start] && it.length == length) }
-        if (sameMarker >= 0 && !openMarkers[sameMarker].isPaired) {
-            // `**Name:**John`: the second marker ends the bold text, although CommonMark does not
-            // close between punctuation and a letter. Both stay text, and the second opens nothing.
-            val endsText = isAfterText && !chars[start - 1].isLetterOrDigit() && openMarkers[sameMarker].spaces == 0
-            openMarkers.removeAt(sameMarker)
-            if (endsText) return false
-        }
-        openMarkers += OpenMarker(chars[start], length, start, isPaired = false, spaces = spaces)
+        openMarkers += OpenMarker(chars[start], length, start, isRefused = isRefused, spaces = spaces)
         onText()
         return true
     }
+
+    // Half of an emoji is not punctuation.
+    private fun Char.isPunctuation(): Boolean = !isLetterOrDigit() && !isWhitespace() && !isSurrogate()
 
     private fun moveInFrontOfSpaces(start: Int, length: Int) {
         if (spacesEnd == 0) return

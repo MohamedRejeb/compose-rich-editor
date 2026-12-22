@@ -32,6 +32,25 @@ when (val type = block.type) {
 }
 ```
 
+## Markdown
+
+Markdown import reads backslash escapes and entities, and export writes them. See
+[Escapes and entities](markdown_import_export.md#escapes-and-entities).
+
+- `toMarkdown()` returns text that a user typed as text: `**a**` is exported as `\*\*a\*\*`. If your app relied on getting
+  the typed Markdown back, use `toText()`.
+- Markdown that 1.3 saved can load differently. 1.3 did not escape, so a saved `C:\_tmp` is now read as `C:_tmp`, and
+  `&amp;` as `&`. Convert such content once, for example by loading it with 1.3 and storing it as JSON.
+- 1.3 shows the escapes that 1.4 writes as they are, so update every app that reads the content first.
+- Spaces at the start of a paragraph are not exported where import would read them as code, and spaces, `<`, `>`,
+  `` ` ``, `$` and unpaired parentheses in an address are written as entities.
+
+```kotlin
+// The user typed **a** in an editor without formatting
+state.toMarkdown() // 1.3: **a**   1.4: \*\*a\*\*
+state.toText()     // **a**
+```
+
 ## JSON
 
 `CURRENT_JSON_SCHEMA_VERSION` is 3. A document that uses the new content is written as version 3,

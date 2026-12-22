@@ -88,6 +88,7 @@ public sealed interface RichTextViewerScope {
      * The content takes the place of the whole link and is laid out like the one of [inlineMath]. It
      * has to react to a tap itself. A link that would run as code, such as `javascript:`, is not
      * handed to an entry. An image that is a paragraph of its own goes to [image], also when it is a link.
+     * As long as that image is not loaded, its description is a text, and a link in it goes to this entry.
      * A link with a line break in a list item is handed over once for each line, with the text of that line.
      */
     public fun link(

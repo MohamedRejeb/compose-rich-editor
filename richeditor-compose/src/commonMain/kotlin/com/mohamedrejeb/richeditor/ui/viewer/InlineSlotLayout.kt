@@ -198,12 +198,17 @@ private class InlineSlotMeasurePolicy(
         val after = HashMap<Int, Int>()
         inline.asReversed().forEach { after[it.start] = after[it.start + 1] ?: (it.start + 1) }
 
+        // Read from the layout, so nothing is swapped once a text engine gets the places right.
+        val rects = layout.placeholderRects
+        val drawnAt = HashMap<Int, Float>()
+        inline.forEachIndexed { index, placeholder -> drawnAt[placeholder.start] = rects.getOrNull(index)?.left ?: 0f }
+
         val swapped = HashMap<String, String>()
         inline.groupBy { layout.getLineForOffset(it.start) }.forEach { (line, onLine) ->
             if (onLine.size < 2) return@forEach
             val places = onLine.associateWith { layout.placeOf(it.start, line, before.getValue(it.start), after.getValue(it.start)) }
             val fromLeft = onLine.sortedWith(compareBy({ places.getValue(it).first }, { places.getValue(it).second }))
-            onLine.forEachIndexed { index, room -> if (room.tag != fromLeft[index].tag) swapped[room.tag] = fromLeft[index].tag }
+            onLine.sortedBy { drawnAt.getValue(it.start) }.forEachIndexed { index, room -> if (room.tag != fromLeft[index].tag) swapped[room.tag] = fromLeft[index].tag }
         }
         return swapped
     }
@@ -230,7 +235,8 @@ private class InlineSlotMeasurePolicy(
     private fun canHaveRightToLeft(layoutDirection: LayoutDirection): Boolean =
         layoutDirection == LayoutDirection.Rtl ||
             textStyle.textDirection == TextDirection.Rtl || textStyle.textDirection == TextDirection.ContentOrRtl ||
-            content.text.text.any { it in '\u0590'..'\u08FF' || it in '\uFB1D'..'\uFDFF' || it in '\uFE70'..'\uFEFF' }
+            // The last four start the characters of the scripts that take two, such as Adlam.
+            content.text.text.any { it in '\u0590'..'\u08FF' || it in '\uFB1D'..'\uFDFF' || it in '\uFE70'..'\uFEFF' || it in "\uD802\uD803\uD83A\uD83B" }
 
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int {
         val indent = if (isIndentCounted) 0 else textStyle.textIndent?.widthOnOneLine(content.text, this, textStyle) ?: 0

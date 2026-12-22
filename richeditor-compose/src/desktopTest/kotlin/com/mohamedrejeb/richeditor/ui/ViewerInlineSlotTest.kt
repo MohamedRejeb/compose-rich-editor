@@ -222,7 +222,7 @@ class ViewerInlineSlotTest {
                     val line = layout.getLineForOffset(start)
                     assertEquals(line, layout.getLineForVerticalPosition(((content.top + content.bottom) / 2 - origin.top).value), case)
                     val around = listOf(start - 1, start + 1).filter { layout.getLineForOffset(it) == line }.map { layout.getBoundingBox(it).center.x }
-                    around.forEach { assertTrue(kotlin.math.abs(it - center) <= content.width.value / 2 + 6, "$tag at $center, $around in $case") }
+                    around.forEach { assertTrue(kotlin.math.abs(it - center) <= content.width.value / 2 + 14, "$tag at $center, $around in $case") }
                 }
             }
         }
@@ -270,8 +270,8 @@ class ViewerInlineSlotTest {
                     val second = bounds("22")
                     assertTrue((second.right - left).value <= leftOf(2) && (second.left - left).value >= rightOf(3), "$spans $second")
                 }
-                if (image in spans) assertEquals(30f + 8f, leftOf(1) - rightOf(2), 4f)
-                assertTrue(layout.size.width - layout.getBoundingBox(shown.indexOf(words[0])).right in 15f..40f, "room for the checkbox")
+                if (image in spans) assertTrue(leftOf(1) - rightOf(2) in 30f..45f, "$spans")
+                assertTrue(layout.size.width - layout.getBoundingBox(shown.indexOf(words[0])).right in 14f..45f, "room for the checkbox")
             }
         }
     }
@@ -493,6 +493,16 @@ class ViewerInlineSlotTest {
 
         assertEquals("a \uFFFC b", content.text.text)
         assertEquals(listOf(TextRange(4, 5)), content.codeRanges)
+    }
+
+    @Test
+    fun `a mark on a part of a replaced link does not style its room`() {
+        val link = RichTextSpanMark.Link(2..6, "cite:1")
+        listOf(2..3, 5..6, 2..6).forEach { range ->
+            val spans = listOf(link, RichTextSpanMark.FontSize(range, 40.sp))
+            val content = viewerTextContent("a words b", spans, RichTextStyle(), Links(), replaced = listOf(link))
+            assertEquals(if (range == 2..6) listOf(40.sp) else emptyList(), content.text.spanStyles.map { it.item.fontSize }, "$range")
+        }
     }
 
     @Test

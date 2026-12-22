@@ -271,7 +271,9 @@ internal fun viewerTextContent(
     val order = HashMap<RichTextSpanMark, Int>()
     spans.forEachIndexed { index, mark -> order[mark] = index }
     forEachSegment(marks) { start, end, marksHere ->
-        val active = marksHere.sortedBy { order[it] }
+        // The room for a replaced part has the style of the marks that cover all of it, as its content does.
+        val slot = slotAt[offsets[start]]?.let { replaced[it].range }?.takeIf { start in it }
+        val active = marksHere.filter { slot == null || (it.range.first <= slot.first && it.range.last >= slot.last) }.sortedBy { order[it] }
         val base = active.fold(SpanStyle()) { merged, mark -> merged.customMerge(baseStyleOf(mark)) }
         val spanStyle = base.customMerge(with(RichTextDocumentDecoder) { active.mergedSpanStyle() }).drawable(fontSize)
         if (spanStyle != SpanStyle()) builder.addStyle(spanStyle, offsets[start], offsets[end])

@@ -9,7 +9,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.HeadingStyle
@@ -145,8 +144,8 @@ internal object RichTextDocumentDecoder {
         (firstOrNull { it is RichTextSpanMark.Image } as? RichTextSpanMark.Image)?.let { image ->
             return RichSpanStyle.Image(
                 model = image.url,
-                width = if (image.width.isSpecified) image.width else 0.sp,
-                height = if (image.height.isSpecified) image.height else 0.sp,
+                width = image.width.takeIf { it.value >= 0f && it.value.isFinite() } ?: 0.sp,
+                height = image.height.takeIf { it.value >= 0f && it.value.isFinite() } ?: 0.sp,
                 contentDescription = image.description.orEmpty(),
             )
         }

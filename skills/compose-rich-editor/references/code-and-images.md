@@ -36,6 +36,7 @@ fun AnswerBody(markdown: String) {
 ```
 
 - `codeBlockAction` and `codeBlockOverflow` exist on `RichText` and `BasicRichText` only. Editors always wrap and draw no action.
+- Before 1.4, a block with `CodeBlockOverflow.Scroll` draws neither `state.highlights` nor styles set on the code. Do not add links or mentions to the code of such a block: taps do not find them.
 - No call creates or leaves a code block in the editor. A loaded block can be edited.
 - Change token colors with `config.codeBlockColors = CodeBlockColors.Default.copy(keyword = SpanStyle(...))`.
 - For a language without built-in coloring, set `config.codeBlockTokenizer` to one remembered or top-level `CodeTokenizer`.

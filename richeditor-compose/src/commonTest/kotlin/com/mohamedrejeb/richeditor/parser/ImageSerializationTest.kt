@@ -98,6 +98,80 @@ class ImageSerializationTest {
     }
 
     @Test
+    fun toHtml_imageWritesWholeSizesAndAlt() {
+        val html = imageState(widthSp = 600, heightSp = 300, contentDescription = "A \"big\" chart").toHtml()
+
+        assertEquals(
+            """<p><img src="https://example.com/img.png" width="600" height="300" alt="A &quot;big&quot; chart"></p>""",
+            html,
+        )
+    }
+
+    @Test
+    fun toHtml_imageWithoutSizeOrAltLeavesTheAttributesOut() {
+        val state = RichTextState().apply { setHtml("""<p><img src="https://example.com/no-size.png"></p>""") }
+
+        assertEquals("""<p><img src="https://example.com/no-size.png"></p>""", state.toHtml())
+    }
+
+    @Test
+    fun toHtml_imageFromMarkdownKeepsItsAlt() {
+        val state = RichTextState().apply { setMarkdown("![A chart](https://example.com/no-size.png)") }
+
+        assertEquals("""<p><img src="https://example.com/no-size.png" alt="A chart"></p>""", state.toHtml())
+    }
+
+    @Test
+    fun toHtml_imageRoundsAFractionalSize() {
+        val state = RichTextState().apply {
+            setHtml("""<p><img src="https://example.com/fraction.png" width="333.5" height="0.2"></p>""")
+        }
+
+        assertEquals(
+            """<p><img src="https://example.com/fraction.png" width="334" height="1"></p>""",
+            state.toHtml(),
+        )
+    }
+
+    @Test
+    fun toHtml_imageRoundTripPreservesSizeAndAlt() {
+        val exported = imageState(widthSp = 600, heightSp = 300, contentDescription = "Tom & \"Jerry\" <3").toHtml()
+
+        val image = findImageSpan(RichTextState().apply { setHtml(exported) })
+        assertEquals(600.sp, image.width)
+        assertEquals(300.sp, image.height)
+        assertEquals("Tom & \"Jerry\" <3", image.contentDescription)
+    }
+
+    @Test
+    fun setHtml_readsImageSizes() {
+        val expected = mapOf(
+            "600" to 600f,
+            // Written by the library up to 1.3.
+            "600.0" to 600f,
+            "0.0" to 0f,
+            " 12.5px " to 12.5f,
+            "40 px" to 40f,
+            // Not a size in pixels, or not a size: left to the loaded image.
+            "50%" to 0f,
+            "auto" to 0f,
+            "" to 0f,
+            "-5" to 0f,
+            "NaN" to 0f,
+            "1e3" to 0f,
+            "9".repeat(60) to 0f,
+        )
+
+        val actual = expected.mapValues { (size, _) ->
+            val state = RichTextState()
+            state.setHtml("""<p><img src="https://example.com/sizes.png" width="$size" height="$size"></p>""")
+            findImageSpan(state).also { assertEquals(it.width, it.height) }.width.value
+        }
+
+        assertEquals(expected, actual)
+    }
+
+    @Test
     fun toMarkdown_imageEmitsMarkdownImageSyntax() {
         val state = imageState(
             url = "https://example.com/img.png",

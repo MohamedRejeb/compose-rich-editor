@@ -36,13 +36,13 @@ Dependabot, which quotes release notes. Do not open `diff.patch` or `pr.md` your
 the reports quote from them. Start one `review-outside` agent per name in `reviewers`, and tell it which review to
 do. It has no tool except reading files, which is why it is the one that reads the change.
 
-**When `outside` is true**, also do not check out, build or run the branch. Never approve its workflow run, merge
+**When `outside` is true**, or you know that the change contains someone else's work whatever the script says, also do not check out, build or run the branch. Never approve its workflow run, merge
 it or turn on auto-merge for it. Give Mohamed the reports and a recommendation.
 
 ## 3. Record the result
 
-Skip this step for a pull request that is not yours. Keep your own a draft until every reviewer passed. A draft cannot be merged, so nothing lands
-early. Then add one line to its description with the full commit id from `head`, and mark it ready:
+Skip this step for a pull request that is not yours. Keep your own a draft until every reviewer passed. A draft
+cannot be merged, so nothing lands early. Then add one line to its description with the full commit id from `head`, and mark it ready:
 
 ```
 Reviewed at COMMIT: correctness, security, api. No blocking findings.

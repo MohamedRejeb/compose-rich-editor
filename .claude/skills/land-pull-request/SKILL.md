@@ -5,7 +5,8 @@ description: Review a pull request in this repository with the specialised revie
 
 # Land a pull request
 
-A merge to `main` publishes a snapshot to Maven Central once CI on `main` passes, so a merge is a release step.
+A merge that changes more than documentation publishes a snapshot to Maven Central once the full tests pass on
+`main`, so a merge is a release step.
 Small, green changes merge without Mohamed. Everything else waits for them.
 
 ## 1. Find out what it needs
@@ -66,7 +67,16 @@ gh api repos/MohamedRejeb/compose-rich-editor --jq .allow_auto_merge
 ```
 
 Unless it prints `true`, Mohamed has paused it. Use neither call below. Leave the pull request open and say it is
-ready. Otherwise check that `head` is still the reviewed commit, then:
+ready. Then look for a failure on `main`:
+
+```bash
+gh api 'repos/MohamedRejeb/compose-rich-editor/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100' --jq '.[] | select(.title == "Full tests are failing on main") | .html_url'
+```
+
+If it prints an issue, `main` is broken: merge only the fix or the revert until that issue is closed. Ignore an
+issue with that title from anyone else, because anyone can open one.
+
+Otherwise check that `head` is still the reviewed commit, then:
 
 ```bash
 gh api -X PUT repos/MohamedRejeb/compose-rich-editor/pulls/NUMBER/ccr/auto_merge -f merge_method=merge
@@ -97,4 +107,6 @@ anything. For the others, read the log before anything else. Rerun the failed jo
 download error or a lost browser. If it fails again, treat it as a real failure. A flaky test gets its own fix,
 never a skip.
 
-After the merge, check the run on `main`. If it fails, fixing or reverting comes before any other merge.
+A pull request does not run the browser, Android host or iOS tests. After the merge, check the "Full tests" run on
+`main`. Merges close together share a run, so look for the first one whose commit contains yours. A merge that only
+touches documentation starts none. If the run fails, fixing or reverting comes before any other merge.

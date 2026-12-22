@@ -78,7 +78,7 @@ class MarkdownEscapesTest {
 
     @Test
     fun `a formula is exported as it was read`() {
-        listOf("${'$'}${'$'}x\\_1$$", "a ${'$'}${'$'}x^2 * y_1$$ b", "$$\nx\\_1 * y\n$$").forEach { math ->
+        listOf("${'$'}${'$'}x\\_1$$", "a ${'$'}${'$'}x^2 * y_1$$ b", "$$\nx\\_1 * y\n$$", "${'$'}${'$'}a<b * c_1$$").forEach { math ->
             assertEquals(math, imported(math).toMarkdown())
         }
     }
@@ -288,7 +288,7 @@ class MarkdownEscapesTest {
     fun `characters next to an address stay text`() {
         listOf(
             "https://x.y*note*", "https://x.y/a*note*", "**https://a.com** and **https://b.com**", "https://x.y/a** and https://x.y/b**",
-            "https://x.y_b_", "https://x.y?a=*b*", "https://x.y/</b>", "https://x.y/a`b`", "www.x.y:80*b*",
+            "https://x.y_b_", "https://x.y?a=*b*", "https://x.y/</b>", "https://x.y/a`b`", "www.x.y:80*b*", "www.x.y__/**a**&",
         ).forEach { assertEquals(it, textOf(exported(it)), exported(it)) }
         assertEquals("https://x.y\\*note\\*", exported("https://x.y*note*"))
         assertEquals("https\\://x.y/a\\*note\\*", exported("https://x.y/a*note*"))

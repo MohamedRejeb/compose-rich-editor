@@ -258,7 +258,8 @@ internal class MarkdownTextEscaper(
         readHost(hostStart)
         if (hostEnd <= hostStart) return null
         val end = portEnd
-        if (end >= wordEnd || text[end] != '/') return Address(end, isBrokenUp = text[end - 1] == '_')
+        // The parser ends the address in front of a `_` at the end of the host.
+        if (end >= wordEnd || text[end] != '/' || text[end - 1] == '_') return Address(end, isBrokenUp = text[end - 1] == '_')
 
         val isBrokenUp = lastUnsafe > index || text[wordEnd - 1] in "*_~" || text.getOrNull(wordEnd) == '<'
         return Address(wordEnd, isBrokenUp)
@@ -325,14 +326,11 @@ internal class MarkdownTextEscaper(
         if (close < 0 || close + 2 > end || text[close - 1] == '\\') return index
         // And only ends it at the end of a word.
         if (text.getOrNull(close + 2)?.let { it == '$' || it.isLetterOrDigit() } == true) return index
-        // A code span goes before a formula.
-        return if ((index until close).none { text[it] == '`' }) close + 2 else index
+        return if (isFormulaText(text.substring(index + 2, close))) close + 2 else index
     }
 
     /** Whether the text can be a line inside a formula, and cannot end it or be read as something else in it. */
-    fun canBeInFormula(): Boolean =
-        blockMarker < 0 && text.none { it == '`' || it == '$' } &&
-            text.indices.none { text[it] == '<' && text.getOrNull(it + 1)?.let { next -> next.isAsciiLetterOrDigit() || next in "/!?" } == true }
+    fun canBeInFormula(): Boolean = blockMarker < 0 && isFormulaText(text)
 
     /** The parser drops a `>` at the start of a heading. */
     private fun headingQuoteIndex(): Int = text.indexOfFirst { it != ' ' && it != '\t' }.takeIf { it >= 0 && text[it] == '>' } ?: -1
@@ -395,6 +393,17 @@ internal class MarkdownTextEscaper(
     private companion object {
         val UrlStarts = listOf("http://", "https://", "ftp://", "www.")
     }
+}
+
+/**
+ * Whether the parser takes [text] between two `$$` as a formula. Code spans, tags and addresses go before
+ * it, and could end it early or turn a part of it into a link.
+ */
+private fun isFormulaText(text: String): Boolean {
+    if (text.any { it == '`' || it == '$' } || "](" in text) return false
+    if (text.contains("://") || text.contains("www.", ignoreCase = true)) return false
+    val lastTagEnd = text.lastIndexOf('>')
+    return (0 until lastTagEnd).none { text[it] == '<' && (text[it + 1].isAsciiLetterOrDigit() || text[it + 1] in "/!?") }
 }
 
 /** Whether the brackets in a link label have to be escaped for the label to end where it should. */

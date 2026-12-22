@@ -7,6 +7,7 @@
 | Mentions, undo history, headings, `ExpandableRichText`, `insertHtml` and `insertMarkdown` | 1.0.0 |
 | `richeditor-compose-json`, `RichTextDocument`, `history.group`, `spanStyleRegistry`, `richClipboardEnabled` | 1.1.0 |
 | `config.features`, code blocks, `highlights`, `setAnnotatedString`, `rememberRichTextState { }`, automatic links, Markdown shortcuts for headings and inline text, `headingTextStyles`, `listMarkerStyle`, `preserveSelectionOnFocusLoss` | 1.3.0 |
+| Quotes, tasks, tables, formulas and dividers in `RichTextDocument`. The editor, HTML and Markdown do not keep them yet | 1.4.0 |
 
 | Compose Rich Editor | Kotlin | Compose Multiplatform |
 |---|---|---|
@@ -16,6 +17,19 @@
 | 1.0.0 | 2.4.0 | 1.11.1 |
 
 When the project cannot move to the version that has an API, say so. Do not imitate the API with internal classes.
+
+## From 1.3 to 1.4
+
+1.4 is not released yet.
+
+- `RichTextBlockType`, `RichTextSpanMark` and `RichTextFeature` have new entries, for tasks, quotes, dividers, tables and formulas. A `when` over one of them needs an `else`.
+- `RichTextBlock.text` is empty for `RichTextBlockType.Table`, `Math` and `Divider`. Read a table or a formula from `block.type`.
+- `setJson` and `setRichTextDocument` load that new content as plain text, and saving the editor writes that text. Keep the original document when it has such content.
+- A custom span with the kind `"math"` throws when it is registered. Rename it to a kind with a prefix, such as `"app:math"`, also in the stored content.
+- `setMarkdown` and the `insertMarkdown` functions drop formatting, links and list levels past 100 levels of nesting, and keep the text.
+- A library compiled against 1.3 that constructs or copies `RichTextBlock` or `RichTextBlockType.ListItem` must be compiled again.
+
+Details: `https://raw.githubusercontent.com/MohamedRejeb/compose-rich-editor/main/docs/upgrading_1_4.md`
 
 ## From 1.2 to 1.3
 

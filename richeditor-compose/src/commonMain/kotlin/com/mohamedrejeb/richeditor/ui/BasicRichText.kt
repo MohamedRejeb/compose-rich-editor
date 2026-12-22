@@ -167,10 +167,11 @@ private fun BasicRichTextContent(
         if (codeBlockMaxWidth != null) rememberScrollingCodeBlocks(state, style, codeBlockMaxWidth) else emptyMap()
 
     val text = remember(state.annotatedString, state.renderedCodeBlocks, state.highlights, codeBlockMaxWidth != null) {
-        val withCodeBlocks =
-            if (codeBlockMaxWidth != null) state.annotatedString.withCodeBlockPlaceholders(state.renderedCodeBlocks)
-            else state.annotatedString.withCodeBlockStyles(state.renderedCodeBlocks)
-        withCodeBlocks.withHighlights(state.highlights)
+        // A placeholder has no highlights: the code it stands for is drawn with them.
+        if (codeBlockMaxWidth != null)
+            state.annotatedString.withHighlights(state.highlights).withCodeBlockPlaceholders(state.renderedCodeBlocks)
+        else
+            state.annotatedString.withCodeBlockStyles(state.renderedCodeBlocks).withHighlights(state.highlights)
     }
 
     CodeBlockActionLayout(state = state, source = textLayoutSource, modifier = modifier, action = codeBlockAction) { textModifier ->

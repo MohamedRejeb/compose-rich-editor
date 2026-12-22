@@ -47,6 +47,12 @@ throws an `IllegalArgumentException`. Use a kind with a namespace, such as `"app
 keeps its text. Rename it before you load the content: `"k":"math"` marks that have `attrs` in JSON,
 and `data-richeditor-kind="math"` in HTML.
 
+## HTML
+
+`toHtml` writes the size and weight of a heading inside a list item as inline styles, so it still
+looks like a heading when the HTML is loaded. In 1.3 it came back as plain text. The level itself is
+still not in the HTML. See [Headings](headings.md#html).
+
 ## Undo
 
 `insertHtml`, `insertMarkdown` and their `AfterSelection` forms are one undo step per call. In 1.3

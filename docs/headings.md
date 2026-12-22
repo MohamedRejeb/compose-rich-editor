@@ -103,7 +103,8 @@ the heading paragraph.
 !!! note
     A font size or weight equal to the level's default (bold, or `2em` on an H1)
     counts as the heading's own typography, not as added formatting. It is not
-    exported, and it is replaced by the configured style.
+    exported, and it is replaced by the configured style. A heading inside a list item is the
+    exception in [HTML](#html).
 
 > **Note:** This API is marked `@ExperimentalRichTextApi` and may change in a future release.
 
@@ -155,6 +156,10 @@ val html = state.toHtml()
 
 On import, recognized tags (`h1`..`h6`) become the matching `HeadingStyle`;
 other block tags stay as `Normal` paragraphs.
+
+A heading inside a list item, such as `- # Title`, is written as an `<li>` with the level's size and
+weight as inline styles. It keeps its look, but loads as a `Normal` list item, and `headingTextStyles`
+no longer applies to it. Store the content as JSON when it has to stay a heading.
 
 ### Markdown
 

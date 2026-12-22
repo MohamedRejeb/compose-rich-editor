@@ -33,15 +33,18 @@ class ListItemHeadingHtmlTest {
         assertLooksLikeH1(state)
     }
 
+    /** The JVM writes `2.0em` where JavaScript writes `2em`. */
+    private fun withWholeNumbers(html: String) = html.replace(".0em", "em")
+
     @Test
     fun `the look of a list item heading is written as styles`() {
         val item = "<li><span style=\"font-size: 2em;\"><b>Title</b></span></li>"
-        assertEquals("<ul>$item</ul>", RichTextState().setMarkdown("- # Title").toHtml())
+        assertEquals("<ul>$item</ul>", withWholeNumbers(RichTextState().setMarkdown("- # Title").toHtml()))
 
         val state = RichTextState().setHtml("<ul><li>Title<br>Title</li></ul>")
         state.selection = TextRange(0, state.annotatedString.text.length)
         state.setHeadingStyle(HeadingStyle.H1)
-        assertEquals(2, state.toHtml().split("2em").size - 1, state.toHtml())
+        assertEquals(2, withWholeNumbers(state.toHtml()).split("2em").size - 1, state.toHtml())
     }
 
     @Test

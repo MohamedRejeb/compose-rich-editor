@@ -16,9 +16,11 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
@@ -33,7 +35,18 @@ import com.mohamedrejeb.richeditor.model.RichTextMaxImageWidthProvider
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.TokenClickHandler
 import com.mohamedrejeb.richeditor.model.TokenHoverHandler
+import com.mohamedrejeb.richeditor.model.withCodeBlockPlaceholders
+import com.mohamedrejeb.richeditor.model.withCodeBlockStyles
+import com.mohamedrejeb.richeditor.model.withHighlights
 
+/**
+ * Read-only rich text.
+ *
+ * @param codeBlockAction drawn over the top right corner of each code block and given the block,
+ * for example a [CodeBlockCopyButton]. Null draws nothing.
+ * @param codeBlockOverflow what happens to a line of a code block that is wider than the text:
+ * it wraps, or its block scrolls sideways.
+ */
 @OptIn(ExperimentalRichTextApi::class)
 @Composable
 public fun BasicRichText(
@@ -49,6 +62,90 @@ public fun BasicRichText(
     imageLoader: ImageLoader = LocalImageLoader.current,
     onTokenClick: TokenClickHandler? = null,
     onTokenHover: TokenHoverHandler? = null,
+    codeBlockAction: (@Composable (block: CodeBlockInfo) -> Unit)? = null,
+    codeBlockOverflow: CodeBlockOverflow = CodeBlockOverflow.Wrap,
+) {
+    val scrollCodeBlocks = codeBlockOverflow == CodeBlockOverflow.Scroll &&
+        state.renderedCodeBlocks.any { !it.range.collapsed }
+
+    if (scrollCodeBlocks) {
+        val textMeasurer = rememberTextMeasurer()
+        state.measureStartTextWidths(textMeasurer, style, LocalDensity.current)
+        val fontFamilyResolver = LocalFontFamilyResolver.current
+        // Answers a parent that asks for intrinsic size, which BoxWithConstraints cannot.
+        val measurePolicy = remember(
+            state, style, overflow, softWrap, maxLines, minLines, inlineContent, textMeasurer, fontFamilyResolver,
+        ) {
+            ScrollingCodeBlocksMeasurePolicy(
+                state = state,
+                style = style,
+                overflow = overflow,
+                softWrap = softWrap,
+                maxLines = maxLines,
+                minLines = minLines,
+                inlineContent = inlineContent,
+                textMeasurer = textMeasurer,
+                fontFamilyResolver = fontFamilyResolver,
+            )
+        }
+
+        // A scrolling block is sized for the width the text may take, which is only known here.
+        ScrollingCodeBlocksLayout(modifier = modifier, measurePolicy = measurePolicy) { maxWidth ->
+            BasicRichTextContent(
+                state = state,
+                modifier = Modifier,
+                style = style,
+                onTextLayout = onTextLayout,
+                overflow = overflow,
+                softWrap = softWrap,
+                maxLines = maxLines,
+                minLines = minLines,
+                inlineContent = inlineContent,
+                imageLoader = imageLoader,
+                onTokenClick = onTokenClick,
+                onTokenHover = onTokenHover,
+                codeBlockAction = codeBlockAction,
+                codeBlockMaxWidth = maxWidth,
+            )
+        }
+    } else {
+        BasicRichTextContent(
+            state = state,
+            modifier = modifier,
+            style = style,
+            onTextLayout = onTextLayout,
+            overflow = overflow,
+            softWrap = softWrap,
+            maxLines = maxLines,
+            minLines = minLines,
+            inlineContent = inlineContent,
+            imageLoader = imageLoader,
+            onTokenClick = onTokenClick,
+            onTokenHover = onTokenHover,
+            codeBlockAction = codeBlockAction,
+            codeBlockMaxWidth = null,
+        )
+    }
+}
+
+/** [codeBlockMaxWidth] is set, in pixels, when code blocks scroll sideways instead of wrapping. */
+@OptIn(ExperimentalRichTextApi::class)
+@Composable
+private fun BasicRichTextContent(
+    state: RichTextState,
+    modifier: Modifier,
+    style: TextStyle,
+    onTextLayout: (TextLayoutResult) -> Unit,
+    overflow: TextOverflow,
+    softWrap: Boolean,
+    maxLines: Int,
+    minLines: Int,
+    inlineContent: Map<String, InlineTextContent>,
+    imageLoader: ImageLoader,
+    onTokenClick: TokenClickHandler?,
+    onTokenHover: TokenHoverHandler?,
+    codeBlockAction: (@Composable (block: CodeBlockInfo) -> Unit)?,
+    codeBlockMaxWidth: Int?,
 ) {
     val density = LocalDensity.current
     val uriHandler = LocalUriHandler.current
@@ -62,90 +159,136 @@ public fun BasicRichText(
     }
     val maxImageWidthProvider = remember { RichTextMaxImageWidthProvider() }
 
-    val text = state.annotatedString
+    // Before the first read of the annotated string, so the first frame has the final indent.
+    state.measureStartTextWidths(rememberTextMeasurer(), style, density)
 
-    CompositionLocalProvider(
-        LocalImageLoader provides imageLoader,
-        LocalRichTextMaxImageWidthProvider provides maxImageWidthProvider,
-    ) {
-        BasicText(
-            text = text,
-            modifier = modifier
-                .drawRichSpanStyle(state)
-                .pointerHoverIcon(pointerIcon.value)
-                .pointerInput(state, effectiveTokenClick != null, effectiveTokenHover) {
-                    var lastHoveredToken: RichSpanStyle.Token? = null
-                    try {
-                        awaitEachGesture {
-                            val event = awaitPointerEvent()
-                            val position = event.changes.first().position
-                            val exited = event.type == PointerEventType.Exit
+    val scrollingCodeBlocks =
+        if (codeBlockMaxWidth != null) rememberScrollingCodeBlocks(state, style, codeBlockMaxWidth) else emptyMap()
 
-                            val tokenUnderPointer =
-                                if (exited) null else state.getTokenByOffset(position)
-                            val isInteractive = !exited && (
-                                state.isLink(position) ||
-                                    (effectiveTokenClick != null && tokenUnderPointer != null)
-                                )
+    val text = remember(state.annotatedString, state.renderedCodeBlocks, state.highlights, codeBlockMaxWidth != null) {
+        val withCodeBlocks =
+            if (codeBlockMaxWidth != null) state.annotatedString.withCodeBlockPlaceholders(state.renderedCodeBlocks)
+            else state.annotatedString.withCodeBlockStyles(state.renderedCodeBlocks)
+        withCodeBlocks.withHighlights(state.highlights)
+    }
 
-                            pointerIcon.value =
-                                if (isInteractive)
-                                    PointerIcon.Hand
-                                else
-                                    PointerIcon.Default
+    CodeBlockActionLayout(state = state, modifier = modifier, action = codeBlockAction) { textModifier ->
+        CompositionLocalProvider(
+            LocalImageLoader provides imageLoader,
+            LocalRichTextMaxImageWidthProvider provides maxImageWidthProvider,
+        ) {
+            BasicText(
+                text = text,
+                modifier = textModifier
+                    .drawRichSpanStyle(state)
+                    .pointerHoverIcon(pointerIcon.value)
+                    .pointerInput(state, effectiveTokenClick != null, effectiveTokenHover) {
+                        var lastHoveredToken: RichSpanStyle.Token? = null
+                        try {
+                            awaitEachGesture {
+                                val event = awaitPointerEvent()
+                                val position = event.changes.first().position
+                                val exited = event.type == PointerEventType.Exit
 
-                            if (effectiveTokenHover != null && tokenUnderPointer != lastHoveredToken) {
-                                lastHoveredToken = tokenUnderPointer
-                                effectiveTokenHover.invoke(tokenUnderPointer, position)
-                            }
-                        }
-                    } catch (_: Exception) {
+                                val tokenUnderPointer =
+                                    if (exited) null else state.getTokenByOffset(position)
+                                val isInteractive = !exited && (
+                                    state.isLink(position) ||
+                                        (effectiveTokenClick != null && tokenUnderPointer != null)
+                                    )
 
-                    }
-                }
-                .pointerInput(state, effectiveTokenClick) {
-                    detectTapGestures(
-                        onTap = { offset ->
-                            val token = state.getTokenByOffset(offset)
-                            if (token != null && effectiveTokenClick != null) {
-                                effectiveTokenClick.invoke(token, offset)
-                                return@detectTapGestures
-                            }
-                            state.getLinkByOffset(offset)?.let { url ->
-                                try {
-                                    uriHandler.openUri(url)
-                                } catch (e: Exception) {
-                                    e.printStackTrace()
+                                pointerIcon.value =
+                                    if (isInteractive)
+                                        PointerIcon.Hand
+                                    else
+                                        PointerIcon.Default
+
+                                if (effectiveTokenHover != null && tokenUnderPointer != lastHoveredToken) {
+                                    lastHoveredToken = tokenUnderPointer
+                                    effectiveTokenHover.invoke(tokenUnderPointer, position)
                                 }
                             }
-                        },
-                        consumeDown = { offset ->
-                            state.isLink(offset) ||
-                                (effectiveTokenClick != null && state.isToken(offset))
-                        },
-                    )
-                }
-                .onSizeChanged { size ->
-                    val newWidth = with(density) { size.width.toSp() }
-                    if (newWidth != maxImageWidthProvider.maxWidth) {
-                        maxImageWidthProvider.maxWidth = newWidth
+                        } catch (_: Exception) {
+
+                        }
                     }
+                    .pointerInput(state, effectiveTokenClick) {
+                        detectTapGestures(
+                            onTap = { offset ->
+                                val token = state.getTokenByOffset(offset)
+                                if (token != null && effectiveTokenClick != null) {
+                                    effectiveTokenClick.invoke(token, offset)
+                                    return@detectTapGestures
+                                }
+                                state.getLinkByOffset(offset)?.let { url ->
+                                    try {
+                                        uriHandler.openUri(url)
+                                    } catch (e: Exception) {
+                                        e.printStackTrace()
+                                    }
+                                }
+                            },
+                            consumeDown = { offset ->
+                                state.isLink(offset) ||
+                                    (effectiveTokenClick != null && state.isToken(offset))
+                            },
+                        )
+                    }
+                    .onSizeChanged { size ->
+                        val newWidth = with(density) { size.width.toSp() }
+                        if (newWidth != maxImageWidthProvider.maxWidth) {
+                            maxImageWidthProvider.maxWidth = newWidth
+                        }
+                    },
+                style = style,
+                onTextLayout = {
+                    state.onTextLayout(
+                        textLayoutResult = it,
+                        density = density,
+                    )
+                    onTextLayout(it)
                 },
-            style = style,
-            onTextLayout = {
-                state.onTextLayout(
-                    textLayoutResult = it,
-                    density = density,
-                )
-                onTextLayout(it)
-            },
-            overflow = overflow,
-            softWrap = softWrap,
-            maxLines = maxLines,
-            minLines = minLines,
-            inlineContent = remember(inlineContent, state.inlineContentMap.toMap()) {
-                inlineContent + state.inlineContentMap
-            }
-        )
+                overflow = overflow,
+                softWrap = softWrap,
+                maxLines = maxLines,
+                minLines = minLines,
+                inlineContent = remember(inlineContent, state.inlineContentMap.toMap(), scrollingCodeBlocks) {
+                    inlineContent + state.inlineContentMap + scrollingCodeBlocks
+                }
+            )
+        }
     }
+}
+
+@Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun BasicRichText(
+    state: RichTextState,
+    modifier: Modifier = Modifier,
+    style: TextStyle = TextStyle.Default,
+    onTextLayout: (TextLayoutResult) -> Unit = {},
+    overflow: TextOverflow = TextOverflow.Clip,
+    softWrap: Boolean = true,
+    maxLines: Int = Int.MAX_VALUE,
+    minLines: Int = 1,
+    inlineContent: Map<String, InlineTextContent> = mapOf(),
+    imageLoader: ImageLoader = LocalImageLoader.current,
+    onTokenClick: TokenClickHandler? = null,
+    onTokenHover: TokenHoverHandler? = null,
+) {
+    BasicRichText(
+        state = state,
+        modifier = modifier,
+        style = style,
+        onTextLayout = onTextLayout,
+        overflow = overflow,
+        softWrap = softWrap,
+        maxLines = maxLines,
+        minLines = minLines,
+        inlineContent = inlineContent,
+        imageLoader = imageLoader,
+        onTokenClick = onTokenClick,
+        onTokenHover = onTokenHover,
+        codeBlockAction = null,
+    )
 }

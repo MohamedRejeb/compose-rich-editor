@@ -20,3 +20,6 @@ internal enum class Platform {
 }
 
 internal expect val currentPlatform: Platform
+
+/** Whether text is drawn with Apple's system fonts: iOS, and desktop on macOS. */
+internal expect val usesAppleFonts: Boolean

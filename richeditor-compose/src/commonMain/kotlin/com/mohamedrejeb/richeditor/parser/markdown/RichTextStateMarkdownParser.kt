@@ -13,6 +13,10 @@ import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichSpanStyleRegistry
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
+import com.mohamedrejeb.richeditor.paragraph.codeBlockGroups
+import com.mohamedrejeb.richeditor.paragraph.codeBlockOf
+import com.mohamedrejeb.richeditor.paragraph.plainText
+import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
 import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import com.mohamedrejeb.richeditor.paragraph.type.DefaultParagraph
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
@@ -50,6 +54,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         val openedNodes = mutableListOf<ASTNode>()
         val openedHtmlTags = mutableListOf<String>()
         val richParagraphList = mutableListOf(RichParagraph())
+        val paragraphsAfterCodeBlocks = mutableListOf<RichParagraph>()
         var brParagraphIndices = mutableListOf<Int>()
         var currentRichSpan: RichSpan? = null
         var currentRichParagraphType: ParagraphType = DefaultParagraph()
@@ -125,12 +130,29 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         }
 
         // Correct the markdown text first so we can use it in callbacks
-        val correctedMarkdown = correctMarkdownText(input)
+        // intellij-markdown only reads LF line ends reliably, so normalise CRLF before parsing.
+        val document = parseLenientMarkdown(input.replace("\r\n", "\n"))
+        val correctedMarkdown = document.text
 
         encodeMarkdownToRichText(
-            markdown = correctedMarkdown,
+            document = document,
             onText = { text ->
                 onText(text)
+            },
+            onCodeBlock = { language, lines ->
+                // The blank lines before a fence are syntax, not content: each EOL opened a paragraph.
+                // A paragraph made by <br> is content the author asked for, so stop there.
+                while (
+                    richParagraphList.lastIndex !in brParagraphIndices &&
+                    richParagraphList.lastOrNull()?.let { it.isBlank() && it.type is DefaultParagraph } == true
+                )
+                    richParagraphList.removeAt(richParagraphList.lastIndex)
+                richParagraphList.addAll(codeBlockOf(language, lines))
+                // Text after the block must start a paragraph of its own, never join the last code line.
+                val after = RichParagraph()
+                richParagraphList.add(after)
+                paragraphsAfterCodeBlocks.add(after)
+                currentRichSpan = null
             },
             onOpenNode = { node ->
                 val lastOpenedNode = openedNodes.lastOrNull()
@@ -259,11 +281,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
                 if (
                     node.type == GFMTokenTypes.GFM_AUTOLINK ||
-                    node.type == MarkdownTokenTypes.CODE_LINE ||
-                    // Fenced code blocks (```...```) emit their body as
-                    // CODE_FENCE_CONTENT tokens. Without this branch the
-                    // content was dropped on decode (#253, #540).
-                    node.type == MarkdownTokenTypes.CODE_FENCE_CONTENT
+                    node.type == MarkdownTokenTypes.CODE_LINE
                 ) {
                     onText(node.getTextInNode(correctedMarkdown).toString())
                 }
@@ -312,8 +330,13 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                     val beforeLastParagraph = richParagraphList.getOrNull(richParagraphList.lastIndex - 1)
                     val lastBrParagraphIndex = brParagraphIndices.lastOrNull()
                     val beforeLastBrParagraphIndex = brParagraphIndices.getOrNull(brParagraphIndices.lastIndex - 1)
+                    // A line end between two list items ends the item above it even when it is empty
+                    val parentType = openedNodes.lastOrNull()?.type
+                    val endsListItem = lastParagraph?.type is ConfigurableListLevel &&
+                        (parentType == MarkdownElementTypes.ORDERED_LIST || parentType == MarkdownElementTypes.UNORDERED_LIST)
 
                     if (
+                        endsListItem ||
                         lastParagraph?.isNotEmpty() == true ||
                         beforeLastParagraph?.isNotEmpty() == true ||
                         lastBrParagraphIndex == richParagraphList.lastIndex ||
@@ -421,9 +444,10 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         var lastBrParagraphIndex = -1
 
         richParagraphList.forEachIndexed { i, paragraph ->
-            paragraph.trim()
+            if (paragraph.type !is CodeBlock) paragraph.trim()
 
-            val isEmpty = paragraph.isEmpty()
+            // A blank code line is content, never a gap between line breaks.
+            val isEmpty = paragraph.type !is CodeBlock && paragraph.isEmpty()
             val isBr = i in brParagraphIndices
 
             // Delete empty paragraphs between line breaks to match Markdown rendering
@@ -445,6 +469,11 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             richParagraphList.removeAt(i)
         }
 
+        // A paragraph opened after a code block is only kept when something was written to it.
+        richParagraphList.removeAll { paragraph ->
+            paragraph.isBlank() && paragraphsAfterCodeBlocks.any { it === paragraph }
+        }
+
         return RichTextState(
             initialRichParagraphList = richParagraphList,
         )
@@ -455,7 +484,27 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
         var useLineBreak = false
 
+        val codeGroups = richTextState.richParagraphList.toList().codeBlockGroups()
+
         richTextState.richParagraphList.fastForEachIndexed { index, richParagraph ->
+            val codeBlock = richParagraph.type as? CodeBlock
+            if (codeBlock != null) {
+                val paragraphs = richTextState.richParagraphList
+                val group = codeGroups.first { index in it }
+                if (index == group.first) {
+                    val code = group.joinToString("\n") { paragraphs[it].plainText() }
+                    val fence = fenceFor(code)
+                    builder.append(fence).append(codeBlock.language.orEmpty()).append('\n')
+                    builder.append(code).append('\n').append(fence)
+                    if (group.last < paragraphs.lastIndex) {
+                        builder.appendLine()
+                        if (paragraphs[group.last + 1].type !is CodeBlock) builder.appendLine()
+                    }
+                }
+                useLineBreak = false
+                return@fastForEachIndexed
+            }
+
             // Append paragraph start text
             builder.appendParagraphStartText(richParagraph)
 
@@ -475,8 +524,9 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
             // Append line break if needed
             val isBlank = richParagraph.isBlank()
+            val isLineBreak = useLineBreak && isBlank
 
-            if (useLineBreak && isBlank)
+            if (isLineBreak)
                 builder.append("<br>")
 
             useLineBreak = isBlank
@@ -497,10 +547,14 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 ) {
                     builder.appendLine()
                 }
+                // A <br> line is an HTML block that would run on into the fence without a blank line.
+                if ((!isBlank || isLineBreak) && nextParagraph.type is CodeBlock) {
+                    builder.appendLine()
+                }
             }
         }
 
-        return correctMarkdownText(builder.toString())
+        return widenListIndentation(builder.toString())
     }
 
     private fun ParagraphType.isList(): Boolean =
@@ -546,10 +600,6 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             markdownClose += "</u>"
         }
 
-        // Append markdown open
-        if (!isBlank && markdownOpen.isNotEmpty())
-            stringBuilder.append(markdownOpen.joinToString(separator = ""))
-
         val childrenMarkdown = buildString {
             richSpan.children.fastForEach { child ->
                 append(decodeRichSpanToMarkdown(child, isHeading = isHeading))
@@ -566,11 +616,18 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             stringBuilder.append(childrenMarkdown)
         }
 
-        // Append markdown close
-        if (!isBlank && markdownClose.isNotEmpty())
-            stringBuilder.append(markdownClose.reversed().joinToString(separator = ""))
+        val content = stringBuilder.toString()
+        if (isBlank || markdownOpen.isEmpty()) return content
 
-        return stringBuilder.toString()
+        // Markdown reads a marker as formatting only when it touches the text, so the spaces at
+        // the edges of the span go outside its markers.
+        val inner = content.trim()
+        val innerStart = content.indexOf(inner)
+        return content.substring(0, innerStart) +
+            markdownOpen.joinToString(separator = "") +
+            inner +
+            markdownClose.reversed().joinToString(separator = "") +
+            content.substring(innerStart + inner.length)
     }
 
     private fun StringBuilder.appendParagraphStartText(paragraph: RichParagraph) {

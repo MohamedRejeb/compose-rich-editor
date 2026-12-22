@@ -9,13 +9,14 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.HeadingStyle
 import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
+import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
+import com.mohamedrejeb.richeditor.paragraph.type.ListStyleTypeKeywords
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedList
 import com.mohamedrejeb.richeditor.utils.InlineContentPlaceholder
@@ -49,10 +50,17 @@ internal object RichTextDocumentDecoder {
                         number = 1,
                         initialLevel = type.indent + 1,
                         startFrom = type.startNumber ?: 1,
+                        styleTypeOverride = ListStyleTypeKeywords.orderedFromKeyword(type.listStyleType),
                     )
                 } else {
-                    UnorderedList(initialLevel = type.indent + 1)
+                    UnorderedList(
+                        initialLevel = type.indent + 1,
+                        styleTypeOverride = ListStyleTypeKeywords.unorderedFromKeyword(type.listStyleType),
+                    )
                 }
+        }
+        if (type is RichTextBlockType.CodeBlock) {
+            paragraph.type = CodeBlock(language = type.language, isBlockStart = type.isBlockStart)
         }
 
         val cuts = buildSet {
@@ -134,8 +142,8 @@ internal object RichTextDocumentDecoder {
         (firstOrNull { it is RichTextSpanMark.Image } as? RichTextSpanMark.Image)?.let { image ->
             return RichSpanStyle.Image(
                 model = image.url,
-                width = if (image.width.isSpecified) image.width else 0.sp,
-                height = if (image.height.isSpecified) image.height else 0.sp,
+                width = image.width.takeIf { it.value >= 0f && it.value.isFinite() } ?: 0.sp,
+                height = image.height.takeIf { it.value >= 0f && it.value.isFinite() } ?: 0.sp,
                 contentDescription = image.description.orEmpty(),
             )
         }

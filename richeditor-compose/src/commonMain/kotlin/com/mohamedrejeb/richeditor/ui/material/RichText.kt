@@ -26,6 +26,8 @@ import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.TokenClickHandler
 import com.mohamedrejeb.richeditor.model.TokenHoverHandler
 import com.mohamedrejeb.richeditor.ui.BasicRichText
+import com.mohamedrejeb.richeditor.ui.CodeBlockOverflow
+import com.mohamedrejeb.richeditor.ui.CodeBlockInfo
 
 /**
  * High-level element that displays rich text and provides semantics / accessibility information.
@@ -64,6 +66,10 @@ import com.mohamedrejeb.richeditor.ui.BasicRichText
  * text, baselines and other details. The callback can be used to add additional decoration or
  * functionality to the text. For example, to draw selection around the text.
  * @param style Style configuration for the text such as color, font, line height etc.
+ * @param codeBlockAction drawn over the top right corner of each code block and given the block,
+ * for example a `CodeBlockCopyButton`. Null draws nothing.
+ * @param codeBlockOverflow what happens to a line of a code block that is wider than the text:
+ * it wraps, or its block scrolls sideways.
  */
 @OptIn(ExperimentalRichTextApi::class)
 @Composable
@@ -89,6 +95,8 @@ public fun RichText(
     imageLoader: ImageLoader = LocalImageLoader.current,
     onTokenClick: TokenClickHandler? = null,
     onTokenHover: TokenHoverHandler? = null,
+    codeBlockAction: (@Composable (block: CodeBlockInfo) -> Unit)? = null,
+    codeBlockOverflow: CodeBlockOverflow = CodeBlockOverflow.Wrap,
 ) {
     val textColor = color.takeOrElse {
         style.color.takeOrElse {
@@ -123,5 +131,58 @@ public fun RichText(
         imageLoader = imageLoader,
         onTokenClick = onTokenClick,
         onTokenHover = onTokenHover,
+        codeBlockAction = codeBlockAction,
+        codeBlockOverflow = codeBlockOverflow,
+    )
+}
+
+@Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun RichText(
+    state: RichTextState,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    fontSize: TextUnit = TextUnit.Unspecified,
+    fontStyle: FontStyle? = null,
+    fontWeight: FontWeight? = null,
+    fontFamily: FontFamily? = null,
+    letterSpacing: TextUnit = TextUnit.Unspecified,
+    textDecoration: TextDecoration? = null,
+    textAlign: TextAlign = TextAlign.Unspecified,
+    lineHeight: TextUnit = TextUnit.Unspecified,
+    overflow: TextOverflow = TextOverflow.Clip,
+    softWrap: Boolean = true,
+    maxLines: Int = Int.MAX_VALUE,
+    minLines: Int = 1,
+    inlineContent: Map<String, InlineTextContent> = mapOf(),
+    onTextLayout: (TextLayoutResult) -> Unit = {},
+    style: TextStyle = LocalTextStyle.current,
+    imageLoader: ImageLoader = LocalImageLoader.current,
+    onTokenClick: TokenClickHandler? = null,
+    onTokenHover: TokenHoverHandler? = null,
+) {
+    RichText(
+        state = state,
+        modifier = modifier,
+        color = color,
+        fontSize = fontSize,
+        fontStyle = fontStyle,
+        fontWeight = fontWeight,
+        fontFamily = fontFamily,
+        letterSpacing = letterSpacing,
+        textDecoration = textDecoration,
+        textAlign = textAlign,
+        lineHeight = lineHeight,
+        overflow = overflow,
+        softWrap = softWrap,
+        maxLines = maxLines,
+        minLines = minLines,
+        inlineContent = inlineContent,
+        onTextLayout = onTextLayout,
+        style = style,
+        imageLoader = imageLoader,
+        onTokenClick = onTokenClick,
+        onTokenHover = onTokenHover,
+        codeBlockAction = null,
     )
 }

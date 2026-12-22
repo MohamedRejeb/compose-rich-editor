@@ -34,6 +34,31 @@ when (val type = block.type) {
 
 ## Markdown
 
+Markdown import reads backslash escapes and entities, and export writes them. See
+[Escapes and entities](markdown_import_export.md#escapes-and-entities).
+
+- `toMarkdown()` returns plain text as text, also when a user typed it or `setText` set it: `**a**` is exported as `\*\*a\*\*`. If your app relied on getting
+  the typed Markdown back, use `toText()`, and turn off `config.listTypingShortcutsEnabled`: with it, a typed `- ` starts a list,
+  whose items `toText()` writes with `•`.
+- Markdown that 1.3 saved can load differently. 1.3 did not escape, so a saved `C:\_tmp` is now read as `C:_tmp`, and
+  `&amp;` as `&`, in text and in the addresses of links and images. Convert such content once, for example by loading it with 1.3 and storing it as JSON.
+- At the end of bold, italic or struck text, `*` and `~` are written as entities, such as `**5&#42;**`.
+- A web address in plain text that needs an escape is written as `https\://x.y/a\*b\*`. It loads as text and not as a link.
+  Links, and addresses that need no escape, are written as before.
+- 1.3 shows the escapes that 1.4 writes as they are, so update every app that reads the content first.
+- Text below a `<br>` line is read as Markdown. 1.3 read it as HTML and showed its Markdown as text. With HTML
+  such as a link, `<code>` or a `style` in it, it is still read as HTML.
+- The address in `[a](<b c>)` is read as `b c`, without its angle brackets. The label in `[https://a.b](https://c.d)` is no longer a
+  second link inside the link, and `_` in `a _b` is no longer shown as `*`.
+- Spaces at the start of a paragraph are not exported where import would read them as code, and spaces, `<`, `>`,
+  `` ` ``, `$` and parentheses other than a single pair in an address are written as entities.
+
+```kotlin
+// The user typed **a** in an editor without formatting
+state.toMarkdown() // 1.3: **a**   1.4: \*\*a\*\*
+state.toText()     // **a**
+```
+
 `setMarkdown` and the `insertMarkdown` functions read at most 100 levels of nested quotes, list items, formatting and
 tags, as HTML import does. Deeper text, images and code are kept, without the formatting, links and list levels past the limit.
 Content that nests thousands of levels crashed before.
@@ -42,7 +67,7 @@ Formatting with an `<img>`, `<hr>`, `<wbr>` or `<input>` in it now ends at its c
 `<u>a <img src="b.png"> c</u> d`, `d` was underlined too. `<br/>` in a line now breaks it, like `<br>`.
 
 Export writes the spaces at the edges of underlined text inside `<u>`, where 1.3 moved them out, and import keeps every
-space just inside `<u>` and `</u>`, where 1.3 read one. Bold, italic and struck text still move them out, because Markdown reads no marker next to a space.
+space just inside `<u>` and `</u>`, where 1.3 read one. At the start and end of a paragraph import still drops them. Bold, italic and struck text still move them out, because Markdown reads no marker next to a space.
 
 Export indents a code block above a nested list item like that item, so that the item stays in the list. In 1.3 it came back
 as text. Items below a number of three or more digits are indented by its width, for the same reason.

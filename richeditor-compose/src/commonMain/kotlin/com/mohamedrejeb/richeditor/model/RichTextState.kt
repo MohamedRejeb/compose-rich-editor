@@ -7069,6 +7069,11 @@ public class RichTextState internal constructor(
     /**
      * Decodes the [RichTextState] to a markdown string.
      *
+     * Text that Markdown would read as formatting is escaped: `**a**` typed as text is written as
+     * `\*\*a\*\*`. When the content is only typed Markdown, pass its [toText] to [setMarkdown] to turn it
+     * into formatting. That replaces the content. Turn off [RichTextConfig.listTypingShortcutsEnabled]
+     * there, because [toText] writes the items of an unordered list with `•`.
+     *
      * @return The markdown string.
      */
     public fun toMarkdown(): String {
@@ -7076,7 +7081,8 @@ public class RichTextState internal constructor(
     }
 
     /**
-     * Decodes a specific range of the [RichTextState] to a markdown string.
+     * Decodes a specific range of the [RichTextState] to a markdown string. Text that Markdown would
+     * read as formatting is escaped, see [toMarkdown].
      *
      * @param range The [TextRange] to convert to markdown.
      * @return The markdown string for the specified range.

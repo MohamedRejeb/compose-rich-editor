@@ -70,7 +70,11 @@ private fun encodeMarkdownNodeToRichText(
     }
 
     when (node.type) {
-        MarkdownTokenTypes.TEXT -> onText(node.getTextInNode(markdown).toString())
+        MarkdownTokenTypes.TEXT -> {
+            val text = node.getTextInNode(markdown).toString()
+            // A backslash belongs to the formula in math.
+            onText(if (node.isInMath()) text else unescapeMarkdown(text))
+        }
         MarkdownTokenTypes.WHITE_SPACE ->
             onText(if (isAtUnderlineEdge(node, markdown)) node.getTextInNode(markdown).toString() else " ")
         MarkdownTokenTypes.SINGLE_QUOTE -> onText("'")
@@ -83,7 +87,7 @@ private fun encodeMarkdownNodeToRichText(
         MarkdownTokenTypes.GT -> onText(">")
         MarkdownTokenTypes.COLON -> onText(":")
         MarkdownTokenTypes.EXCLAMATION_MARK -> onText("!")
-        MarkdownTokenTypes.EMPH -> onText("*")
+        MarkdownTokenTypes.EMPH -> onText(node.getTextInNode(markdown).toString())
         GFMTokenTypes.TILDE -> onText("~")
         GFMTokenTypes.EQUALS -> onText("=")
         MarkdownElementTypes.STRONG, GFMElementTypes.STRIKETHROUGH -> {
@@ -143,8 +147,8 @@ private fun encodeMarkdownNodeToRichText(
             onOpenNode(node)
             val linkText = node.findChildOfType(MarkdownElementTypes.LINK_TEXT)
             if (node.parent?.type == MarkdownElementTypes.IMAGE) {
-                // The label of an image is its alt text, taken as written.
-                onText(linkText?.getTextInNode(markdown)?.drop(1)?.dropLast(1)?.toString() ?: "")
+                // The label of an image is its alt text, without formatting.
+                onText(unescapeMarkdown(linkText?.getTextInNode(markdown)?.drop(1)?.dropLast(1)?.toString().orEmpty()))
             } else {
                 // The label of a link is inline content: an image, bold, code and so on.
                 val children = linkText?.children.orEmpty().toMutableList()
@@ -168,7 +172,9 @@ private fun encodeMarkdownNodeToRichText(
         }
 
         MarkdownTokenTypes.HTML_TAG -> {
-            onHtmlTag(node.getTextInNode(markdown).toString())
+            val tag = node.getTextInNode(markdown).toString()
+            // `$$a <b> c$$` has no tag.
+            if (node.isInMath()) onText(tag) else onHtmlTag(tag)
         }
 
         MarkdownElementTypes.HTML_BLOCK -> {
@@ -200,6 +206,9 @@ private fun encodeMarkdownNodeToRichText(
         }
     }
 }
+
+private fun ASTNode.isInMath(): Boolean =
+    parent?.type == GFMElementTypes.INLINE_MATH || parent?.type == GFMElementTypes.BLOCK_MATH
 
 /** Whether the spaces touch a `<u>` or `</u>`. They are visible there, so all of them count. */
 private fun isAtUnderlineEdge(node: ASTNode, markdown: String): Boolean =

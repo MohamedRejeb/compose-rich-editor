@@ -13,6 +13,7 @@ Rules for these formats:
 
 - `toHtml`, `toMarkdown`, `toText` and `toRichTextDocument` take an optional `TextRange`, for example `state.toHtml(state.selection)`.
 - In Markdown, `__text__` is bold. Underline is written as `<u>text</u>`.
+- Since 1.4.0, `toMarkdown()` escapes text that looks like Markdown: `**a**` typed by the user is exported as `\*\*a\*\*`. To turn a plain text editor's Markdown into formatting, call `setMarkdown(state.toText())`, which replaces the content, and set `config.listTypingShortcutsEnabled = false`, because `toText()` writes unordered list items with `•`. In an editor with formatting, set `config.inlineTypingShortcutsEnabled` (experimental) instead. Before 1.4.0 it is exported as typed, and `setMarkdown` shows escapes such as `\*` as they are written.
 - HTML import reads inline `style` attributes. It ignores `<style>` blocks and CSS classes.
 - The editor does not support tables, block quotes and task lists. `RichTextDocument` can hold them since 1.4.0, see [upgrading.md](upgrading.md). In HTML and Markdown their text is kept without the structure, and the cells of a table row run together.
 - `setJson` throws `MalformedRichTextJsonException` or `UnsupportedRichTextJsonVersionException`. Both are `IllegalArgumentException`. `setHtml` and `setMarkdown` can throw too, see [Content from other people](#content-from-other-people).

@@ -62,7 +62,7 @@ internal val claudeCannedReplies: List<String> = listOf(
         You have two reasonable approaches:
 
         1. **Replace per chunk.** Buffer the tokens as they arrive, then call `state.setMarkdown(buffered)` on every update. Easiest path, works great for short replies.
-        2. **Append per chunk.** Call `state.insertMarkdownAfterSelection(token)` on each chunk. Lower allocation, but partial markdown like `**Hel` will render literally until the closing pair arrives.
+        2. **Append per chunk.** Call `state.insertMarkdownAfterSelection(token)` on each chunk, on a state created with `historyLimit = 0` so that it keeps no undo step per chunk. Partial markdown like `**Hel` will render literally until the closing pair arrives.
 
         For most chat UIs the first approach is plenty fast.
     """.trimIndent(),

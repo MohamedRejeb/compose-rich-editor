@@ -1,6 +1,7 @@
 package com.mohamedrejeb.richeditor.parser.markdown
 
 import androidx.compose.ui.util.fastForEach
+import androidx.compose.ui.util.fastForEachIndexed
 import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.MarkdownTokenTypes
 import org.intellij.markdown.ast.ASTNode
@@ -357,14 +358,27 @@ internal fun widenListIndentation(text: String): String {
     var isIndentFound = false
     var isTwoSpaceIndent = false
 
-    fun addedIndent(line: String): Int {
+    /** Whether the first list item that is indented, from [start] to the next fence, has two spaces. */
+    fun isNextItemIndentedByTwo(start: Int): Boolean {
+        for (index in start until lines.size) {
+            val line = lines[index]
+            val fence = fenceOpenedBy(line)
+            if (fence != null && !fence.isAfterListMarker) break
+            val indent = line.indexOfFirst { it != ' ' }
+            if (indent >= 2 && line.listContentStart() > 0) return indent == 2
+        }
+        return true
+    }
+
+    fun addedIndent(line: String, index: Int): Int {
         val indent = line.indexOfFirst { it != ' ' }
         return when {
             isFirstLine || indent < 0 -> 0
             isIndentFound -> if (isTwoSpaceIndent && indent >= 2) indent else 0
             else -> {
                 isIndentFound = indent >= 2
-                isTwoSpaceIndent = indent == 2
+                // `  text` above a list says nothing about the list.
+                isTwoSpaceIndent = indent == 2 && isNextItemIndentedByTwo(index)
                 if (isTwoSpaceIndent) indent else 0
             }
         }
@@ -374,7 +388,7 @@ internal fun widenListIndentation(text: String): String {
     // The code of a fence that opens on the line of a list marker moves together with that line.
     var codeIndent = 0
 
-    lines.fastForEach { line ->
+    lines.fastForEachIndexed { index, line ->
         val opened = openFence
         if (opened != null && !opened.endsBefore(line)) {
             // Never more than the line has, so that the text at most doubles.
@@ -387,12 +401,12 @@ internal fun widenListIndentation(text: String): String {
                     isTwoSpaceIndent = false
                 }
             }
-            return@fastForEach
+            return@fastForEachIndexed
         }
 
         val fence = fenceOpenedBy(line)
         openFence = fence
-        val added = if (fence != null && !fence.isAfterListMarker) 0 else addedIndent(line)
+        val added = if (fence != null && !fence.isAfterListMarker) 0 else addedIndent(line, index)
         codeIndent = added
         widened += " ".repeat(added) + line
         isFirstLine = false

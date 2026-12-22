@@ -569,22 +569,37 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
      */
     private fun listIndentation(paragraphs: List<RichParagraph>): IntArray {
         val indents = IntArray(paragraphs.size)
-        var lastDepth = -1
+        // The items the next one can nest in, outermost first.
+        val openItems = mutableListOf<OpenListItem>()
+        var isAfterEmptyLine = false
         var isAfterBlank = false
         paragraphs.fastForEachIndexed { index, paragraph ->
             val type = paragraph.type
+            val isBlank = paragraph.isBlank()
             when {
-                type is CodeBlock -> Unit
-                type is ConfigurableListLevel -> {
-                    // An item can only be one level below the one above it.
-                    lastDepth = minOf(type.level - 1, lastDepth + 1)
-                    indents[index] = lastDepth * ListIndent
+                // It has an empty line below it.
+                type is CodeBlock -> {
+                    isAfterEmptyLine = true
                     isAfterBlank = false
+                    return@fastForEachIndexed
                 }
-                // The second empty line in a row is written as <br>, which ends a list like text does.
-                paragraph.isBlank() && !isAfterBlank -> isAfterBlank = true
-                isAfterBlank -> lastDepth = -1
+                type is ConfigurableListLevel -> {
+                    while (openItems.isNotEmpty() && openItems.last().level > type.level) openItems.removeAt(openItems.lastIndex)
+                    val sibling = openItems.lastOrNull()?.takeIf { it.level == type.level }
+                    if (sibling != null) openItems.removeAt(openItems.lastIndex)
+                    // An item is one step below the one above it, whatever their levels are.
+                    val indent = sibling?.indent ?: openItems.lastOrNull()?.childIndent ?: 0
+                    val markerLength = if (type is OrderedList) "${type.number}. ".length else 2
+                    openItems += OpenListItem(type.level, indent, childIndent = indent + maxOf(ListIndent, markerLength))
+                    indents[index] = indent
+                }
+                // Text below an empty line ends the list. So does the second empty paragraph in a
+                // row, which is written as <br>, and a heading.
+                paragraph.headingStyle != HeadingStyle.Normal || (if (isBlank) isAfterBlank else isAfterEmptyLine) ->
+                    openItems.clear()
             }
+            isAfterEmptyLine = isBlank
+            isAfterBlank = isBlank
         }
 
         var indentBelow = 0
@@ -593,6 +608,9 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         }
         return indents
     }
+
+    /** @property childIndent the indentation of the items nested in this one. */
+    private class OpenListItem(val level: Int, val indent: Int, val childIndent: Int)
 
     // CommonMark nests below `- ` from two spaces and below `1. ` from three.
     private const val ListIndent = 4

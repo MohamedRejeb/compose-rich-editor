@@ -24,11 +24,11 @@ class MarkdownListItemAfterCodeTest {
         "$prefix ${paragraph.plainText()}"
     }
 
-    private fun assertRoundTrip(markdown: String, shape: List<String>, exported: String) {
+    private fun assertRoundTrip(markdown: String, shape: List<String>, exported: String, shapeAfter: List<String> = shape) {
         val state = RichTextState().apply { setMarkdown(markdown) }
         assertEquals(shape, state.shape())
         assertEquals(exported, state.toMarkdown())
-        assertEquals(shape, RichTextState().apply { setMarkdown(exported) }.shape())
+        assertEquals(shapeAfter, RichTextState().apply { setMarkdown(exported) }.shape())
     }
 
     @Test
@@ -64,6 +64,45 @@ class MarkdownListItemAfterCodeTest {
             markdown = "- A\n    - B\n\n```\nx\n```\n\n- C\n\n```\ny\n```",
             shape = listOf("1 A", "2 B", "c x", "1 C", "c y"),
             exported = "- A\n    - B\n\n```\nx\n```\n\n- C\n\n```\ny\n```",
+        )
+    }
+
+    @Test
+    fun `code below text or a heading that ended the list stays code`() {
+        assertRoundTrip(
+            markdown = "- A\n\n    ```\n    x\n    ```\n\n    text\n\n    ```\n    y\n    ```\n\n    - B",
+            shape = listOf("1 A", "c x", "- text", "c y", "2 B"),
+            exported = "- A\n\n```\nx\n```\n\ntext\n\n```\ny\n```\n\n- B",
+            shapeAfter = listOf("1 A", "c x", "- text", "c y", "1 B"),
+        )
+        val heading = RichTextState().apply {
+            setHtml("<ul><li>A<h3>H</h3><pre>y</pre><ul><li>B</li></ul></li></ul>")
+        }
+        assertEquals(1, RichTextState().apply { setMarkdown(heading.toMarkdown()) }.shape().count { it == "c y" })
+    }
+
+    @Test
+    fun `items on the same level below a skipped level stay on the same level`() {
+        val state = RichTextState().apply { setHtml("<ul><li>a<ul><ul><li>c</li><li>d</li></ul></ul></li></ul>") }
+
+        assertEquals("- a\n    - c\n    - d", state.toMarkdown())
+    }
+
+    @Test
+    fun `text that starts with two spaces does not change the list below it`() {
+        val state = RichTextState().apply { setMarkdown("title\n  hello\n\n- A\n    - B") }
+
+        assertEquals(listOf("1 A", "2 B"), state.shape().takeLast(2))
+        assertEquals(listOf("1 A", "2 B"), RichTextState().apply { setMarkdown(state.toMarkdown()) }.shape().takeLast(2))
+        assertEquals("1. a\n\n    b\n    - c", widenListIndentation("1. a\n\n  b\n  - c"))
+    }
+
+    @Test
+    fun `an item and code below a long number stay in its list`() {
+        assertRoundTrip(
+            markdown = "100. A\n\n     ```\n     x\n     ```\n\n     - B",
+            shape = listOf("1 A", "c x", "2 B"),
+            exported = "100. A\n\n     ```\n     x\n     ```\n\n     - B",
         )
     }
 }

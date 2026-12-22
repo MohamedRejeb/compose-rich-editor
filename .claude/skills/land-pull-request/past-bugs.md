@@ -119,6 +119,9 @@ Read for performance and for security, whenever code loops over text, spans or p
   by the values around it, and Compose throws when the style is made or later in layout, where no app can catch it.
   Is every number a document can carry limited before it reaches a style or a placeholder, in HTML, Markdown and JSON,
   and is there a test that draws it and does not only load it? (#901)
+- **C5. A time limit in a common test.** Pull requests run desktop only. The iOS simulator runs an unoptimised build that
+  can be 50 times slower, so a limit that desktop passes easily fails on `main` and holds every merge. Count the
+  work instead, such as how often a callback runs. (#934)
 
 ## Compatibility (A)
 

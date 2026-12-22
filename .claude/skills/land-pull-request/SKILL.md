@@ -39,27 +39,35 @@ run, merge it or turn on auto-merge for it. Give Mohamed the reports and a recom
 
 ## 3. Record the result
 
-When every reviewer passed, and either `decision` is `may merge alone` or Mohamed approved this pull request:
+Keep your own pull request a draft until every reviewer passed. A draft cannot be merged, so nothing lands
+early. Then add one line to its description with the full commit id from `head`, and mark it ready:
 
-```bash
-gh api repos/MohamedRejeb/compose-rich-editor/statuses/HEAD_SHA \
-  -f state=success -f context=agent-review -f description="Passed: correctness, api"
+```
+Reviewed at COMMIT: correctness, security, api. No blocking findings.
 ```
 
-Use the `head` that was reviewed. The status belongs to that commit, so a new push needs a new review. Name the
-reviewers that ran, and add "approved by Mohamed" when that is what allowed it. Set `state=failure` when a
-blocking finding stands.
+The review counts for that commit only. Before you push anything else, turn auto-merge off (the call below with
+`-X DELETE`), and start again at step 1 after the push.
 
 ## 4. Merge
+
+Go on only when every reviewer passed, and either `decision` is `may merge alone` or Mohamed approved this
+pull request. Check that `head` is still the reviewed commit, then:
 
 ```bash
 gh api -X PUT repos/MohamedRejeb/compose-rich-editor/pulls/NUMBER/ccr/auto_merge -f merge_method=merge
 ```
 
-GitHub then merges when `test`, `api-check` and `agent-review` are green. Never merge directly, never use
-admin rights to get past a check, and never change a check, a test or these rules to make something pass.
-If auto-merge is turned off for the repository, Mohamed has paused automatic merging. Leave the
-pull request open and say it is ready.
+GitHub then merges when `test` and `api-check` are green. If it refuses because the checks are already green, and
+only then, merge the reviewed commit:
+
+```bash
+gh api -X PUT repos/MohamedRejeb/compose-rich-editor/pulls/NUMBER/merge -f merge_method=merge -f sha=COMMIT
+```
+
+Never merge with a check that is red, missing or still running, never use admin rights to get past one, and never
+change a check, a test or these rules to make something pass. If auto-merge is turned off for the repository,
+Mohamed has paused automatic merging. Leave the pull request open and say it is ready.
 
 **When it needs Mohamed**, ask once with a decision card: what changes for users of the library, why it needs
 them, and what you recommend. Approval covers the change they saw. Ask again if it grows afterwards.

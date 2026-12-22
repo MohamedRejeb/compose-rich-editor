@@ -59,7 +59,7 @@ fun ImagesSampleScreen(navigateBack: () -> Unit) {
         state.setHtml(html)
     }
 
-    // Coil resolves the network URLs. Without it the library only draws Painter-backed images.
+    // Coil loads the network URLs. The default loader draws no image at all.
     CompositionLocalProvider(LocalImageLoader provides Coil3ImageLoader) {
         SampleScaffold(
             title = "Images",

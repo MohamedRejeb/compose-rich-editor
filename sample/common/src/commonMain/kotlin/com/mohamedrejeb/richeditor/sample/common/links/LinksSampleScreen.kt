@@ -41,7 +41,7 @@ import com.mohamedrejeb.richeditor.ui.material3.RichText
 private const val SeedHtml = """
 <p>Read the <a href="https://mohamedrejeb.github.io/compose-rich-editor/">documentation</a>
 or star the <a href="https://github.com/MohamedRejeb/compose-rich-editor">repository</a>.</p>
-<p>Type a URL like kotlinlang.org and a space, and it becomes a link.</p>
+<p>Type a URL like www.kotlinlang.org and a space, and it becomes a link.</p>
 """
 
 @OptIn(ExperimentalLayoutApi::class)

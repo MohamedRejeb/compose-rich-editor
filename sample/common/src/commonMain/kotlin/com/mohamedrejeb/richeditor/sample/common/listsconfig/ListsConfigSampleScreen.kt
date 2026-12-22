@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.rememberRichTextState
 import com.mohamedrejeb.richeditor.paragraph.type.ListPrefixAlignment
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedListStyleType
@@ -47,7 +48,8 @@ private val OrderedStyles: List<Pair<String, OrderedListStyleType>> = listOf(
 )
 
 private val UnorderedStyles: List<Pair<String, UnorderedListStyleType>> = listOf(
-    "• ◦ ⬝" to UnorderedListStyleType.from("•", "◦", "⬝"),
+    // The library default, because its square is not the same character on every platform.
+    "Default" to RichTextState().config.unorderedListStyleType,
     "− ∙ ·" to UnorderedListStyleType.from("−", "∙", "·"),
     "▸ ▹ ›" to UnorderedListStyleType.from("▸", "▹", "›"),
     "★ ☆ ✦" to UnorderedListStyleType.from("★", "☆", "✦"),

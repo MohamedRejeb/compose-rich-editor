@@ -69,6 +69,7 @@ nav:
     - 'Images': images.md
     - 'Mentions & Triggers': mentions_and_triggers.md
   - 'Read-only views':
+    - 'Document viewer': viewer.md
     - 'Expandable text': expandable_text.md
   - 'Import / Export':
     - 'HTML import/export': html_import_export.md

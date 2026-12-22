@@ -1,0 +1,55 @@
+# Show a document with RichTextViewer
+
+Since 1.4.0. Everything on this page is experimental and needs `@OptIn(ExperimentalRichTextApi::class)`.
+
+`RichTextViewer` draws a `RichTextDocument`, each block as its own composable. Use it when the content has tables, quotes, alerts, tasks, formulas or dividers, which a `RichTextState` cannot hold. For the content of a `RichTextState`, or for `maxLines`, use `RichText`.
+
+```kotlin
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.document.RichTextDocument
+import com.mohamedrejeb.richeditor.ui.material3.RichTextViewer
+import com.mohamedrejeb.richeditor.ui.material3.RichTextViewerDefaults
+
+@OptIn(ExperimentalRichTextApi::class)
+@Composable
+fun Answer(document: RichTextDocument) {
+    val defaults = RichTextViewerDefaults.style()
+    SelectionContainer {
+        RichTextViewer(
+            document = document,
+            modifier = Modifier.fillMaxWidth(),
+            style = defaults.copy(
+                blockSpacing = 16.dp,
+                quote = defaults.quote.copy(barColor = MaterialTheme.colorScheme.primary),
+            ),
+        ) {
+            // Replaces the code blocks of one language.
+            codeBlock("mermaid") { block -> Text("Diagram of ${block.code.lines().size} lines") }
+            // Replaces every other code block, around the library's version.
+            codeBlock { block ->
+                Column {
+                    Text(block.language ?: "code")
+                    DefaultContent()
+                }
+            }
+            math { formula -> Text(formula.latex) }
+        }
+    }
+}
+```
+
+- The entries are `heading`, `quote`, `codeBlock`, `table`, `image`, `divider` and `math`. The last entry of a kind counts, except that `codeBlock` with a language goes before `codeBlock` without one. Text, list items and links have no entry.
+- Colors and typography are in `RichTextStyle`. `state.config` has no effect.
+- The viewer does not scroll and composes every block. Put it in a scrolling parent or a `LazyColumn` item.
+- It takes a document only. `setMarkdown(...)` or `setJson(...)` followed by `toRichTextDocument()` works, but tables, quotes and tasks are plain text by then. To show them, build the `RichTextDocument` in code.
+- There is no formula renderer in the library. Without a `math` entry the LaTeX source is shown.
+- `javascript:`, `vbscript:` and `data:` links are shown as text. Check other schemes in a custom `UriHandler` for untrusted content, and use an `ImageLoader` that accepts only your own hosts.
+- Mentions are drawn but do not react to taps.

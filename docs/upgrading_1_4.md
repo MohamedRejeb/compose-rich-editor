@@ -38,7 +38,7 @@ when (val type = block.type) {
 which a version before 1.4 rejects with `UnsupportedRichTextJsonVersionException`. Every other
 document is written as before.
 
-The editor has no form for the new content yet. `setJson` and `setRichTextDocument` load it as plain
+To show the new content, use [`RichTextViewer`](viewer.md). The editor has no form for it yet. `setJson` and `setRichTextDocument` load it as plain
 text, and saving the editor writes that text, so `toJson` does not write version 3 yet. See [Limitations](rich_text_document.md#limitations).
 
 The span kind `"math"` now belongs to the library. Registering a custom span style with that kind

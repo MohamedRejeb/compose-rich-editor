@@ -107,7 +107,7 @@ internal object RichTextDocumentDecoder {
         return paragraph
     }
 
-    private fun List<RichTextSpanMark>.mergedSpanStyle(): SpanStyle {
+    internal fun List<RichTextSpanMark>.mergedSpanStyle(): SpanStyle {
         var style = SpanStyle()
         val decorations = mutableListOf<TextDecoration>()
         forEach { mark ->

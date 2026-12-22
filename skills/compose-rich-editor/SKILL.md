@@ -73,9 +73,10 @@ fun NoteEditor(onSave: (html: String) -> Unit) {
 | Editor with your own design | `BasicRichTextEditor` | `com.mohamedrejeb.richeditor.ui` |
 | Read-only text | `RichText` | `ui.material3` or `ui.material` |
 | Read-only text without Material | `BasicRichText` | `com.mohamedrejeb.richeditor.ui` |
+| A whole `RichTextDocument` with tables, quotes, tasks or formulas, since 1.4.0 | `RichTextViewer`, or `BasicRichTextViewer` without Material, see [references/viewer.md](references/viewer.md) | `ui.material3` or `ui` |
 | Read-only text with "See more" | `ExpandableRichText` | `ui.material3` |
 
-To show content, use `RichText`. Do not use an editor with `readOnly = true` for that: images, link clicks and token clicks work in `RichText` only.
+To show the content of a `RichTextState`, use `RichText`. Do not use an editor with `readOnly = true` for that: images, link clicks and token clicks work in `RichText` only.
 
 ## Rules that prevent the common mistakes
 
@@ -113,6 +114,7 @@ The toggles act on the selection. With no selection they set the style of the te
 - Load, save, observe, restore and test content: [references/content.md](references/content.md)
 - `@mentions`, `#tags`, `/commands`: [references/mentions.md](references/mentions.md)
 - Code blocks, syntax highlighting, images: [references/code-and-images.md](references/code-and-images.md)
+- Show a document with tables, quotes and tasks, or replace how blocks are drawn (since 1.4.0): [references/viewer.md](references/viewer.md)
 - Limit formatting, Markdown shortcuts, colors, lists, search highlights, custom spans: [references/configuration.md](references/configuration.md)
 - Another library version, or code that no longer compiles: [references/upgrading.md](references/upgrading.md)
 

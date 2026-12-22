@@ -27,6 +27,7 @@ import com.mohamedrejeb.richeditor.sample.common.notion.NotionDemoScreen
 import com.mohamedrejeb.richeditor.sample.common.richeditor.RichEditorScreen
 import com.mohamedrejeb.richeditor.sample.common.slack.SlackDemoScreen
 import com.mohamedrejeb.richeditor.sample.common.undoredo.UndoRedoSampleScreen
+import com.mohamedrejeb.richeditor.sample.common.viewer.ViewerSampleScreen
 
 internal object Route {
     const val HOME = "home"
@@ -46,6 +47,7 @@ internal object Route {
     const val EXPANDABLE = "expandable"
     const val EDITOR_LAB = "editorLab"
     const val CODE_BLOCKS = "codeBlocks"
+    const val VIEWER = "viewer"
 }
 
 @Composable
@@ -156,6 +158,12 @@ fun NavGraph() {
 
         composable(Route.EDITOR_LAB) {
             EditorLabScreen(
+                navigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(Route.VIEWER) {
+            ViewerSampleScreen(
                 navigateBack = { navController.popBackStack() }
             )
         }

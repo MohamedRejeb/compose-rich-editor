@@ -86,6 +86,7 @@ private val groups = listOfNotNull(
     DemoGroup(
         "Rich content",
         listOf(
+            Demo("Document viewer", "Tables, quotes, tasks and your own blocks", Icons.AutoMirrored.Outlined.Article, Route.VIEWER),
             Demo("Code blocks", "Syntax highlighting and copy", Icons.Outlined.DataObject, Route.CODE_BLOCKS),
             Demo("Mentions and triggers", "@ mentions, # tags and / commands", Icons.Outlined.AlternateEmail, Route.MENTIONS),
             Demo("Expandable text", "Long text with See more", Icons.Outlined.UnfoldMore, Route.EXPANDABLE),

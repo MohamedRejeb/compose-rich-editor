@@ -3582,6 +3582,13 @@ public class RichTextState internal constructor(
             return
         }
 
+        // `@Composable` in a code block is an annotation, not a mention.
+        val paragraphAtCaret = getRichSpanByTextIndex(caret - 1, ignoreCustomFiltering = true)?.paragraph
+        if (paragraphAtCaret?.type is CodeBlock) {
+            _activeTriggerQuery = null
+            return
+        }
+
         _activeTriggerQuery = detectActiveTrigger(
             text = text,
             caretOffset = caret,

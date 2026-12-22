@@ -14,7 +14,8 @@ experimental, and these changes can need a change in your code:
   default. A library that was compiled against 1.3 and uses them has to be compiled again.
 
 `RichTextDocument.fromMarkdown` and `toMarkdown` read and write a document as Markdown, and `fromJson` and `toJson` of
-`richeditor-compose-json` as JSON, without an editor and with all of its content.
+`richeditor-compose-json` as JSON. They work without an editor and keep tables, quotes, tasks, formulas and dividers. Markdown has no form
+for colors, sizes and alignment.
 
 ```kotlin
 // 1.3
@@ -84,7 +85,7 @@ Import reads more of what Markdown can hold:
 
 - An underlined heading, a text with a line of `===` or `---` below it, is a heading.
 - Links by reference, such as `[text][1]` with `[1]: https://example.com` on a line of its own, are links. The line with the
-  address is no longer shown. When no link uses it, it stays as text.
+  address is no longer shown. When no link uses it, it stays as text in the editor, and `RichTextDocument.fromMarkdown` leaves it out.
 - `<https://example.com>` and `<me@example.com>` are links. 1.3 dropped the address and showed `<>`.
 - Bold, italic and struck text, links, and tags such as `<u>` go on over a line end. 1.3 formatted only the first of the lines.
 - A backtick without a second one stays in the text.

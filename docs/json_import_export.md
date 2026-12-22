@@ -26,14 +26,14 @@ state.setJson(json)
 
 The editor has no form for tables, formulas, dividers, quotes and tasks yet. `setJson` turns them into plain text, see [Limitations](rich_text_document.md#limitations).
 
-To keep them, read and write a [document](rich_text_document.md) without an editor. These functions are new in 1.4:
+To keep them, read and write a [document](rich_text_document.md) without an editor. These functions are new in 1.4 and marked `@ExperimentalRichTextApi`:
 
 ```kotlin
 val document = RichTextDocument.fromJson(json)
 val json: String = document.toJson()
 ```
 
-Both take a `spanStyleRegistry` for [custom span styles](custom_span_styles.md). Without one, a custom mark is read as `Unknown`, and is not written.
+Both take a `spanStyleRegistry` for [custom span styles](custom_span_styles.md). Without one, `fromJson` reads a custom mark as `Unknown`, which `toJson` writes back as it was, and `toJson` leaves out a `Custom` mark.
 `fromJson` throws the same exceptions as `setJson`, see [Error handling](#error-handling).
 
 ## Format

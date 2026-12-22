@@ -18,10 +18,18 @@ permissions:
   contents: read
 
 jobs:
-#  build:
-#    uses: ./.github/workflows/gradle.yml
+  # Nothing is published unless every platform passes on this commit.
+  full-tests:
+    uses: ./.github/workflows/full-tests.yml
+    permissions:
+      contents: read
+      issues: write
+
   deploy:
-#    needs: build
+    needs: full-tests
+    # Spelled out because full-tests skips its snapshot and report jobs here, and by default a
+    # skipped job earlier in the chain can skip this one too.
+    if: ${{ !cancelled() && needs.full-tests.result == 'success' }}
     strategy:
       matrix:
         include:
@@ -36,7 +44,7 @@ jobs:
         with:
           path: |
             ~/.konan
-          key: ${{ runner.os }}-${{ hashFiles('**/.lock') }}
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
       - name: Set up JDK 17
         uses: actions/setup-java@v6
         with:

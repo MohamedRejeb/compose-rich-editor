@@ -58,6 +58,7 @@ import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextBlock
 import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 import com.mohamedrejeb.richeditor.model.HeadingStyle
+import com.mohamedrejeb.richeditor.parser.utils.takeIfUsable
 import com.mohamedrejeb.richeditor.ui.RichTextStyle
 import com.mohamedrejeb.richeditor.utils.getBoundingBoxes
 import kotlin.math.ceil
@@ -82,8 +83,8 @@ internal fun ViewerTextBlock(block: RichTextBlock, marker: ListMarker?, context:
             TextStyle(
                 textAlign = block.textAlign,
                 textDirection = block.textDirection,
-                lineHeight = block.lineHeight.drawableSizeOrUnspecified(),
-                textIndent = block.textIndent?.drawableOrNull(),
+                lineHeight = block.lineHeight.drawableLineHeightOrUnspecified(),
+                textIndent = block.textIndent?.takeIfUsable(),
             )
         )
     }

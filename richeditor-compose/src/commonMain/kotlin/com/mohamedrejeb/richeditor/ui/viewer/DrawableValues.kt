@@ -1,37 +1,23 @@
 package com.mohamedrejeb.richeditor.ui.viewer
 
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.isUnspecified
+import com.mohamedrejeb.richeditor.parser.utils.usableLineHeightOrUnspecified
+import com.mohamedrejeb.richeditor.parser.utils.withUsableValues
 import kotlin.math.abs
 
-/*
- * A document can carry any number, and Compose throws on some of them in layout, where an app
- * cannot catch it. A value past these limits, far above real documents, is treated as not set.
+/**
+ * The largest font size, line height and letter spacing the viewer draws, in sp. It is lower than
+ * the limit of a loaded document, because a viewer has no limit for the height of a text, which is
+ * its length times this, and Compose throws when a layout gets too high.
  */
-
-private const val MaxSp = 1000f
-
-/** Lower, because the height of a text is its length times this, and a layout has a largest height. */
 private const val MaxFontSp = 200f
-private const val MaxEm = 10f
 
-private fun TextUnit.isDrawable(maxSp: Float = MaxSp): Boolean =
-    isUnspecified || abs(value) <= if (isEm) MaxEm else maxSp
+private fun TextUnit.unlessTooLarge(): TextUnit = if (isSp && abs(value) > MaxFontSp) TextUnit.Unspecified else this
 
-private fun TextUnit.isDrawableSize(): Boolean = isUnspecified || (isDrawable(MaxFontSp) && value >= 0f)
+internal fun TextUnit.drawableLineHeightOrUnspecified(): TextUnit = usableLineHeightOrUnspecified().unlessTooLarge()
 
-internal fun TextUnit.drawableSizeOrUnspecified(): TextUnit = if (isDrawableSize()) this else TextUnit.Unspecified
-
-internal fun TextIndent.drawableOrNull(): TextIndent? =
-    takeIf { firstLine.isDrawable() && restLine.isDrawable() }
-
-internal fun SpanStyle.drawable(): SpanStyle = copy(
-    fontSize = fontSize.drawableSizeOrUnspecified(),
-    letterSpacing = if (letterSpacing.isDrawable(MaxFontSp)) letterSpacing else TextUnit.Unspecified,
-    baselineShift = baselineShift?.takeIf { abs(it.multiplier) <= MaxEm },
-    shadow = shadow?.takeIf {
-        abs(it.offset.x) <= MaxSp && abs(it.offset.y) <= MaxSp && it.blurRadius in 0f..MaxSp
-    },
-)
+/** This style without the values that cannot be drawn. */
+internal fun SpanStyle.drawable(): SpanStyle = withUsableValues().run {
+    copy(fontSize = fontSize.unlessTooLarge(), letterSpacing = letterSpacing.unlessTooLarge())
+}

@@ -19,9 +19,11 @@ import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextDirection
@@ -33,10 +35,28 @@ import com.mohamedrejeb.richeditor.platform.currentPlatform
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
+/**
+ * What a text draws in the place of what.
+ *
+ * @property swapped the id of the inline content that is drawn in the place of another, by the id of that other.
+ * @property gaps the pixels added after a character, by its offset.
+ */
+internal data class InlineOrder(
+    val swapped: Map<String, String> = emptyMap(),
+    private val gaps: Map<Int, Float> = emptyMap(),
+) {
+    fun textOf(text: AnnotatedString, density: Density): AnnotatedString =
+        if (gaps.isEmpty()) text
+        else buildAnnotatedString {
+            append(text)
+            gaps.forEach { (offset, gap) -> addStyle(SpanStyle(letterSpacing = with(density) { gap.toSp() }), offset, offset + 1) }
+        }
+}
+
 /** What the measure pass of an [InlineSlotLayout] hands to the text in it. */
 private class InlineSlotState {
     var sizes: List<IntSize> by mutableStateOf(emptyList())
-    var swapped: Map<String, String> by mutableStateOf(emptyMap())
+    var order: InlineOrder by mutableStateOf(InlineOrder())
     var textLayout: TextLayoutResult? by mutableStateOf(null)
 }
 
@@ -50,8 +70,7 @@ private class InlineSlotState {
  *
  * @param otherPlaceholders the inline content of the text that is not from [slots], with its id as the tag.
  * @param maxSlotWidth the most width one of [slots] gets, in pixels.
- * @param drawText draws the text, with the room for each of [slots]. In the place of the inline
- * content with an id in `swapped`, it draws the one with the id that belongs to it there.
+ * @param drawText draws the text in the given order, with the room for each of [slots].
  */
 @Composable
 internal fun InlineSlotLayout(
@@ -60,7 +79,7 @@ internal fun InlineSlotLayout(
     textStyle: TextStyle,
     otherPlaceholders: List<AnnotatedString.Range<Placeholder>>,
     maxSlotWidth: Int,
-    drawText: @Composable (rooms: List<Placeholder>, swapped: Map<String, String>, onLayout: (TextLayoutResult) -> Unit) -> Unit,
+    drawText: @Composable (rooms: List<Placeholder>, order: InlineOrder, onLayout: (TextLayoutResult) -> Unit) -> Unit,
 ) {
     val state = remember { InlineSlotState() }
     val textMeasurer = rememberTextMeasurer(cacheSize = 2)
@@ -77,7 +96,7 @@ internal fun InlineSlotLayout(
             SubcomposeLayout { constraints ->
                 // Reading [content] here measures this again in the frame in which a slot is added.
                 val rooms = content.slotRanges.indices.map { placeholderOf(state.sizes.getOrElse(it) { IntSize.Zero }) }
-                val text = subcompose(Unit) { drawText(rooms, state.swapped) { state.textLayout = it } }.map { it.measure(constraints) }
+                val text = subcompose(Unit) { drawText(rooms, state.order) { state.textLayout = it } }.map { it.measure(constraints) }
                 layout(text.maxOf { it.width }, text.maxOf { it.height }) { text.forEach { it.place(0, 0) } }
             }
         },
@@ -109,9 +128,9 @@ private class InlineSlotMeasurePolicy(
         val slotConstraints = Constraints(maxWidth = slotWidth(constraints.maxWidth))
         val slots = measurables.dropLast(1).map { it.measure(slotConstraints) }
         val sizes = slots.map { IntSize(it.width, it.height) }
-        val swapped = swappedContent(sizes, constraints.maxWidth)
+        val order = inlineOrder(sizes, constraints.maxWidth)
         state.sizes = sizes
-        state.swapped = swapped
+        state.order = order
         val text = measurables.last().measure(constraints)
 
         return layout(text.width, text.height) {
@@ -119,7 +138,7 @@ private class InlineSlotMeasurePolicy(
             val textLayout = state.textLayout ?: return@layout
             val rectAt = HashMap<Int, Int>()
             textLayout.layoutInput.placeholders.forEachIndexed { index, placeholder -> rectAt[placeholder.start] = index }
-            val roomOf = swapped.entries.associate { (room, id) -> id to room }
+            val roomOf = order.swapped.entries.associate { (room, id) -> id to room }
             val startOf = HashMap<String, Int>()
             otherPlaceholders.forEach { startOf[it.tag] = it.start }
             content.slotRanges.forEachIndexed { index, range -> startOf[inlineSlotId(index)] = range.min }
@@ -161,15 +180,22 @@ private class InlineSlotMeasurePolicy(
     }
 
     /** The text as it is laid out in [width], when the slots have these [sizes]. */
-    private fun Density.textIn(width: Int, sizes: List<IntSize>, layoutDirection: LayoutDirection): TextLayoutResult {
+    private fun Density.textIn(
+        width: Int,
+        sizes: List<IntSize>,
+        layoutDirection: LayoutDirection,
+        order: InlineOrder = InlineOrder(),
+    ): TextLayoutResult {
         val lineWidth = lineWidth(width)
         val rooms = content.slotRanges.zip(sizes).mapIndexed { index, (range, size) ->
             AnnotatedString.Range(placeholderOf(size), range.min, range.max, inlineSlotId(index))
         }
         // In text order, because the text engines outside Android take them one after the other.
-        val placeholders = (otherPlaceholders.map { it.fitIn(lineWidth, this) } + rooms).sortedBy { it.start }
+        val own = (otherPlaceholders.map { it.fitIn(lineWidth, this) } + rooms).sortedBy { it.start }
+        val byId = own.associate { it.tag to it.item }
+        val placeholders = own.map { room -> order.swapped[room.tag]?.let { room.copy(item = byId.getValue(it)) } ?: room }
         return textMeasurer.measure(
-            text = content.text,
+            text = order.textOf(content.text, this),
             style = textStyle.withRoomFor(placeholders.maxOfOrNull { it.item.height.value } ?: 0f),
             softWrap = width != Constraints.Infinity,
             placeholders = placeholders,
@@ -181,14 +207,14 @@ private class InlineSlotMeasurePolicy(
     }
 
     /**
-     * The id of the inline content that belongs in the place of another, by the id of that other.
+     * The order that puts each inline content next to its own words.
      *
      * Outside Android, what is inline on a line gets its place from left to right in text order, also
      * where the text goes from right to left. The first one of such a line would be drawn in the place
      * of the last. So each one is handed over, with its size, in the place that it belongs in.
      */
-    private fun MeasureScope.swappedContent(sizes: List<IntSize>, width: Int): Map<String, String> {
-        if (currentPlatform.isAndroid || sizes.size + otherPlaceholders.size < 2 || !canHaveRightToLeft(layoutDirection)) return emptyMap()
+    private fun MeasureScope.inlineOrder(sizes: List<IntSize>, width: Int): InlineOrder {
+        if (currentPlatform.isAndroid || sizes.size + otherPlaceholders.size < 2 || !canHaveRightToLeft(layoutDirection)) return InlineOrder()
 
         val layout = textIn(width, sizes, layoutDirection)
         val inline = layout.layoutInput.placeholders
@@ -199,18 +225,37 @@ private class InlineSlotMeasurePolicy(
         inline.asReversed().forEach { after[it.start] = after[it.start + 1] ?: (it.start + 1) }
 
         // Read from the layout, so nothing is swapped once a text engine gets the places right.
-        val rects = layout.placeholderRects
-        val drawnAt = HashMap<Int, Float>()
-        inline.forEachIndexed { index, placeholder -> drawnAt[placeholder.start] = rects.getOrNull(index)?.left ?: 0f }
-
+        val rects = inline.indices.associate { inline[it].tag to layout.placeholderRects.getOrNull(it) }
         val swapped = HashMap<String, String>()
         inline.groupBy { layout.getLineForOffset(it.start) }.forEach { (line, onLine) ->
             if (onLine.size < 2) return@forEach
             val places = onLine.associateWith { layout.placeOf(it.start, line, before.getValue(it.start), after.getValue(it.start)) }
             val fromLeft = onLine.sortedWith(compareBy({ places.getValue(it).first }, { places.getValue(it).second }))
-            onLine.sortedBy { drawnAt.getValue(it.start) }.forEachIndexed { index, room -> if (room.tag != fromLeft[index].tag) swapped[room.tag] = fromLeft[index].tag }
+            onLine.sortedBy { rects[it.tag]?.left ?: 0f }.forEachIndexed { index, room -> if (room.tag != fromLeft[index].tag) swapped[room.tag] = fromLeft[index].tag }
         }
-        return swapped
+        if (swapped.isEmpty()) return InlineOrder()
+
+        // A line that starts with something narrower than before could move that up to the end of the line
+        // above. So what is missing there is added to the end of that line, where it is not seen.
+        val gaps = HashMap<Int, Float>()
+        inline.forEach { room ->
+            val line = layout.getLineForOffset(room.start)
+            val end = room.start - 1
+            if (line == 0 || room.start != layout.getLineStart(line) || content.text[end] == '\n') return@forEach
+            val narrower = (rects[room.tag]?.width ?: 0f) - (rects[swapped[room.tag] ?: room.tag]?.width ?: 0f)
+            if (narrower <= 0f) return@forEach
+            val gap = if (content.text[end].isWhitespace()) narrower else {
+                // Not a space, which the line does not count. The gap has to fit in what the line has left.
+                val indent = textStyle.textIndent?.let { if (line == 1) it.firstLine else it.restLine }?.indentIn(this, textStyle) ?: 0f
+                val free = layout.size.width - (layout.getLineRight(line - 1) - layout.getLineLeft(line - 1)) - indent
+                (free - (rects[swapped[room.tag]]?.width ?: 0f) + 1f).coerceIn(0f, narrower)
+            }
+            if (gap > 0f) gaps[end] = gap + (if (textStyle.letterSpacing.isSp) textStyle.letterSpacing.toPx() else 0f)
+        }
+        val order = InlineOrder(swapped, gaps)
+        // Two in the wrong order are better than one on a line that it does not belong on.
+        val result = textIn(width, sizes, layoutDirection, order)
+        return if (inline.all { result.getLineForOffset(it.start) == layout.getLineForOffset(it.start) }) order else InlineOrder()
     }
 
     /**
@@ -235,8 +280,8 @@ private class InlineSlotMeasurePolicy(
     private fun canHaveRightToLeft(layoutDirection: LayoutDirection): Boolean =
         layoutDirection == LayoutDirection.Rtl ||
             textStyle.textDirection == TextDirection.Rtl || textStyle.textDirection == TextDirection.ContentOrRtl ||
-            // The last four start the characters of the scripts that take two, such as Adlam.
-            content.text.text.any { it in '\u0590'..'\u08FF' || it in '\uFB1D'..'\uFDFF' || it in '\uFE70'..'\uFEFF' || it in "\uD802\uD803\uD83A\uD83B" }
+            // The last two ranges start the characters of the scripts that take two, such as Adlam.
+            content.text.text.any { it in '\u0590'..'\u08FF' || it in '\uFB1D'..'\uFDFF' || it in '\uFE70'..'\uFEFF' || it in '\uD802'..'\uD803' || it in '\uD83A'..'\uD83B' }
 
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int {
         val indent = if (isIndentCounted) 0 else textStyle.textIndent?.widthOnOneLine(content.text, this, textStyle) ?: 0

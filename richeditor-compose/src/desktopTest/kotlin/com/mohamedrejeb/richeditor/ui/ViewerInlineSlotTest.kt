@@ -229,6 +229,36 @@ class ViewerInlineSlotTest {
     }
 
     @Test
+    fun `content of any width stays on the line of its words in right to left text`() {
+        val words = listOf("\u05D0\u05D1", "\u05D2\u05D3\u05D4", "\u05D5\u05D6", "\u05D7\u05D8\u05D9", "\u05DB\u05DC", "\u05DE\u05E0\u05E1")
+        fun source(separator: String) =
+            words.mapIndexed { index, word -> "$word$separator[${"4142133"[index]}$index](cite:$index)" }.joinToString(" ")
+        for (separator in listOf(" ", "")) for (width in 70..250 step 9) {
+            runDesktopComposeUiTest(width = 400, height = 600) {
+                val block = block(source(separator))
+                show(block, modifier = Modifier.width(width.dp), direction = LayoutDirection.Rtl) {
+                    link { Box(Modifier.testTag(it.text).size((it.text.first().digitToInt() * 15).dp, 16.dp)) }
+                }
+                val first = words[0]
+                val origin = onNodeWithText(first, substring = true).getUnclippedBoundsInRoot()
+                val layout = layoutOf(first)
+                val case = "'$separator' $width"
+                val lines = layout.layoutInput.placeholders.map { it.start }.zip(block.spans.map { block.text.substring(it.range) }).map { (start, tag) ->
+                    val content = bounds(tag)
+                    val line = layout.getLineForOffset(start)
+                    assertEquals(line, layout.getLineForVerticalPosition(((content.top + content.bottom) / 2 - origin.top).value), "$tag in $case")
+                    assertTrue((content.left - origin.left).value >= -1f && (content.right - origin.left).value <= width + 1f, "$tag in $case")
+                    line to content
+                }
+                // On each line the first one is the one on the right, and they do not touch each other.
+                lines.zipWithNext { (line, content), (nextLine, next) ->
+                    if (line == nextLine) assertTrue(next.right <= content.left + 1.dp, "$content $next in $case")
+                }
+            }
+        }
+    }
+
+    @Test
     fun `content between a word of the other direction and an end of the line stays at that end`() {
         val word = "\u05D0\u05D1\u05D2"
         // The paragraphs go from left to right, and the content is in the order it is read in.

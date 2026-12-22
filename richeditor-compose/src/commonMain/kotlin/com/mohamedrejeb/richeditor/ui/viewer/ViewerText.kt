@@ -62,6 +62,7 @@ import com.mohamedrejeb.richeditor.model.HeadingStyle
 import com.mohamedrejeb.richeditor.parser.utils.takeIfUsable
 import com.mohamedrejeb.richeditor.platform.currentPlatform
 import com.mohamedrejeb.richeditor.ui.RichTextStyle
+import com.mohamedrejeb.richeditor.ui.RichTextViewerSlots
 import com.mohamedrejeb.richeditor.utils.getBoundingBoxes
 import kotlin.math.ceil
 
@@ -98,7 +99,7 @@ internal fun ViewerTextBlock(block: RichTextBlock, marker: ListMarker?, context:
         .then(if (blockStyle.isAlignedInItsWidth()) Modifier.fillMaxWidth() else Modifier)
 
     if (marker == null) {
-        ViewerText(block.text, block.spans, blockStyle, context, modifier)
+        ViewerText(block.text, block.spans, blockStyle, context.style, context.inlineEntries, modifier)
         return
     }
 
@@ -128,7 +129,7 @@ internal fun ViewerTextBlock(block: RichTextBlock, marker: ListMarker?, context:
         if (marker.checked == null) emptyMap()
         else mapOf(CheckboxId to InlineTextContent(CheckboxPlaceholder) { Checkbox(marker.checked, color) })
     }
-    ViewerText(block.text, block.spans, itemStyle, context, modifier, markerText, checkbox, marker.checkboxRange)
+    ViewerText(block.text, block.spans, itemStyle, context.style, context.inlineEntries, modifier, markerText, checkbox, marker.checkboxRange)
 }
 
 /** Whether a text of this style only looks right when it is as wide as the room for it. */
@@ -179,7 +180,7 @@ private fun Checkbox(checked: Boolean, color: Color) {
 }
 
 /**
- * [text] with [spans] applied, behind [prefix]. Images in it are loaded here, so the room they take
+ * [text] with [spans] applied, behind [prefix], and what the app draws in it from [entries]. Images in it are loaded here, so the room they take
  * is known when the text is laid out. They, and the content of an app in the text, are not wider than
  * [imageLimit], in pixels.
  */
@@ -189,17 +190,19 @@ internal fun ViewerText(
     text: String,
     spans: List<RichTextSpanMark>,
     textStyle: TextStyle,
-    context: ViewerContext,
+    style: RichTextStyle,
+    entries: RichTextViewerSlots?,
     modifier: Modifier = Modifier,
     prefix: AnnotatedString = AnnotatedString(""),
     prefixContent: Map<String, InlineTextContent> = emptyMap(),
     checkboxRange: TextRange? = null,
     imageLimit: Int = Constraints.Infinity,
 ) {
-    val style = context.style
     val uriHandler = LocalUriHandler.current
     // An entry decides which links it replaces, and may read a state for that.
-    val slots by remember(text, spans, textStyle, context.slots) { derivedStateOf { inlineSlotsOf(text, spans, textStyle, context.slots) } }
+    val slots by remember(text, spans, textStyle, entries) {
+        derivedStateOf { entries?.let { inlineSlotsOf(text, spans, textStyle, it) }.orEmpty() }
+    }
     val images = remember(spans, slots) { imagesOutside(slots, spans) }
     var maxWidth by remember { mutableIntStateOf(Constraints.Infinity) }
     val indent = with(LocalDensity.current) { textStyle.textIndent?.widestIn(this, textStyle) ?: 0 }
@@ -228,19 +231,19 @@ internal fun ViewerText(
     val tallestImage = inlineImages.maxOfOrNull { it?.content?.placeholder?.height?.value ?: 0f } ?: 0f
 
     // The room for each of [slots], what is drawn in the place of what, and what to do with the layout.
-    val drawText: @Composable (List<Placeholder>, Map<String, String>, (TextLayoutResult) -> Unit) -> Unit = { rooms, swapped, onLayout ->
+    val drawText: @Composable (List<Placeholder>, InlineOrder, (TextLayoutResult) -> Unit) -> Unit = { rooms, order, onLayout ->
         val inline = prefixContent +
             inlineImages.mapIndexedNotNull { index, image -> image?.let { inlineImageId(index) to it.content } } +
             rooms.mapIndexed { index, room -> inlineSlotId(index) to InlineTextContent(room) {} }
         val tallest = maxOf(tallestImage, rooms.maxOfOrNull { it.height.value } ?: 0f)
         BasicText(
-            text = content.text,
+            text = order.textOf(content.text, LocalDensity.current),
             style = textStyle.withRoomFor(tallest),
             onTextLayout = {
                 layoutResult = it
                 onLayout(it)
             },
-            inlineContent = if (swapped.isEmpty()) inline else inline.mapValues { (id, own) -> inline[swapped[id]] ?: own },
+            inlineContent = if (order.swapped.isEmpty()) inline else inline.mapValues { (id, own) -> inline[order.swapped[id]] ?: own },
             modifier = modifier
                 .then(indentModifier)
                 .then(if (naturalWidth == null) Modifier else NaturalWidthModifier(naturalWidth, widestImage))
@@ -255,7 +258,7 @@ internal fun ViewerText(
         )
     }
     if (slots.isEmpty()) {
-        drawText(emptyList(), emptyMap()) {}
+        drawText(emptyList(), InlineOrder()) {}
     } else {
         InlineSlotLayout(
             slots = slots,
@@ -317,7 +320,7 @@ private data class NaturalWidthModifier(private val width: Int, private val minW
         measurable.maxIntrinsicHeight(width)
 }
 
-private fun TextUnit.indentIn(density: Density, textStyle: TextStyle): Float = when {
+internal fun TextUnit.indentIn(density: Density, textStyle: TextStyle): Float = when {
     isSp -> with(density) { toPx() }
     isEm -> with(density) { (if (textStyle.fontSize.isSp) textStyle.fontSize else DefaultFontSize).toPx() } * value
     else -> 0f

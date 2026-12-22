@@ -128,5 +128,6 @@ See [Limits](rich_text_state.md#limits).
   block. In 1.3 the exception reached the caller and left the state half updated.
 - Editors on one state use the text layout of the focused one. See
   [One state in several places](rich_text_state.md#one-state-in-several-places).
-- Text typed with a style switched off inside a link stays part of that link. Call `removeLink()` to take it
-  out. `clearRichSpans()` on only that text leaves the link, as it does for other plain text in a link.
+- Text typed with a style switched off, inside a part of a link that has the style, stays in the link. In 1.3 the
+  text and the rest of the link after it lost the link. `clearRichSpans()` on only that text does nothing, and
+  `removeLink()` removes the whole link. To type outside the link, also call `clearRichSpans()` before typing.

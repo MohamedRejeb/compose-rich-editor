@@ -34,7 +34,7 @@ When the project cannot move to the version that has an API, say so. Do not imit
 - `insertHtml` and `insertMarkdown` add one undo step per call. Create a state that only displays a streamed answer with `historyLimit = 0`.
 - `suggestions` of `TriggerSuggestions` can run several times per query. Start the loading outside it, and remove a `key(results)` around the call.
 - `onDone` in `KeyboardActions` runs in a single line editor that sets no `imeAction`, and the keyboard then no longer hides by itself.
-- Text typed with a style switched off inside a link stays part of that link. Use `removeLink()` to unlink it, because `clearRichSpans()` on only that text leaves the link.
+- Text typed with a style switched off, inside a part of a link that has the style, stays in the link. `clearRichSpans()` on only that text does nothing, and `removeLink()` removes the whole link. To type outside the link, also call `clearRichSpans()` before typing.
 
 Details: `https://raw.githubusercontent.com/MohamedRejeb/compose-rich-editor/main/docs/upgrading_1_4.md`
 

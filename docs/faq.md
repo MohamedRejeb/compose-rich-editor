@@ -34,7 +34,7 @@ Use the snapshot version:
 implementation("com.mohamedrejeb.richeditor:richeditor-compose:1.4.0-SNAPSHOT")
 ```
 
-⚠️ **Warning**: Snapshots are deployed for each new commit on `main` that passes CI. They can potentially contain breaking changes or may be unstable. Use at your own risk.
+⚠️ **Warning**: Snapshots are deployed from `main` once the full tests pass. Merges close together can share one snapshot, and documentation-only changes do not publish one. They can potentially contain breaking changes or may be unstable. Use at your own risk.
 
 ### How do I customize the appearance of links?
 

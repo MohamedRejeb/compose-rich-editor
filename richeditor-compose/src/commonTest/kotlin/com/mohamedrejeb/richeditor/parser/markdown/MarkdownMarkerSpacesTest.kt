@@ -57,6 +57,10 @@ class MarkdownMarkerSpacesTest {
         assertTextIsKept("Pass *args and *more here")
         assertTextIsKept("char *s = *t;")
         assertTextIsKept("rm *.txt *.md")
+        assertTextIsKept("f(*args, **kwargs) calls g(*args, **kwargs)")
+        assertTextIsKept("**kwargs, *args, **more")
+        assertEquals("not", imported("Pass **kwargs, *args is **not** ok").boldText())
+        assertEquals("not", imported("Pass **kwargs is **not** ok").boldText())
     }
 
     @Test

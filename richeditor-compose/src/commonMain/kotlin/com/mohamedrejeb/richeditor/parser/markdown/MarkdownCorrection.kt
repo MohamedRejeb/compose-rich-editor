@@ -117,12 +117,17 @@ private class MarkerCorrector(private val chars: CharArray) {
     private var runStart = -1
     private var runEnd = -1
 
+    // Where the last marker is that the parser left unpaired.
+    private var lastUnpairedMarker = -1
+
     // Where the inline text ends: in front of the `]` of a link label.
     private var textEnd = 0
 
     fun correct(node: ASTNode) {
         textEnd = node.children.lastOrNull { it.type == MarkdownTokenTypes.RBRACKET }
             ?.takeIf { node.type == MarkdownElementTypes.LINK_TEXT }?.startOffset ?: node.endOffset
+        lastUnpairedMarker = node.children
+            .lastOrNull { it.type == MarkdownTokenTypes.EMPH || it.type == GFMTokenTypes.TILDE }?.startOffset ?: -1
         readChildren(node, from = 0, to = node.children.size)
         endRun()
     }
@@ -166,8 +171,9 @@ private class MarkerCorrector(private val chars: CharArray) {
         if (length == 1) return false
         val holdsPhraseEnds = node.children.any { it.type == node.type && it.markerLength() == length && it.isPadded() }
         if (holdsPhraseEnds) return true
-        val open = openMarkers.lastOrNull { it.isPaired || (it.marker == chars[node.startOffset] && it.length == length) }
-        return node.isPadded() && open != null && !open.isPaired && !open.isRefused
+        val open = openMarkers.lastOrNull { !it.isRefused } ?: return false
+        return node.isPadded() && !open.isPaired && open.marker == chars[node.startOffset] && open.length == length &&
+            lastUnpairedMarker >= node.endOffset
     }
 
     private fun ASTNode.isPadded(): Boolean =
@@ -175,6 +181,7 @@ private class MarkerCorrector(private val chars: CharArray) {
 
     private fun readUnpaired(node: ASTNode, length: Int) {
         endRun()
+        lastUnpairedMarker = maxOf(lastUnpairedMarker, node.endOffset - length)
         runStart = node.startOffset
         runEnd = runStart + length
         endRun()
@@ -257,25 +264,22 @@ private class MarkerCorrector(private val chars: CharArray) {
     }
 
     private fun closedMarkerIndex(start: Int, end: Int): Int {
-        val isAfterSpaces = spacesEnd > 0
-        val next = if (start + 1 < textEnd) chars[start + 1] else null
-        for (index in openMarkers.indices.reversed()) {
-            val open = openMarkers[index]
-            if (open.isPaired) break
-            if (open.isRefused || open.marker != chars[start] || open.length > end - start) continue
-            // The parser pairs a closing marker that touches the text, unless the opening one does not.
-            if (!isAfterSpaces && open.spaces == 0) continue
-            // There is no text between them: `4*** **** **** 12`.
-            if (lastText < open.start) continue
-            if (open.length == 1) {
-                // Two markers never close one: `*a **b` has no pair.
-                if (end - start == 2) continue
-                // `*args and *more`, `*.txt *.md`: a single asterisk that touches the next text opens.
-                if (!hasClosedSinceSpaces && next != null && !next.isWhitespace() && next != '*' && next != '~') continue
-            }
-            return index
+        // Only the innermost marker closes: in `**kwargs, *args, **more` nothing does.
+        val index = openMarkers.indexOfLast { !it.isRefused }
+        val open = openMarkers.getOrNull(index) ?: return -1
+        if (open.isPaired || open.marker != chars[start] || open.length > end - start) return -1
+        // The parser pairs a closing marker that touches the text, unless the opening one does not.
+        if (spacesEnd == 0 && open.spaces == 0) return -1
+        // There is no text between them: `4*** **** **** 12`.
+        if (lastText < open.start) return -1
+        if (open.length == 1) {
+            // Two markers never close one: `*a **b` has no pair.
+            if (end - start == 2) return -1
+            // `*args and *more`, `*.txt *.md`: a single asterisk that touches the next text opens.
+            val next = if (start + 1 < textEnd) chars[start + 1] else null
+            if (!hasClosedSinceSpaces && next != null && !next.isWhitespace() && next != '*' && next != '~') return -1
         }
-        return -1
+        return index
     }
 
     /** Opens the markers from [start] to [end] when they can format what follows. */
@@ -292,7 +296,7 @@ private class MarkerCorrector(private val chars: CharArray) {
             openMarkers.removeAt(sameMarker)
             // `**Name:**John` and `f**(x)** and`: this is the other half of a marker that CommonMark
             // does not pair up next to punctuation. Both stay text, and this one opens nothing.
-            val isOtherHalf = previous.isRefused || (previous.spaces == 0 && chars[start - 1].isPunctuation())
+            val isOtherHalf = previous.isRefused || (previous.spaces == 0 && chars[start - 1].endsText())
             if (isAfterText && isOtherHalf) return false
         }
 
@@ -315,6 +319,9 @@ private class MarkerCorrector(private val chars: CharArray) {
         onText()
         return true
     }
+
+    /** Whether formatted text can end with this punctuation. A bracket that opens starts a new text. */
+    private fun Char.endsText(): Boolean = isPunctuation() && this !in "([{<"
 
     // Half of an emoji is not punctuation.
     private fun Char.isPunctuation(): Boolean = !isLetterOrDigit() && !isWhitespace() && !isSurrogate()

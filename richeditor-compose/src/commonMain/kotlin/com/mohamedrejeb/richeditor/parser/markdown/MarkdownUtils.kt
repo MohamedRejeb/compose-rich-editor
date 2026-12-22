@@ -44,7 +44,12 @@ private fun encodeMarkdownNodeToRichText(
     onCodeBlock: (language: String?, lines: List<String>) -> Unit,
 ) {
     when (node.type) {
-        MarkdownTokenTypes.TEXT -> onText(unescapeMarkdown(node.getTextInNode(markdown).toString()))
+        MarkdownTokenTypes.TEXT -> {
+            val text = node.getTextInNode(markdown).toString()
+            // A backslash belongs to the formula in math.
+            val isMath = node.parent?.type == GFMElementTypes.INLINE_MATH || node.parent?.type == GFMElementTypes.BLOCK_MATH
+            onText(if (isMath) text else unescapeMarkdown(text))
+        }
         MarkdownTokenTypes.WHITE_SPACE -> onText(" ")
         MarkdownTokenTypes.SINGLE_QUOTE -> onText("'")
         MarkdownTokenTypes.DOUBLE_QUOTE -> onText("\"")
@@ -107,13 +112,6 @@ private fun encodeMarkdownNodeToRichText(
         MarkdownElementTypes.CODE_SPAN -> {
             onOpenNode(node)
             onText(node.getTextInNode(markdown).removeSurrounding("`").toString())
-            onCloseNode(node)
-        }
-
-        // A backslash belongs to the formula here.
-        GFMElementTypes.INLINE_MATH, GFMElementTypes.BLOCK_MATH -> {
-            onOpenNode(node)
-            onText(node.getTextInNode(markdown).trim('$').toString())
             onCloseNode(node)
         }
 

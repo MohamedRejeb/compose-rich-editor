@@ -421,6 +421,10 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             onHtmlBlock = {
                 var html = it
 
+                // Export writes an empty paragraph as a line of its own with <br>. The lines below it
+                // belong to the HTML block for the parser, but they are Markdown.
+                val isBelowLineBreak = html.trimStart().startsWith("<br>")
+
                 while (true) {
                     val brIndex = html.indexOf("<br>")
 
@@ -433,7 +437,10 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 }
 
                 if (html.isNotBlank())
-                    richParagraphList.addAll(RichTextStateHtmlParser.encode(html, registry).richParagraphList)
+                    richParagraphList.addAll(
+                        if (isBelowLineBreak) encode(html.trim('\n'), registry).richParagraphList
+                        else RichTextStateHtmlParser.encode(html, registry).richParagraphList
+                    )
 
                 // Todo: support HTML Block in markdown
             }

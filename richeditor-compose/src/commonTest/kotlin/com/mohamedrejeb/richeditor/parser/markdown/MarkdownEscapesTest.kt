@@ -68,6 +68,7 @@ class MarkdownEscapesTest {
     @Test
     fun `a formula keeps its backslashes`() {
         assertEquals("a \\{x\\}\\_1 b", textOf("a $\\{x\\}\\_1$ b"))
+        assertEquals("${'$'}${'$'}x\\_1$$", textOf("${'$'}${'$'}x\\_1$$"))
     }
 
     @Test
@@ -165,6 +166,41 @@ class MarkdownEscapesTest {
     @Test
     fun `a box typed in a list item stays text`() {
         assertEquals("- \\[ ] a", imported("- \\[ ] a").toMarkdown())
+    }
+
+    @Test
+    fun `an entity outside of Unicode stays text`() {
+        listOf("&#x110000;", "&#1114112;", "&#x7FFFFFFF;", "&#99999999999;", "&#xD800;", "&#0;", "&#x;", "&#;").forEach {
+            assertRoundTrip(it, it)
+            val link = "[a](https://x.y/$it)"
+            assertEquals(link, imported(link).toMarkdown())
+        }
+    }
+
+    @Test
+    fun `an address cannot end its link`() {
+        val link = "[a](https://x.y/&#41;&#10;&#60;b&#62;)"
+        val exported = imported(link).toMarkdown()
+
+        assertEquals("[a](https://x.y/&#41;&#10;&#60;b&#62;)", exported)
+        assertEquals("a", textOf(exported))
+        assertEquals("[a](https://x.y/b_(c))", imported("[a](https://x.y/b_(c))").toMarkdown())
+    }
+
+    @Test
+    fun `text below empty paragraphs keeps its characters and formatting`() {
+        listOf("*b*", "1. b", "# b", "&amp;", "<i>").forEach { text ->
+            val state = RichTextState(
+                initialRichParagraphList = listOf("a", "", "", "", text).map { line ->
+                    RichParagraph().also { it.children.add(RichSpan(text = line, paragraph = it)) }
+                }
+            )
+            assertEquals(text, imported(state.toMarkdown()).annotatedString.text.trim().removePrefix("a").trim(), text)
+            assertEquals(state.toMarkdown(), imported(state.toMarkdown()).toMarkdown())
+        }
+
+        val bold = imported("a\n\n<br>\n**b** c")
+        assertEquals(FontWeight.Bold, bold.richParagraphList.last().children.first().spanStyle.fontWeight)
     }
 
     @Test

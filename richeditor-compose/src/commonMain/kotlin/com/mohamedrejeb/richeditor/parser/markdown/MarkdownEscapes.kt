@@ -41,6 +41,12 @@ private fun String.entityAt(start: Int): String? {
     if (end > last || this[end] != ';' || end < start + 3) return null
 
     val entity = substring(start, end + 1)
+    if (entity[1] == '#') {
+        val isHex = entity[2] == 'x' || entity[2] == 'X'
+        val code = entity.substring(if (isHex) 3 else 2, entity.length - 1).toIntOrNull(if (isHex) 16 else 10) ?: return null
+        // The decoder throws above the last character, and half of a pair is not a character.
+        if (code !in 1..0x10FFFF || code in 0xD800..0xDFFF) return null
+    }
     val decoded = KsoupEntities.decodeHtml(entity)
     // An unknown name can start with a known one: `&notit;` reads as `¬it;`.
     return entity.takeIf { decoded != entity && decoded.length <= 2 }
@@ -49,19 +55,30 @@ private fun String.entityAt(start: Int): String? {
 private fun Char.isAsciiLetterOrDigit(): Boolean =
     this in 'a'..'z' || this in 'A'..'Z' || this in '0'..'9'
 
-/** Escapes the backslashes and entities in a link destination. */
+/** Escapes what would end a link destination, or be read as something else in it. */
 internal fun escapeMarkdownDestination(url: String): String {
-    if ('\\' !in url && '&' !in url) return url
-
+    val escapeParentheses = !hasPairedParentheses(url)
     return buildString(url.length) {
         url.forEachIndexed { index, char ->
-            if (
-                (char == '\\' && url.getOrNull(index + 1)?.let { it in Punctuation } != false) ||
-                (char == '&' && url.entityAt(index) != null)
-            ) append('\\')
-            append(char)
+            when {
+                // The parser ends the address at `)` also with a backslash in front of it.
+                char <= ' ' || char == '<' || char == '>' || (escapeParentheses && (char == '(' || char == ')')) -> append("&#").append(char.code).append(';')
+                char == '\\' && url.getOrNull(index + 1)?.let { it in Punctuation } != false -> append("\\\\")
+                char == '&' && url.entityAt(index) != null -> append("\\&")
+                else -> append(char)
+            }
         }
     }
+}
+
+private fun hasPairedParentheses(text: String): Boolean {
+    var depth = 0
+    text.forEach { char ->
+        if (char == '(') depth++
+        if (char == ')') depth--
+        if (depth < 0) return false
+    }
+    return depth == 0
 }
 
 /**

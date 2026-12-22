@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
@@ -60,6 +61,9 @@ import kotlin.math.max
 import kotlin.reflect.KClass
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+/** In sp. */
+private const val MarkerWidthTolerance = 0.01f
 
 private val RichTextStateHistoryClockStart = kotlin.time.TimeSource.Monotonic.markNow()
 
@@ -3488,7 +3492,8 @@ public class RichTextState internal constructor(
      * call (nested mutation, should be attributed to the outer commit).
      */
     private fun beginHistoryRecord(): RichTextSnapshot? {
-        if (suppressHistoryRecording || historyRecordingDepth > 0) return null
+        // Without a history to add to, the copy of the document would be thrown away.
+        if (suppressHistoryRecording || historyRecordingDepth > 0 || history.limit == 0) return null
         historyRecordingDepth++
         return history.captureForCommit(timestampMs = currentMonotonicMs())
     }
@@ -3578,6 +3583,13 @@ public class RichTextState internal constructor(
         // are atomic units and can't host a nested active trigger.
         val spanAtCaret = getRichSpanByTextIndex(caret - 1)
         if (spanAtCaret?.richSpanStyle is RichSpanStyle.Token) {
+            _activeTriggerQuery = null
+            return
+        }
+
+        // `@Composable` in a code block is an annotation, not a mention.
+        val paragraphAtCaret = getRichSpanByTextIndex(caret - 1, ignoreCustomFiltering = true)?.paragraph
+        if (paragraphAtCaret?.type is CodeBlock) {
             _activeTriggerQuery = null
             return
         }
@@ -5606,19 +5618,96 @@ public class RichTextState internal constructor(
         }
     }
 
+    /** The composables that show this state, in the order they first laid it out. */
+    private val textLayoutSources = mutableListOf<TextLayoutSource>()
+
+    /** The one [textLayoutResult] comes from. */
+    private var textLayoutOwner: TextLayoutSource? = null
+
+    /**
+     * Takes the layout of a composable that shows this state. A [source] must be passed to
+     * [onTextLayoutSourceDisposed] when it leaves the composition.
+     */
     internal fun onTextLayout(
         textLayoutResult: TextLayoutResult,
         density: Density,
+        source: TextLayoutSource? = null,
     ) {
-        this.textLayoutResult = textLayoutResult
-        adjustRichParagraphLayout(
-            density = density,
-        )
-        // When the user adds characters, refreshActiveTriggerQuery runs against the
-        // OLD text layout (the new caret position is past the old layout's valid range),
-        // so caretRect ends up stale. Re-resolve it now that we have the fresh layout.
+        // Text fields call this while they measure, and lay out again when something read here
+        // changes. Every composable on this state writes its own layout to it, so observed reads
+        // would make them invalidate each other forever (#887).
+        Snapshot.withoutReadObservation {
+            if (source == null) {
+                this.textLayoutResult = textLayoutResult
+            } else {
+                source.layoutResult = textLayoutResult
+                if (source !in textLayoutSources) textLayoutSources += source
+                if (source.takesOverFrom(textLayoutOwner)) textLayoutOwner = source
+                if (source === textLayoutOwner) this.textLayoutResult = textLayoutResult
+            }
+            adjustRichParagraphLayout(
+                textLayoutResult = textLayoutResult,
+                density = density,
+                source = source,
+            )
+            // When the user adds characters, refreshActiveTriggerQuery runs against the
+            // OLD text layout (the new caret position is past the old layout's valid range),
+            // so caretRect ends up stale. Re-resolve it now that we have the fresh layout.
+            refreshActiveTriggerCaretRect()
+        }
+    }
+
+    /** The editor in use is [source] now: its layout is the one presses and popups refer to. */
+    internal fun onTextLayoutSourceFocusChanged(source: TextLayoutSource, focused: Boolean) {
+        source.isFocused = focused
+        if (focused && source in textLayoutSources) showLayoutOf(source)
+    }
+
+    /** Hands what [source] set over to the composables that stay. */
+    internal fun onTextLayoutSourceDisposed(source: TextLayoutSource) {
+        if (!textLayoutSources.remove(source)) return
+        if (textLayoutOwner === source) {
+            textLayoutOwner = null
+            (textLayoutSources.firstOrNull { it.isEditor } ?: textLayoutSources.firstOrNull())?.let(::showLayoutOf)
+        }
+        if (textLayoutSources.any { it.markerWidths.isNotEmpty() } && applySharedMarkerWidths())
+            invalidateStyles()
+    }
+
+    private fun showLayoutOf(source: TextLayoutSource) {
+        textLayoutOwner = source
+        textLayoutResult = source.layoutResult
         refreshActiveTriggerCaretRect()
     }
+
+    /**
+     * The width of a list marker is part of the shared text, so composables with different text
+     * sizes would keep correcting each other. Each marker takes the width of the first composable
+     * that measured it: the ones before it may cut the text off above the marker, or draw a code
+     * block in a way that leaves their layout unusable here.
+     */
+    private fun applySharedMarkerWidths(): Boolean {
+        var isParagraphUpdated = false
+        richParagraphList.fastForEach { paragraph ->
+            val type = paragraph.type
+            if (type !is ConfigurableStartTextWidth || type.startText.isEmpty()) return@fastForEach
+            val marker = markerOf(paragraph)
+            val width = textLayoutSources.firstNotNullOfOrNull { it.markerWidths[marker] } ?: return@fastForEach
+            startTextWidthCache[type.startText] = width
+            if (type.startTextWidth != width) {
+                type.startTextWidth = width
+                isParagraphUpdated = true
+            }
+        }
+        return isParagraphUpdated
+    }
+
+    private fun markerOf(paragraph: RichParagraph): Pair<String, SpanStyle> =
+        paragraph.type.startText to paragraph.getListMarkerSpanStyle(
+            config.listMarkerStyleBehavior,
+            config.listMarkerStyle,
+            config.headingSpanStyleFor(paragraph.headingStyle),
+        )
 
     /**
      * Update the active query's [TriggerQuery.caretRect] using the current [textLayoutResult].
@@ -5635,72 +5724,92 @@ public class RichTextState internal constructor(
     }
 
     private fun adjustRichParagraphLayout(
+        textLayoutResult: TextLayoutResult,
         density: Density,
+        source: TextLayoutSource? = null,
     ) {
         var isParagraphUpdated = false
+        // Alone, a composable settles each marker by itself and needs no record of the widths.
+        val sharingSource = source?.takeIf { textLayoutSources.size > 1 }
 
-        textLayoutResult?.let { textLayoutResult ->
-            val layoutTextLength = annotatedString.text.length
+        val layoutTextLength = annotatedString.text.length
 
-            // Skip if the layout result is stale (text changed since layout was computed)
-            if (!textLayoutResult.isForModelText(layoutTextLength)) return
+        // Skip if the layout result is stale (text changed since layout was computed)
+        if (!textLayoutResult.isForModelText(layoutTextLength)) return
 
-            val multiParagraph = textLayoutResult.multiParagraph
-            val offsetLimit =
-                if (
-                    multiParagraph.didExceedMaxLines &&
-                    multiParagraph.maxLines > 0 &&
-                    multiParagraph.maxLines != Int.MAX_VALUE &&
-                    multiParagraph.lineCount > 0
+        val multiParagraph = textLayoutResult.multiParagraph
+        val offsetLimit =
+            if (
+                multiParagraph.didExceedMaxLines &&
+                multiParagraph.maxLines > 0 &&
+                multiParagraph.maxLines != Int.MAX_VALUE &&
+                multiParagraph.lineCount > 0
+            )
+                textLayoutResult.getLineEnd(
+                    minOf(multiParagraph.maxLines, multiParagraph.lineCount) - 1
                 )
-                    textLayoutResult.getLineEnd(
-                        minOf(multiParagraph.maxLines, multiParagraph.lineCount) - 1
+            else
+                layoutTextLength
+
+        if (sharingSource != null) {
+            val measuredFor = textLayoutResult.layoutInput.style to density
+            if (sharingSource.measuredFor != measuredFor) sharingSource.markerWidths.clear()
+            sharingSource.measuredFor = measuredFor
+        }
+
+        // Snapshot the list to avoid ConcurrentModificationException on SnapshotStateList
+        val paragraphs = richParagraphList.toList()
+
+        paragraphs.forEachIndexed { index, richParagraph ->
+            val paragraphType = richParagraph.type
+
+            if (
+                paragraphType is ConfigurableStartTextWidth &&
+                paragraphType.startText.isNotEmpty() &&
+                paragraphType.startRichSpan.textRange.min >= 0 &&
+                paragraphType.startRichSpan.textRange.max <= offsetLimit &&
+                // A prefix whose end wrapped to the next line has no width to read here,
+                // and feeding the bogus distance back into the indent never settles.
+                textLayoutResult.getLineForOffset(paragraphType.startRichSpan.textRange.min) ==
+                textLayoutResult.getLineForOffset(paragraphType.startRichSpan.textRange.max)
+            ) {
+                val start =
+                    textLayoutResult.getHorizontalPosition(
+                        offset = paragraphType.startRichSpan.textRange.min,
+                        usePrimaryDirection = true
                     )
-                else
-                    layoutTextLength
-
-            // Snapshot the list to avoid ConcurrentModificationException on SnapshotStateList
-            val paragraphs = richParagraphList.toList()
-
-            paragraphs.forEachIndexed { index, richParagraph ->
-                val paragraphType = richParagraph.type
-
-                if (
-                    paragraphType is ConfigurableStartTextWidth &&
-                    paragraphType.startText.isNotEmpty() &&
-                    paragraphType.startRichSpan.textRange.min >= 0 &&
-                    paragraphType.startRichSpan.textRange.max <= offsetLimit &&
-                    // A prefix whose end wrapped to the next line has no width to read here,
-                    // and feeding the bogus distance back into the indent never settles.
-                    textLayoutResult.getLineForOffset(paragraphType.startRichSpan.textRange.min) ==
-                    textLayoutResult.getLineForOffset(paragraphType.startRichSpan.textRange.max)
-                ) {
-                    val start =
-                        textLayoutResult.getHorizontalPosition(
-                            offset = paragraphType.startRichSpan.textRange.min,
-                            usePrimaryDirection = true
-                        )
-                    val end =
-                        textLayoutResult.getHorizontalPosition(
-                            offset = paragraphType.startRichSpan.textRange.max,
-                            usePrimaryDirection = true
-                        )
-                    val distanceSp =
-                        with(density) {
-                            (end - start).absoluteValue.toSp()
-                        }
-
-                    if (paragraphType.startTextWidth != distanceSp) {
-                        paragraphType.startTextWidth = distanceSp
-                        isParagraphUpdated = true
+                val end =
+                    textLayoutResult.getHorizontalPosition(
+                        offset = paragraphType.startRichSpan.textRange.max,
+                        usePrimaryDirection = true
+                    )
+                val distanceSp =
+                    with(density) {
+                        (end - start).absoluteValue.toSp()
                     }
-                    // Remember the measured width for this prefix string so future
-                    // paragraphs with the same prefix can render correctly on the first
-                    // frame instead of relying on this self-correction pass.
-                    startTextWidthCache[paragraphType.startText] = distanceSp
+
+                if (sharingSource != null) {
+                    val marker = markerOf(richParagraph)
+                    val known = sharingSource.markerWidths[marker]
+                    // Equal markers can measure a rounding error apart, which must not
+                    // pass for a new width on every layout.
+                    if (known == null || (known.value - distanceSp.value).absoluteValue > MarkerWidthTolerance)
+                        sharingSource.markerWidths[marker] = distanceSp
+                    return@forEachIndexed
                 }
+
+                if (paragraphType.startTextWidth != distanceSp) {
+                    paragraphType.startTextWidth = distanceSp
+                    isParagraphUpdated = true
+                }
+                // Remember the measured width for this prefix string so future
+                // paragraphs with the same prefix can render correctly on the first
+                // frame instead of relying on this self-correction pass.
+                startTextWidthCache[paragraphType.startText] = distanceSp
             }
         }
+
+        if (sharingSource != null) isParagraphUpdated = applySharedMarkerWidths()
 
         if (isParagraphUpdated)
             updateTextFieldValue(textFieldValue)
@@ -5778,15 +5887,15 @@ public class RichTextState internal constructor(
         startTextWidthCache[startText] = width
     }
 
-    internal fun getLinkByOffset(offset: Offset): String? {
-        val richSpan = getRichSpanByOffset(offset)
+    internal fun getLinkByOffset(offset: Offset, layout: TextLayoutResult?): String? {
+        val richSpan = getRichSpanByOffset(offset, layout)
         val linkRichSpan = getLinkRichSpan(richSpan)
 
         return (linkRichSpan?.richSpanStyle as? RichSpanStyle.Link)?.url
     }
 
-    internal fun isLink(offset: Offset): Boolean {
-        val richSpan = getRichSpanByOffset(offset)
+    internal fun isLink(offset: Offset, layout: TextLayoutResult?): Boolean {
+        val richSpan = getRichSpanByOffset(offset, layout)
         val linkRichSpan = getLinkRichSpan(richSpan)
 
         return linkRichSpan != null
@@ -5802,13 +5911,13 @@ public class RichTextState internal constructor(
         return richSpan
     }
 
-    internal fun getTokenByOffset(offset: Offset): RichSpanStyle.Token? {
-        val richSpan = getRichSpanByOffset(offset)
+    internal fun getTokenByOffset(offset: Offset, layout: TextLayoutResult?): RichSpanStyle.Token? {
+        val richSpan = getRichSpanByOffset(offset, layout)
         return getTokenRichSpan(richSpan)?.richSpanStyle as? RichSpanStyle.Token
     }
 
-    internal fun isToken(offset: Offset): Boolean {
-        val richSpan = getRichSpanByOffset(offset)
+    internal fun isToken(offset: Offset, layout: TextLayoutResult?): Boolean {
+        val richSpan = getRichSpanByOffset(offset, layout)
         return getTokenRichSpan(richSpan) != null
     }
 
@@ -5826,13 +5935,11 @@ public class RichTextState internal constructor(
         return richSpan
     }
 
-    private fun getRichSpanByOffset(offset: Offset): RichSpan? {
-        this.textLayoutResult?.let { textLayoutResult ->
-            val position = textLayoutResult.getOffsetForPosition(offset)
-                .coerceAtMost(textFieldState.text.length)
-            return getRichSpanByTextIndex(position, true)
-        }
-        return null
+    private fun getRichSpanByOffset(offset: Offset, layout: TextLayoutResult?): RichSpan? {
+        if (layout == null) return null
+        val position = layout.getOffsetForPosition(offset)
+            .coerceAtMost(textFieldState.text.length)
+        return getRichSpanByTextIndex(position, true)
     }
 
     private fun isSelectionGestureLive(): Boolean =
@@ -6240,18 +6347,23 @@ public class RichTextState internal constructor(
     /**
      * Inserts the given [html] content after selection in the [RichTextState].
      *
+     * The insertion is one undo step.
+     *
      * @param html The html content to insert.
      */
     public fun insertHtmlAfterSelection(html: String) {
         val newParagraphs = admit(RichTextStateHtmlParser.encode(html, spanStyleRegistry).richParagraphList)
-        val position = selection.max
 
-        selection = TextRange(selection.max)
+        recordInsert(newParagraphs, position = selection.max) {
+            val position = selection.max
 
-        insertParagraphs(
-            newParagraphs = newParagraphs,
-            position = position,
-        )
+            selection = TextRange(selection.max)
+
+            insertParagraphs(
+                newParagraphs = newParagraphs,
+                position = position,
+            )
+        }
     }
 
     /**
@@ -6271,16 +6383,20 @@ public class RichTextState internal constructor(
      * - If position equals text length, the content is appended at the end
      * - If the HTML is empty, no changes are made
      *
+     * The insertion is one undo step.
+     *
      * @param html The html content to insert.
      * @param position The position at which to insert the html content.
      */
     public fun insertHtml(html: String, position: Int) {
         val newParagraphs = admit(RichTextStateHtmlParser.encode(html, spanStyleRegistry).richParagraphList)
 
-        insertParagraphs(
-            newParagraphs = newParagraphs,
-            position = position,
-        )
+        recordInsert(newParagraphs, position) {
+            insertParagraphs(
+                newParagraphs = newParagraphs,
+                position = position,
+            )
+        }
     }
 
     /**
@@ -6298,18 +6414,23 @@ public class RichTextState internal constructor(
     /**
      * Inserts the given [markdown] content after selection in the [RichTextState].
      *
+     * The insertion is one undo step.
+     *
      * @param markdown The markdown content to insert.
      */
     public fun insertMarkdownAfterSelection(markdown: String) {
         val newParagraphs = admit(RichTextStateMarkdownParser.encode(markdown, spanStyleRegistry).richParagraphList)
-        val position = selection.max
 
-        selection = TextRange(selection.max)
+        recordInsert(newParagraphs, position = selection.max) {
+            val position = selection.max
 
-        insertParagraphs(
-            newParagraphs = newParagraphs,
-            position = position,
-        )
+            selection = TextRange(selection.max)
+
+            insertParagraphs(
+                newParagraphs = newParagraphs,
+                position = position,
+            )
+        }
     }
 
     /**
@@ -6329,16 +6450,35 @@ public class RichTextState internal constructor(
      * - If position equals text length, the content is appended at the end
      * - If the Markdown is empty, no changes are made
      *
+     * The insertion is one undo step.
+     *
      * @param markdown The markdown content to insert.
      * @param position The position at which to insert the markdown content.
      */
     public fun insertMarkdown(markdown: String, position: Int) {
         val newParagraphs = admit(RichTextStateMarkdownParser.encode(markdown, spanStyleRegistry).richParagraphList)
 
-        insertParagraphs(
-            newParagraphs = newParagraphs,
-            position = position,
-        )
+        recordInsert(newParagraphs, position) {
+            insertParagraphs(
+                newParagraphs = newParagraphs,
+                position = position,
+            )
+        }
+    }
+
+    /** Records [insert] at [position] as one undo step, unless [newParagraphs] add nothing there. */
+    private inline fun recordInsert(newParagraphs: List<RichParagraph>, position: Int, insert: () -> Unit) {
+        val addsContent = newParagraphs.size > 1 || newParagraphs.any { it.isNotEmpty() } ||
+            newParagraphs.any { it.type is CodeBlock } && isEmptyTextAt(position)
+        recordHistory(CommitTrigger.Structural, enabled = addsContent, block = insert)
+    }
+
+    /** Where an empty code block is content: it turns the empty paragraph it lands in into code. */
+    private fun isEmptyTextAt(position: Int): Boolean {
+        val textIndex = position.coerceIn(0, annotatedString.text.length) - 1
+        val paragraph = getRichSpanByTextIndex(textIndex, ignoreCustomFiltering = true)?.paragraph
+            ?: richParagraphList.firstOrNull()
+        return paragraph == null || (paragraph.isEmpty() && paragraph.type !is CodeBlock)
     }
 
     /**
@@ -6981,6 +7121,7 @@ public class RichTextState internal constructor(
                     it.toHtml(),
                     it.selection.start.toString(),
                     it.selection.end.toString(),
+                    it.history.limit.toString(),
                 )
             },
             restore = {
@@ -6989,6 +7130,8 @@ public class RichTextState internal constructor(
                 val selectionEnd = it[2].toInt()
                 val selection = TextRange(selectionStart, selectionEnd)
                 val richTextState = RichTextState()
+                // Missing in what an older version of the library saved.
+                it.getOrNull(3)?.let { limit -> richTextState.history.limit = limit.toInt() }
                 richTextState.setHtml(html)
                 richTextState.updateTextFieldValue(
                     richTextState.textFieldValue.copy(

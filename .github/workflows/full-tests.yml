@@ -50,8 +50,11 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6.5.0
 
+      # Two browser test programs are compiled at the same time, after everything else in the
+      # same Kotlin daemon. The 4 GB from gradle.properties was not enough for that. The limit is
+      # raised here only, because this runner has 16 GB and the macOS one has 7.
       - name: Run tests
-        run: ./gradlew allTests --continue
+        run: ./gradlew allTests --continue -Pkotlin.daemon.jvmargs=-Xmx6g
 
   # iOS, and the desktop tests again because keyboard shortcuts and fonts differ on macOS.
   ios-and-macos:

@@ -16,7 +16,7 @@ You keep the document in a `RichTextState` and show it in an editor or a read-on
 
 - **One state, any editor**: edit with `RichTextEditor`, `OutlinedRichTextEditor` or the undecorated `BasicRichTextEditor`, all built on the state-based `BasicTextField`, and show the result read-only with `RichText`. See [RichTextState](rich_text_state.md).
 - **Text and paragraphs**: bold, italic, underline, strikethrough, colours, alignment, [headings](headings.md) H1 to H6, and [numbered and bulleted lists](ordered_unordered_lists.md) with your own markers and indents.
-- **[Code blocks](code_blocks.md)**: syntax highlighting for 16 languages, a copy button, long lines that scroll sideways, and colours, shapes and tokenizers you can replace.
+- **[Code blocks](code_blocks.md)**: syntax highlighting for 16 languages, with colours, shapes and tokenizers you can replace. The read-only `RichText` can also show a copy button and scroll long lines sideways.
 - **[Links](links.md)**: add, edit and remove links. A URL you type or paste becomes a link on its own.
 - **Markdown shortcuts**: `- ` and `1. ` start a list as you type, and you can turn on `# ` for headings and `**bold**` style marks. See [Editor features](features.md).
 - **[Mentions and triggers](mentions_and_triggers.md)**: `@` mentions, `#` tags and `/` commands that become single tokens.
@@ -82,9 +82,9 @@ val markdown = state.toMarkdown()
 
 ## Next steps
 
-- [Getting started](getting_started.md) walks through styling text, paragraphs, links and lists.
+- [Getting started](getting_started.md) walks through styling text and paragraphs. [Links](links.md) and [lists](ordered_unordered_lists.md) have their own pages.
 - [Upgrading to 1.3](upgrading_1_3.md) lists what changed since 1.2.
-- [The sample code](https://github.com/MohamedRejeb/compose-rich-editor/tree/main/sample/common/src/commonMain/kotlin/com/mohamedrejeb/richeditor/sample/common) has one focused demo per feature.
+- [The sample code](https://github.com/MohamedRejeb/compose-rich-editor/tree/main/sample/common/src/commonMain/kotlin/com/mohamedrejeb/richeditor/sample/common) has focused demos of most features.
 
 ## License
 

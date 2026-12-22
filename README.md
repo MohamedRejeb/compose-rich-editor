@@ -18,7 +18,7 @@ A rich text editor for Jetpack Compose and Compose Multiplatform, on Android, iO
 
 - **One state, any editor**: `RichTextState` holds the document. Edit it with `RichTextEditor`, `OutlinedRichTextEditor` or the undecorated `BasicRichTextEditor`, all built on the state-based `BasicTextField`, and show it read-only with `RichText`.
 - **Text and paragraphs**: bold, italic, underline, strikethrough, colours, alignment, headings H1 to H6, and numbered and bulleted lists with your own markers and indents.
-- **Code blocks**: syntax highlighting for 16 languages, a copy button, long lines that scroll sideways, and colours, shapes and tokenizers you can replace.
+- **Code blocks**: syntax highlighting for 16 languages, with colours, shapes and tokenizers you can replace. The read-only `RichText` can also show a copy button and scroll long lines sideways.
 - **Links**: add, edit and remove links. A URL you type or paste becomes a link on its own.
 - **Markdown shortcuts**: `- ` and `1. ` start a list as you type, and you can turn on `# ` for headings and `**bold**` style marks.
 - **Mentions and triggers**: `@` mentions, `#` tags and `/` commands that become single tokens.

@@ -449,6 +449,23 @@ class MarkdownEscapesTest {
     }
 
     @Test
+    fun `an address with a user name or of a file is kept`() {
+        listOf("file://server/a/_tmp_/x", "https://user@host/_x_/y", "ftp://user:p*w@host/a*b*", "https://x.y/a[*b*]", "https://x.y/a] \\_b_", "https://x.y/?a[*]=1&b[*]=2").forEach {
+            assertEquals(it, textOf(exported(it)), exported(it))
+        }
+        assertEquals("https://user@host/a", exported("https://user@host/a"))
+        val label = RichTextState().apply { addLink("https://x.y/a[b", "u") }.toMarkdown()
+        assertEquals("https://x.y/a[b", textOf(label), label)
+    }
+
+    @Test
+    fun `a link definition over two lines stays text`() {
+        val back = imported(stateOf(listOf("[a"), listOf("b]: c")).toMarkdown())
+
+        assertEquals("[a b]: c", back.annotatedString.text)
+    }
+
+    @Test
     fun `two prices are no formula`() {
         listOf("\\$5 and **\$6**", "**\\$5** and *\$6*").forEach { markdown ->
             val state = imported(markdown)
@@ -480,6 +497,7 @@ class MarkdownEscapesTest {
         val state = imported("<br>\nIntro<ul><li>a</li></ul>")
 
         assertTrue(state.richParagraphList.last().type is UnorderedList)
+        assertEquals("x", imported("<br>\nIntro<blockquote>x</blockquote>").richParagraphList.last().plainText())
     }
 
     @Test
@@ -506,7 +524,7 @@ class MarkdownEscapesTest {
     fun `any formatted text survives export and import`() {
         val parts = listOf(
             "$$", "$", "*", "**", "_", "~", "~~", "`", "\\", "\\_", "&amp;", "[", "](u)", "<b>", "<", ">", "a", "b", " ", " ",
-            "https://x.y/a_b", "www.a", ":", "!", "#", "1.", "-",
+            "https://x.y/a_b", "www.a", "file://a/", "@", ":", "!", "#", "1.", "-",
         )
         val styles = listOf(
             SpanStyle(), SpanStyle(fontWeight = FontWeight.Bold), SpanStyle(fontStyle = FontStyle.Italic),
@@ -535,7 +553,7 @@ class MarkdownEscapesTest {
     fun `any text survives export and import`() {
         val parts = listOf(
             "*", "**", "_", "__", "~", "~~", "`", "\\", "&", "&amp;", "&#42;", ";", "[", "]", "(", ")", "<", ">", "<b>",
-            "</b>", "#", "-", "+", "=", "1.", "2)", "!", ":", "|", " ", " ", " ", "a", "b2", "É", " https://x.y/a_b ", "$", "$$", "https://x.y", "www.x.y", "/", "?", ".", "\"",
+            "</b>", "#", "-", "+", "=", "1.", "2)", "!", ":", "|", " ", " ", " ", "a", "b2", "É", " https://x.y/a_b ", "$", "$$", "https://x.y", "www.x.y", "file://x/", "@", "/", "?", ".", "\"",
         )
         val random = Random(1)
         repeat(3_000) {
@@ -549,7 +567,7 @@ class MarkdownEscapesTest {
                 state.annotatedString.text.replace(Regex(" +"), " "),
                 "exported as $markdown",
             )
-            assertTrue(state.annotatedString.spanStyles.all { it.item == SpanStyle() || "http" in text || "www" in text }, "styled: $markdown")
+            assertTrue(state.annotatedString.spanStyles.all { it.item == SpanStyle() || listOf("http", "www", "file:").any { start -> start in text } }, "styled: $markdown")
         }
     }
 }

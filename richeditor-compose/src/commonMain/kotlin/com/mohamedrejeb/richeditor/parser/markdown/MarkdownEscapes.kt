@@ -131,12 +131,17 @@ internal class MarkdownTextEscaper(
     private var wordEnd = 0
     private var lastUnsafe = -1
 
+    // The last `@`, bracket and character that could need an escape in the word.
+    private var lastAt = -1
+    private var lastBracket = -1
+    private var lastSpecial = -1
+
     // Where the host of the address read last ends, without and with its port. Also only searched once.
     private var hostEnd = 0
     private var portEnd = 0
 
     // What is known of the word that goes on behind a link, whose label is read by itself.
-    private var wordBeforeLink = Triple(0, -1, 0 to 0)
+    private var wordBeforeLink = emptyList<Int>()
 
     // Where the link label ends that is read, or the paragraph.
     private var partEnd = text.length
@@ -196,7 +201,7 @@ internal class MarkdownTextEscaper(
                     continue
                 }
 
-                val address = addressAt(index, start)
+                val address = addressAt(index, start, escapeBrackets)
                 if (address != null && address.isBrokenUp) {
                     // `https\://` and `www\.` start no address, so that the escapes in it are read.
                     val markEnd = text.indexOfAny(charArrayOf(':', '.'), index)
@@ -275,11 +280,13 @@ internal class MarkdownTextEscaper(
     private class Address(val end: Int, val isBrokenUp: Boolean)
 
     /** The web address the parser finds at [index], or null. It only finds one in lowercase. */
-    private fun addressAt(index: Int, start: Int): Address? {
+    private fun addressAt(index: Int, start: Int, escapeBrackets: Boolean): Address? {
         if (text[index] !in "hfw") return null
         if (index > start && text[index - 1].isLetterOrDigit()) return null
         val urlStart = UrlStarts.firstOrNull { text.startsWith(it, index) } ?: return null
         readWord(index)
+        // What stands in front of an `@` can be a user name with any of these characters.
+        if (lastAt > index) return Address(wordEnd, isBrokenUp = lastSpecial > index || text.getOrNull(wordEnd) == '<')
 
         // `https://x.y*a*`: only an address with a path goes on to the end of the word.
         val hostStart = index + urlStart.length
@@ -290,13 +297,14 @@ internal class MarkdownTextEscaper(
         if (end >= wordEnd || text[end] != '/' || text[end - 1] == '_') return Address(end, isBrokenUp = text[end - 1] == '_')
 
         // Behind a `_` the parser finds an address only sometimes.
-        val isBrokenUp = lastUnsafe > index || text.getOrNull(index - 1) == '_' || text.getOrNull(wordEnd) == '<'
+        val isBrokenUp = lastUnsafe > index || (escapeBrackets && lastBracket > index) || text.getOrNull(index - 1) == '_' ||
+            text.getOrNull(wordEnd) == '<'
         return Address(wordEnd, isBrokenUp)
     }
 
     /** The next [length] characters are the label of a link, where an address ends. */
     fun startLink(length: Int) {
-        wordBeforeLink = Triple(wordEnd, lastUnsafe, hostEnd to portEnd)
+        wordBeforeLink = listOf(wordEnd, lastUnsafe, hostEnd, portEnd, lastAt, lastBracket, lastSpecial)
         startPart(end = position + length)
         isInLink = true
     }
@@ -304,11 +312,14 @@ internal class MarkdownTextEscaper(
     fun endLink() {
         startPart(end = text.length)
         isInLink = false
-        if (wordBeforeLink.first <= position) return
-        wordEnd = wordBeforeLink.first
-        lastUnsafe = wordBeforeLink.second
-        hostEnd = wordBeforeLink.third.first
-        portEnd = wordBeforeLink.third.second
+        if (wordBeforeLink[0] <= position) return
+        wordEnd = wordBeforeLink[0]
+        lastUnsafe = wordBeforeLink[1]
+        hostEnd = wordBeforeLink[2]
+        portEnd = wordBeforeLink[3]
+        lastAt = wordBeforeLink[4]
+        lastBracket = wordBeforeLink[5]
+        lastSpecial = wordBeforeLink[6]
     }
 
     private fun startPart(end: Int) {
@@ -334,18 +345,26 @@ internal class MarkdownTextEscaper(
         if (index < wordEnd) return
         wordEnd = index
         lastUnsafe = -1
-        var lastParenthesis = -1
+        lastAt = -1
+        lastBracket = -1
+        lastSpecial = -1
+        var lastAddressEnd = -1
         while (wordEnd < partEnd && !text[wordEnd].isWhitespace() && text[wordEnd] != '<') {
+            if (text[wordEnd] == '@') lastAt = wordEnd
+            if (text[wordEnd] in "[]") lastBracket = wordEnd
+            if (text[wordEnd] in "*_~`$[]\\&!") lastSpecial = wordEnd
             when (text[wordEnd]) {
                 '`', '\\' -> lastUnsafe = wordEnd
                 ']' -> if (text.getOrNull(wordEnd + 1) == '(') lastUnsafe = wordEnd
                 '&' -> if (text.entityAt(wordEnd) != null) lastUnsafe = wordEnd
-                // An address ends at a parenthesis that it does not open.
-                ')' -> lastParenthesis = wordEnd
-                '*', '_', '~', '$' -> if (lastParenthesis >= 0) lastUnsafe = wordEnd
+                // An address ends at a parenthesis that it does not open, and at a bracket.
+                ')', '[' -> lastAddressEnd = wordEnd
+                '*', '_', '~', '$' -> if (lastAddressEnd >= 0) lastUnsafe = wordEnd
             }
             wordEnd++
         }
+        // Behind a `]` the parser takes a space into the address, and the next word with it.
+        if (wordEnd > index && text[wordEnd - 1] == ']') lastUnsafe = wordEnd - 1
         // The parser leaves these characters at the end of a word out of the address.
         var last = wordEnd - 1
         while (last > index && text[last] in "*_~!?.,:") {
@@ -411,7 +430,8 @@ internal class MarkdownTextEscaper(
             '~' -> runEnd { it == '~' } - start >= 3
             '[' -> {
                 val close = text.indexOf(']', start)
-                close > 0 && (
+                // Without its end, the label of a link definition can go on in the line below.
+                close < 0 || (
                     text.getOrNull(close + 1) == ':' ||
                         (isListItem && close == start + 2 && text[start + 1] in " xX")
                     )
@@ -441,7 +461,7 @@ internal class MarkdownTextEscaper(
     }
 
     private companion object {
-        val UrlStarts = listOf("http://", "https://", "ftp://", "www.")
+        val UrlStarts = listOf("http://", "https://", "ftp://", "file://", "www.")
     }
 }
 

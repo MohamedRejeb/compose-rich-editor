@@ -23,6 +23,8 @@ import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
 import com.mohamedrejeb.richeditor.paragraph.type.ParagraphType
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedList
 import com.mohamedrejeb.richeditor.parser.RichTextStateParser
+import com.mohamedrejeb.richeditor.parser.html.htmlBlockElements
+import com.mohamedrejeb.richeditor.parser.html.skippedHtmlElements
 import com.mohamedrejeb.richeditor.parser.html.BrElement
 import com.mohamedrejeb.richeditor.parser.html.CustomSpanAttrsAttr
 import com.mohamedrejeb.richeditor.parser.html.CustomSpanKindAttr
@@ -720,7 +722,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
     private val HtmlOnlyTag = Regex("^<(a|img)\\s|^<code|\\s(style|data-trigger)=", RegexOption.IGNORE_CASE)
 
     // At the start of a line the Markdown parser hands it over itself.
-    private val HtmlBlockTag = Regex("<(p|div|ul|ol|li|pre|h[1-6])[\\s/>]", RegexOption.IGNORE_CASE)
+    private val HtmlBlockTag = Regex("<(${(htmlBlockElements + skippedHtmlElements).joinToString("|")})[\\s/>]", RegexOption.IGNORE_CASE)
 
     /** For each paragraph, whether a `>` follows in the lines below it that belong to the same Markdown paragraph. */
     private fun tagEndsBelow(paragraphs: List<RichParagraph>): List<Boolean> {

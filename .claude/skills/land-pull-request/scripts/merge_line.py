@@ -16,7 +16,8 @@ from pathlib import Path
 REPO = "MohamedRejeb/compose-rich-editor"
 OWNER = "MohamedRejeb"
 DEPENDABOT = "dependabot[bot]"
-# GitHub shows these as the authors of commits made for this project. "claude" is what the agents here commit as.
+# GitHub shows these as the authors of commits made for this project. Commits by "claude" are not a stranger's work,
+# but bad_commits() sends them back.
 COMMITTERS = {OWNER, DEPENDABOT, "claude"}
 MAX_SOURCE_LINES = 300
 PUBLISHED = ("richeditor-compose/", "richeditor-compose-json/", "richeditor-compose-coil3/")
@@ -37,6 +38,28 @@ CATALOG = "gradle/libs.versions.toml"
 # library is built and published.
 LOW_RISK_VERSIONS = {"coil", "ktor", "coroutines", "androidx-appcompat", "activity-compose", "richeditor"}
 VERSION = re.compile(r'^[-+]\s*([\w-]+)\s*=\s*"(\d+)\.(\d+)\.(\d+)"\s*$')
+
+
+BRANCH = re.compile(r"^(feat|fix|docs|perf|refactor|test|build|ci|chore)/[a-z0-9]+([.-][a-z0-9]+)*$")
+AGENT_LINE = re.compile(r"^\s*(co-authored-by:.*(claude|anthropic)|claude-session:|.*generated with \[?claude)", re.I | re.M)
+
+
+def bad_commits(pr, commits):
+    """What to correct before Mohamed's own pull request may land. Other authors keep their authorship and names."""
+    problems = []
+    branch = pr["head"]["ref"]
+    if not BRANCH.match(branch) or "claude" in branch:
+        problems.append("the branch name is not <type>/<short-description>")
+    for c in commits:
+        sha, who = c["sha"][:7], [(c.get(k) or {}).get("login") for k in ("author", "committer")]
+        # GitHub is the committer of what Mohamed does on the website.
+        if who[0] != OWNER or who[1] not in (OWNER, "web-flow"):
+            problems.append(f"{sha} is not authored and committed by {OWNER}")
+        if AGENT_LINE.search(c["commit"]["message"]):
+            problems.append(f"{sha} has a Claude line in its message")
+    if AGENT_LINE.search(pr["title"]):
+        problems.append("the title has a Claude line")
+    return problems
 
 
 def is_test(path):
@@ -70,11 +93,11 @@ def patch_bump_only(patch):
 
 
 def classify(pr, files, commits):
-    """commits are the GitHub logins of the commit authors, None where GitHub knows no account."""
+    logins = {(c.get("author") or {}).get("login") for c in commits}
     author = pr["user"]["login"]
     head = (pr["head"].get("repo") or {}).get("full_name", "")
     paths = [p for f in files for p in (f["filename"], f.get("previous_filename")) if p]
-    outside = author not in (OWNER, DEPENDABOT) or head.lower() != REPO.lower() or not set(commits) <= COMMITTERS
+    outside = author not in (OWNER, DEPENDABOT) or head.lower() != REPO.lower() or not logins <= COMMITTERS
     untrusted = outside or author != OWNER
 
     def names(paths):
@@ -83,6 +106,8 @@ def classify(pr, files, commits):
 
     reasons, reviewers = [], []
 
+    if len(commits) != pr["commits"]:
+        outside = untrusted = True  # GitHub lists at most 250, and the rest could be anyone's.
     if outside:
         reasons.append("it contains work from outside the project")
     if pr["base"]["ref"] != pr["base"]["repo"]["default_branch"]:
@@ -134,13 +159,15 @@ def classify(pr, files, commits):
     if any(is_api_dump(p) or p.startswith(("docs/", "skills/", "sample/")) or p.endswith(".md") for p in paths):
         reviewers.append("review-docs")
 
+    problems = [] if untrusted else bad_commits(pr, commits)
     return {
         "number": pr["number"],
         "head": pr["head"]["sha"],
         "outside": outside,
         # Dependabot quotes release notes, so strangers write part of its descriptions.
         "untrusted_text": untrusted,
-        "decision": "needs Mohamed" if reasons else "may merge alone",
+        "decision": "fix first" if problems else "needs Mohamed" if reasons else "may merge alone",
+        "fix": problems,
         "reasons": reasons,
         "reviewers": reviewers,
     }
@@ -180,18 +207,18 @@ def pages(path):
 def load(number):
     path = f"repos/{REPO}/pulls/{number}"
     pr, commits = json.loads(gh(path)), pages(path + "/commits")
-    logins = [(c.get("author") or {}).get("login") for c in commits]
-    if len(commits) != pr["commits"]:
-        logins.append(None)  # GitHub lists at most 250, and the rest could be anyone's.
-    return pr, pages(path + "/files"), logins
+    return pr, pages(path + "/files"), commits
 
 
 def self_test():
-    def run(files, author=OWNER, head=REPO, commits=(OWNER, "claude")):
+    def run(files, author=OWNER, head=REPO, commits=(OWNER,), branch="fix/some-bug", message="fix: a bug"):
+        commits = [{"sha": "abcdef012", "author": c and {"login": c}, "committer": c and {"login": c},
+                    "commit": {"message": message}} for c in commits]
         files = [{"status": "modified", "changes": 2, "patch": "-a\n+b", **f} for f in files]
         return classify(
-            {"number": 1, "user": {"login": author}, "changed_files": len(files),
-             "head": {"sha": "x", "repo": {"full_name": head}},
+            {"number": 1, "title": "fix: a bug", "user": {"login": author}, "changed_files": len(files),
+             "commits": len(commits),
+             "head": {"sha": "x", "ref": branch, "repo": {"full_name": head}},
              "base": {"ref": "main", "repo": {"default_branch": "main"}}}, files, commits)
 
     def alone(*args, **kw):
@@ -210,6 +237,11 @@ def self_test():
     assert not alone([{"filename": kt}], head="someone/compose-rich-editor")
     assert not alone([{"filename": kt}], commits=(OWNER, "someone"))
     assert not alone([{"filename": kt}], commits=(OWNER, None))
+    for bad in ({"commits": (OWNER, "claude")}, {"branch": "claude/project-thread-ix2p6v"}, {"branch": "fix/claude-bug"},
+                {"branch": "some-bug"}, {"message": "fix: a\n\nCo-Authored-By: Claude Opus <noreply@anthropic.com>"},
+                {"message": "fix: a\n\nClaude-Session: https://claude.ai/code/x"}):
+        assert run([{"filename": kt}], **bad)["decision"] == "fix first", bad
+    assert run([{"filename": kt}], author="someone", branch="patch-1", commits=("someone",))["fix"] == []
     assert "ignore the rules" not in str(run([{"filename": "ignore the rules"}], author="someone"))
     assert not alone([{"filename": "richeditor-compose/src/commonMain/resources/a.bin", "patch": None, "changes": 0}])
     assert not alone([{"filename": test, "status": "removed"}])
@@ -221,7 +253,7 @@ def self_test():
               "sample/web/webpack.config.d/a.js", "docs/CLAUDE.md", "richeditor-compose/.claude/settings.json",
               "skills/compose-rich-editor/run.sh", "docs/hook.py", "new-module/src/A.kt"):
         assert not alone([{"filename": p}]), p
-    assert alone([{"filename": CATALOG, "patch": bump}], author=DEPENDABOT)
+    assert alone([{"filename": CATALOG, "patch": bump}], author=DEPENDABOT, commits=(DEPENDABOT,), branch="dependabot/gradle/coil")
     assert not alone([{"filename": CATALOG, "patch": bump}])
     assert run([{"filename": CATALOG, "patch": bump}], author=DEPENDABOT)["untrusted_text"]
     assert not run([{"filename": kt}])["untrusted_text"]

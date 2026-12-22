@@ -18,8 +18,13 @@ git fetch origin main && git worktree add --detach /tmp/base origin/main
 python3 /tmp/base/.claude/skills/land-pull-request/scripts/merge_line.py NUMBER --out /tmp/pr-NUMBER
 ```
 
-It prints `decision`, `reasons`, `reviewers`, `outside`, `untrusted_text` and the `head` commit. `decision` is a floor. You or
+It prints `decision`, `fix`, `reasons`, `reviewers`, `outside`, `untrusted_text` and the `head` commit. `decision` is a floor. You or
 a reviewer can move a pull request to Mohamed, but nothing moves one the other way.
+
+`fix first` means that the commits or the branch name break the project rules, and `fix` says how. Correct your own
+pull request before you review it: rewrite its commits with the right author and message, and force-push with
+`--force-with-lease`. A wrong branch name needs a new branch and a new pull request, and then you close the old one.
+This check does not apply to Dependabot or to outside contributors, who keep their own authorship.
 
 ## 2. Review
 
@@ -84,6 +89,10 @@ reviewed commit. Do the same when GitHub refuses auto-merge because the checks a
 ```bash
 gh api -X PUT repos/MohamedRejeb/compose-rich-editor/pulls/NUMBER/merge -f merge_method=merge -f sha=COMMIT
 ```
+
+Use `merge_method=merge`, which keeps the reviewed commits as they are. If Mohamed asks for a squash, GitHub writes one
+commit with the pull request's author and title and no message. It adds a co-author line for every other commit
+author, so keep those lines for outside contributors and check that there is none for Claude.
 
 Never merge with a check that is red, missing or still running, never use admin rights to get past one, and never
 change a check, a test or these rules to make something pass.

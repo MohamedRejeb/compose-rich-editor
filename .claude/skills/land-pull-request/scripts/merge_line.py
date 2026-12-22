@@ -2,7 +2,10 @@
 """Says whether a pull request may merge without Mohamed, and which reviewers it needs.
 
     merge_line.py NUMBER [--out DIR]     reads the pull request with `gh api`
+    merge_line.py --same-change REVIEWED HEAD
     merge_line.py --self-test
+
+--same-change says whether HEAD is the REVIEWED commit plus nothing but clean merges of origin/main.
 
 It only reads. With --out it also writes diff.patch, pr.md and usages.txt there for the reviewers.
 The result is a floor: a reviewer can still send the pull request to Mohamed, never the reverse.
@@ -11,6 +14,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 REPO = "MohamedRejeb/compose-rich-editor"
@@ -129,9 +133,6 @@ def classify(pr, files, commits):
         reasons.append("public API lines were removed or changed")
     if any(is_api_dump(p) for f in files if f["status"] in ("removed", "renamed") for p in [f["filename"]]):
         reasons.append("an .api file was removed or renamed")
-    # apiCheck does not cover Android yet, so nothing would show a break there.
-    if any("/src/androidMain/" in f["filename"] and "public " in (f.get("patch") or "") for f in files):
-        reasons.append("public Android code changed, which apiCheck does not cover")
 
     size = sum(f["changes"] for f in files if is_source(f["filename"]))
     if size > MAX_SOURCE_LINES:
@@ -194,6 +195,26 @@ def usages(diff):
     return "\n".join(out) + "\n"
 
 
+def same_change(reviewed, head, cwd=None, main="origin/main"):
+    """Whether everything after `reviewed` is a merge of main that git makes by itself, so the reviews still count."""
+    def git(*args):
+        done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+        return done.stdout.strip() if done.returncode == 0 else None
+
+    reviewed, commit = (git("rev-parse", "--verify", "--end-of-options", c + "^{commit}") for c in (reviewed, head))
+    if not reviewed:
+        return False
+    while commit and commit != reviewed:
+        parents = (git("rev-list", "--parents", "-n1", commit) or "").split()[1:]
+        if len(parents) != 2 or git("merge-base", "--is-ancestor", parents[1], main) is None:
+            return False
+        # A conflict makes merge-tree fail. A tree that differs means someone edited the merge.
+        if git("merge-tree", "--write-tree", *parents) != git("rev-parse", commit + "^{tree}"):
+            return False
+        commit = parents[0]
+    return commit == reviewed
+
+
 def pages(path):
     items, page = [], 1
     while True:
@@ -210,7 +231,57 @@ def load(number):
     return pr, pages(path + "/files"), commits
 
 
+def same_change_test():
+    with tempfile.TemporaryDirectory() as repo:
+        def git(*args):
+            return subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@b.c", "-c", "commit.gpgsign=false", *args],
+                                  cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+
+        def commit(name, text):
+            Path(repo, name).write_text(text)
+            git("add", ".")
+            git("commit", "-qm", name)
+            return git("rev-parse", "HEAD")
+
+        def same(head="HEAD"):
+            return same_change(reviewed, head, repo, "main")
+
+        git("init", "-qb", "main")
+        commit("a", "1")
+        git("checkout", "-qb", "work")
+        reviewed = commit("b", "1")
+        assert same()
+        git("checkout", "-q", "main")
+        commit("c", "1")
+        git("checkout", "-q", "work")
+        git("merge", "-q", "--no-edit", "main")
+        clean = git("rev-parse", "HEAD")
+        assert same()
+        assert not same("no-such-commit")
+        commit("b", "2")
+        assert not same()
+        git("reset", "-q", "--hard", clean)
+        Path(repo, "b").write_text("edited inside the merge")
+        git("add", ".")
+        git("commit", "-q", "--amend", "--no-edit")
+        assert not same()
+        git("reset", "-q", "--hard", clean)
+        git("checkout", "-qb", "other", "main")
+        commit("d", "1")
+        git("checkout", "-q", "work")
+        git("merge", "-q", "--no-edit", "other")
+        assert not same()
+        git("reset", "-q", "--hard", clean)
+        git("checkout", "-q", "main")
+        commit("b", "from main")
+        git("checkout", "-q", "work")
+        git("merge", "-q", "--no-edit", "-X", "ours", "main")
+        assert not same()
+
+
 def self_test():
+    same_change_test()
+
     def run(files, author=OWNER, head=REPO, commits=(OWNER,), branch="fix/some-bug", message="fix: a bug"):
         commits = [{"sha": "abcdef012", "author": c and {"login": c}, "committer": c and {"login": c},
                     "commit": {"message": message}} for c in commits]
@@ -247,7 +318,8 @@ def self_test():
     assert not alone([{"filename": test, "status": "removed"}])
     assert not alone([{"filename": test, "patch": "+    @Ignore"}])
     assert not alone([{"filename": "docs/a.yml", "previous_filename": ".github/workflows/gradle.yml", "status": "renamed"}])
-    assert not alone([{"filename": "richeditor-compose/src/androidMain/kotlin/A.kt", "patch": "+public fun a() {}"}])
+    assert alone([{"filename": "richeditor-compose/src/androidMain/kotlin/A.kt", "patch": "+public fun a() {}"}])
+    assert not alone([{"filename": "richeditor-compose/api/android/richeditor-compose.api", "patch": "-old\n+new"}])
     for p in (".github/dependabot.yml", ".claude/agents/a.md", "gradlew", "richeditor-compose/build.gradle.kts",
               "richeditor-compose/karma.config.d/a.js", "gradle/wrapper/gradle-wrapper.jar", ".mcp.json", "AGENTS.md",
               "sample/web/webpack.config.d/a.js", "docs/CLAUDE.md", "richeditor-compose/.claude/settings.json",
@@ -269,6 +341,9 @@ def self_test():
 if __name__ == "__main__":
     if sys.argv[1:] == ["--self-test"]:
         self_test()
+        sys.exit()
+    if sys.argv[1:2] == ["--same-change"]:
+        print("same change" if same_change(*sys.argv[2:4]) else "review again")
         sys.exit()
     number = int(sys.argv[1])
     pr, files, commits = load(number)

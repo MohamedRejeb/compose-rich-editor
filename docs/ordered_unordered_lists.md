@@ -85,7 +85,7 @@ You can customize the style of unordered lists using different bullet types:
 // Set unordered list style type
 richTextState.config.unorderedListStyleType = UnorderedListStyleType.Disc    // •
 richTextState.config.unorderedListStyleType = UnorderedListStyleType.Circle  // ◦
-richTextState.config.unorderedListStyleType = UnorderedListStyleType.Square  // ▪
+richTextState.config.unorderedListStyleType = UnorderedListStyleType.Square  // ▪ (⬝ on iOS and macOS)
 
 // Use custom markers for different nesting levels
 richTextState.config.unorderedListStyleType = UnorderedListStyleType.from(
@@ -94,6 +94,8 @@ richTextState.config.unorderedListStyleType = UnorderedListStyleType.from(
     "▪"   // Third level
 )
 ```
+
+On iOS and macOS `▪` is drawn as an emoji that ignores the text color. Use `⬝` there for a square, or keep the default markers, which already do.
 
 ### Per-List Style Types
 
@@ -213,9 +215,6 @@ With `InheritFromText` (the default), markers match the paragraph's typography s
 
 Use `AlwaysDefault` when you want bullets that look identical no matter how the line is formatted (for example, editors that style markers entirely through a separate theme).
 
-## Common Operations
-
-
 ### Styling the markers directly
 
 To style the bullets and numbers on their own, set `listMarkerStyle`. It is applied on top of the marker style behavior above, so anything it leaves unset still follows that behavior:
@@ -230,6 +229,8 @@ richTextState.config.listMarkerStyle = SpanStyle(color = Color.Gray, fontWeight 
 
 It is an appearance setting of the editor, like the link and code span colors: it applies to every list in the editor and is not saved in the document, so `toHtml()` and `toMarkdown()` do not include it. Reset it with `SpanStyle()`.
 
+## Common Operations
+
 ### Default Values
 By default, the Rich Text Editor uses these configurations:
 - Ordered List Style: `OrderedListStyleType.Multiple` with:
@@ -239,7 +240,7 @@ By default, the Rich Text Editor uses these configurations:
 - Unordered List Style: `UnorderedListStyleType.from` with:
   - First level: `•` (bullet)
   - Second level: `◦` (circle)
-  - Third level: `▪` (square)
+  - Third level: `▪` (square). On iOS and macOS it is `⬝`, because `▪` is drawn there as an emoji that ignores the text color
 - List Indentation: 38
 - List Prefix Alignment: `ListPrefixAlignment.End` (HTML-style, dots aligned)
 - List Marker Style: `ListMarkerStyleBehavior.InheritFromText`
@@ -291,9 +292,9 @@ When working with lists:
 #### Ordered List Example
 ```
 1. First level item
-   a. Second level item
-      i. Third level item
-   b. Another second level
+   i. Second level item
+      a. Third level item
+   ii. Another second level
 2. Back to first level
 ```
 

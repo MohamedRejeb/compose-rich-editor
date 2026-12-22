@@ -52,8 +52,11 @@ The following HTML tags are supported:
 ### Text Formatting
 - `<b>`, `<strong>` - Bold text
 - `<i>`, `<em>` - Italic text
-- `<u>` - Underlined text
-- `<s>`, `<del>` - Strikethrough text
+- `<u>`, `<ins>` - Underlined text
+- `<s>`, `<strike>`, `<del>` - Strikethrough text
+- `<sub>`, `<sup>` - Subscript and superscript
+- `<mark>` - Highlighted text
+- `<small>` - Smaller text
 - `<code>` - Code spans
 
 ### Structure
@@ -95,4 +98,4 @@ HTML saved by earlier versions of the library, which wrote empty paragraphs as b
 - Inline tags can be nested 100 deep. Past that, the text and images are kept, and further formatting, links, mentions and custom spans are dropped, so content from other people cannot overflow the stack
 - Inline `style` attributes are read for these properties: `color`, `background` / `background-color`, `font-size`, `font-weight`, `font-style`, `letter-spacing`, `text-decoration`, `text-shadow`, `baseline-shift`, `text-align`, `direction`, `line-height`, `text-indent` and, on lists, `list-style-type`. `<style>` blocks and class selectors are not supported
 - The HTML output is clean and properly formatted
-- Register triggers **before** calling `setHtml` with content that contains tokens, otherwise tokens fall back to plain text
+- Register triggers **before** calling `setHtml` with content that contains tokens, otherwise the tokens are drawn in `config.linkColor` instead of their trigger's style

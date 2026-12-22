@@ -563,6 +563,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
     private fun decodeRichSpanToMarkdown(
         richSpan: RichSpan,
         isHeading: Boolean = false,
+        isParentUnderlined: Boolean = false,
     ): String {
         val stringBuilder = StringBuilder()
 
@@ -594,11 +595,13 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             markdownClose += "~~"
         }
 
-        val isUnderlined = richSpan.spanStyle.textDecoration?.contains(TextDecoration.Underline) == true
+        // The tags of a parent already underline its children.
+        val isUnderlined = !isParentUnderlined &&
+            richSpan.spanStyle.textDecoration?.contains(TextDecoration.Underline) == true
 
         val childrenMarkdown = buildString {
             richSpan.children.fastForEach { child ->
-                append(decodeRichSpanToMarkdown(child, isHeading = isHeading))
+                append(decodeRichSpanToMarkdown(child, isHeading, isParentUnderlined || isUnderlined))
             }
         }
 
@@ -613,9 +616,11 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         }
 
         val content = stringBuilder.toString()
+        // An image without an address has no Markdown.
+        if (content.isEmpty()) return ""
         if (isBlank) {
             // A line that only holds underlined spaces is written as an empty line.
-            val isVisible = isUnderlined && content.isNotEmpty() && !richSpan.paragraph.isBlank()
+            val isVisible = isUnderlined && !richSpan.paragraph.isBlank()
             return if (isVisible) "<u>$content</u>" else content
         }
 
@@ -644,18 +649,20 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
         if (inner.startsWith("<u>")) {
             val text = inner.removePrefix("<u>")
-            val spaces = text.takeWhile { it == ' ' }
+            val spaces = text.takeWhile { it.isWhitespace() }
             if (spaces.isNotEmpty()) {
                 before += "<u>$spaces</u>"
-                inner = "<u>" + text.substring(spaces.length)
+                val rest = text.substring(spaces.length)
+                inner = if (rest.startsWith("</u>")) rest.removePrefix("</u>") else "<u>$rest"
             }
         }
         if (inner.endsWith("</u>")) {
             val text = inner.removeSuffix("</u>")
-            val spaces = text.takeLastWhile { it == ' ' }
+            val spaces = text.takeLastWhile { it.isWhitespace() }
             if (spaces.isNotEmpty()) {
                 after = "<u>$spaces</u>$after"
-                inner = text.substring(0, text.length - spaces.length) + "</u>"
+                val rest = text.substring(0, text.length - spaces.length)
+                inner = if (rest.endsWith("<u>")) rest.removeSuffix("<u>") else "$rest</u>"
             }
         }
         return before + open + inner + close + after

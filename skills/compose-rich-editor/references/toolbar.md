@@ -60,7 +60,7 @@ private fun ToolbarButton(
 }
 ```
 
-A heading is bold by its level, so `currentSpanStyle.fontWeight` is `Bold` inside one. Expect the bold button to look active in a heading. In 1.3.0, turn the button off there (`enabled = state.currentHeadingStyle == HeadingStyle.Normal`): toggling bold in a heading that also has a link or inline code moves its text and links around.
+A heading is bold by its level, so `currentSpanStyle.fontWeight` is `Bold` inside one. Expect the bold button to look active in a heading. Before 1.4, turn the button off there (`enabled = state.currentHeadingStyle == HeadingStyle.Normal`): toggling bold in a heading that also has a link or inline code moves its text and links around.
 
 The editor has shortcuts for undo and redo, and Tab and Shift+Tab change the level of a list item. It has none for formatting. For Ctrl+B and others, add `Modifier.onPreviewKeyEvent` to the editor and call the same functions as the buttons.
 
@@ -127,13 +127,13 @@ fun LinkDialog(state: RichTextState, onDismiss: () -> Unit) {
     )
 }
 
-/** In 1.3.0, updateLink and removeLink do nothing when exactly the whole link is selected. */
+/** Needed before 1.4, where updateLink and removeLink do nothing when exactly the whole link is selected. */
 private fun RichTextState.moveCaretIntoLink() {
     if (selection.length > 1) selection = TextRange(selection.min + 1)
 }
 ```
 
-`addLinkToSelection` does nothing when the selection is empty. A link of one character that is selected still cannot be changed in 1.3.0.
+`addLinkToSelection` does nothing when the selection is empty. Before 1.4, a selected link of one character still cannot be changed.
 
 A typed or pasted URL that starts with `http://`, `https://` or `www.` becomes a link on its own. Turn that off with `state.config.autoLinkEnabled = false` (experimental).
 

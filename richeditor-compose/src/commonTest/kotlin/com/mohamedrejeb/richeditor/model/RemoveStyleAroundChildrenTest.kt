@@ -152,6 +152,36 @@ class RemoveStyleAroundChildrenTest {
     }
 
     @Test
+    fun `a blank line loses the style that is removed from the lines around it`() {
+        val italic = SpanStyle(fontStyle = FontStyle.Italic)
+        for (html in listOf("<p>a</p><p></p><p>b</p>", "<ul><li>a</li><li></li><li>b</li></ul>")) {
+            val state = RichTextState().setHtml(html)
+            val text = state.annotatedString.text
+            state.selection = TextRange(0, text.length)
+            state.toggleSpanStyle(bold)
+            state.toggleSpanStyle(italic)
+            state.toggleSpanStyle(bold)
+            assertEquals(text, state.annotatedString.text)
+
+            state.selection = TextRange(state.richParagraphList[1].getFirstNonEmptyChild()?.textRange?.min ?: 2)
+            state.addTextAfterSelection("X")
+            val typed = state.characters().single { it.startsWith("X") }
+            assertEquals("X [] [italic]", typed, html)
+        }
+    }
+
+    @Test
+    fun `a blank line loses the code that is removed from the lines around it`() {
+        val state = RichTextState().setHtml("<p>a</p><p></p><p>b</p>")
+        state.selection = TextRange(0, state.annotatedString.text.length)
+        state.toggleCodeSpan()
+        state.toggleCodeSpan()
+        state.selection = TextRange(2)
+        state.addTextAfterSelection("X")
+        assertEquals("X [] []", state.characters().single { it.startsWith("X") })
+    }
+
+    @Test
     fun `typing without bold in a heading keeps the text in order`() {
         for (caret in 0..6) {
             val state = RichTextState().setHtml(heading)

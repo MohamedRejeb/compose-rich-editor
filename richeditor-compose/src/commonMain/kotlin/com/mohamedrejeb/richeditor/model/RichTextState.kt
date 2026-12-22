@@ -4355,8 +4355,9 @@ public class RichTextState internal constructor(
             // If there are no more paragraphs, break
             if (index < 0) break
 
-            // Get the rich span style at the index to split it between two paragraphs
-            var richSpan = getRichSpanByTextIndex(index)
+            // Get the rich span that holds the newline, to split it between two paragraphs. It counts
+            // also as the last character of a part of a link, which takes no text typed at its edge.
+            var richSpan = getRichSpanByTextIndex(index, ignoreCustomFiltering = true)
 
             // If the newline is at the end of the text (past all spans) during an IME revert
             // rebuild, use the last span of the last paragraph. See #640.
@@ -4819,8 +4820,9 @@ public class RichTextState internal constructor(
         newRichSpanStyle: RichSpanStyle,
     ) {
         // A span that only holds others has no text to change. They are handled on their own, and
-        // it may already have left the tree with them.
-        if (middleText.isEmpty()) return
+        // it may already have left the tree with them. The span of a blank line has the style for
+        // what is typed there, so it is changed.
+        if (middleText.isEmpty() && richSpan.paragraph.isNotEmpty()) return
 
         // A list marker is in the selection too, but it is not one of the paragraph's spans.
         if (richSpan === richSpan.paragraph.type.startRichSpan) return
@@ -5123,12 +5125,13 @@ public class RichTextState internal constructor(
             richSpan.textRange.min + beforeText.length
         )
 
-        // A mid-span split keeps the rich span style on both halves. Empty tails start
+        // A mid-span split keeps the rich span style on both halves, also when only styled
+        // parts inside the span follow. Empty tails start
         // clean (the empty-paragraph case is styled by preserveStyleOnEmptyLine), and an
         // atomic span's style is only carried along when the whole span moves.
         val richSpanFullStyle = richSpan.fullStyle
         val newRichSpanStyle =
-            if (afterText.isEmpty() || (richSpanFullStyle.isAtomic && beforeText.isNotEmpty()))
+            if ((afterText.isEmpty() && richSpan.children.all { it.isEmpty() }) || (richSpanFullStyle.isAtomic && beforeText.isNotEmpty()))
                 RichSpanStyle.Default
             else
                 richSpanFullStyle
@@ -5167,6 +5170,9 @@ public class RichTextState internal constructor(
                 ((index + 1)..currentRichSpan.children.lastIndex).forEach {
                     val childRichSpan = currentRichSpan.children[it]
                     childRichSpan.spanStyle = childRichSpan.fullSpanStyle
+                    // An image or token around it stays behind.
+                    val childFullStyle = childRichSpan.fullStyle
+                    if (!childFullStyle.isAtomic) childRichSpan.richSpanStyle = childFullStyle
                     childRichSpan.parent = null
                     childRichSpan.paragraph = newRichParagraph
                     childRichSpan.updateChildrenParagraph(newRichParagraph)

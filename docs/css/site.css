@@ -1,0 +1,5 @@
+/* The cover and screenshots on the overview page */
+.md-content img[src*="cover"],
+.md-content img[src*="screenshots"] {
+  border-radius: 16px;
+}

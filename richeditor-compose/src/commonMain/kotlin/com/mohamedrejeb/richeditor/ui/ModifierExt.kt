@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
+import com.mohamedrejeb.richeditor.model.TextLayoutSource
 import com.mohamedrejeb.richeditor.model.isForModelText
 import com.mohamedrejeb.richeditor.model.verticalBoundsOf
 import androidx.compose.ui.util.fastForEach
@@ -19,6 +20,7 @@ import androidx.compose.ui.util.fastForEach
 @OptIn(ExperimentalRichTextApi::class)
 internal fun Modifier.drawRichSpanStyle(
     richTextState: RichTextState,
+    source: TextLayoutSource,
     topPadding: Float = 0f,
     startPadding: Float = 0f,
     endPadding: Float = 0f,
@@ -26,6 +28,8 @@ internal fun Modifier.drawRichSpanStyle(
 ): Modifier {
     return this
         .drawBehind {
+            // Only editors scroll by the state.
+            val scrolledBy = if (source.isEditor) richTextState.scrollState.value.toFloat() else 0f
             val styledRichSpanList = mutableListOf<Pair<RichSpanStyle, TextRange>>()
 
             richTextState.styledRichSpanList.fastForEach { richSpan ->
@@ -55,8 +59,8 @@ internal fun Modifier.drawRichSpanStyle(
                 right = size.width - rightPadding,
                 bottom = size.height - bottomPadding,
             ) {
-                translate(top = -richTextState.scrollState.value.toFloat()) {
-                    richTextState.textLayoutResult?.let { textLayoutResult ->
+                translate(top = -scrolledBy) {
+                    source.layoutResult?.let { textLayoutResult ->
                         if (textLayoutResult.isForModelText(richTextState.annotatedString.length)) {
                             richTextState.renderedCodeBlocks.fastForEach { block ->
                                 val bounds = textLayoutResult.verticalBoundsOf(block) ?: return@fastForEach
@@ -82,9 +86,9 @@ internal fun Modifier.drawRichSpanStyle(
                 }
             }
 
-            translate(top = -richTextState.scrollState.value.toFloat()) {
+            translate(top = -scrolledBy) {
                 styledRichSpanList.fastForEach { (style, textRange) ->
-                    richTextState.textLayoutResult?.let { textLayoutResult ->
+                    source.layoutResult?.let { textLayoutResult ->
                         with(style) {
                             if (textLayoutResult.isForModelText(richTextState.annotatedString.length)) {
                                 drawCustomStyle(

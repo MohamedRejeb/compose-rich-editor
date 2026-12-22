@@ -48,10 +48,13 @@ jobs:
           distribution: 'temurin'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6.4.1
+        uses: gradle/actions/setup-gradle@v6.5.0
 
+      # Two browser test programs are compiled at the same time, after everything else in the
+      # same Kotlin daemon. The 4 GB from gradle.properties was not enough for that. The limit is
+      # raised here only, because this runner has 16 GB and the macOS one has 7.
       - name: Run tests
-        run: ./gradlew allTests --continue
+        run: ./gradlew allTests --continue -Pkotlin.daemon.jvmargs=-Xmx6g
 
   # iOS, and the desktop tests again because keyboard shortcuts and fonts differ on macOS.
   ios-and-macos:
@@ -71,7 +74,7 @@ jobs:
           distribution: 'temurin'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6.4.1
+        uses: gradle/actions/setup-gradle@v6.5.0
 
       - name: Run tests
         run: ./gradlew iosSimulatorArm64Test desktopTest --continue
@@ -95,7 +98,7 @@ jobs:
           distribution: 'temurin'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6.4.1
+        uses: gradle/actions/setup-gradle@v6.5.0
 
       - name: Deploy snapshot
         env:
@@ -126,17 +129,18 @@ jobs:
     steps:
       - name: Open, update or close the issue
         run: |
-          issue=$(gh issue list --state open --author 'app/github-actions' --limit 100 --json number,title \
-            --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')
+          issues=$(gh api "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
+            --jq '.[] | select(.title == env.TITLE) | .number')
           if [ "$PASSED" = true ]; then
-            if [ -n "$issue" ]; then
+            for issue in $issues; do
               gh issue close "$issue" --comment "Passing again at $GITHUB_SHA: $RUN_URL"
-            fi
+            done
             exit 0
           fi
           body="$GITHUB_SHA failed ($RESULTS): $RUN_URL
 
           Pull requests do not run these platforms, so the cause is a merge since the last run that passed. Fix or revert it before merging anything else."
+          issue=$(head -n 1 <<< "$issues")
           if [ -n "$issue" ]; then
             gh issue comment "$issue" --body "$body"
           else

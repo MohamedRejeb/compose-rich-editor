@@ -10,6 +10,9 @@ typed range is replaced with an atomic **token** span that behaves as a single
 unit for editing (backspace deletes the whole token, selections snap to its edges,
 typing adjacent to it creates a sibling span).
 
+A trigger does not open inside a [code block](code_blocks.md), so `@Composable` stays code. `activeTriggerQuery`
+is null there, so check it before you call `insertToken` yourself.
+
 > **Note:** The trigger APIs are marked `@ExperimentalRichTextApi` and may change
 > in a future release.
 
@@ -163,8 +166,24 @@ fun <T> TriggerSuggestions(
 )
 ```
 
-`suggestions` is called once per query. When results load asynchronously, wrap
-the call in `key(results) { ... }`, so that results arriving later are shown.
+`suggestions` can read snapshot state. Results that load asynchronously show as soon as the state
+that holds them changes. It can run several times for one query, so start the loading outside it:
+
+```kotlin
+var users by remember { mutableStateOf(emptyList<User>()) }
+val query = state.activeTriggerQuery?.takeIf { it.triggerId == "mention" }?.query
+LaunchedEffect(query) { users = if (query == null) emptyList() else api.searchUsers(query) }
+
+TriggerSuggestions(
+    state = state,
+    triggerId = "mention",
+    suggestions = { users },
+    // ...
+)
+```
+
+Before 1.4 the popup calls `suggestions` once per query. There, wrap the call in `key(users) { ... }`, so that
+results arriving later are shown.
 
 Place `TriggerSuggestions` inside a `Box` alongside the editor so its popup is
 parented to the same layout. Render one `TriggerSuggestions` per registered

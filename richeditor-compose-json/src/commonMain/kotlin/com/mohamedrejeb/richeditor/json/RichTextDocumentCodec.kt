@@ -6,6 +6,7 @@ import com.mohamedrejeb.richeditor.document.RichTextBlockType
 import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.json.internal.decodeBlock
 import com.mohamedrejeb.richeditor.json.internal.encodeBlock
+import com.mohamedrejeb.richeditor.json.internal.requiredVersion
 import com.mohamedrejeb.richeditor.model.RichSpanStyleRegistry
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -23,7 +24,8 @@ import kotlinx.serialization.json.put
  *
  * The output is canonical: the same document always produces the same string, so it is
  * safe to compare, cache, and store. Unknown mark kinds decode to
- * [com.mohamedrejeb.richeditor.document.RichTextSpanMark.Unknown]; Custom marks encode
+ * [com.mohamedrejeb.richeditor.document.RichTextSpanMark.Unknown], and unknown block types to
+ * [RichTextBlockType.Unknown] from version 3 on; Custom marks encode
  * only when the registry has a matching descriptor opted into the JSON format.
  */
 internal object RichTextDocumentCodec {
@@ -34,7 +36,7 @@ internal object RichTextDocumentCodec {
         document: RichTextDocument,
         registry: RichSpanStyleRegistry,
     ): JsonObject = buildJsonObject {
-        put("v", if (document.blocks.any { it.type is RichTextBlockType.CodeBlock }) 2 else 1)
+        put("v", document.blocks.maxOf { it.requiredVersion() })
         put(
             "blocks",
             buildJsonArray {
@@ -86,7 +88,7 @@ internal object RichTextDocumentCodec {
         val decoded = blocks.map { blockElement ->
             val blockObject = blockElement as? JsonObject
                 ?: throw MalformedRichTextJsonException("Block must be an object")
-            decodeBlock(blockObject, registry)
+            decodeBlock(blockObject, version, registry)
         }
         return try {
             RichTextDocument(blocks = decoded.ifEmpty { RichTextDocument.empty().blocks })

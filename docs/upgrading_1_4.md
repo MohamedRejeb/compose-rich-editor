@@ -32,6 +32,15 @@ when (val type = block.type) {
 }
 ```
 
+## Markdown
+
+`setMarkdown` and the `insertMarkdown` functions read at most 100 levels of nested quotes, list items, formatting and
+tags, as HTML import does. Deeper text, images and code are kept, without the formatting, links and list levels past the limit.
+Content that nests thousands of levels crashed before.
+
+Formatting with an `<img>`, `<hr>`, `<wbr>` or `<input>` in it now ends at its closing marker. In
+`<u>a <img src="b.png"> c</u> d`, `d` was underlined too. `<br/>` in a line now breaks it, like `<br>`.
+
 ## JSON
 
 `CURRENT_JSON_SCHEMA_VERSION` is 3. A document that uses the new content is written as version 3,
@@ -52,6 +61,26 @@ and `data-richeditor-kind="math"` in HTML.
 `toHtml` writes the size of a heading inside a list item as an inline style and its weight as `<b>`,
 so it still looks like a heading when the HTML is loaded. In 1.3 it came back as plain text. The level itself is
 still not in the HTML. See [Headings](headings.md#html).
+
+## Sizes that cannot be drawn
+
+A negative line height or a huge font size in a document could crash the app, while loading or later in
+layout. `setHtml`, `setMarkdown`, `setJson`, `setRichTextDocument` and the functions that insert HTML or
+Markdown now ignore such a value:
+
+| Value | Ignored |
+| --- | --- |
+| Font size | below 0, or over 1000 sp, also when nested relative sizes multiply to it |
+| Line height | below 0, over 10 when relative (`em`, or without a unit), or over 1000 sp |
+| Letter spacing, text indent, shadow | over 1000 sp |
+| Baseline shift | over 10 times the font size |
+
+An ignored value is gone from the next `toHtml` or `toJson`, also when 1.3 could draw it, such as
+`line-height:16` where `16px` was meant. `rememberRichTextState` saves the content as HTML, so a size over a
+limit that your app sets itself is gone after a restore. Keep the original document if such a value
+matters to you.
+
+A very large image is [drawn smaller](images.md#very-large-images). Its size in the document does not change.
 
 ## Undo
 

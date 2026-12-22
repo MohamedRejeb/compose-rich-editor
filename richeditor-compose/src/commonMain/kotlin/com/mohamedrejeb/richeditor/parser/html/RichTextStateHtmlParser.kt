@@ -4,7 +4,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
-import com.mohamedrejeb.ksoup.entities.KsoupEntities
 import com.mohamedrejeb.ksoup.html.parser.KsoupHtmlHandler
 import com.mohamedrejeb.ksoup.html.parser.KsoupHtmlParser
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
@@ -76,7 +75,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             .Builder()
             .onText {
                 preText?.let { buffer ->
-                    buffer.append(KsoupEntities.decodeHtml(it))
+                    buffer.append(decodeHtmlEntities(it))
                     return@onText
                 }
 
@@ -86,7 +85,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
                 if (lastOpenedTag in skippedHtmlElements) return@onText
 
-                val addedText = KsoupEntities.decodeHtml(
+                val addedText = decodeHtmlEntities(
                     removeHtmlTextExtraSpaces(
                         input = it,
                         // Only trim leading ASCII whitespace if the buffer already ends in a
@@ -279,7 +278,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                     }
 
                     val newRichSpan = RichSpan(paragraph = newRichParagraph)
-                    newRichSpan.spanStyle = cssSpanStyle.customMerge(tagSpanStyle)
+                    newRichSpan.spanStyle = cssSpanStyle.customMerge(tagSpanStyle).withUsableValues()
 
                     if (newRichSpan.spanStyle != SpanStyle()) {
                         currentRichSpan = newRichSpan
@@ -299,7 +298,8 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
                     val currentRichParagraph = richParagraphList.last()
                     val newRichSpan = RichSpan(paragraph = currentRichParagraph)
-                    newRichSpan.spanStyle = cssSpanStyle.customMerge(tagSpanStyle)
+                    newRichSpan.spanStyle =
+                        cssSpanStyle.customMerge(tagSpanStyle).withUsableValues(parent = currentRichSpan)
                     newRichSpan.richSpanStyle = richSpanStyle
 
                     // Image spans own a single inline-content placeholder char in the
@@ -351,7 +351,8 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                             val cssStyleMap = attributes["style"]?.let { CssEncoder.parseCssStyle(it) } ?: emptyMap()
                             val cssSpanStyle = CssEncoder.parseCssStyleMapToSpanStyle(cssStyleMap)
                             val tagSpanStyle = htmlElementsSpanStyleEncodeMap[name]
-                            val tagWithCssSpanStyle = cssSpanStyle.customMerge(tagSpanStyle)
+                            val tagWithCssSpanStyle =
+                                cssSpanStyle.customMerge(tagSpanStyle).withUsableValues(parent = currentRichSpan)
                             val richSpanStyle = encodeHtmlElementToRichSpanStyle(name, attributes, registry)
 
                             val hasNoFormatting =

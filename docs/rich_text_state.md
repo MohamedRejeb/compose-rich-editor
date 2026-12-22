@@ -291,6 +291,8 @@ LaunchedEffect(state) {
 }
 ```
 
+A size over the [limits of the HTML import](html_import_export.md#notes) is lost as well.
+
 Registering a trigger does not redraw tokens that are already in the content. If a trigger has its own `style`, call `state.invalidateStyles()` after `registerTrigger` in that effect. Until then the tokens are drawn in `config.linkColor`.
 
 [Custom span styles](custom_span_styles.md) are lost in that restore, because the HTML is read before a descriptor can be registered. If your content uses them, hold the `RichTextState` somewhere that outlives the configuration change, such as a `ViewModel`.

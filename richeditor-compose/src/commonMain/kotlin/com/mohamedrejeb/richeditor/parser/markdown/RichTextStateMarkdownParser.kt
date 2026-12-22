@@ -23,11 +23,11 @@ import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
 import com.mohamedrejeb.richeditor.paragraph.type.ParagraphType
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedList
 import com.mohamedrejeb.richeditor.parser.RichTextStateParser
-import com.mohamedrejeb.ksoup.entities.KsoupEntities
 import com.mohamedrejeb.richeditor.parser.html.BrElement
 import com.mohamedrejeb.richeditor.parser.html.CustomSpanAttrsAttr
 import com.mohamedrejeb.richeditor.parser.html.CustomSpanKindAttr
 import com.mohamedrejeb.richeditor.parser.html.RichTextStateHtmlParser
+import com.mohamedrejeb.richeditor.parser.html.decodeHtmlEntities
 import com.mohamedrejeb.richeditor.parser.html.htmlElementsSpanStyleEncodeMap
 import com.mohamedrejeb.richeditor.parser.utils.*
 import com.mohamedrejeb.richeditor.utils.InlineContentPlaceholder
@@ -52,7 +52,8 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
     @OptIn(ExperimentalRichTextApi::class)
     fun encode(input: String, registry: RichSpanStyleRegistry): RichTextState {
         val openedNodes = mutableListOf<ASTNode>()
-        val openedHtmlTags = mutableListOf<String>()
+        // Whether each open tag has a span: those past MaxSpanDepth have none.
+        val openedHtmlTags = mutableListOf<Boolean>()
         val richParagraphList = mutableListOf(RichParagraph())
         val paragraphsAfterCodeBlocks = mutableListOf<RichParagraph>()
         var brParagraphIndices = mutableListOf<Int>()
@@ -225,7 +226,8 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                     }
 
                     val newRichSpan = RichSpan(paragraph = currentRichParagraph)
-                    newRichSpan.spanStyle = tagSpanStyle ?: SpanStyle()
+                    newRichSpan.spanStyle =
+                        (tagSpanStyle ?: SpanStyle()).withUsableValues(parent = currentRichSpan)
 
                     if (newRichSpan.spanStyle != SpanStyle()) {
                         currentRichSpan = newRichSpan
@@ -241,7 +243,8 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
                     val currentRichParagraph = richParagraphList.last()
                     val newRichSpan = RichSpan(paragraph = currentRichParagraph)
-                    newRichSpan.spanStyle = tagSpanStyle ?: SpanStyle()
+                    newRichSpan.spanStyle =
+                        (tagSpanStyle ?: SpanStyle()).withUsableValues(parent = currentRichSpan)
                     newRichSpan.richSpanStyle = richSpanStyle
 
                     val currentRichSpanParent = currentRichSpan?.parent
@@ -375,23 +378,32 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                     .substringBefore(" ")
                     .trim()
                     .lowercase()
+                    .let { name -> name.removeSuffix("/").takeIf { it == BrElement || it in voidHtmlElements } ?: name }
+
+                // It holds no text, so it opens no span and has none to close.
+                if (tagName in voidHtmlElements) return@encodeMarkdownToRichText
 
                 val isClosingTag = tag.startsWith("</")
 
                 if (isClosingTag) {
-                    openedHtmlTags.removeLastOrNull()
+                    val hasSpan = tagName == BrElement || openedHtmlTags.removeLastOrNull() != false
 
-                    if (tagName != BrElement)
+                    if (tagName != BrElement && hasSpan)
                         currentRichSpan = currentRichSpan?.parent
                 } else {
-                    openedHtmlTags.add(tag)
+                    val isTooDeep = (currentRichSpan?.depth() ?: 0) >= MaxSpanDepth
+                    if (tagName != BrElement) {
+                        openedHtmlTags.add(!isTooDeep)
+                        if (isTooDeep) return@encodeMarkdownToRichText
+                    }
 
                     val tagSpanStyle = htmlElementsSpanStyleEncodeMap[tagName]
 
                     if (tagName != BrElement) {
                         val currentRichParagraph = richParagraphList.last()
                         val newRichSpan = RichSpan(paragraph = currentRichParagraph)
-                        newRichSpan.spanStyle = tagSpanStyle ?: SpanStyle()
+                        newRichSpan.spanStyle =
+                            (tagSpanStyle ?: SpanStyle()).withUsableValues(parent = currentRichSpan)
 
                         // Inline HTML spans carry custom styles the same way full HTML does.
                         val customKind =
@@ -806,6 +818,9 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
     private const val TokenDestinationPrefix = "trigger:"
 
+    /** HTML elements without a closing tag. */
+    private val voidHtmlElements = setOf("img", "hr", "wbr", "input")
+
     /**
      * Markdown block elements.
      *
@@ -829,5 +844,5 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             .find(tag)
             ?.groupValues
             ?.getOrNull(1)
-            ?.let(KsoupEntities::decodeHtml)
+            ?.let(::decodeHtmlEntities)
 }

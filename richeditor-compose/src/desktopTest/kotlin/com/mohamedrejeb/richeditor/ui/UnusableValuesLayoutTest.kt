@@ -24,8 +24,9 @@ import kotlin.test.assertEquals
 @OptIn(ExperimentalTestApi::class, ExperimentalRichTextApi::class)
 class UnusableValuesLayoutTest {
 
-    private fun draws(html: String) {
-        val state = RichTextState().apply { setHtml(html) }
+    private fun draws(html: String) = draws(RichTextState().apply { setHtml(html) })
+
+    private fun draws(state: RichTextState) {
         for (editor in listOf(false, true)) {
             runDesktopComposeUiTest(400, 400) {
                 setContent {
@@ -53,6 +54,11 @@ class UnusableValuesLayoutTest {
         }
         draws("<p>" + "<span style=\"font-size:10em\">x".repeat(50) + "nested</p>")
         draws("<p><span style=\"font-size:0px\"><span style=\"font-size:99999999em\">nested</span></span></p>")
+    }
+
+    @Test
+    fun `nested HTML tags in Markdown are drawn`() {
+        draws(RichTextState().apply { setMarkdown("a " + "<h1>x".repeat(23)) })
     }
 
     @Test

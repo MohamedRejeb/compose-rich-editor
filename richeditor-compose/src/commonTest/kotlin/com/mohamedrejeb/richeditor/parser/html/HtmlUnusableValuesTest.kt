@@ -123,6 +123,16 @@ class HtmlUnusableValuesTest {
     }
 
     @Test
+    fun `relative font sizes of HTML tags in Markdown cannot multiply to an unusable size`() {
+        val state = RichTextState().apply { setMarkdown("a " + "<h1>x".repeat(23)) }
+
+        val factor = state.annotatedString.spanStyles
+            .map { it.item.fontSize }.filter { it.isEm }
+            .fold(1f) { product, size -> product * size.value }
+        assertTrue(factor in 2f..62.5f, "$factor")
+    }
+
+    @Test
     fun `a bad character reference in Markdown does not throw`() {
         val state = RichTextState().apply {
             setMarkdown("a&#xFFFFFFF; <span data-richeditor-kind=\"&#xFFFFFFF;\">b</span>")

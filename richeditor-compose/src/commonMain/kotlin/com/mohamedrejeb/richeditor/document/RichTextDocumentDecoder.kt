@@ -16,6 +16,7 @@ import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
+import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import com.mohamedrejeb.richeditor.paragraph.type.ListStyleTypeKeywords
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedList
@@ -29,8 +30,10 @@ import com.mohamedrejeb.richeditor.utils.customMerge
 internal object RichTextDocumentDecoder {
 
     fun decode(document: RichTextDocument): List<RichParagraph> {
-        val paragraphs = document.blocks.map { decodeBlock(it) }
-        applyOrderedNumbers(paragraphs, document.blocks)
+        // The editor has no paragraph for a table, a formula or a divider: it shows their text.
+        val blocks = document.blocks.flatMap { it.toTextBlocks() }
+        val paragraphs = blocks.map { decodeBlock(it) }
+        applyOrderedNumbers(paragraphs, blocks)
         return paragraphs
     }
 
@@ -131,7 +134,7 @@ internal object RichTextDocumentDecoder {
                 )
                 is RichTextSpanMark.Link, is RichTextSpanMark.CodeSpan,
                 is RichTextSpanMark.Image, is RichTextSpanMark.Token,
-                is RichTextSpanMark.Unknown, is RichTextSpanMark.Custom -> Unit
+                is RichTextSpanMark.Math, is RichTextSpanMark.Unknown, is RichTextSpanMark.Custom -> Unit
             }
         }
         if (decorations.isNotEmpty()) {
@@ -166,19 +169,37 @@ internal object RichTextDocumentDecoder {
     private fun applyOrderedNumbers(paragraphs: List<RichParagraph>, blocks: List<RichTextBlock>) {
         // Mirrors RichTextStateHtmlParser's ordered list counter semantics.
         val counters = mutableMapOf<Int, Int>()
+        // The editor starts every list again after a paragraph that is not a list item. The next
+        // item of a list that goes on carries its number as the start of that new run.
+        val interruptedLevels = mutableSetOf<Int>()
+        // The smallest depth since the last list item, so a run of blocks does not go through the levels each time.
+        var interruptedDepth: Int? = null
         paragraphs.forEachIndexed { index, paragraph ->
+            if (paragraph.type is ConfigurableListLevel) interruptedDepth = null
             when (val type = paragraph.type) {
                 is OrderedList -> {
                     counters.keys.filter { it > type.level }.forEach(counters::remove)
                     val startNumber = (blocks[index].type as? RichTextBlockType.ListItem)?.startNumber
                     val number = startNumber ?: ((counters[type.level] ?: 0) + 1)
-                    type.number = number
+                    val numbered = if (interruptedLevels.remove(type.level)) type.copy(startFrom = number) else type
+                    numbered.number = number
+                    paragraph.type = numbered
                     counters[type.level] = number
                 }
                 is UnorderedList -> {
                     counters.keys.filter { it >= type.level }.forEach(counters::remove)
                 }
-                else -> counters.clear()
+                // A block inside a list item does not end the lists around it.
+                else -> {
+                    val depth = blocks[index].listDepth
+                    val previousDepth = interruptedDepth
+                    if (previousDepth == null || depth < previousDepth) {
+                        counters.keys.filter { it > depth }.forEach(counters::remove)
+                        interruptedLevels.clear()
+                        interruptedLevels += counters.keys
+                        interruptedDepth = depth
+                    }
+                }
             }
         }
     }

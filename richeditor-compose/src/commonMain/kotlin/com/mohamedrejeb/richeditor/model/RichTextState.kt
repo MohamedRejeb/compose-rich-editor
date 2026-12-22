@@ -6613,6 +6613,8 @@ public class RichTextState internal constructor(
         }
 
         if (takesHeading) cutLineBreakLinksAcrossHeadingLevels(targetParagraphFirstHalf)
+        // The line below the insertion can continue the last inserted paragraph.
+        if (newParagraphs.size > 1) cutLineBreakLinksAcrossHeadingLevels(newParagraphs.last())
 
         // Update the state
         updateRichParagraphList()

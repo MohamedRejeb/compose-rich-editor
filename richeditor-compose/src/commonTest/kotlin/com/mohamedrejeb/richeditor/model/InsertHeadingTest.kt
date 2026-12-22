@@ -36,6 +36,10 @@ class InsertHeadingTest {
         assertHtml("<p>One<br><br>Two</p>", "<h2>Title</h2>", 4, "<p>One</p><h2>Title</h2><p>Two</p>")
         assertHtml("<p><br>Two</p>", "<h2>Title</h2>", 0, "<h2>Title</h2><p>Two</p>")
         assertHtml("<p>One<br><br>Two</p>", "<h2>a<br>b</h2><p>c</p>", 4, "<p>One</p><h2>a<br>b</h2><p>c<br>Two</p>")
+        assertHtml("<p>One<br><br>Two</p>", "<h2>a<br>b</h2>", 4, "<p>One</p><h2>a<br>b</h2><p>Two</p>")
+        assertHtml("<p><br>Two</p>", "<h2>a<br>b</h2>", 0, "<h2>a<br>b</h2><p>Two</p>")
+        assertHtml("<p>One<br><br>Two</p>", "<h1>a</h1><h2>b</h2>", 4, "<p>One</p><h1>a</h1><h2>b</h2><p>Two</p>")
+        assertHtml("<p>One<br><br>Two</p>", "<p>x</p><h2>y</h2>", 4, "<p>One<br>x</p><h2>y</h2><p>Two</p>")
     }
 
     @Test

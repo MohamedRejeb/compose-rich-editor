@@ -770,23 +770,36 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         richSpan.children.fastForEach { appendSpanText(it) }
     }
 
-    /** Markdown with the marker that opens first in it and the one that closes last, if it starts and ends with one. */
-    private class SpanMarkdown(val text: String, val opens: String? = null, val closes: String? = null)
+    /**
+     * @property opens the markers that [text] starts with, the outer one first.
+     * @property closes the markers that [text] ends with, also the outer one first.
+     */
+    private class SpanMarkdown(
+        val text: String,
+        val opens: List<String> = emptyList(),
+        val closes: List<String> = emptyList(),
+    )
 
-    /** Spans in a row. `**a****b**` is not read as bold, so the same marker does not close and open again between two of them. */
+    /** Spans in a row. `**a****b**` is not read as bold, so the same markers do not close and open again between two of them. */
     private class MarkdownSpans(first: String = "") {
         val text = StringBuilder(first)
-        var opens: String? = null
+        var opens = emptyList<String>()
             private set
-        var closes: String? = null
+        var closes = emptyList<String>()
             private set
 
         fun append(span: SpanMarkdown) {
             if (span.text.isEmpty()) return
             if (text.isEmpty()) opens = span.opens
-            val marker = closes?.takeIf { it == span.opens }
-            if (marker != null) text.setLength(text.length - marker.length)
-            text.append(span.text, marker?.length ?: 0, span.text.length)
+            var length = 0
+            for (i in 0 until minOf(closes.size, span.opens.size)) {
+                if (closes[i] != span.opens[i]) break
+                length += closes[i].length
+            }
+            // Two code spans would become one.
+            if (length > 0 && text[text.length - length - 1] == '`' && span.text[length] == '`') length = 0
+            text.setLength(text.length - length)
+            text.append(span.text, length, span.text.length)
             closes = span.closes
         }
     }
@@ -899,11 +912,10 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             else -> "$open<u>$content</u>$close"
         }
         // Spaces at the edges are outside the markers.
-        val marker = markers.firstOrNull()
         return SpanMarkdown(
             text = markdown,
-            opens = marker?.takeIf { !isUnderlined && !content.first().isWhitespace() && markdown.startsWith(open) },
-            closes = marker?.takeIf { !isUnderlined && !content.last().isWhitespace() && markdown.endsWith(close) },
+            opens = if (!content.first().isWhitespace() && markdown.startsWith(open)) markers + (if (isUnderlined) emptyList() else spans.opens) else emptyList(),
+            closes = if (!content.last().isWhitespace() && markdown.endsWith(close)) markers + (if (isUnderlined) emptyList() else spans.closes) else emptyList(),
         )
     }
 

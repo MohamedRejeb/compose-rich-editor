@@ -62,6 +62,28 @@ class MarkdownNestedFormattingTest {
         assertExported("~~a**b**c~~", "<p><s>a<b>b</b></s><s>c</s></p>")
         assertExported("**a** **b**", "<p><b>a</b> <b>b</b></p>")
         assertExported("**a***b*", "<p><b>a</b><i>b</i></p>")
+        assertExported("***ab***", "<p><b><i>a</i></b><b><i>b</i></b></p>")
+        assertExported("**a*bc***", "<p><b>a<i>b</i></b><b><i>c</i></b></p>")
+        assertExported("*a**bc**d*", "<p><i>a<b>b</b></i><i><b>c</b>d</i></p>")
+        assertExported("**a<u>b</u>c**", "<p><b>a</b><b><u>b</u></b><b>c</b></p>")
+    }
+
+    @Test
+    fun `two struck code spans in a row do not join their backticks`() {
+        val paragraph = RichParagraph()
+        listOf("a", "b").forEach { code ->
+            paragraph.children.add(
+                RichSpan(
+                    text = code,
+                    paragraph = paragraph,
+                    spanStyle = SpanStyle(textDecoration = TextDecoration.LineThrough),
+                    richSpanStyle = RichSpanStyle.Code(),
+                )
+            )
+        }
+        val state = RichTextState(initialRichParagraphList = listOf(paragraph))
+        assertEquals("~~`a`~~~~`b`~~", state.toMarkdown())
+        assertEquals(state.styles(), imported(state.toMarkdown()).styles())
     }
 
     @Test
@@ -101,6 +123,14 @@ class MarkdownNestedFormattingTest {
         assertExported("``a`b`` 2\\*3 \\*x\\*", "<p><code>a`b</code> 2*3 *x*</p>")
         assertExported("`` `a` `` b", "<p><code>`a`</code> b</p>")
         assertExported("``` a``b` ``` c", "<p><code>a``b`</code> c</p>")
+        listOf(" a` ", " ` ", "  `a", "` a ", " a ").forEach { code ->
+            val paragraph = RichParagraph()
+            paragraph.children.add(RichSpan(text = "x", paragraph = paragraph))
+            paragraph.children.add(RichSpan(text = code, paragraph = paragraph, richSpanStyle = RichSpanStyle.Code()))
+            paragraph.children.add(RichSpan(text = "y", paragraph = paragraph))
+            val markdown = RichTextState(initialRichParagraphList = listOf(paragraph)).toMarkdown()
+            assertEquals("x${code}y", imported(markdown).annotatedString.text, markdown)
+        }
     }
 
     @Test

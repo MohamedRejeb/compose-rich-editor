@@ -63,11 +63,12 @@ state.toText()     // **a**
 tags, as HTML import does. Deeper text, images and code are kept, without the formatting, links and list levels past the limit.
 Content that nests thousands of levels crashed before.
 
-A single `*` directly in front of text no longer closes italics, as in CommonMark: `*args and *more` and `*italic *text` stay text. Spaces next to
+A single `*` behind a space no longer closes italics when text follows it directly: `*args and *more` and `*italic *text` stay text. Spaces next to
 `*` and `~` in code, link addresses and plain text such as `cp ~/a ~/b` stay where they are, where 1.3 moved them.
 
 Export writes the markers of a style once when a span and a span inside it both have it, or two spans in a row: `**abc**`, where 1.3
-wrote `**a**b**c**`. Code with backticks in it is written between more of them, and import reads such code without its outer backticks.
+wrote `**a**b**c**`. Code with backticks in it is written between more of them, and import reads such code without its outer backticks. Below a `<br>` line,
+a `<` that could start a tag is written as `&lt;`.
 
 Formatting with a comment or an element without a closing tag in it, such as `<img>` or `<hr>`, now ends at its closing marker. In
 `<u>a <img src="b.png"> c</u> d`, `d` was underlined too. `<br/>` in a line now breaks it, like `<br>`.

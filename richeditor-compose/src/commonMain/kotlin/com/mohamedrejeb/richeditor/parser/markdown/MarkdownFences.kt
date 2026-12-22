@@ -95,8 +95,11 @@ internal fun readCodeSpan(markdown: String): String {
     return if (hasCodeSpanPadding(code)) code.substring(1, code.length - 1) else code
 }
 
-private fun hasCodeSpanPadding(code: String): Boolean =
-    code.length > 2 && code.startsWith(' ') && code.endsWith(' ') && (code[1] == '`' || code[code.length - 2] == '`')
+private fun hasCodeSpanPadding(code: String): Boolean {
+    if (!code.startsWith(' ') || !code.endsWith(' ')) return false
+    val inner = code.trim(' ')
+    return inner.startsWith('`') || inner.endsWith('`')
+}
 
 private fun longestBacktickRun(code: String): Int {
     var longest = 0

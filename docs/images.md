@@ -178,16 +178,15 @@ Images import and export through `<img>`:
 | `src`  | ✅ becomes `model` |
 | `width`  | ✅ initial placeholder width |
 | `height`  | ✅ initial placeholder height |
-| `alt`  | Import only: becomes `contentDescription`. `toHtml()` does not write it. JSON and Markdown keep it |
+| `alt`  | ✅ becomes `contentDescription` |
 
 ```kotlin
 state.setHtml("""<p><img src="https://.../hero.png" width="600" height="400" alt="Hero" /></p>""")
 val roundTripped = state.toHtml()
 ```
 
-Sizes do not survive a full round trip in 1.3.0. On most targets
-`toHtml()` writes them with a decimal, such as `width="600.0"`, and `setHtml` reads only whole numbers, so
-they come back as `0`. Use [JSON](json_import_export.md) to keep them.
+Before 1.4, `toHtml()` does not write `alt`, and on most targets the sizes it writes
+come back as `0`. With those versions, use [JSON](json_import_export.md) to keep them.
 
 ## Markdown Round-Trip
 
@@ -198,8 +197,8 @@ Standard Markdown image syntax is supported on import and export:
 ```
 
 Markdown has no native width/height syntax, so programmatic sizes are lost in a
-Markdown round-trip. Use [JSON](json_import_export.md) if you need to preserve explicit
-dimensions.
+Markdown round-trip. Use [JSON](json_import_export.md), or HTML from 1.4, if you
+need to preserve explicit dimensions.
 
 ## Notes
 

@@ -78,6 +78,6 @@ The following Markdown syntax elements are supported:
 - Unsupported Markdown syntax will be preserved as plain text
 - Nested lists are supported with proper indentation
 - The Markdown output is clean and properly formatted
-- Markdown has no native width/height syntax for images, so explicit dimensions are lost in a Markdown round-trip. Use [JSON](json_import_export.md) if you need to preserve them
+- Markdown has no native width/height syntax for images, so explicit dimensions are lost in a Markdown round-trip. Use [JSON](json_import_export.md), or HTML from 1.4, if you need to preserve them
 - HTML inside Markdown is partly supported: inline formatting tags such as `<b>`, `<i>`, `<u>`, `<br>` and `<span>` are applied, and block-level HTML is passed to the HTML parser. Inline `<a>` and `<img>` tags are not converted to links or images
 - Tables are planned for future releases

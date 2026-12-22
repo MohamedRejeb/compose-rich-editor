@@ -5,7 +5,7 @@
 | Format | Calls | Use it when | What is lost |
 |---|---|---|---|
 | JSON | `toJson()`, `setJson()` from `richeditor-compose-json` | The editor owns the stored content | Font family. Custom spans without a registered descriptor |
-| HTML | `toHtml()`, `setHtml()` | A website, email or server also reads it | Font family, image sizes and descriptions |
+| HTML | `toHtml()`, `setHtml()` | A website, email or server also reads it | Font family. Before 1.4 also image sizes and descriptions |
 | Markdown | `toMarkdown()`, `setMarkdown()` | The content is Markdown elsewhere | Colors, font sizes, alignment, image sizes, custom spans |
 | Plain text | `toText()`, `setText()` | Search, previews | All formatting |
 
@@ -15,7 +15,7 @@ Rules for these formats:
 - In Markdown, `__text__` is bold. Underline is written as `<u>text</u>`.
 - HTML import reads inline `style` attributes. It ignores `<style>` blocks and CSS classes.
 - Tables, block quotes and task lists are not supported. Their text is kept without the structure, and the cells of a table row run together.
-- `setJson` throws `MalformedRichTextJsonException` or `UnsupportedRichTextJsonVersionException`. Both are `IllegalArgumentException`. `setHtml` and `setMarkdown` accept most broken markup, but in 1.3.0 an image with a negative width and height throws `IllegalArgumentException`, and thousands of nested tags overflow the stack. For content from other people, limit its length and nesting on your server, and catch the exception around the call.
+- `setJson` throws `MalformedRichTextJsonException` or `UnsupportedRichTextJsonVersionException`. Both are `IllegalArgumentException`. `setHtml` and `setMarkdown` accept most broken markup. Before 1.4, an image with a negative width and height throws `IllegalArgumentException`, and thousands of nested HTML tags overflow the stack. Thousands of nested Markdown quotes overflow it too. For content from other people, limit its length and nesting on your server, and with a version before 1.4 also catch the exception around the call.
 - An empty editor does not export an empty HTML string. Use `state.toText().isBlank()` to check for no text.
 
 ## Start with content

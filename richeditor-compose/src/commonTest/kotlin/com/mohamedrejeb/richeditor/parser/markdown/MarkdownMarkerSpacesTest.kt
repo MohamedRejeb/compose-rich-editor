@@ -56,6 +56,7 @@ class MarkdownMarkerSpacesTest {
     fun `an asterisk in front of a word does not close the one before it`() {
         assertTextIsKept("Pass *args and *more here")
         assertTextIsKept("char *s = *t;")
+        assertTextIsKept("rm *.txt *.md")
     }
 
     @Test
@@ -145,6 +146,21 @@ class MarkdownMarkerSpacesTest {
         assertEquals("a **b** c", correctMarkdownText("a** b** c"))
         assertEquals("a ~~b~~ c", correctMarkdownText("a~~ b ~~c"))
         assertEquals("a* and b* c", correctMarkdownText("a* and b* c"))
+    }
+
+    @Test
+    fun `a marker between punctuation and a word does not open`() {
+        // The editor exports a bold label and the text right after it like this.
+        assertEquals("**Name:**John **Age:**30", correctMarkdownText("**Name:**John **Age:**30"))
+        assertEquals("~~a.~~b ~~c.~~d", correctMarkdownText("~~a.~~b ~~c.~~d"))
+        assertEquals("**Name:**John **Age:** 30", correctMarkdownText("**Name:**John **Age: **30"))
+        assertEquals("(**a** b", correctMarkdownText("(**a **b"))
+    }
+
+    @Test
+    fun `text between two tildes and one is not lost`() {
+        assertTextIsKept("~~b~")
+        assertTextIsKept("a ~~b c~ d")
     }
 
     @Test

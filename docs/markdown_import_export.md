@@ -76,7 +76,7 @@ The following Markdown syntax elements are supported:
 
 - Unsupported Markdown syntax will be preserved as plain text
 - Nested lists are supported with proper indentation
-- A space inside `*`, `**`, `***` or `~~` is accepted on import: `**bold **text` is read as `**bold** text`. With a single `*` this works when no word follows directly, so `*args and *more` stays text, and so does `*italic *text`. `_` and `__` follow CommonMark
+- A space in front of a closing `*`, `**`, `***` or `~~` is accepted on import: `**bold **text` is read as `**bold** text`. A space after an opening `**`, `***` or `~~` is accepted when the marker touches the text before it, as in `text** bold**`. A single `*` closes after a space only when no text follows directly, so `*args and *more` stays text, and so does `*italic *text`. `_` and `__` follow CommonMark
 - The Markdown output is clean and properly formatted
 - Markdown has no native width/height syntax for images, so explicit dimensions are lost in a Markdown round-trip. Use HTML if you need to preserve them
 - HTML inside Markdown is partly supported: inline formatting tags such as `<b>`, `<i>`, `<u>`, `<br>` and `<span>` are applied, and block-level HTML is passed to the HTML parser. Inline `<a>` and `<img>` tags are not converted to links or images

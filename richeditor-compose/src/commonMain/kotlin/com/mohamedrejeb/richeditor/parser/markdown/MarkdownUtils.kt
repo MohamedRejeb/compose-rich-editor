@@ -60,12 +60,15 @@ private fun encodeMarkdownNodeToRichText(
         GFMTokenTypes.TILDE -> onText("~")
         GFMTokenTypes.EQUALS -> onText("=")
         MarkdownElementTypes.STRONG, GFMElementTypes.STRIKETHROUGH -> {
-            onOpenNode(node)
+            val isText = node.hasSingleTildes()
+            if (!isText) onOpenNode(node)
             val children = node.children.toMutableList()
-            children.removeFirstOrNull()
-            children.removeFirstOrNull()
-            children.removeLastOrNull()
-            children.removeLastOrNull()
+            if (!isText) {
+                children.removeFirstOrNull()
+                children.removeFirstOrNull()
+                children.removeLastOrNull()
+                children.removeLastOrNull()
+            }
             children.fastForEach { child ->
                 encodeMarkdownNodeToRichText(
                     node = child,
@@ -78,7 +81,7 @@ private fun encodeMarkdownNodeToRichText(
                     onCodeBlock = onCodeBlock,
                 )
             }
-            onCloseNode(node)
+            if (!isText) onCloseNode(node)
         }
 
         MarkdownElementTypes.EMPH -> {

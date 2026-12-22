@@ -68,9 +68,19 @@ private fun correctInlineText(node: ASTNode, chars: CharArray) {
 private fun ASTNode.markerLength(): Int =
     when (type) {
         MarkdownElementTypes.EMPH -> 1
-        MarkdownElementTypes.STRONG, GFMElementTypes.STRIKETHROUGH -> 2
+        MarkdownElementTypes.STRONG -> 2
+        GFMElementTypes.STRIKETHROUGH -> if (hasSingleTildes()) 0 else 2
         else -> 0
     }
+
+/**
+ * Whether a strikethrough element has one tilde on a side. The parser makes one of `b` in `~~b~` but
+ * not in `~b~`. One tilde is always text here.
+ */
+internal fun ASTNode.hasSingleTildes(): Boolean =
+    type == GFMElementTypes.STRIKETHROUGH &&
+        (children.size < 4 || children[1].type != GFMTokenTypes.TILDE ||
+            children[children.size - 2].type != GFMTokenTypes.TILDE)
 
 /** Moves the spaces out of the markers in one inline text, in place: the length never changes. */
 private class MarkerCorrector(private val chars: CharArray) {
@@ -113,6 +123,7 @@ private class MarkerCorrector(private val chars: CharArray) {
             val markers = child.markerLength()
             when {
                 markers > 0 && child.children.size >= markers * 2 -> readPaired(child, markers)
+                child.hasSingleTildes() -> readChildren(child, from = 0, to = child.children.size)
                 child.type == MarkdownTokenTypes.EMPH || child.type == GFMTokenTypes.TILDE ||
                     child.type == MarkdownTokenTypes.TEXT || child.type == MarkdownTokenTypes.WHITE_SPACE ->
                     readText(child.startOffset, child.endOffset)
@@ -217,8 +228,8 @@ private class MarkerCorrector(private val chars: CharArray) {
             if (open.length == 1) {
                 // Two markers never close one: `*a **b` has no pair.
                 if (end - start == 2) continue
-                // `*args and *more`: a single asterisk that touches the next word opens.
-                if (!hasClosedSinceSpaces && next?.isLetterOrDigit() == true) continue
+                // `*args and *more`, `*.txt *.md`: a single asterisk that touches the next text opens.
+                if (!hasClosedSinceSpaces && next != null && !next.isWhitespace() && next != '*' && next != '~') continue
             }
             return index
         }
@@ -247,10 +258,13 @@ private class MarkerCorrector(private val chars: CharArray) {
         }
 
         // Only the last open marker of a kind can be closed.
-        for (index in openMarkers.indices.reversed()) {
-            val open = openMarkers[index]
-            if (open.isPaired) break
-            if (open.marker == chars[start] && open.length == length) openMarkers.removeAt(index)
+        val sameMarker = openMarkers.indexOfLast { it.isPaired || (it.marker == chars[start] && it.length == length) }
+        if (sameMarker >= 0 && !openMarkers[sameMarker].isPaired) {
+            // `**Name:**John`: the second marker ends the bold text, although CommonMark does not
+            // close between punctuation and a letter. Both stay text, and the second opens nothing.
+            val endsText = isAfterText && !chars[start - 1].isLetterOrDigit() && openMarkers[sameMarker].spaces == 0
+            openMarkers.removeAt(sameMarker)
+            if (endsText) return false
         }
         openMarkers += OpenMarker(chars[start], length, start, isPaired = false, spaces = spaces)
         onText()

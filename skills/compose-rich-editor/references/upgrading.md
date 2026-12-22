@@ -26,7 +26,14 @@ When the project cannot move to the version that has an API, say so. Do not imit
 - `RichTextBlock.text` is empty for `RichTextBlockType.Table`, `Math` and `Divider`. Read a table or a formula from `block.type`.
 - `setJson` and `setRichTextDocument` load that new content as plain text, and saving the editor writes that text. Keep the original document when it has such content.
 - A custom span with the kind `"math"` throws when it is registered. Rename it to a kind with a prefix, such as `"app:math"`, also in the stored content.
+- `setMarkdown` and the `insertMarkdown` functions drop formatting, links and list levels past 100 levels of nesting, and keep the text.
+- Loading drops sizes that cannot be drawn, such as a font size over 1000 sp or a relative line height over 10, and a later export does not have them. Keep the original when such a value matters.
+- Roman list numbers over 3999 are written as decimals, as in browsers.
 - A library compiled against 1.3 that constructs or copies `RichTextBlock` or `RichTextBlockType.ListItem` must be compiled again.
+- `toHtml` writes the size of a heading inside a list item as a style and its weight as `<b>`. The level is still not in the HTML, so store JSON when it has to stay a heading.
+- `insertHtml` and `insertMarkdown` add one undo step per call. Create a state that only displays a streamed answer with `historyLimit = 0`.
+- `suggestions` of `TriggerSuggestions` can run several times per query. Start the loading outside it, and remove a `key(results)` around the call.
+- `onDone` in `KeyboardActions` runs in a single line editor that sets no `imeAction`, and the keyboard then no longer hides by itself.
 
 Details: `https://raw.githubusercontent.com/MohamedRejeb/compose-rich-editor/main/docs/upgrading_1_4.md`
 

@@ -5041,8 +5041,9 @@ public class RichTextState internal constructor(
         isTyped: Boolean,
     ) {
         // A span that only holds others has no text to change. They are handled on their own, and
-        // it may already have left the tree with them.
-        if (middleText.isEmpty()) return
+        // it may already have left the tree with them. The span of a blank line has the style for
+        // what is typed there, so it is changed.
+        if (middleText.isEmpty() && richSpan.paragraph.isNotEmpty()) return
 
         // A list marker is in the selection too, but it is not one of the paragraph's spans.
         if (richSpan === richSpan.paragraph.type.startRichSpan) return

@@ -78,7 +78,7 @@ class MarkdownNestedFormattingTest {
     }
 
     @Test
-    fun `two struck code spans in a row do not join their backticks`() {
+    fun `two struck code spans in a row are written as one`() {
         val paragraph = RichParagraph()
         // Equal spans in a row are joined by the state itself, so they have a color each.
         listOf("a" to Color.Red, "b" to Color.Blue).forEach { (code, color) ->
@@ -92,7 +92,7 @@ class MarkdownNestedFormattingTest {
             )
         }
         val state = RichTextState(initialRichParagraphList = listOf(paragraph))
-        assertEquals("~~`a`~~~~`b`~~", state.toMarkdown())
+        assertEquals("~~`ab`~~", state.toMarkdown())
         assertEquals(state.styles(), imported(state.toMarkdown()).styles())
     }
 

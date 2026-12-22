@@ -5,7 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextTable
-import com.mohamedrejeb.richeditor.document.toMarkdown
+import com.mohamedrejeb.richeditor.parser.markdown.MarkdownDocumentWriter
 
 private const val CopyTableDescription: String = "Copy table"
 
@@ -29,7 +29,7 @@ public fun TableCopyButton(
     onCopied: () -> Unit = {},
 ) {
     CopyButton(
-        text = { table.toMarkdown() },
+        text = { MarkdownDocumentWriter.tableLines(table).joinToString("\n") },
         modifier = modifier,
         tint = tint,
         contentDescription = contentDescription,

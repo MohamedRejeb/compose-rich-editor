@@ -76,6 +76,18 @@ class HtmlDeepNestingTest {
     }
 
     @Test
+    fun `block tags around a line break do not count`() {
+        val state = RichTextState().apply {
+            setHtml(nested("div", 150, "<b>one<br>two</b><br><i>three</i> <a href=\"https://example.com\">four</a>"))
+        }
+
+        assertEquals(FontWeight.Bold, state.styleOf("one").fontWeight)
+        assertEquals(FontWeight.Bold, state.styleOf("two").fontWeight)
+        assertEquals(null to FontStyle.Italic, state.styleOf("three").let { it.fontWeight to it.fontStyle })
+        assertTrue(state.spans().single { it.text == "four" }.richSpanStyle is RichSpanStyle.Link)
+    }
+
+    @Test
     fun `many line breaks in the deep part stay cheap`() {
         val state = RichTextState().apply { setHtml("<p>${nested("b", 2_000, "x<br>".repeat(200))}</p>") }
 

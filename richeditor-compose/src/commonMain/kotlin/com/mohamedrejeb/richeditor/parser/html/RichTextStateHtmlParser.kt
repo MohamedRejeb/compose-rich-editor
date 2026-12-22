@@ -52,8 +52,9 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         // paragraphs on close. See #779.
         val explicitParagraphOpens = mutableListOf<Boolean>()
         var currentRichSpan: RichSpan? = null
-        // Positions in openedTags, counted from 1, of the tags past MaxSpanDepth. They have no
-        // span of their own, so closing one must not leave the span that is open.
+        // Positions in openedTags, counted from 1, of the tags without a span of their own: those
+        // past MaxSpanDepth, and after a <br> those that add no formatting. Closing one must not
+        // leave the span that is open.
         val tagsWithoutSpan = ArrayDeque<Int>()
         var currentListLevel = 0
         // Tracks the next item number per list nesting level for ordered lists.
@@ -343,17 +344,21 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
                         tagsWithoutSpan.clear()
 
+                        var spanDepth = 0
                         openedTags.forEachIndexed { index, (name, attributes) ->
-                            if (index >= MaxSpanDepth) {
-                                tagsWithoutSpan.addLast(index + 1)
-                                return@forEachIndexed
-                            }
-
                             val cssStyleMap = attributes["style"]?.let { CssEncoder.parseCssStyle(it) } ?: emptyMap()
                             val cssSpanStyle = CssEncoder.parseCssStyleMapToSpanStyle(cssStyleMap)
                             val tagSpanStyle = htmlElementsSpanStyleEncodeMap[name]
                             val tagWithCssSpanStyle = cssSpanStyle.customMerge(tagSpanStyle)
                             val richSpanStyle = encodeHtmlElementToRichSpanStyle(name, attributes, registry)
+
+                            val hasNoFormatting =
+                                tagWithCssSpanStyle == SpanStyle() && richSpanStyle is RichSpanStyle.Default
+                            if (hasNoFormatting || spanDepth >= MaxSpanDepth) {
+                                tagsWithoutSpan.addLast(index + 1)
+                                return@forEachIndexed
+                            }
+                            spanDepth++
 
                             val newRichSpan = RichSpan(
                                 children = mutableListOf(),

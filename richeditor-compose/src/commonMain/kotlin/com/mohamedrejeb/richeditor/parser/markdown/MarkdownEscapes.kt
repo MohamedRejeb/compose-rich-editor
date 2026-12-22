@@ -113,6 +113,9 @@ internal class MarkdownTextEscaper(
     private var wordEnd = 0
     private var lastLinkEnd = -1
 
+    // Where the web address read last ends, which can be in a later piece.
+    private var addressEnd = 0
+
     private var position = 0
 
     /** Whether only the plain text up to here is [written], and a block could still start. */
@@ -138,6 +141,11 @@ internal class MarkdownTextEscaper(
 
         return buildString(length) {
             var index = start
+            // The address from the piece before goes on.
+            if (addressEnd > start && !escapeBrackets) {
+                index = minOf(addressEnd, end)
+                append(text, start, index)
+            }
             while (index < end) {
                 val mathEnd = blockMathEnd(index, end)
                 if (mathEnd > index) {
@@ -157,6 +165,7 @@ internal class MarkdownTextEscaper(
                     continue
                 }
                 if (urlEnd > index) {
+                    addressEnd = wordEnd
                     append(text, index, urlEnd)
                     index = urlEnd
                     continue
@@ -209,22 +218,24 @@ internal class MarkdownTextEscaper(
         if (text[index].lowercaseChar() !in "hfw") return index
         if (index > start && text[index - 1].isLetterOrDigit()) return index
         if (UrlStarts.none { text.startsWith(it, index, ignoreCase = true) }) return index
-        var urlEnd = index
-        while (urlEnd < end && !text[urlEnd].isWhitespace() && text[urlEnd] != '<') urlEnd++
-        return urlEnd
+        readWord(index)
+        return minOf(wordEnd, end)
     }
 
     /** Whether the word at [index] has a `](` further on, also in the pieces after this one. */
     private fun hasLinkEnd(index: Int): Boolean {
-        if (index >= wordEnd) {
-            wordEnd = index
-            lastLinkEnd = -1
-            while (wordEnd < text.length && !text[wordEnd].isWhitespace() && text[wordEnd] != '<') {
-                if (text[wordEnd] == ']' && text.getOrNull(wordEnd + 1) == '(') lastLinkEnd = wordEnd
-                wordEnd++
-            }
-        }
+        readWord(index)
         return lastLinkEnd > index
+    }
+
+    private fun readWord(index: Int) {
+        if (index < wordEnd) return
+        wordEnd = index
+        lastLinkEnd = -1
+        while (wordEnd < text.length && !text[wordEnd].isWhitespace() && text[wordEnd] != '<') {
+            if (text[wordEnd] == ']' && text.getOrNull(wordEnd + 1) == '(') lastLinkEnd = wordEnd
+            wordEnd++
+        }
     }
 
     /** Where the formula `$$x$$` that starts at [index] ends, or [index]. Import takes it as written. */

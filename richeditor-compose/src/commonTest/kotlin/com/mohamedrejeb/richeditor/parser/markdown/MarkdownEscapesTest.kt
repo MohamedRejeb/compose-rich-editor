@@ -15,6 +15,8 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTime
 
 /**
  * Escapes and entities were shown as they are written: `\*` with its backslash, `&amp;` as `&amp;`.
@@ -236,7 +238,7 @@ class MarkdownEscapesTest {
 
     @Test
     fun `an indented paragraph is not read as code`() {
-        listOf("    2*3", "\t2*3", "      # a", "\t# a").forEach { text ->
+        listOf("    2*3", "\t2*3", " \t2*3", "      # a", "\t# a").forEach { text ->
             assertEquals(text.trim(), textOf(stateOf(listOf(text)).toMarkdown()), text)
         }
         listOf("  *b*", "  - a", "  1. a").forEach { text ->
@@ -268,6 +270,27 @@ class MarkdownEscapesTest {
         // The label ends in another span.
         val spread = stateOf(listOf("https://x.y[cl", "ick](javascript:a)"))
         assertTrue(imported(spread.toMarkdown()).richParagraphList.single().children.none { it.richSpanStyle is RichSpanStyle.Link })
+    }
+
+    @Test
+    fun `an address that is spread over spans is not escaped`() {
+        assertEquals("https://x.y/user_id/_a b\\*c", stateOf(listOf("https://x.y/user", "_id/_a b*c")).toMarkdown())
+    }
+
+    @Test
+    fun `a long word of address starts is exported in time`() {
+        val text = "www.".repeat(100_000) + "](x)"
+        val time = measureTime { exported(text) }
+
+        assertTrue(time < 5.seconds, "$time")
+    }
+
+    @Test
+    fun `a line break tag that is text or closed stays what it is below a line break`() {
+        val text = stateOf(listOf("a"), listOf(""), listOf(""), listOf("see <br> tag"))
+
+        assertEquals("see <br> tag", imported(text.toMarkdown()).richParagraphList.last().plainText())
+        assertEquals("line two", imported("<br>\nline one<br/>line two").richParagraphList.last().plainText())
     }
 
     @Test

@@ -373,6 +373,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                     .substringAfter("<")
                     .substringBefore(">")
                     .substringBefore(" ")
+                    .removeSuffix("/")
                     .trim()
                     .lowercase()
 
@@ -426,7 +427,9 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 val isLineBreakFirst = html.trimStart().startsWith("<br>")
 
                 while (true) {
-                    val brIndex = html.indexOf("<br>")
+                    // `\<br>` is text.
+                    var brIndex = html.indexOf("<br>")
+                    while (brIndex > 0 && html[brIndex - 1] == '\\') brIndex = html.indexOf("<br>", brIndex + 1)
 
                     if (brIndex == -1)
                         break
@@ -542,7 +545,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             val text = content.trimStart(' ', '\t')
             // Import drops the spaces a paragraph starts with, but reads four of them as code. Below
             // the first line it can also double them.
-            val keepsIndent = isBlank || (index == 0 && !richParagraph.type.isList() && content.length - text.length < 4 && !content.startsWith('\t'))
+            val keepsIndent = isBlank || (index == 0 && !richParagraph.type.isList() && content.length - text.length < 4 && '\t' !in content.take(content.length - text.length))
             builder.append(if (keepsIndent) content else text)
 
             // Append line break if needed

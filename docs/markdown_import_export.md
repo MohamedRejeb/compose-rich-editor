@@ -64,7 +64,8 @@ The following Markdown syntax elements are supported:
 
 Export escapes text that Markdown could read as formatting: the text `*a*` is written as `\*a\*`, and `2*3` as `2\*3`, while
 `2 * 3` and `snake_case` stay as they are. So Markdown that a user types into the editor as text comes back as text.
-To turn typed Markdown into formatting, pass the text itself to `setMarkdown` instead of the output of `toMarkdown()`.
+To turn typed Markdown into formatting, pass the text itself to `setMarkdown` instead of the output of `toMarkdown()`. That
+replaces the whole content, so it is for an editor that only holds plain text.
 
 ### Headings
 - `# Title` through `###### Title` - ATX headings H1..H6 (see [Headings](headings.md))
@@ -84,6 +85,7 @@ To turn typed Markdown into formatting, pass the text itself to `setMarkdown` in
 ## Notes
 
 - Unsupported Markdown syntax will be preserved as plain text, and escaped on export where Markdown would read it as formatting
+- Spaces at the start of a paragraph are not exported below the first line, because import drops them or reads them as code
 - Spaces, `<`, `>` and unpaired parentheses in an address are exported as entities, such as `&#32;` for a space
 - Nested lists are supported with proper indentation
 - A space in front of a closing `*`, `**`, `***` or `~~` is accepted on import: `**bold **text` is read as `**bold** text`. A space after an opening `**`, `***` or `~~` is accepted when the marker touches the text before it, as in `text** bold**`. A single `*` closes after a space only when no text follows directly, so `*args and *more` stays text, and so does `*italic *text`. `_` and `__` follow CommonMark

@@ -1,18 +1,12 @@
 package com.mohamedrejeb.richeditor.sample.common.codeblocks
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +27,9 @@ import com.mohamedrejeb.richeditor.highlight.CodeBlockColors
 import com.mohamedrejeb.richeditor.highlight.CodeHighlighter
 import com.mohamedrejeb.richeditor.highlight.CodeLanguage
 import com.mohamedrejeb.richeditor.model.RichTextState
+import com.mohamedrejeb.richeditor.sample.common.components.SampleColumn
+import com.mohamedrejeb.richeditor.sample.common.components.SampleIntro
+import com.mohamedrejeb.richeditor.sample.common.components.SamplePanel
 import com.mohamedrejeb.richeditor.sample.common.components.SampleScaffold
 import com.mohamedrejeb.richeditor.ui.BasicCodeText
 import com.mohamedrejeb.richeditor.ui.CodeBlockCopyButton
@@ -104,56 +101,42 @@ fun CodeBlocksSampleScreen(navigateBack: () -> Unit) {
         title = "Code blocks",
         navigateBack = navigateBack,
     ) { paddingValues ->
-        Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .padding(horizontal = 20.dp)
-                .verticalScroll(rememberScrollState()),
-        ) {
-            Spacer(Modifier.height(8.dp))
+        SampleColumn(paddingValues) {
+            SampleIntro("Fenced code is coloured by its language and gets a copy button. Long lines scroll sideways.")
 
-            SectionTitle("Markdown with code blocks", "RichText draws fenced code coloured by its language, with a copy button on each block. A long line scrolls sideways.")
             val state = remember(scheme, colors) {
                 RichTextState().apply {
-                    config.codeBlockBackgroundColor = scheme.surfaceVariant
+                    config.codeBlockBackgroundColor = scheme.surfaceContainer
                     config.codeBlockColors = colors
                     setMarkdown(replyMarkdown)
                 }
             }
-            RichText(
-                state = state,
-                modifier = Modifier.fillMaxWidth(),
-                codeBlockAction = { block -> CodeBlockCopyButton(code = block.code, tint = scheme.onSurfaceVariant) },
-                codeBlockOverflow = CodeBlockOverflow.Scroll,
-            )
+            SamplePanel(title = "Markdown with code blocks") {
+                RichText(
+                    state = state,
+                    modifier = Modifier.fillMaxWidth(),
+                    codeBlockAction = { block -> CodeBlockCopyButton(code = block.code, tint = scheme.onSurfaceVariant) },
+                    codeBlockOverflow = CodeBlockOverflow.Scroll,
+                )
+            }
 
-            SectionTitle("Code alone", "BasicCodeText needs no state. A long line scrolls sideways.")
-            BasicCodeText(
-                code = Snippet,
-                language = CodeLanguage.Kotlin,
-                colors = colors,
-                style = CodeStyle.copy(color = scheme.onSurface),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(scheme.surfaceVariant, RoundedCornerShape(8.dp))
-                    .padding(12.dp),
-            )
+            SamplePanel(title = "BasicCodeText, no state needed") {
+                BasicCodeText(
+                    code = Snippet,
+                    language = CodeLanguage.Kotlin,
+                    colors = colors,
+                    style = CodeStyle.copy(color = scheme.onSurface),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(scheme.surfaceContainer, RoundedCornerShape(8.dp))
+                        .padding(12.dp),
+                )
+            }
 
-            SectionTitle("A diff view", "Rows drawn by the app and coloured with CodeHighlighter.tokenizeLines.")
-            DiffView(colors)
-
-            Spacer(Modifier.height(24.dp))
+            SamplePanel(title = "A diff, coloured with CodeHighlighter.tokenizeLines") {
+                DiffView(colors)
+            }
         }
-    }
-}
-
-@Composable
-private fun SectionTitle(title: String, description: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.padding(top = 12.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -167,7 +150,7 @@ private fun DiffView(colors: CodeBlockColors) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .background(scheme.surfaceVariant),
+            .background(scheme.surfaceContainer),
     ) {
         diffLines.forEachIndexed { index, line ->
             Row(

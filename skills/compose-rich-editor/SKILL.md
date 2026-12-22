@@ -76,7 +76,7 @@ fun NoteEditor(onSave: (html: String) -> Unit) {
 | A whole `RichTextDocument` with tables, quotes, tasks or formulas, since 1.4.0 | `RichTextViewer`, or `BasicRichTextViewer` without Material, see [references/viewer.md](references/viewer.md) | `ui.material3` or `ui` |
 | Read-only text with "See more" | `ExpandableRichText` | `ui.material3` |
 
-To show the content of a `RichTextState`, use `RichText`. Do not use an editor with `readOnly = true` for that: images, link clicks and token clicks work in `RichText` only.
+To show the content of a `RichTextState`, use `RichText`. Do not use an editor with `readOnly = true` for that: an editor draws no images and does not react to taps on links and tokens.
 
 ## Rules that prevent the common mistakes
 

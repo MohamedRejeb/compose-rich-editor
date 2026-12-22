@@ -2,10 +2,12 @@ package com.mohamedrejeb.richeditor.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
@@ -25,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
@@ -51,6 +54,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -221,7 +227,7 @@ class RichTextViewerTest {
             table { BasicText("table of ${it.columnCount}") }
             math { BasicText("formula ${it.latex}") }
             divider { BasicText("divider") }
-            image { BasicText("image ${it.url}") }
+            image { BasicText("image ${it.image.url}") }
         }
 
         listOf(
@@ -454,6 +460,113 @@ class RichTextViewerTest {
         }
         fun height(text: String) = onNodeWithText(text).getUnclippedBoundsInRoot().let { it.bottom - it.top }.value
         assertEquals(2f, height("large") / height("small"), absoluteTolerance = 0.1f)
+    }
+
+    @Test
+    fun `short text and images follow the alignment of their block`() = runDesktopComposeUiTest(width = 400, height = 600) {
+        show(
+            listOf(
+                RichTextBlock("mid", headingLevel = 1, textAlign = TextAlign.Center),
+                RichTextBlock("end", textAlign = TextAlign.End),
+                RichTextBlock("rtl", textDirection = TextDirection.Rtl),
+                RichTextBlock("one", RichTextBlockType.ListItem(ordered = false), textAlign = TextAlign.Right),
+                image().copy(textAlign = TextAlign.Center),
+                image(description = "right").copy(textDirection = TextDirection.Rtl),
+            ),
+            imageLoader = Images(Size(100f, 50f)),
+        )
+
+        assertEquals(150f, textLayoutOf("mid").let { it.getLineLeft(0) + it.getLineRight(0) } / 2, 2f)
+        listOf("end", "rtl").forEach { assertEquals(300f, textLayoutOf(it).getLineRight(0), 2f, it) }
+        // The text engine of desktop keeps the indent of the first line free at the end too.
+        assertTrue(textLayoutOf("\u2022 one").getLineRight(0) > 300f - 28f)
+        assertEquals(100f, onNodeWithContentDescription("logo").getUnclippedBoundsInRoot().left.value, 1f)
+        assertEquals(200f, onNodeWithContentDescription("right").getUnclippedBoundsInRoot().left.value, 1f)
+    }
+
+    @Test
+    fun `a wide image in a list item stays inside the viewer`() = runDesktopComposeUiTest(width = 400, height = 600) {
+        show(
+            listOf("\uFFFC", "a \uFFFC").mapIndexed { index, text ->
+                val at = text.lastIndex
+                RichTextBlock(text, RichTextBlockType.ListItem(ordered = false), listOf(RichTextSpanMark.Image(at..at, "a", description = "$index")))
+            },
+            imageLoader = Images(Size(900f, 90f)),
+        )
+
+        listOf("0", "1").forEach {
+            val bounds = onNodeWithContentDescription(it).getUnclippedBoundsInRoot()
+            assertTrue(bounds.right <= 301.dp && bounds.width >= 268.dp, "$it: $bounds")
+        }
+    }
+
+    @Test
+    fun `an image in a table keeps its size and follows the width of the viewer`() = runDesktopComposeUiTest(width = 1200, height = 600) {
+        var width by mutableStateOf(400.dp)
+        val cells = listOf(
+            RichTextTableCell("\uFFFC", listOf(RichTextSpanMark.Image(0..0, "a", description = "wide"))),
+            RichTextTableCell("some text that is long enough to take the width of a phone"),
+        )
+        val document = RichTextDocument(listOf(RichTextBlock(type = RichTextBlockType.Table(RichTextTable(cells, emptyList())))))
+        val widths = mutableListOf<Float>()
+        setContent { BasicRichTextViewer(document, Modifier.width(width), imageLoader = Images(Size(900f, 90f))) }
+        fun imageWidth() = onNodeWithContentDescription("wide").getUnclippedBoundsInRoot().width.value
+        for (next in listOf(400.dp, 1100.dp, 400.dp)) {
+            width = next
+            waitForIdle()
+            widths += imageWidth()
+        }
+
+        assertEquals(240f, widths[1], 1f)
+        assertTrue(widths[0] in 96f..239f, "$widths")
+        assertEquals(widths[0], widths[2], 1f)
+    }
+
+    @Test
+    fun `it can sit in a row that scrolls`() = runDesktopComposeUiTest(width = 400, height = 1400) {
+        setContent {
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                BasicRichTextViewer(RichTextDocument(everything), imageLoader = Images(Size(900f, 90f)))
+            }
+        }
+        onNodeWithText("fun main() = Unit").assertExists()
+        onNodeWithText("Plan").assertExists()
+    }
+
+    @Test
+    fun `an image with one huge side does not crash`() = runDesktopComposeUiTest(width = 400, height = 600) {
+        val sides = listOf(1e37f.sp to TextUnit.Unspecified, TextUnit.Unspecified to 1e37f.sp, 90_000.sp to 1.sp)
+        val images = sides.map { (width, height) -> RichTextSpanMark.Image(0..0, "a", width, height) }
+        setContent {
+            Column(Modifier.width(300.dp).verticalScroll(rememberScrollState())) {
+                listOf(Size(1000f, 10f), Size(10f, 1000f), Size(1e-30f, 1e30f)).forEach { size ->
+                    BasicRichTextViewer(
+                        RichTextDocument(images.flatMap { listOf(RichTextBlock("\uFFFC", spans = listOf(it)), RichTextBlock("\uFFFC ", spans = listOf(it))) }),
+                        imageLoader = Images(size),
+                    )
+                }
+            }
+        }
+        waitForIdle()
+    }
+
+    @Test
+    fun `long text at the largest size does not crash`() = runDesktopComposeUiTest(width = 400, height = 600) {
+        val text = "W".repeat(6_000)
+        fun marks(size: Int) = listOf(RichTextSpanMark.FontSize(text.indices, size.sp), RichTextSpanMark.LetterSpacing(text.indices, size.sp))
+        val blocks = listOf(200, 1000).flatMap { size ->
+            listOf(
+                RichTextBlock(text, spans = marks(size)),
+                RichTextBlock(text, RichTextBlockType.ListItem(ordered = false), marks(size)),
+                RichTextBlock(type = RichTextBlockType.Table(RichTextTable(listOf(RichTextTableCell(text, marks(size)), RichTextTableCell("b")), emptyList()))),
+            )
+        }
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(3f)) {
+                Column(Modifier.verticalScroll(rememberScrollState())) { BasicRichTextViewer(RichTextDocument(blocks)) }
+            }
+        }
+        waitForIdle()
     }
 
     private companion object {

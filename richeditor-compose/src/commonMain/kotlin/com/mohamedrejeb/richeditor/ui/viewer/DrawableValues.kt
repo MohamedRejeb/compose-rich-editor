@@ -12,11 +12,15 @@ import kotlin.math.abs
  */
 
 private const val MaxSp = 1000f
+
+/** Lower, because the height of a text is its length times this, and a layout has a largest height. */
+private const val MaxFontSp = 200f
 private const val MaxEm = 10f
 
-private fun TextUnit.isDrawable(): Boolean = isUnspecified || abs(value) <= if (isEm) MaxEm else MaxSp
+private fun TextUnit.isDrawable(maxSp: Float = MaxSp): Boolean =
+    isUnspecified || abs(value) <= if (isEm) MaxEm else maxSp
 
-private fun TextUnit.isDrawableSize(): Boolean = isUnspecified || (isDrawable() && value >= 0f)
+private fun TextUnit.isDrawableSize(): Boolean = isUnspecified || (isDrawable(MaxFontSp) && value >= 0f)
 
 internal fun TextUnit.drawableSizeOrUnspecified(): TextUnit = if (isDrawableSize()) this else TextUnit.Unspecified
 
@@ -25,7 +29,7 @@ internal fun TextIndent.drawableOrNull(): TextIndent? =
 
 internal fun SpanStyle.drawable(): SpanStyle = copy(
     fontSize = fontSize.drawableSizeOrUnspecified(),
-    letterSpacing = if (letterSpacing.isDrawable()) letterSpacing else TextUnit.Unspecified,
+    letterSpacing = if (letterSpacing.isDrawable(MaxFontSp)) letterSpacing else TextUnit.Unspecified,
     baselineShift = baselineShift?.takeIf { abs(it.multiplier) <= MaxEm },
     shadow = shadow?.takeIf {
         abs(it.offset.x) <= MaxSp && abs(it.offset.y) <= MaxSp && it.blurRadius in 0f..MaxSp

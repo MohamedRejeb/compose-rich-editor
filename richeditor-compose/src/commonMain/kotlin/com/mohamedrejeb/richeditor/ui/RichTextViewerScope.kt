@@ -49,7 +49,7 @@ public sealed interface RichTextViewerScope {
     public fun table(content: @Composable RichTextBlockScope.(table: RichTextTable) -> Unit)
 
     /** Replaces images that are a paragraph of their own. An image between words is not a block. */
-    public fun image(content: @Composable RichTextBlockScope.(image: RichTextSpanMark.Image) -> Unit)
+    public fun image(content: @Composable RichTextBlockScope.(image: ImageBlockInfo) -> Unit)
 
     /** Replaces dividers. */
     public fun divider(content: @Composable RichTextBlockScope.() -> Unit)
@@ -88,6 +88,27 @@ public class MathBlockInfo internal constructor(
     override fun toString(): String = "MathBlockInfo(latex=$latex)"
 }
 
+/**
+ * An image that is a paragraph of its own, as a viewer hands it to the `image` entry.
+ *
+ * @property image the address, the description and the size of the image.
+ * @property linkUrl the address the image links to, or null when it is no link or one that would run
+ * as code. The default content opens it on a tap. Content that draws the image itself has to do that.
+ */
+@ExperimentalRichTextApi
+@Immutable
+public class ImageBlockInfo internal constructor(
+    public val image: RichTextSpanMark.Image,
+    public val linkUrl: String?,
+) {
+    override fun equals(other: Any?): Boolean =
+        this === other || (other is ImageBlockInfo && image == other.image && linkUrl == other.linkUrl)
+
+    override fun hashCode(): Int = 31 * image.hashCode() + linkUrl.hashCode()
+
+    override fun toString(): String = "ImageBlockInfo(image=$image, linkUrl=$linkUrl)"
+}
+
 @OptIn(ExperimentalRichTextApi::class)
 internal class DefaultRichTextBlockScope(private val content: @Composable () -> Unit) : RichTextBlockScope {
     @Composable
@@ -104,7 +125,7 @@ internal class RichTextViewerSlots : RichTextViewerScope {
         private set
     var table: (@Composable RichTextBlockScope.(RichTextTable) -> Unit)? = null
         private set
-    var image: (@Composable RichTextBlockScope.(RichTextSpanMark.Image) -> Unit)? = null
+    var image: (@Composable RichTextBlockScope.(ImageBlockInfo) -> Unit)? = null
         private set
     var divider: (@Composable RichTextBlockScope.() -> Unit)? = null
         private set
@@ -136,7 +157,7 @@ internal class RichTextViewerSlots : RichTextViewerScope {
         table = content
     }
 
-    override fun image(content: @Composable RichTextBlockScope.(image: RichTextSpanMark.Image) -> Unit) {
+    override fun image(content: @Composable RichTextBlockScope.(image: ImageBlockInfo) -> Unit) {
         image = content
     }
 

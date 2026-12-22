@@ -2,6 +2,7 @@ package com.mohamedrejeb.richeditor.ui.viewer
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
@@ -39,9 +40,12 @@ import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -83,10 +87,11 @@ internal fun ViewerTextBlock(block: RichTextBlock, marker: ListMarker?, context:
             )
         )
     }
-    val headingModifier = if (block.headingLevel == 0) Modifier else Modifier.semantics { heading() }
+    val modifier = (if (block.headingLevel == 0) Modifier else Modifier.semantics { heading() })
+        .then(if (blockStyle.isAlignedInItsWidth()) Modifier.fillMaxWidth() else Modifier)
 
     if (marker == null) {
-        ViewerText(block.text, block.spans, blockStyle, context.style, headingModifier)
+        ViewerText(block.text, block.spans, blockStyle, context.style, modifier)
         return
     }
 
@@ -102,8 +107,9 @@ internal fun ViewerTextBlock(block: RichTextBlock, marker: ListMarker?, context:
             text = markerText,
             style = blockStyle.copy(textIndent = null),
             softWrap = false,
-            placeholders = markerText.getStringAnnotations(InlineContentTag, 0, markerText.length)
-                .map { AnnotatedString.Range(CheckboxPlaceholder, it.start, it.end) },
+            placeholders = listOfNotNull(
+                marker.checkboxRange?.let { AnnotatedString.Range(CheckboxPlaceholder, it.min, it.max) }
+            ),
         ).multiParagraph.maxIntrinsicWidth
         with(density) {
             val markerStart = (context.style.list.indent.toPx() - markerWidth).coerceAtLeast(0f)
@@ -117,13 +123,18 @@ internal fun ViewerTextBlock(block: RichTextBlock, marker: ListMarker?, context:
         if (marker.checked == null) emptyMap()
         else mapOf(CheckboxId to InlineTextContent(CheckboxPlaceholder) { Checkbox(marker.checked, color) })
     }
-    ViewerText(block.text, block.spans, itemStyle, context.style, headingModifier, markerText, checkbox)
+    ViewerText(block.text, block.spans, itemStyle, context.style, modifier, markerText, checkbox)
 }
 
-/** The tag [appendInlineContent] marks its text with. */
-private const val InlineContentTag = "androidx.compose.foundation.text.inlineContent"
+/** Whether a text of this style only looks right when it is as wide as the room for it. */
+internal fun TextStyle.isAlignedInItsWidth(): Boolean =
+    (textAlign != TextAlign.Unspecified && textAlign != TextAlign.Start) || textDirection != TextDirection.Unspecified
 
 private fun Color.takeOrElseColor(other: Color): Color = if (this == Color.Unspecified) other else this
+
+/** Where the checkbox is in the text of this marker. */
+private val ListMarker.checkboxRange: TextRange?
+    get() = if (checked == null) null else (if (label == null) 0 else label.length + 1).let { TextRange(it, it + 1) }
 
 private fun ListMarker.toAnnotatedString(style: SpanStyle): AnnotatedString = buildAnnotatedString {
     label?.let { append("$it ") }
@@ -161,7 +172,7 @@ private fun Checkbox(checked: Boolean, color: Color) {
 
 /**
  * [text] with [spans] applied, behind [prefix]. Images in it are loaded here, so the room they take
- * is known when the text is laid out.
+ * is known when the text is laid out. They are not wider than [imageLimit], in pixels.
  */
 @OptIn(ExperimentalRichTextApi::class)
 @Composable
@@ -173,19 +184,24 @@ internal fun ViewerText(
     modifier: Modifier = Modifier,
     prefix: AnnotatedString = AnnotatedString(""),
     prefixContent: Map<String, InlineTextContent> = emptyMap(),
+    imageLimit: Int = Constraints.Infinity,
 ) {
     val uriHandler = LocalUriHandler.current
     val images = remember(spans) { imagesOf(spans) }
-    var maxImageWidth by remember { mutableIntStateOf(Constraints.Infinity) }
+    var maxWidth by remember { mutableIntStateOf(Constraints.Infinity) }
+    val indent = with(LocalDensity.current) { textStyle.textIndent?.widestIn(this, textStyle) ?: 0 }
+    val maxImageWidth = if (maxWidth == Constraints.Infinity) maxWidth else (maxWidth - indent).coerceAtLeast(0)
     val inlineImages = images.mapIndexed { index, image ->
-        key(index) { rememberInlineImage(image, maxImageWidth) }
+        key(index) { rememberInlineImage(image, maxImageWidth, imageLimit) }
     }
     val loaded = inlineImages.map { it != null }
     val content = remember(text, spans, style, uriHandler, prefix, loaded) {
         viewerTextContent(text, spans, style, uriHandler, images, { loaded[it] }, prefix)
     }
     var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
-    val indent = with(LocalDensity.current) { textStyle.textIndent?.widestIn(this, textStyle) ?: 0 }
+    val naturalWidth =
+        if (content.imageRanges.isEmpty() || imageLimit == Constraints.Infinity) null
+        else naturalWidthOf(content, textStyle, inlineImages.map { it?.atLimit })
     val indentModifier = if (indent == 0) Modifier else IndentedTextModifier(indent)
 
     BasicText(
@@ -193,11 +209,12 @@ internal fun ViewerText(
         style = textStyle,
         onTextLayout = { layoutResult = it },
         inlineContent = prefixContent + inlineImages.mapIndexedNotNull { index, image ->
-            image?.let { inlineImageId(index) to it }
+            image?.let { inlineImageId(index) to it.content }
         },
         modifier = modifier
             .then(indentModifier)
-            .then(if (images.isEmpty()) Modifier else Modifier.onMaxWidth { maxImageWidth = it })
+            .then(if (naturalWidth == null) Modifier else NaturalWidthModifier(naturalWidth))
+            .then(if (images.isEmpty()) Modifier else Modifier.onMaxWidth { maxWidth = it })
             .then(
                 if (content.codeRanges.isEmpty() && content.customStyles.isEmpty()) Modifier
                 else Modifier.drawBehind {
@@ -206,6 +223,45 @@ internal fun ViewerText(
                 }
             ),
     )
+}
+
+/**
+ * How wide [content] is on one line. The images in the text itself are as wide as the last layout
+ * let them be, so a layout that asked it for its width would make them smaller each time.
+ */
+@Composable
+private fun naturalWidthOf(content: ViewerTextContent, textStyle: TextStyle, images: List<Placeholder?>): Int {
+    val textMeasurer = rememberTextMeasurer(cacheSize = 1)
+    return remember(content, textStyle, images, textMeasurer) {
+        val width = textMeasurer.measure(
+            text = content.text,
+            style = textStyle,
+            softWrap = false,
+            placeholders = content.imageRanges.mapNotNull { (index, range) ->
+                images[index]?.let { AnnotatedString.Range(it, range.min, range.max) }
+            },
+        ).multiParagraph.maxIntrinsicWidth
+        ceil(width).toInt()
+    }
+}
+
+/** Answers [width] when a parent asks how wide its content wants to be. */
+private data class NaturalWidthModifier(private val width: Int) : LayoutModifier {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int = width
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
+        measurable.minIntrinsicWidth(height)
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
+        measurable.minIntrinsicHeight(width)
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
+        measurable.maxIntrinsicHeight(width)
 }
 
 private fun TextIndent.widestIn(density: Density, textStyle: TextStyle): Int {
@@ -223,7 +279,7 @@ private fun TextIndent.widestIn(density: Density, textStyle: TextStyle): Int {
  */
 private data class IndentedTextModifier(private val indent: Int) : LayoutModifier {
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
-        val wanted = measurable.maxIntrinsicWidth(constraints.maxHeight) + indent
+        val wanted = (measurable.maxIntrinsicWidth(constraints.maxHeight) + indent).coerceAtMost(MaxContentWidth)
         val placeable = measurable.measure(constraints.copy(minWidth = constraints.constrainWidth(wanted)))
         return layout(placeable.width, placeable.height) { placeable.place(0, 0) }
     }
@@ -240,6 +296,9 @@ private data class IndentedTextModifier(private val indent: Int) : LayoutModifie
     override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
         measurable.maxIntrinsicHeight(width)
 }
+
+/** Constraints cannot hold any width. This is the largest one a viewer without a width gives its content. */
+internal const val MaxContentWidth = 100_000
 
 /** Reports the width the content may take. Placing is not part of answering an intrinsic size. */
 private fun Modifier.onMaxWidth(action: (Int) -> Unit): Modifier = layout { measurable, constraints ->

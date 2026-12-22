@@ -31,12 +31,14 @@ internal fun inlineImageId(index: Int): String = "richeditor-viewer-image-$index
  *
  * @property codeRanges where the background of inline code is drawn.
  * @property customStyles the app-defined styles, which can draw behind their text.
+ * @property imageRanges where each image that is inline content sits, by its index.
  */
 @OptIn(ExperimentalRichTextApi::class)
 internal class ViewerTextContent(
     val text: AnnotatedString,
     val codeRanges: List<TextRange>,
     val customStyles: List<Pair<RichSpanStyle, TextRange>>,
+    val imageRanges: Map<Int, TextRange> = emptyMap(),
 )
 
 /**
@@ -76,12 +78,18 @@ internal fun viewerTextContent(
         builder.append(text.substring(position, end))
         position = end
     }
+    val imageRanges = mutableMapOf<Int, TextRange>()
     images.forEachIndexed { index, image ->
         appendTextUntil(image.range.first)
         for (offset in image.range) offsets[offset] = builder.length
         position = image.range.last + 1
-        if (isImageLoaded(index)) builder.appendInlineContent(inlineImageId(index), text.substring(image.range))
-        else builder.append(image.description.orEmpty())
+        if (isImageLoaded(index)) {
+            val start = builder.length
+            builder.appendInlineContent(inlineImageId(index), text.substring(image.range))
+            imageRanges[index] = TextRange(start, builder.length)
+        } else {
+            builder.append(image.description.orEmpty())
+        }
     }
     appendTextUntil(text.length)
     offsets[text.length] = builder.length
@@ -98,7 +106,8 @@ internal fun viewerTextContent(
     )
     val codeRanges = mutableListOf<TextRange>()
     val customStyles = mutableListOf<Pair<RichSpanStyle, TextRange>>()
-    spans.forEach { mark ->
+    val marks = spans.atMostAtOnce(MaxMarksAtOnce)
+    marks.forEach { mark ->
         val range = rangeOf(mark)
         if (range.collapsed) return@forEach
         when (mark) {
@@ -120,12 +129,36 @@ internal fun viewerTextContent(
         is RichTextSpanMark.Custom -> mark.style.getSpanStyle(ViewerSpanConfig)
         else -> null
     }
-    forEachSegment(spans) { start, end, marks ->
-        val base = marks.fold(SpanStyle()) { merged, mark -> merged.customMerge(baseStyleOf(mark)) }
-        val spanStyle = base.customMerge(with(RichTextDocumentDecoder) { marks.mergedSpanStyle() }).drawable()
+    forEachSegment(marks) { start, end, active ->
+        val base = active.fold(SpanStyle()) { merged, mark -> merged.customMerge(baseStyleOf(mark)) }
+        val spanStyle = base.customMerge(with(RichTextDocumentDecoder) { active.mergedSpanStyle() }).drawable()
         if (spanStyle != SpanStyle()) builder.addStyle(spanStyle, offsets[start], offsets[end])
     }
-    return ViewerTextContent(builder.toAnnotatedString(), codeRanges, customStyles)
+    return ViewerTextContent(builder.toAnnotatedString(), codeRanges.merged(), customStyles, imageRanges)
+}
+
+/** These marks in text order, without the ones that start where [max] others already are. */
+@OptIn(ExperimentalRichTextApi::class)
+private fun List<RichTextSpanMark>.atMostAtOnce(max: Int): List<RichTextSpanMark> {
+    val openEnds = mutableListOf<Int>()
+    return distinct().sortedBy { it.range.first }.filter { mark ->
+        openEnds.removeAll { it < mark.range.first }
+        (openEnds.size < max).also { if (it) openEnds += mark.range.last }
+    }
+}
+
+/** These ranges with the ones that overlap or touch joined, so nothing is drawn twice. */
+private fun List<TextRange>.merged(): List<TextRange> {
+    val result = mutableListOf<TextRange>()
+    sortedBy { it.min }.forEach { range ->
+        val last = result.lastOrNull()
+        if (last != null && range.min <= last.max) {
+            result[result.lastIndex] = TextRange(last.min, maxOf(last.max, range.max))
+        } else {
+            result += range
+        }
+    }
+    return result
 }
 
 /** Calls [action] for each piece of text between two mark edges, with the marks over it. */
@@ -136,26 +169,19 @@ private inline fun forEachSegment(
 ) {
     val byStart = spans.sortedBy { it.range.first }
     val byEnd = spans.sortedBy { it.range.last }
-    val active = LinkedHashSet<IdentityMark>()
+    val active = LinkedHashSet<RichTextSpanMark>()
     var nextStart = 0
     var nextEnd = 0
     var position = 0
     while (nextEnd < byEnd.size) {
         val startEdge = byStart.getOrNull(nextStart)?.range?.first ?: Int.MAX_VALUE
         val edge = minOf(startEdge, byEnd[nextEnd].range.last + 1)
-        if (edge > position && active.isNotEmpty()) action(position, edge, active.map { it.mark })
+        if (edge > position && active.isNotEmpty()) action(position, edge, active.toList())
         position = edge
-        while (nextEnd < byEnd.size && byEnd[nextEnd].range.last + 1 == edge) active.remove(IdentityMark(byEnd[nextEnd++]))
-        while (nextStart < byStart.size && byStart[nextStart].range.first == edge) {
-            val mark = IdentityMark(byStart[nextStart++])
-            if (active.size < MaxMarksAtOnce) active += mark
-        }
+        while (nextEnd < byEnd.size && byEnd[nextEnd].range.last + 1 == edge) active.remove(byEnd[nextEnd++])
+        while (nextStart < byStart.size && byStart[nextStart].range.first == edge) active += byStart[nextStart++]
     }
 }
-
-/** Two equal marks are the same formatting, so they count as one. */
-@OptIn(ExperimentalRichTextApi::class)
-private data class IdentityMark(val mark: RichTextSpanMark)
 
 private val UnsafeSchemes = listOf("javascript:", "vbscript:", "data:")
 

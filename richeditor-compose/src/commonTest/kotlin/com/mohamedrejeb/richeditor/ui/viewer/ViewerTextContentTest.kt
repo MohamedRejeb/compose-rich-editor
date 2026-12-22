@@ -109,6 +109,15 @@ class ViewerTextContentTest {
     }
 
     @Test
+    fun `overlapping code is drawn once and stacked links and styles have a limit`() {
+        val code = Array<RichTextSpanMark>(2_000) { RichTextSpanMark.CodeSpan(it..it + 5_000) }
+        val links = Array<RichTextSpanMark>(2_000) { RichTextSpanMark.Link(0..9_999, "https://$it") }
+
+        assertEquals(1, contentOf("a".repeat(10_000), *code).codeRanges.size)
+        assertEquals(100, contentOf("a".repeat(10_000), *links).text.getLinkAnnotations(0, 10_000).size)
+    }
+
+    @Test
     fun `links that run as code are not links`() {
         listOf("javascript:alert(1)", " JavaScript:alert(1)", "java\nscript:alert(1)", "\u0001vbscript:x", "data:text/html,x")
             .forEach { assertFalse(canOpenLink(it), it) }

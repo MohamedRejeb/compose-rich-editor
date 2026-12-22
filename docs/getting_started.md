@@ -112,7 +112,7 @@ The styling formats supported by Compose Rich Editor:
 * Images (with pluggable `ImageLoader`, Coil3 integration) - see [Images](images.md)
 * Mentions, hashtags, slash commands via triggers - see [Mentions & Triggers](mentions_and_triggers.md)
 
-There are some formats that are not supported yet, but are planned for future releases:
+The editor does not support these formats yet. A `RichTextDocument` that holds them can be shown with [`RichTextViewer`](viewer.md):
 
 * Blockquotes
 * Checkboxes / task lists

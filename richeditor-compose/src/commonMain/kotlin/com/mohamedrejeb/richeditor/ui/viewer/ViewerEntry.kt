@@ -1,6 +1,8 @@
 package com.mohamedrejeb.richeditor.ui.viewer
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextAlert
 import com.mohamedrejeb.richeditor.document.RichTextBlock
@@ -44,7 +46,12 @@ internal sealed interface ViewerContent {
     data class Code(val code: String, val language: String?) : ViewerContent
     data class Table(val table: RichTextTable) : ViewerContent
     data class Math(val latex: String) : ViewerContent
-    data class Image(val image: RichTextSpanMark.Image, val linkUrl: String?) : ViewerContent
+    data class Image(
+        val image: RichTextSpanMark.Image,
+        val linkUrl: String?,
+        val textAlign: TextAlign = TextAlign.Unspecified,
+        val textDirection: TextDirection = TextDirection.Unspecified,
+    ) : ViewerContent
     data class Quote(val quote: RichTextQuote, val entries: List<ViewerEntry>) : ViewerContent
     data object Divider : ViewerContent
 }
@@ -201,5 +208,6 @@ private fun RichTextBlockType.ListItem.marker(number: Int, depth: Int): ListMark
 private fun RichTextBlock.imageOnItsOwn(): ViewerContent.Image? {
     if (headingLevel != 0 || text.length != 1) return null
     val image = spans.firstNotNullOfOrNull { it as? RichTextSpanMark.Image } ?: return null
-    return ViewerContent.Image(image, linkUrl = spans.firstNotNullOfOrNull { it as? RichTextSpanMark.Link }?.url)
+    val linkUrl = spans.firstNotNullOfOrNull { it as? RichTextSpanMark.Link }?.url
+    return ViewerContent.Image(image, linkUrl, textAlign, textDirection)
 }

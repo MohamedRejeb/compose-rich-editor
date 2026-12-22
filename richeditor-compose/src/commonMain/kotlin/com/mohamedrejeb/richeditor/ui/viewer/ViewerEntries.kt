@@ -33,6 +33,7 @@ import com.mohamedrejeb.richeditor.ui.CodeBlockCopyButton
 import com.mohamedrejeb.richeditor.ui.CodeBlockInfo
 import com.mohamedrejeb.richeditor.ui.CodeBlockOverflow
 import com.mohamedrejeb.richeditor.ui.DefaultRichTextBlockScope
+import com.mohamedrejeb.richeditor.ui.ImageBlockInfo
 import com.mohamedrejeb.richeditor.ui.MathBlockInfo
 import com.mohamedrejeb.richeditor.ui.RichTextBlockScope
 import com.mohamedrejeb.richeditor.ui.RichTextStyle
@@ -95,10 +96,10 @@ private fun ViewerEntryContent(entry: ViewerEntry, context: ViewerContext) {
                     ViewerCodeText(content.latex, language = null, context, softWrap = true)
                 }
             }
-            is ViewerContent.Image ->
-                WithSlot(slots.image?.let { slot -> { slot(content.image) } }) {
-                    ViewerImage(content.image, content.linkUrl, context)
-                }
+            is ViewerContent.Image -> {
+                val image = remember(content) { ImageBlockInfo(content.image, content.linkUrl?.takeIf(::canOpenLink)) }
+                WithSlot(slots.image?.let { slot -> { slot(image) } }) { ViewerImage(content, context) }
+            }
             ViewerContent.Divider ->
                 WithSlot(slots.divider) {
                     Box(Modifier.fillMaxWidth().height(1.dp).background(style.dividerColor))
@@ -152,7 +153,7 @@ private fun ViewerCodeText(
             .merge(MonospaceSpanStyle)
             .merge(style.textStyle)
     }
-    BasicCodeText(code, language, modifier, textStyle, style.colors, softWrap)
+    BasicCodeText(code, language, if (softWrap) modifier else modifier.boundedWidth(), textStyle, style.colors, softWrap)
 }
 
 @OptIn(ExperimentalRichTextApi::class)

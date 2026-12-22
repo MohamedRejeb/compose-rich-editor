@@ -24,6 +24,7 @@ import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.collectionInfo
@@ -44,7 +45,7 @@ private val BorderWidth = 1.dp
 /** A column is not made narrower than this to fit the table in the viewer. */
 private val MinColumnWidth = 96.dp
 
-/** A column of a table that scrolls sideways is not wider than this. */
+/** A column of a table that scrolls sideways is not wider than this, and neither is an image in a cell. */
 private val MaxColumnWidth = 240.dp
 
 @OptIn(ExperimentalRichTextApi::class)
@@ -55,7 +56,7 @@ internal fun ViewerTable(table: RichTextTable, context: ViewerContext) {
         TableGrid(
             table = table,
             context = context,
-            modifier = Modifier.fitOrFillWidth().horizontalScroll(rememberScrollState()),
+            modifier = Modifier.boundedWidth().fitOrFillWidth().horizontalScroll(rememberScrollState()),
         )
         if (style.showCopyButton) TableCopyButton(table)
     }
@@ -66,10 +67,24 @@ internal fun ViewerTable(table: RichTextTable, context: ViewerContext) {
  * content does not fit, it is given that width as its minimum, and can wrap its text to meet it.
  */
 private fun Modifier.fitOrFillWidth(): Modifier = layout { measurable, constraints ->
-    val fits = !constraints.hasBoundedWidth ||
-        measurable.maxIntrinsicWidth(Constraints.Infinity) <= constraints.maxWidth
+    val fits = measurable.maxIntrinsicWidth(Constraints.Infinity) <= constraints.maxWidth
     val placeable = measurable.measure(
         constraints.copy(minWidth = if (fits) 0 else constraints.maxWidth, minHeight = 0)
+    )
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
+/**
+ * Gives content that scrolls sideways its own width as the limit when there is none, such as in a
+ * row that scrolls. Compose does not let it scroll without one.
+ */
+internal fun Modifier.boundedWidth(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(
+        if (constraints.hasBoundedWidth) constraints
+        else {
+            val width = measurable.maxIntrinsicWidth(constraints.maxHeight).coerceIn(constraints.minWidth, MaxContentWidth)
+            constraints.copy(maxWidth = width)
+        }
     )
     layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
@@ -83,6 +98,7 @@ private fun TableGrid(table: RichTextTable, context: ViewerContext, modifier: Mo
     val style = context.style.table
     val headerTextStyle = remember(context.textStyle, style) { context.textStyle.merge(style.headerTextStyle) }
     var lines by remember { mutableStateOf<TableLines?>(null) }
+    val imageLimit = with(LocalDensity.current) { MaxColumnWidth.roundToPx() }
     val measurePolicy = remember(table.columnCount) { TableMeasurePolicy(table.columnCount) { lines = it } }
 
     Layout(
@@ -102,6 +118,7 @@ private fun TableGrid(table: RichTextTable, context: ViewerContext, modifier: Mo
                             textStyle = (if (row == 0) headerTextStyle else context.textStyle)
                                 .merge(TextStyle(textAlign = table.columnAlignments[column])),
                             style = context.style,
+                            imageLimit = imageLimit,
                         )
                     }
                 }
@@ -161,7 +178,7 @@ private class TableMeasurePolicy(
         val natural = IntArray(columnCount)
         cells.forEachIndexed { index, cell ->
             val column = index % columnCount
-            natural[column] = maxOf(natural[column], cell.maxIntrinsicWidth(Constraints.Infinity))
+            natural[column] = maxOf(natural[column], cell.maxIntrinsicWidth(Constraints.Infinity)).coerceAtMost(MaxContentWidth)
         }
         return fitColumns(
             natural = natural.toList(),

@@ -1225,6 +1225,15 @@ public final class com/mohamedrejeb/richeditor/ui/ExpandableBasicRichTextKt {
 	public static final fun ExpandableBasicRichText (Lcom/mohamedrejeb/richeditor/model/RichTextState;ZLkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Landroidx/compose/ui/text/TextStyle;ILjava/lang/String;Ljava/lang/String;Landroidx/compose/ui/text/SpanStyle;ZLjava/util/Map;Lcom/mohamedrejeb/richeditor/model/ImageLoader;Landroidx/compose/runtime/Composer;III)V
 }
 
+public final class com/mohamedrejeb/richeditor/ui/ImageBlockInfo {
+	public static final field $stable I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getImage ()Lcom/mohamedrejeb/richeditor/document/RichTextSpanMark$Image;
+	public final fun getLinkUrl ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/mohamedrejeb/richeditor/ui/InlineCodeStyle {
 	public static final field $stable I
 	public fun <init> ()V

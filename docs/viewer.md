@@ -1,6 +1,6 @@
 # Document viewer
 
-`RichTextViewer` shows a [`RichTextDocument`](rich_text_document.md) with every kind of block it can hold: headings, lists, tasks, quotes, alerts, code, tables, images, formulas and dividers. Each block is a composable of its own, and an app can replace any kind of block with its own composable.
+`RichTextViewer` shows a [`RichTextDocument`](rich_text_document.md) with every kind of block it can hold: headings, lists, tasks, quotes, alerts, code, tables, images, formulas and dividers. Each block is a composable of its own, and an app can replace headings, quotes, code, tables, images, dividers and formulas with its own composables.
 
 !!! note
     The viewer is new in 1.4 and marked `@ExperimentalRichTextApi`.
@@ -48,7 +48,7 @@ val document = RichTextDocument(
 
 ## Replacing a block
 
-The trailing lambda has a function for each kind of block:
+The trailing lambda has a function for each kind of block that can be replaced:
 
 ```kotlin
 RichTextViewer(document = document) {
@@ -71,7 +71,7 @@ RichTextViewer(document = document) {
 | `quote` | The `RichTextQuote`, with its depth and its alert. The default content holds the blocks in the quote |
 | `codeBlock(languages)` | A `CodeBlockInfo` with the `code` and the `language` |
 | `table` | The `RichTextTable` |
-| `image` | The `RichTextSpanMark.Image` of an image that is a paragraph of its own |
+| `image` | An `ImageBlockInfo` with the `image` and its `linkUrl`, for an image that is a paragraph of its own |
 | `divider` | Nothing |
 | `math` | A `MathBlockInfo` with the `latex` source |
 
@@ -146,11 +146,11 @@ RichTextViewer(
 
 ## How blocks are drawn
 
-- **Tables** wrap the text of their cells to fit. A table that is still too wide scrolls sideways. The copy button copies it as a Markdown table.
+- **Tables** wrap the text of their cells to fit. A table that is still too wide scrolls sideways. The copy button copies it as a Markdown table, with formulas as their source without dollar signs. Images in a cell are at most 240 dp wide.
 - **Code** scrolls sideways when a line is too long. Set `CodeBlockOverflow.Wrap` in `CodeBlockStyle` to wrap instead.
 - **Images** come from the `imageLoader`, as in [`RichText`](images.md). They are never wider than the viewer. An image without data, also while it loads, is shown as its description.
 - **Tasks** show a checkbox that cannot be tapped.
 - **Links** open with `LocalUriHandler`. Links that start with `javascript:`, `vbscript:` or `data:` are shown as text.
 - **Mentions** are shown in the link color. They do not react to taps.
 - **Custom span styles** are drawn, with the default values of `RichTextConfig`. One that adds its own content with `appendCustomContent` is shown as its text.
-- Quotes more than 6 deep and lists more than 8 deep are drawn at that depth. Very large sizes in a document are ignored.
+- Quotes more than 6 deep and lists more than 8 deep are drawn at that depth. Very large sizes in a document are ignored. The length of a document is not limited, so limit it yourself when it comes from other people.

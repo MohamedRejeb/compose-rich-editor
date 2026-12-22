@@ -87,7 +87,7 @@ fun Article(html: String) {
 
 To set it for a whole screen, provide `LocalImageLoader` with `CompositionLocalProvider`.
 
-- Images are drawn in `RichText` only. An editor reserves their space and does not draw them.
+- Images are drawn in `RichText` and, since 1.4.0, in `RichTextViewer`. An editor reserves their space and does not draw them.
 - Images come from `<img>` in HTML or `![alt](url)` in Markdown. To add one to existing content, use `insertHtml` with an `<img>` tag.
 - An image wider than the container is scaled down.
 - Before 1.4, an HTML round trip loses image sizes on most targets, and `toHtml()` does not write `alt`. The restore of `rememberRichTextState` uses HTML and has the same limits. With those versions, use JSON to keep sizes and descriptions.

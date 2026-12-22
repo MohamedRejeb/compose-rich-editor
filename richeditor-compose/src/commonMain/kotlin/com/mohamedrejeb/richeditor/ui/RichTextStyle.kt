@@ -34,7 +34,12 @@ private fun requireSize(name: String, size: Dp) {
  * @property blockSpacing the space between two blocks.
  * @property headings the typography of each heading level. An entry is applied over the default of
  * its level, so what it leaves unset keeps coming from there. [HeadingStyle.Normal] is ignored.
+ * @property list the indent, the spacing and the markers of lists.
  * @property links the style of links, also while they are hovered, focused or pressed.
+ * @property inlineCode the look of code inside text.
+ * @property codeBlock the look of code blocks and formulas.
+ * @property quote the look of quotes and alerts.
+ * @property table the look of tables.
  * @property dividerColor the colour of a divider.
  */
 @ExperimentalRichTextApi
@@ -58,6 +63,7 @@ public class RichTextStyle(
         requireSize("blockSpacing", blockSpacing)
     }
 
+    /** This style with the given values replaced. */
     public fun copy(
         blockSpacing: Dp = this.blockSpacing,
         headings: Map<HeadingStyle, TextStyle> = this.headings,
@@ -104,6 +110,7 @@ public class ListStyle(
         requireSize("itemSpacing", itemSpacing)
     }
 
+    /** This style with the given values replaced. */
     public fun copy(
         indent: Dp = this.indent,
         itemSpacing: Dp = this.itemSpacing,
@@ -140,6 +147,7 @@ public class InlineCodeStyle(
         requireSize("cornerRadius", cornerRadius)
     }
 
+    /** This style with the given values replaced. */
     public fun copy(
         textStyle: SpanStyle = this.textStyle,
         background: Color = this.background,
@@ -184,6 +192,7 @@ public class CodeBlockStyle(
     public val overflow: CodeBlockOverflow = CodeBlockOverflow.Scroll,
     public val showCopyButton: Boolean = true,
 ) {
+    /** This style with the given values replaced. */
     public fun copy(
         background: Color = this.background,
         shape: Shape = this.shape,
@@ -234,6 +243,7 @@ public class QuoteStyle(
         requireSize("contentPadding", contentPadding)
     }
 
+    /** This style with the given values replaced. */
     public fun copy(
         barColor: Color = this.barColor,
         barWidth: Dp = this.barWidth,
@@ -304,6 +314,7 @@ public class TableStyle(
     public val cellPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
     public val showCopyButton: Boolean = true,
 ) {
+    /** This style with the given values replaced. */
     public fun copy(
         borderColor: Color = this.borderColor,
         headerBackground: Color = this.headerBackground,

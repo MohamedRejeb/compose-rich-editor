@@ -7,7 +7,8 @@ in the read-only `RichText` as atomic inline content, round-trip through HTML
 sources don't overflow the layout.
 
 > **Note:** The image APIs are marked `@ExperimentalRichTextApi` and may change
-> in a future release. Images currently render in the read-only `RichText` view;
+> in a future release. Images currently render in the read-only `RichText` and in
+> [`RichTextViewer`](viewer.md);
 > full editor-surface rendering is tracked for future work.
 
 ## Loading Images
@@ -207,7 +208,8 @@ need to preserve explicit dimensions.
 
 - Images are **atomic**: backspace deletes the whole image span, typing adjacent
   to an image creates a sibling text span instead of merging.
-- Images render in `RichText` / `BasicRichText` (the read-only surfaces).
+- Images render in `RichText` / `BasicRichText` and in the
+  [document viewer](viewer.md) (the read-only surfaces).
   Editor-surface rendering is a work in progress - expect images to appear as
   placeholders inside `RichTextEditor` until that lands.
 - `DefaultImageLoader` returns `null` for every model, so configure

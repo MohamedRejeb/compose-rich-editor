@@ -117,8 +117,11 @@ private class MarkerCorrector(private val chars: CharArray) {
     private var runStart = -1
     private var runEnd = -1
 
-    // Where the last marker is that the parser left unpaired.
-    private var lastUnpairedMarker = -1
+    // Where the last marker of each kind is that the parser left unpaired.
+    private val lastUnpairedMarkers = mutableMapOf<Char, Int>()
+
+    // Whether an HTML tag that ends the text, `</u>` or `<br>`, follows the run.
+    private var isBeforeEndingTag = false
 
     // Where the inline text ends: in front of the `]` of a link label.
     private var textEnd = 0
@@ -126,8 +129,11 @@ private class MarkerCorrector(private val chars: CharArray) {
     fun correct(node: ASTNode) {
         textEnd = node.children.lastOrNull { it.type == MarkdownTokenTypes.RBRACKET }
             ?.takeIf { node.type == MarkdownElementTypes.LINK_TEXT }?.startOffset ?: node.endOffset
-        lastUnpairedMarker = node.children
-            .lastOrNull { it.type == MarkdownTokenTypes.EMPH || it.type == GFMTokenTypes.TILDE }?.startOffset ?: -1
+        node.children.fastForEach {
+            if (it.type == MarkdownTokenTypes.EMPH || it.type == GFMTokenTypes.TILDE) {
+                lastUnpairedMarkers[chars[it.startOffset]] = it.startOffset
+            }
+        }
         readChildren(node, from = 0, to = node.children.size)
         endRun()
     }
@@ -144,7 +150,9 @@ private class MarkerCorrector(private val chars: CharArray) {
                     child.type == MarkdownTokenTypes.TEXT || child.type == MarkdownTokenTypes.WHITE_SPACE ->
                     readText(child.startOffset, child.endOffset)
                 else -> {
+                    isBeforeEndingTag = child.type == MarkdownTokenTypes.HTML_TAG && endsText(child.startOffset)
                     endRun()
+                    isBeforeEndingTag = false
                     onText()
                     lastText = child.startOffset
                     isLineStart = child.type == MarkdownTokenTypes.EOL || child.type == MarkdownTokenTypes.BLOCK_QUOTE
@@ -168,12 +176,15 @@ private class MarkerCorrector(private val chars: CharArray) {
      * one phrase and open the next. Formatting inside the same formatting has no meaning otherwise.
      */
     private fun isBetweenPaddedPhrases(node: ASTNode, length: Int): Boolean {
-        if (length == 1) return false
-        val holdsPhraseEnds = node.children.any { it.type == node.type && it.markerLength() == length && it.isPadded() }
+        val marker = chars[node.startOffset]
+        if (length == 1 || marker == '_') return false
+        val holdsPhraseEnds = node.children.any {
+            it.type == node.type && chars[it.startOffset] == marker && it.markerLength() == length && it.isPadded()
+        }
         if (holdsPhraseEnds) return true
         val open = openMarkers.lastOrNull { !it.isRefused } ?: return false
-        return node.isPadded() && !open.isPaired && open.marker == chars[node.startOffset] && open.length == length &&
-            lastUnpairedMarker >= node.endOffset
+        return node.isPadded() && !open.isPaired && open.marker == marker && open.length == length &&
+            (lastUnpairedMarkers[marker] ?: -1) >= node.endOffset
     }
 
     private fun ASTNode.isPadded(): Boolean =
@@ -181,7 +192,8 @@ private class MarkerCorrector(private val chars: CharArray) {
 
     private fun readUnpaired(node: ASTNode, length: Int) {
         endRun()
-        lastUnpairedMarker = maxOf(lastUnpairedMarker, node.endOffset - length)
+        val marker = chars[node.startOffset]
+        lastUnpairedMarkers[marker] = maxOf(lastUnpairedMarkers[marker] ?: -1, node.endOffset - length)
         runStart = node.startOffset
         runEnd = runStart + length
         endRun()
@@ -276,11 +288,24 @@ private class MarkerCorrector(private val chars: CharArray) {
             // Two markers never close one: `*a **b` has no pair.
             if (end - start == 2) return -1
             // `*args and *more`, `*.txt *.md`: a single asterisk that touches the next text opens.
-            val next = if (start + 1 < textEnd) chars[start + 1] else null
-            if (!hasClosedSinceSpaces && next != null && !next.isWhitespace() && next != '*' && next != '~') return -1
+            if (!hasClosedSinceSpaces && isTextAt(start + 1)) return -1
         }
         return index
     }
+
+    /** Whether text starts at [offset], and not a space, a marker or the end. */
+    private fun isTextAt(offset: Int): Boolean {
+        if (offset >= textEnd || isBeforeEndingTag) return false
+        val char = chars[offset]
+        // One tilde is text: `rm *.bak *~`.
+        if (char == '~') return chars.getOrNull(offset + 1) != '~'
+        return !char.isWhitespace() && char != '*'
+    }
+
+    /** Whether the HTML tag at [offset] ends the text in front of it. */
+    private fun endsText(offset: Int): Boolean =
+        chars.getOrNull(offset + 1) == '/' ||
+            (chars.getOrNull(offset + 1)?.lowercaseChar() == 'b' && chars.getOrNull(offset + 2)?.lowercaseChar() == 'r')
 
     /** Opens the markers from [start] to [end] when they can format what follows. */
     private fun openMarker(start: Int, end: Int): Boolean {

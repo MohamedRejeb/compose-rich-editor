@@ -4,7 +4,7 @@ import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /**
  * Oracles: tokenizing never throws, tokens are in bounds, non-empty, sorted and never overlap,
@@ -21,9 +21,11 @@ class CodeHighlighterFuzzTest {
     private fun assertWellFormed(code: String, tokens: List<CodeToken>) {
         var previousEnd = 0
         tokens.forEach { token ->
-            assertTrue(token.start >= previousEnd, "overlap or disorder at $token in <$code>")
-            assertTrue(token.start < token.end, "empty token $token in <$code>")
-            assertTrue(token.end <= code.length, "out of bounds $token in <$code>")
+            // The messages are only built on a failure. Copying the huge inputs below into three
+            // messages for every token took 30 seconds on the JVM.
+            if (token.start < previousEnd) fail("overlap or disorder at $token in <$code>")
+            if (token.start >= token.end) fail("empty token $token in <$code>")
+            if (token.end > code.length) fail("out of bounds $token in <$code>")
             previousEnd = token.end
         }
     }

@@ -9,6 +9,7 @@ import com.mohamedrejeb.richeditor.paragraph.plainText
 import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Import and export moved the spaces around `*` and `~` in the raw text, also where they are not
@@ -124,5 +125,37 @@ class MarkdownMarkerSpacesTest {
     @Test
     fun `a line of many list markers is read`() {
         assertEquals("* ".repeat(20_000), widenListIndentation("* ".repeat(20_000)))
+    }
+
+    @Test
+    fun `spaces move out of all the markers that close together`() {
+        assertEquals("**~~a~~**  b", correctMarkdownText("**~~a ~~** b"))
+        assertEquals("**~~a~~** b", correctMarkdownText("**~~a ~~**b"))
+        assertEquals("*~~a~~*  b", correctMarkdownText("*~~a ~~* b"))
+        assertEquals("~~**a**~~  b", correctMarkdownText("~~**a **~~ b"))
+        assertEquals("**a *b*** c", correctMarkdownText("**a *b ***c"))
+        assertEquals("*a **b*** c", correctMarkdownText("*a **b ***c"))
+        assertEquals("**a** *b*", correctMarkdownText("**a ***b*"))
+        assertEquals("~~a~~ ~~b~~", correctMarkdownText("~~a ~~~~b~~"))
+    }
+
+    @Test
+    fun `spaces move out of an opening marker that touches the text before it`() {
+        assertEquals("a **b** c", correctMarkdownText("a** b **c"))
+        assertEquals("a **b** c", correctMarkdownText("a** b** c"))
+        assertEquals("a ~~b~~ c", correctMarkdownText("a~~ b ~~c"))
+        assertEquals("a* and b* c", correctMarkdownText("a* and b* c"))
+    }
+
+    @Test
+    fun `text in brackets that is not a link is corrected`() {
+        assertEquals("[**a** b]", correctMarkdownText("[**a **b]"))
+    }
+
+    @Test
+    fun `an indented fence does not add its indentation to every line`() {
+        val markdown = "a\n  b\n" + " ".repeat(1_000) + "> - ```\n" + "x\n".repeat(1_000)
+
+        assertTrue(correctMarkdownText(markdown).length <= markdown.length * 2)
     }
 }

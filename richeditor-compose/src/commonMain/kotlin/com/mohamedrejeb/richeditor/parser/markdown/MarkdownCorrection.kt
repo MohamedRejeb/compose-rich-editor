@@ -26,160 +26,258 @@ internal fun parseLenientMarkdown(text: String): MarkdownDocument =
 internal fun correctMarkdownText(text: String): String = parseLenientMarkdown(text).text
 
 /**
- * Moves the spaces in front of a closing marker behind it: `**bold **text` becomes `**bold** text`.
+ * Moves the spaces at the inner edges of formatted text out of its markers: `**bold **text` becomes
+ * `**bold** text`, and `text** bold**` becomes `text **bold**`.
  *
- * It works on the parsed text, so it only sees markers the parser left unpaired, and never code,
- * links, HTML or math.
+ * It works on the parsed text, so it only pairs markers the parser left unpaired, and never reads
+ * code, link destinations, HTML or math.
  */
 private fun moveSpacesOutOfMarkers(document: MarkdownDocument): MarkdownDocument {
-    val text = document.text
-    val moves = mutableListOf<MarkerMove>()
-    collectMarkerMoves(document.tree, text, moves)
-    if (moves.isEmpty()) return document
-
-    val corrected = StringBuilder(text.length)
-    var offset = 0
-    moves.sortedBy { it.spacesStart }.fastForEach { move ->
-        corrected.append(text, offset, move.spacesStart)
-        corrected.append(text, move.markerStart, move.markerEnd)
-        corrected.append(text, move.spacesStart, move.markerStart)
-        offset = move.markerEnd
-    }
-    corrected.append(text, offset, text.length)
-    return parseMarkdown(corrected.toString())
+    val chars = document.text.toCharArray()
+    correctInlineText(document.tree, chars)
+    val corrected = chars.concatToString()
+    return if (corrected == document.text) document else parseMarkdown(corrected)
 }
 
-/** The marker from [markerStart] to [markerEnd] goes in front of the spaces from [spacesStart]. */
-private class MarkerMove(val spacesStart: Int, val markerStart: Int, val markerEnd: Int)
+/** The elements that hold inline text of their own. */
+private val inlineTextElements = setOf(
+    MarkdownElementTypes.PARAGRAPH,
+    MarkdownTokenTypes.ATX_CONTENT,
+    MarkdownTokenTypes.SETEXT_CONTENT,
+    MarkdownElementTypes.LINK_TEXT,
+    MarkdownElementTypes.LINK_LABEL,
+    GFMTokenTypes.CELL,
+)
 
-private const val LongestMarker = 3
-
-/** Elements whose text is not read as emphasis. */
+/** Elements whose text is not read as formatting. */
 private val literalElements = setOf(
-    MarkdownElementTypes.CODE_SPAN,
     MarkdownElementTypes.CODE_FENCE,
     MarkdownElementTypes.CODE_BLOCK,
     MarkdownElementTypes.HTML_BLOCK,
     MarkdownElementTypes.IMAGE,
-    MarkdownElementTypes.AUTOLINK,
     MarkdownElementTypes.LINK_DEFINITION,
-    MarkdownElementTypes.LINK_DESTINATION,
-    MarkdownElementTypes.LINK_LABEL,
-    MarkdownElementTypes.LINK_TITLE,
-    GFMElementTypes.INLINE_MATH,
-    GFMElementTypes.BLOCK_MATH,
 )
 
-private fun collectMarkerMoves(node: ASTNode, text: String, moves: MutableList<MarkerMove>) {
+private fun correctInlineText(node: ASTNode, chars: CharArray) {
     if (node.type in literalElements) return
+    if (node.type in inlineTextElements) MarkerCorrector(chars).correct(node)
+    node.children.fastForEach { if (it.children.isNotEmpty()) correctInlineText(it, chars) }
+}
 
-    // The markers of a paired element are its first and last tokens. They are where they belong.
-    val ownMarkers = when (node.type) {
+/** The number of markers on each side of an element the parser paired, or 0 for other elements. */
+private fun ASTNode.markerLength(): Int =
+    when (type) {
         MarkdownElementTypes.EMPH -> 1
         MarkdownElementTypes.STRONG, GFMElementTypes.STRIKETHROUGH -> 2
         else -> 0
     }
-    val scanner = MarkerScanner(text, moves)
-    for (index in ownMarkers until node.children.size - ownMarkers) {
-        val child = node.children[index]
-        when (child.type) {
-            MarkdownTokenTypes.EMPH, GFMTokenTypes.TILDE, MarkdownTokenTypes.TEXT ->
-                scanner.read(child.startOffset, child.endOffset)
-            else -> if (child.children.isNotEmpty()) collectMarkerMoves(child, text, moves)
-        }
-    }
-    scanner.endRun()
-}
 
-/** Pairs the markers in the text of one element, where the parser found no pair. */
-private class MarkerScanner(
-    private val text: String,
-    private val moves: MutableList<MarkerMove>,
-) {
-    // Where the last opening marker of each length starts, or -1. The index is the length.
-    private val asterisks = IntArray(LongestMarker + 1) { -1 }
-    private val tildes = IntArray(LongestMarker + 1) { -1 }
+/** Moves the spaces out of the markers in one inline text, in place: the length never changes. */
+private class MarkerCorrector(private val chars: CharArray) {
 
+    /**
+     * @property start where the marker is.
+     * @property isPaired the parser found its closing marker, so no other one closes it.
+     * @property spaces how many spaces are between the marker and its text.
+     */
+    private class OpenMarker(
+        val marker: Char,
+        val length: Int,
+        val start: Int,
+        val isPaired: Boolean,
+        val spaces: Int = 0,
+    )
+
+    private val openMarkers = mutableListOf<OpenMarker>()
+
+    // The spaces read last, while only markers follow them. Closing markers go in front of them.
+    private var spacesStart = 0
+    private var spacesEnd = 0
+    private var hasClosedSinceSpaces = false
+
+    // Spaces at the start of a line are indentation.
+    private var isLineStart = true
+
+    // The unpaired markers read last.
     private var runStart = -1
     private var runEnd = -1
 
-    fun read(start: Int, end: Int) {
-        var offset = start
-        while (offset < end) {
-            val char = text[offset]
+    fun correct(node: ASTNode) {
+        readChildren(node, from = 0, to = node.children.size)
+        endRun()
+    }
+
+    private fun readChildren(node: ASTNode, from: Int, to: Int) {
+        for (index in from until to) {
+            val child = node.children[index]
+            val markers = child.markerLength()
             when {
-                char == '\\' -> offset++
-                char != '*' && char != '~' -> Unit
-                runEnd == offset && text[runStart] == char -> runEnd++
+                markers > 0 && child.children.size >= markers * 2 -> readPaired(child, markers)
+                child.type == MarkdownTokenTypes.EMPH || child.type == GFMTokenTypes.TILDE ||
+                    child.type == MarkdownTokenTypes.TEXT || child.type == MarkdownTokenTypes.WHITE_SPACE ->
+                    readText(child.startOffset, child.endOffset)
                 else -> {
                     endRun()
-                    runStart = offset
-                    runEnd = offset + 1
+                    onText()
+                    isLineStart = child.type == MarkdownTokenTypes.EOL || child.type == MarkdownTokenTypes.BLOCK_QUOTE
+                }
+            }
+        }
+    }
+
+    private fun readPaired(node: ASTNode, length: Int) {
+        endRun()
+        openMarkers += OpenMarker(chars[node.startOffset], length, node.startOffset, isPaired = true)
+        onText()
+        readChildren(node, from = length, to = node.children.size - length)
+        endRun()
+        while (!openMarkers.removeAt(openMarkers.lastIndex).isPaired) Unit
+        moveInFrontOfSpaces(node.endOffset - length, length)
+    }
+
+    private fun readText(start: Int, end: Int) {
+        var offset = start
+        while (offset < end) {
+            val char = chars[offset]
+            when {
+                char == '*' || char == '~' ->
+                    if (runEnd == offset && chars[runStart] == char) {
+                        runEnd++
+                    } else {
+                        endRun()
+                        runStart = offset
+                        runEnd = offset + 1
+                    }
+                char == ' ' -> {
+                    endRun()
+                    if (!isLineStart) {
+                        if (spacesEnd != offset) spacesStart = offset
+                        spacesEnd = offset + 1
+                        hasClosedSinceSpaces = false
+                    }
+                }
+                else -> {
+                    endRun()
+                    onText()
+                    if (char == '\\') offset++
                 }
             }
             offset++
         }
     }
 
-    fun endRun() {
-        if (runStart < 0) return
-        val isAsterisk = text[runStart] == '*'
-        // One tilde is text here: `cp ~/a ~/b`.
-        if (isAsterisk || runEnd - runStart == 2)
-            onRun(if (isAsterisk) asterisks else tildes, runStart, runEnd)
+    private fun onText() {
+        spacesStart = 0
+        spacesEnd = 0
+        hasClosedSinceSpaces = false
+        isLineStart = false
+    }
+
+    private fun endRun() {
+        val start = runStart
+        val end = runEnd
+        if (start < 0) return
         runStart = -1
         runEnd = -1
+
+        // One tilde is text here: `cp ~/a ~/b`.
+        if (chars[start] == '~' && (end - start) % 2 != 0) return onText()
+
+        val opening = closeMarkers(start, end)
+        if (opening < end && !openMarker(opening, end)) onText()
+        isLineStart = false
     }
 
-    private fun onRun(openMarkers: IntArray, start: Int, end: Int) {
-        val closed = closingLength(openMarkers, start, end)
-        if (closed > 0) {
-            var spacesStart = start
-            while (text[spacesStart - 1] == ' ') spacesStart--
-            moves += MarkerMove(spacesStart, start, start + closed)
-
+    /** Closes the open markers the run matches, innermost first, and returns where the rest of it starts. */
+    private fun closeMarkers(start: Int, end: Int): Int {
+        var offset = start
+        while (offset < end) {
+            val index = closedMarkerIndex(offset, end)
+            if (index < 0) break
+            val closed = openMarkers[index]
             // The markers opened inside the pair stay text.
-            val opened = openMarkers[closed]
-            for (length in 1..LongestMarker) {
-                if (asterisks[length] >= opened) asterisks[length] = -1
-                if (tildes[length] >= opened) tildes[length] = -1
+            while (openMarkers.size > index) openMarkers.removeAt(openMarkers.lastIndex)
+            if (closed.spaces > 0) swap(closed.start, closed.start + closed.length, closed.start + closed.length + closed.spaces)
+            moveInFrontOfSpaces(offset, closed.length)
+            hasClosedSinceSpaces = true
+            offset += closed.length
+        }
+        return offset
+    }
+
+    private fun closedMarkerIndex(start: Int, end: Int): Int {
+        val isAfterSpaces = spacesEnd > 0
+        val next = chars.getOrNull(start + 1)
+        for (index in openMarkers.indices.reversed()) {
+            val open = openMarkers[index]
+            if (open.isPaired) break
+            if (open.marker != chars[start] || open.length > end - start) continue
+            // The parser pairs a closing marker that touches the text, unless the opening one does not.
+            if (!isAfterSpaces && open.spaces == 0) continue
+            if (open.length == 1) {
+                // Two markers never close one: `*a **b` has no pair.
+                if (end - start == 2) continue
+                // `*args and *more`: a single asterisk that touches the next word opens.
+                if (!hasClosedSinceSpaces && next?.isLetterOrDigit() == true) continue
             }
+            return index
         }
-
-        val rest = end - start - closed
-        if (rest in 1..LongestMarker && opensAt(start + closed, end, isAfterSpace = closed > 0))
-            openMarkers[rest] = start + closed
+        return -1
     }
 
-    /** How many markers of the run close an open one that is followed by spaces, or 0. */
-    private fun closingLength(openMarkers: IntArray, start: Int, end: Int): Int {
-        if (text.getOrNull(start - 1) != ' ') return 0
-        for (length in minOf(end - start, LongestMarker) downTo 1) {
-            val opened = openMarkers[length]
-            // Two markers never close one: `*a **b` has no pair.
-            if (opened < 0 || (length == 1 && end - start == 2)) continue
-            // `*args and *more`: a single asterisk that touches the next word opens, it does not close.
-            if (length == 1 && text.getOrNull(start + 1)?.isLetterOrDigit() == true) continue
-            // Spaces at the start of a line are indentation.
-            var spacesStart = start
-            while (text[spacesStart - 1] == ' ') spacesStart--
-            return if (text[spacesStart - 1] == '\n') 0 else length
+    /** Opens the markers from [start] to [end] when they can format what follows. */
+    private fun openMarker(start: Int, end: Int): Boolean {
+        val length = end - start
+        val next = chars.getOrNull(end)
+        if (length > (if (chars[start] == '~') 2 else LongestMarker) || next == null) return false
+        val isAfterText = spacesEnd == 0 && chars.getOrNull(start - 1)?.isWhitespace() == false
+
+        var spaces = 0
+        if (next == ' ') {
+            // `text** bold**`: only a marker that touches the text before it, and not a single one,
+            // because `5* and 6*` are footnotes.
+            if (!isAfterText || length == 1) return false
+            while (chars.getOrNull(end + spaces) == ' ') spaces++
+            if (chars.getOrNull(end + spaces)?.isWhitespace() != false) return false
+        } else if (next.isWhitespace()) {
+            return false
+        } else if (isAfterText && !next.isLetterOrDigit() && chars[start - 1].isLetterOrDigit()) {
+            // CommonMark does not open here: `a**(b`.
+            return false
         }
-        return 0
+
+        // Only the last open marker of a kind can be closed.
+        for (index in openMarkers.indices.reversed()) {
+            val open = openMarkers[index]
+            if (open.isPaired) break
+            if (open.marker == chars[start] && open.length == length) openMarkers.removeAt(index)
+        }
+        openMarkers += OpenMarker(chars[start], length, start, isPaired = false, spaces = spaces)
+        onText()
+        return true
     }
 
-    /** Whether CommonMark lets the marker open: it touches the text after it. */
-    private fun opensAt(start: Int, end: Int, isAfterSpace: Boolean): Boolean {
-        val next = text.getOrNull(end) ?: return false
-        if (next.isWhitespace()) return false
-        val previous = text.getOrNull(start - 1)
-        return next.isLetterOrDigit() || isAfterSpace || previous?.isLetterOrDigit() != true
+    private fun moveInFrontOfSpaces(start: Int, length: Int) {
+        if (spacesEnd == 0) return
+        swap(spacesStart, spacesEnd, start + length)
+        spacesStart += length
+        spacesEnd += length
+    }
+
+    /** Swaps the characters from [start] to [middle] with the ones from [middle] to [end]. */
+    private fun swap(start: Int, middle: Int, end: Int) {
+        val moved = chars.copyOfRange(middle, end)
+        chars.copyInto(chars, start + end - middle, start, middle)
+        moved.copyInto(chars, start)
     }
 }
 
+private const val LongestMarker = 3
+
 /**
  * Doubles the indentation of lists that are nested by two spaces, so that an item also nests below
- * a number, where CommonMark asks for three. Fenced code is left exactly as written.
+ * a number, where CommonMark asks for three. Fenced code is left as written, except that a fence on
+ * the line of a list marker moves together with that line.
  */
 internal fun widenListIndentation(text: String): String {
     val lines = text.split('\n')
@@ -210,7 +308,8 @@ internal fun widenListIndentation(text: String): String {
     lines.fastForEach { line ->
         val opened = openFence
         if (opened != null && !opened.endsBefore(line)) {
-            widened += if (line.isBlank()) line else " ".repeat(codeIndent) + line
+            // Never more than the line has, so that the text at most doubles.
+            widened += " ".repeat(minOf(codeIndent, line.indexOfFirst { it != ' ' }.coerceAtLeast(0))) + line
             if (opened.isClosedBy(line)) {
                 openFence = null
                 if (!opened.isAfterListMarker) {

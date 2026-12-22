@@ -15,7 +15,7 @@ class MarkdownFencesTest {
     @Test
     fun `text without a fence is corrected as before`() {
         val markdown = "**bold **text\n- item"
-        assertEquals(correctMarkdownText(markdown), correctMarkdownText(markdown))
+        assertEquals("**bold** text\n- item", correctMarkdownText(markdown))
     }
 
     @Test

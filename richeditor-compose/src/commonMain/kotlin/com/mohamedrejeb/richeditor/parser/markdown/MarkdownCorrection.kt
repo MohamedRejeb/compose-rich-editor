@@ -154,7 +154,11 @@ private class MarkerCorrector(private val chars: CharArray) {
             when {
                 markers > 0 && child.children.size >= markers * 2 && depth < MaxSpanDepth ->
                     if (isBetweenPaddedPhrases(child, markers)) readUnpaired(child, markers) else readPaired(child, markers)
-                child.hasSingleTildes() -> readChildren(child, from = 0, to = child.children.size)
+                child.hasSingleTildes() && depth < MaxSpanDepth -> {
+                    depth++
+                    readChildren(child, from = 0, to = child.children.size)
+                    depth--
+                }
                 child.type == MarkdownTokenTypes.EMPH || child.type == GFMTokenTypes.TILDE ||
                     child.type == MarkdownTokenTypes.TEXT || child.type == MarkdownTokenTypes.WHITE_SPACE ->
                     readText(child.startOffset, child.endOffset)

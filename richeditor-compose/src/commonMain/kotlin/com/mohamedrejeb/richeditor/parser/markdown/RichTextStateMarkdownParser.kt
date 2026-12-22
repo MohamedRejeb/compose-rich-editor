@@ -385,6 +385,10 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                     if (tagName != BrElement && hasSpan)
                         currentRichSpan = currentRichSpan?.parent
                 } else {
+                    // Nothing closes such a tag, so it cannot hold text.
+                    if (tagName != BrElement && (tag.endsWith("/>") || tagName in voidHtmlElements))
+                        return@encodeMarkdownToRichText
+
                     val isTooDeep = (currentRichSpan?.depth() ?: 0) >= MaxSpanDepth
                     if (tagName != BrElement) {
                         openedHtmlTags.add(!isTooDeep)
@@ -810,6 +814,9 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
     }
 
     private const val TokenDestinationPrefix = "trigger:"
+
+    /** HTML elements without a closing tag. */
+    private val voidHtmlElements = setOf("img", "hr", "wbr", "input")
 
     /**
      * Markdown block elements.

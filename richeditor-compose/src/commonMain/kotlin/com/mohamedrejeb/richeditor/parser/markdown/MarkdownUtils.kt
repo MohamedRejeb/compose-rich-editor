@@ -221,7 +221,9 @@ private inline fun forEachFlatNode(root: ASTNode, action: (ASTNode) -> Unit) {
             continue
         }
         val markers = when (node.type) {
-            MarkdownElementTypes.EMPH, MarkdownElementTypes.LINK_TEXT -> 1
+            MarkdownElementTypes.EMPH -> 1
+            // The brackets of `[a][1]` are text.
+            MarkdownElementTypes.LINK_TEXT -> if (node.parent?.type == MarkdownElementTypes.INLINE_LINK) 1 else 0
             MarkdownElementTypes.STRONG -> 2
             GFMElementTypes.STRIKETHROUGH -> if (node.hasSingleTildes()) 0 else 2
             else -> 0

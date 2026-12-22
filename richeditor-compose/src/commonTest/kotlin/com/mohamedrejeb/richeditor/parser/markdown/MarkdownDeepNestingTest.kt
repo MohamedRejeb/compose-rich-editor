@@ -2,6 +2,7 @@ package com.mohamedrejeb.richeditor.parser.markdown
 
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
@@ -39,6 +40,7 @@ class MarkdownDeepNestingTest {
             "emphasis" to nested("*a _b ", "_*", depth, "deep"),
             "bold" to nested("**a __b ", "__**", depth, "deep"),
             "strikethrough" to nested("~~a **b ", "**~~", depth, "deep"),
+            "single tildes" to nested("~a ", " a~", 30_000, "deep"),
             "links" to nested("[a ", "](u)", depth, "deep"),
             "tags" to nested("a <u>", "</u>", depth, "deep"),
         ).forEach { (name, markdown) ->
@@ -63,6 +65,18 @@ class MarkdownDeepNestingTest {
         assertTrue(spans.any { it.richSpanStyle is RichSpanStyle.Image })
         assertTrue(spans.any { it.richSpanStyle is RichSpanStyle.Code })
         assertTrue(spans.none { it.fullSpanStyle.fontWeight == FontWeight.Bold })
+    }
+
+    @Test
+    fun `brackets past the limit are kept when they are text`() {
+        assertEquals("a[0][1] b", imported("> ".repeat(MaxSpanDepth + 10) + "a[0][1] b").annotatedString.text)
+    }
+
+    @Test
+    fun `tags that nothing closes do not count as nesting`() {
+        val state = imported("a <img src=\"x.png\"> ".repeat(150) + "<u>end</u>")
+
+        assertEquals(TextDecoration.Underline, state.spans().single { it.text == "end" }.fullSpanStyle.textDecoration)
     }
 
     @Test

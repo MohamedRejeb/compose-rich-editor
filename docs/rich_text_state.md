@@ -415,6 +415,15 @@ Button(
 }
 ```
 
+## One state in several places
+
+Several editors and rich texts can show the same state. They share its text, and editors also
+share the selection and the scroll position.
+
+Give editors on one state the same width and text size. The state keeps one text layout, that of
+the focused editor, so where they differ a press in another editor can put the caret in the wrong
+place. The indent of a list fits the text size of the first composable shown.
+
 ## Related Documentation
 
 - For styling text spans, see [Span Style](span_style.md)

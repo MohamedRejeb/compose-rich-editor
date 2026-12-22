@@ -248,6 +248,8 @@ public fun BasicRichTextEditor(
 
     ClipboardEventEffect(richTextState = state, readOnly = readOnly)
 
+    val textLayoutSource = rememberTextLayoutSource(state, isEditor = true)
+
     // rememberRichTextState can restore content before the editor composes, so the buffer
     // starts out empty while the state already holds text. Seed it once per state.
     LaunchedEffect(state) {
@@ -366,6 +368,7 @@ public fun BasicRichTextEditor(
             modifier = modifier
                 .onFocusChanged { focusState ->
                     state.onFocusChanged(focusState.isFocused)
+                    state.onTextLayoutSourceFocusChanged(textLayoutSource, focusState.isFocused)
                 }
                 .onPreviewKeyEvent { event ->
                     if (event.isClipboardShortcutKeyDown())
@@ -383,6 +386,7 @@ public fun BasicRichTextEditor(
                 }
                 .drawRichSpanStyle(
                     richTextState = state,
+                    source = textLayoutSource,
                     topPadding = with(density) { contentPadding.calculateTopPadding().toPx() },
                     startPadding = with(density) { contentPadding.calculateStartPadding(layoutDirection).toPx() },
                     endPadding = with(density) { contentPadding.calculateEndPadding(layoutDirection).toPx() },
@@ -476,7 +480,7 @@ public fun BasicRichTextEditor(
             lineLimits = computeLineLimits(singleLine, minLines, maxLines),
             onTextLayout = textLayoutCallback@{ resultProvider ->
                 val result = resultProvider() ?: return@textLayoutCallback
-                state.onTextLayout(textLayoutResult = result, density = density)
+                state.onTextLayout(textLayoutResult = result, density = density, source = textLayoutSource)
                 onTextLayout(result)
             },
             interactionSource = interactionSource,

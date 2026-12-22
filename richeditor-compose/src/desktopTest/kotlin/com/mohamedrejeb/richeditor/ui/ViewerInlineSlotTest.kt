@@ -496,13 +496,35 @@ class ViewerInlineSlotTest {
     }
 
     @Test
-    fun `a mark on a part of a replaced link does not style its room`() {
+    fun `marks across the edges of a replaced link stay on the text around it`() {
+        // "a words b more", where the link is "words" and its content is at 2.
         val link = RichTextSpanMark.Link(2..6, "cite:1")
-        listOf(2..3, 5..6, 2..6).forEach { range ->
-            val spans = listOf(link, RichTextSpanMark.FontSize(range, 40.sp))
-            val content = viewerTextContent("a words b", spans, RichTextStyle(), Links(), replaced = listOf(link))
-            assertEquals(if (range == 2..6) listOf(40.sp) else emptyList(), content.text.spanStyles.map { it.item.fontSize }, "$range")
+        val expected = mapOf(
+            2..3 to null,
+            5..6 to null,
+            3..5 to null,
+            2..6 to TextRange(2, 3),
+            4..13 to TextRange(3, 10),
+            0..4 to TextRange(0, 2),
+            0..13 to TextRange(0, 10),
+        )
+        expected.forEach { (range, styled) ->
+            fun contentWith(mark: RichTextSpanMark) =
+                viewerTextContent("a words b more", listOf(link, mark), RichTextStyle(), Links(), replaced = listOf(link))
+            val spans = contentWith(RichTextSpanMark.Bold(range)).text.spanStyles
+            assertEquals(listOfNotNull(styled), spans.map { TextRange(it.start, it.end) }, "$range")
+            val code = contentWith(RichTextSpanMark.CodeSpan(range)).codeRanges
+            assertEquals(listOfNotNull(styled.takeIf { range != 2..6 }), code, "$range")
         }
+    }
+
+    @Test
+    fun `where marks disagree beside a replaced link the last one still counts`() {
+        val link = RichTextSpanMark.Link(0..1, "cite:1")
+        val spans = listOf(link, RichTextSpanMark.FontSize(2..3, 30.sp), RichTextSpanMark.FontSize(1..3, 20.sp))
+        val content = viewerTextContent("abcd", spans, RichTextStyle(), Links(), replaced = listOf(link))
+
+        assertEquals(listOf(20.sp), content.text.spanStyles.map { it.item.fontSize })
     }
 
     @Test

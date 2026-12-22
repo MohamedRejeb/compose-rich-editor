@@ -6609,14 +6609,19 @@ public class RichTextState internal constructor(
         val joinsFollowingText = newParagraphs.size == 1 &&
             firstNewParagraph.type is CodeBlock && targetParagraphSecondHalf.isNotEmpty()
 
-        if (
-            targetCodeBlock == null &&
+        val takesFirstType = targetCodeBlock == null &&
             !joinsFollowingText &&
             targetParagraphFirstHalf.isEmpty() &&
             (firstNewParagraph.isNotEmpty() || firstNewParagraph.type is CodeBlock)
-        ) {
+        // One heading in front of text joins that text and does not turn it into a heading.
+        val takesHeading = takesFirstType &&
+            firstNewParagraph.headingStyle != HeadingStyle.Normal &&
+            (newParagraphs.size > 1 || targetParagraphSecondHalf.isEmpty())
+
+        if (takesFirstType) {
             targetParagraphFirstHalf.paragraphStyle = firstNewParagraph.paragraphStyle
             targetParagraphFirstHalf.type = firstNewParagraph.type
+            if (takesHeading) targetParagraphFirstHalf.headingStyle = firstNewParagraph.headingStyle
         }
 
         if (newParagraphs.size == 1) {
@@ -6669,6 +6674,10 @@ public class RichTextState internal constructor(
                 richParagraphList.add(lastIndex, lastNewParagraph)
             }
         }
+
+        if (takesHeading) cutLineBreakLinksAcrossHeadingLevels(targetParagraphFirstHalf)
+        // The line below the insertion can continue the last inserted paragraph.
+        if (newParagraphs.size > 1) cutLineBreakLinksAcrossHeadingLevels(newParagraphs.last())
 
         // Update the state
         updateRichParagraphList()

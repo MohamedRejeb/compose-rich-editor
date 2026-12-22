@@ -209,7 +209,26 @@ class MarkdownEscapesTest {
 
         assertEquals("[a](https://x.y/&#41;&#10;&#60;b&#62;)", exported)
         assertEquals("a", textOf(exported))
+        val pair = imported("[a](https://x.y/&#40;](b)&#41;[click](javascript:a))").toMarkdown()
+        assertEquals("a", textOf(pair))
         assertEquals("[a](https://x.y/b_(c))", imported("[a](https://x.y/b_(c))").toMarkdown())
+    }
+
+    @Test
+    fun `any address survives export and import`() {
+        val parts = listOf(
+            "(", ")", "[", "]", "](b)", "[c](javascript:a)", "!", "\\", "&amp;", "*", "_", "$", "`", "<", ">", " ", "a", "/", "www.a", "?a=1", "\"", "#", "~",
+        )
+        val random = Random(1)
+        repeat(3_000) {
+            val url = (if (random.nextBoolean()) "https://x.y/" else "") + buildString { repeat(random.nextInt(1, 7)) { append(parts.random(random)) } }
+            if (url.isBlank()) return@repeat
+            val markdown = RichTextState().apply { addLink("t", url) }.toMarkdown()
+            val link = imported(markdown).richParagraphList.single().children.single()
+
+            assertEquals("t", link.text, markdown)
+            assertEquals(url, (link.richSpanStyle as RichSpanStyle.Link).url, markdown)
+        }
     }
 
     @Test
@@ -316,6 +335,8 @@ class MarkdownEscapesTest {
 
     @Test
     fun `a long word of address starts is exported in time`() {
+        val formulas = "${'$'}${'$'}a$$ ".repeat(60_000)
+        assertTrue(measureTime { exported(formulas) } < 5.seconds)
         listOf("](x)", "/](x)", "_", "/a*", ":80/a*").forEach { end ->
             val text = "www.".repeat(100_000) + end
             val time = measureTime { exported(text) }
@@ -436,6 +457,22 @@ class MarkdownEscapesTest {
             assertEquals(markdown, state.toMarkdown())
         }
         assertEquals("\$5 and \$6", exported("\$5 and \$6"))
+    }
+
+    @Test
+    fun `HTML directly below a line break adds no empty line`() {
+        listOf("<div>x</div>", "<h2>x</h2>", "x").forEach { html ->
+            assertEquals(4, imported("Hello\n\n<br>\n$html").richParagraphList.size, html)
+        }
+    }
+
+    @Test
+    fun `a tilde next to struck text stays text`() {
+        val state = imported("\\~~~5~~")
+
+        assertEquals("~5", state.annotatedString.text)
+        assertEquals("\\~~~5~~", state.toMarkdown())
+        assertEquals("HTTPS://x.y/a*b*c", textOf(exported("HTTPS://x.y/a*b*c")))
     }
 
     @Test

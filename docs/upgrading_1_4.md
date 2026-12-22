@@ -37,13 +37,14 @@ when (val type = block.type) {
 Markdown import reads backslash escapes and entities, and export writes them. See
 [Escapes and entities](markdown_import_export.md#escapes-and-entities).
 
-- `toMarkdown()` returns text that a user typed as text: `**a**` is exported as `\*\*a\*\*`. If your app relied on getting
+- `toMarkdown()` returns plain text as text, also when a user typed it or `setText` set it: `**a**` is exported as `\*\*a\*\*`. If your app relied on getting
   the typed Markdown back, use `toText()`, and turn off `config.listTypingShortcutsEnabled`: with it, a typed `- ` starts a list,
   which `toText()` writes with `•`.
 - Markdown that 1.3 saved can load differently. 1.3 did not escape, so a saved `C:\_tmp` is now read as `C:_tmp`, and
   `&amp;` as `&`. Convert such content once, for example by loading it with 1.3 and storing it as JSON.
 - 1.3 shows the escapes that 1.4 writes as they are, so update every app that reads the content first.
-- Text below a `<br>` line is read as Markdown. 1.3 read it as HTML and showed its Markdown as text.
+- Text below a `<br>` line is read as Markdown. 1.3 read it as HTML and showed its Markdown as text. With HTML
+  such as a link, `<code>` or a `style` in it, it is still read as HTML.
 - Spaces at the start of a paragraph are not exported where import would read them as code, and spaces, `<`, `>`,
   `` ` ``, `$` and unpaired parentheses in an address are written as entities.
 

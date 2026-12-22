@@ -441,7 +441,8 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
                 if (html.isNotBlank())
                     richParagraphList.addAll(
-                        if (isLineBreakFirst && !needsHtmlParser(html)) encode(html.trim('\n'), registry).richParagraphList
+                        if (isLineBreakFirst && !needsHtmlParser(html))
+                            encode(html.trim('\n'), registry).richParagraphList.dropWhile { it.type is DefaultParagraph && it.isBlank() }
                         else RichTextStateHtmlParser.encode(html, registry).richParagraphList
                     )
 

@@ -61,13 +61,17 @@ private fun Char.isAsciiLetterOrDigit(): Boolean =
 
 /** Escapes what would end a link destination, or be read as something else in it. */
 internal fun escapeMarkdownDestination(url: String): String {
-    val escapeParentheses = !hasPairedParentheses(url)
+    // The parser does not count all parentheses of a web address, so only one plain pair is safe.
+    val escapeParentheses = ']' in url || url.count { it == '(' } > 1 || !hasPairedParentheses(url)
     return buildString(url.length) {
         url.forEachIndexed { index, char ->
             when {
                 // The parser ends the address at `)` also with a backslash in front of it, and a code span or
                 // formula that starts in the address goes before the link.
-                char <= ' ' || char in "<>`$" || (escapeParentheses && (char == '(' || char == ')')) -> append("&#").append(char.code).append(';')
+                char <= ' ' || char in "<>`$" || (escapeParentheses && (char == '(' || char == ')')) ||
+                    // An image goes before the link around it.
+                    (char == '[' && url.getOrNull(index - 1) == '!') ->
+                    append("&#").append(char.code).append(';')
                 // What comes after it can be written as an entity.
                 char == '\\' && url.getOrNull(index + 1)?.let { it <= ' ' || it in Punctuation } != false -> append("\\\\")
                 char == '&' && url.entityAt(index) != null -> append("\\&")
@@ -113,7 +117,14 @@ internal class MarkdownTextEscaper(
     private val closingHeadingMarker = if (isHeading) closingHeadingMarkerIndex() else -1
 
     /** The last `$` that could end a formula, or -1. */
-    private val lastMathEnd = text.indices.lastOrNull { it > 0 && text[it] == '$' && (!isOneSpan || text[it - 1] != ' ') } ?: -1
+    private val lastMathEnd = run {
+        var index = text.lastIndexOf('$')
+        while (index > 0 && isOneSpan && text[index - 1] == ' ') index = text.lastIndexOf('$', index - 1)
+        if (index > 0) index else -1
+    }
+
+    /** The last place where a tag could end, also when it starts in a formula. */
+    private val lastTagEnd = if (hasTagEndBelow) text.length else text.lastIndexOf('>')
 
     // The word read last, and the last place in it where an address could end or that has to be
     // escaped. A long word is only searched once.
@@ -238,8 +249,9 @@ internal class MarkdownTextEscaper(
     /** Whether the run of `*`, `_` or `~` could open or close formatting. */
     private fun isFormatting(runStart: Int, runEnd: Int, start: Int, end: Int, markerStart: Int, markerEnd: Int): Boolean {
         val marker = text[runStart]
-        // A single `~` can only end formatting around it.
-        if (marker == '~' && runEnd - runStart == 1) return markerStart >= 0
+        // A single `~` can only end formatting around it, or join the `~~` next to it.
+        if (marker == '~' && runEnd - runStart == 1)
+            return markerStart >= 0 || (runStart == start && start > 0) || (runEnd == end && end < text.length)
 
         // Other markers can stand at the edges of a piece, so only the edges of the paragraph are safe.
         val before = when {
@@ -262,11 +274,11 @@ internal class MarkdownTextEscaper(
     /** @property isBrokenUp the address needs an escape in it, but escapes are not read there. */
     private class Address(val end: Int, val isBrokenUp: Boolean)
 
-    /** The web address the parser finds at [index], or null. */
+    /** The web address the parser finds at [index], or null. It only finds one in lowercase. */
     private fun addressAt(index: Int, start: Int): Address? {
-        if (text[index].lowercaseChar() !in "hfw") return null
+        if (text[index] !in "hfw") return null
         if (index > start && text[index - 1].isLetterOrDigit()) return null
-        val urlStart = UrlStarts.firstOrNull { text.startsWith(it, index, ignoreCase = true) } ?: return null
+        val urlStart = UrlStarts.firstOrNull { text.startsWith(it, index) } ?: return null
         readWord(index)
 
         // `https://x.y*a*`: only an address with a path goes on to the end of the word.
@@ -277,7 +289,8 @@ internal class MarkdownTextEscaper(
         // The parser ends the address in front of a `_` at the end of the host.
         if (end >= wordEnd || text[end] != '/' || text[end - 1] == '_') return Address(end, isBrokenUp = text[end - 1] == '_')
 
-        val isBrokenUp = lastUnsafe > index || text.getOrNull(wordEnd) == '<'
+        // Behind a `_` the parser finds an address only sometimes.
+        val isBrokenUp = lastUnsafe > index || text.getOrNull(index - 1) == '_' || text.getOrNull(wordEnd) == '<'
         return Address(wordEnd, isBrokenUp)
     }
 
@@ -364,8 +377,6 @@ internal class MarkdownTextEscaper(
         val part = text.substring(from, to)
         if (part.any { it == '`' || it == '$' } || "](" in part) return false
         if (part.contains("://") || part.contains("www.", ignoreCase = true)) return false
-        // The tag can end behind the formula.
-        val lastTagEnd = if (hasTagEndBelow) text.length else text.lastIndexOf('>')
         return (from until minOf(to, lastTagEnd)).none {
             text[it] == '<' && text.getOrNull(it + 1)?.let { next -> next.isAsciiLetterOrDigit() || next in "/!?" } == true
         }

@@ -1,5 +1,6 @@
 package com.mohamedrejeb.richeditor.parser.markdown
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -71,12 +72,13 @@ class MarkdownNestedFormattingTest {
     @Test
     fun `two struck code spans in a row do not join their backticks`() {
         val paragraph = RichParagraph()
-        listOf("a", "b").forEach { code ->
+        // Equal spans in a row are joined by the state itself, so they have a color each.
+        listOf("a" to Color.Red, "b" to Color.Blue).forEach { (code, color) ->
             paragraph.children.add(
                 RichSpan(
                     text = code,
                     paragraph = paragraph,
-                    spanStyle = SpanStyle(textDecoration = TextDecoration.LineThrough),
+                    spanStyle = SpanStyle(color = color, textDecoration = TextDecoration.LineThrough),
                     richSpanStyle = RichSpanStyle.Code(),
                 )
             )

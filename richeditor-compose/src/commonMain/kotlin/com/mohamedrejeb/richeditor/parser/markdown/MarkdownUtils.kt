@@ -71,7 +71,8 @@ private fun encodeMarkdownNodeToRichText(
 
     when (node.type) {
         MarkdownTokenTypes.TEXT -> onText(node.getTextInNode(markdown).toString())
-        MarkdownTokenTypes.WHITE_SPACE -> onText(" ")
+        MarkdownTokenTypes.WHITE_SPACE ->
+            onText(if (isAtUnderlineEdge(node, markdown)) node.getTextInNode(markdown).toString() else " ")
         MarkdownTokenTypes.SINGLE_QUOTE -> onText("'")
         MarkdownTokenTypes.DOUBLE_QUOTE -> onText("\"")
         MarkdownTokenTypes.LPAREN -> onText("(")
@@ -199,6 +200,10 @@ private fun encodeMarkdownNodeToRichText(
         }
     }
 }
+
+/** Whether the spaces touch a `<u>` or `</u>`. They are visible there, so all of them count. */
+private fun isAtUnderlineEdge(node: ASTNode, markdown: String): Boolean =
+    markdown.startsWith("<u>", node.startOffset - 3) || markdown.startsWith("</u>", node.endOffset)
 
 /** Elements that are read without reading into them, so they stay whole at any depth. */
 private val flatElements = setOf(

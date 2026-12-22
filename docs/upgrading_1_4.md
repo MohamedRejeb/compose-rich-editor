@@ -41,6 +41,9 @@ Content that nests thousands of levels crashed before.
 Formatting with an `<img>`, `<hr>`, `<wbr>` or `<input>` in it now ends at its closing marker. In
 `<u>a <img src="b.png"> c</u> d`, `d` was underlined too. `<br/>` in a line now breaks it, like `<br>`.
 
+Export writes the spaces at the edges of underlined text inside `<u>`, where 1.3 moved them out, and import keeps all of
+them. Bold, italic and struck text still move them out, because Markdown reads no marker next to a space.
+
 ## JSON
 
 `CURRENT_JSON_SCHEMA_VERSION` is 3. A document that uses the new content is written as version 3,

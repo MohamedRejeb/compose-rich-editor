@@ -21,6 +21,7 @@ import com.mohamedrejeb.richeditor.model.RichSpanStyleRegistry
 import com.mohamedrejeb.richeditor.model.withRange
 import com.mohamedrejeb.richeditor.parser.html.RichTextStateHtmlParser
 import com.mohamedrejeb.richeditor.parser.utils.MaxSpanDepth
+import com.mohamedrejeb.richeditor.parser.utils.within
 import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.MarkdownTokenTypes
 import org.intellij.markdown.ast.ASTNode
@@ -245,7 +246,11 @@ private class MarkdownBlockReader(
     private fun readIndentedCode(node: ASTNode, context: BlockContext) {
         if (!options.readIndentedCode) {
             node.children.fastForEach {
-                if (it.type == MarkdownTokenTypes.EOL) blocks.endLine(context) else readPlain(it.source(), context)
+                when (it.type) {
+                    MarkdownTokenTypes.EOL -> blocks.endLine(context)
+                    MarkdownTokenTypes.BLOCK_QUOTE -> Unit
+                    else -> readPlain(it.source(), context)
+                }
             }
             return
         }
@@ -307,11 +312,13 @@ private class MarkdownBlockReader(
             var breakEnd = if (openFence == null) line.lineBreakEnd() else 0
             if (breakEnd > 0) {
                 readPart()
+                var textStart = 0
                 while (breakEnd > 0) {
-                    text = line.substring(breakEnd)
+                    textStart = breakEnd
                     blocks.addEmptyParagraph(context)
                     breakEnd = line.lineBreakEnd(breakEnd)
                 }
+                text = line.substring(textStart)
                 isBelowBreak = text.isBlank()
             }
             part.append(text).append('\n')
@@ -334,7 +341,7 @@ private class MarkdownBlockReader(
                 block.isEmptyParagraph() -> blocks.addEmptyParagraph(context)
                 else -> {
                     if (index > 0) blocks.endLine(context, endsItem = true)
-                    blocks.add(block.trimmed().withListStart(startedLists), context)
+                    blocks.add(block.trimmed().withLimitedDepth().withListStart(startedLists), context)
                 }
             }
         }
@@ -343,10 +350,15 @@ private class MarkdownBlockReader(
     /** A block has no spans around it, so the size `0.8.em` in a text of 20 sp has to be 16 sp. */
     private fun resolveRelativeSizes(spans: List<RichSpan>, around: TextUnit) {
         spans.fastForEach { span ->
-            val size = span.spanStyle.fontSize
-            if (size.isEm && around.isSpecified) span.spanStyle = span.spanStyle.copy(fontSize = around * size.value)
+            span.spanStyle = span.spanStyle.copy(fontSize = span.spanStyle.fontSize.within(around))
             resolveRelativeSizes(span.children, span.spanStyle.fontSize.takeIf { it.isSpecified } ?: around)
         }
+    }
+
+    /** HTML can open more lists than there are items. */
+    private fun RichTextBlock.withLimitedDepth(): RichTextBlock {
+        val item = type as? RichTextBlockType.ListItem ?: return copy(listDepth = minOf(listDepth, MaxSpanDepth))
+        return if (item.indent < MaxSpanDepth) this else copy(type = item.copy(indent = MaxSpanDepth - 1))
     }
 
     /** The first item of a list says its number, or it would go on with the list above the HTML. */

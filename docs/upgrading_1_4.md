@@ -82,7 +82,7 @@ Import reads more of what Markdown can hold:
 - Links by reference, such as `[text][1]` with `[1]: https://example.com` on a line of its own, are links. The line with the
   address is no longer shown. When no link uses it, it stays as text.
 - `<https://example.com>` and `<me@example.com>` are links. 1.3 dropped the address and showed `<>`.
-- Bold, italic and struck text goes on over a line end. 1.3 formatted only the first of the lines.
+- Bold, italic and struck text, links, and tags such as `<u>` go on over a line end. 1.3 formatted only the first of the lines.
 - A backtick without a second one stays in the text.
 - A list item that starts with another list, a quote or code is kept as an empty item. An item with only `<br>` is one empty item.
 - The rows of a table have ` | ` between their cells.
@@ -90,6 +90,7 @@ Import reads more of what Markdown can hold:
 - Lines of only spaces, at the start of a text or next to empty lines, count as one empty line.
 - HTML on lines of its own, such as `<p>a</p>`, no longer adds an empty paragraph above it, and a tag alone, such as `<b>` or `</div>`,
   adds none. `<p></p>` and `<br/>` still do.
+- A custom span in Markdown is not on code, images and mentions inside it.
 - The later lines of a quote in a list item no longer start with a `>`.
 - Addresses by reference are repeated up to 100,000 characters in all, or the length of the text when that is more. Links past that stay text.
 
@@ -100,7 +101,7 @@ as text. Items below a number of three or more digits are indented by its width,
 
 `CURRENT_JSON_SCHEMA_VERSION` is 3. A document that uses the new content is written as version 3,
 which a version before 1.4 rejects with `UnsupportedRichTextJsonVersionException`. Every other
-document is written as before.
+document is written as before, except for links around an image, a mention or code.
 
 An image, a mention or code inside a link is written with the link next to it, and loads with it. 1.3 lost the link of
 such content in JSON. It reads the new JSON, but shows code in a link as only a link.

@@ -142,6 +142,27 @@ class MarkdownEditorImportTest {
         val spans = imported("<p style=\"font-size:20px\">a <small>b <small>c</small></small></p>").richParagraphList.single().children.flatMap { it.all() }
 
         assertEquals(listOf(20f, 16f, 12.8f), listOf("a ", "b ", "c").map { text -> spans.single { it.text == text }.fullSpanStyle.fontSize.value })
+
+        val inline = imported("a <small>b <small>c</small></small>").richParagraphList.single().children.flatMap { it.all() }
+        assertEquals(0.64f, inline.single { it.text == "c" }.fullSpanStyle.fontSize.value, absoluteTolerance = 0.001f)
+    }
+
+    @Test
+    fun `a line end written as an entity is a space`() {
+        listOf("a&#10;b", "a&#13;b", "# a&#10;b", "[a&#10;b](u)").forEach { assertEquals(listOf("a b"), texts(it), it) }
+        assertEquals(listOf("@a b"), texts("[@a&#10;b](trigger:mention:1)"))
+    }
+
+    @Test
+    fun `code in a quote has no quote marker`() {
+        assertEquals(listOf("a", "b"), texts(">     a\n>     b"))
+    }
+
+    @Test
+    fun `HTML lists stop at the limit of levels`() {
+        val state = imported("<ol>".repeat(300) + "<li>a</li><p>b</p>".repeat(2))
+
+        assertTrue(state.richParagraphList.all { ((it.type as? OrderedList)?.level ?: 0) <= 100 })
     }
 
     @Test

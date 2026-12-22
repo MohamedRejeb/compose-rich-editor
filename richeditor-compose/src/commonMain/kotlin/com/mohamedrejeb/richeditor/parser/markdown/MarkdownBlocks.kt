@@ -5,6 +5,7 @@ import com.mohamedrejeb.richeditor.document.RichTextAlert
 import com.mohamedrejeb.richeditor.document.RichTextBlock
 import com.mohamedrejeb.richeditor.document.RichTextBlockType
 import com.mohamedrejeb.richeditor.document.RichTextQuote
+import com.mohamedrejeb.richeditor.parser.utils.MaxSpanDepth
 
 /** An open quote. Two quotes next to each other are two scopes. */
 @OptIn(ExperimentalRichTextApi::class)
@@ -148,8 +149,8 @@ internal class MarkdownBlocks(private val options: MarkdownReaderOptions) {
         val type = type
         return when {
             depth == 0 -> this
-            type is RichTextBlockType.ListItem -> copy(type = type.copy(indent = type.indent + depth))
-            else -> copy(listDepth = listDepth + depth)
+            type is RichTextBlockType.ListItem -> copy(type = type.copy(indent = minOf(type.indent + depth, MaxSpanDepth - 1)))
+            else -> copy(listDepth = minOf(listDepth + depth, MaxSpanDepth))
         }
     }
 

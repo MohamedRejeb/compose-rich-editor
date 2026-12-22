@@ -71,6 +71,6 @@ internal class MarkdownReferences private constructor(
             return MarkdownReferences(urls, used, around, around?.budget ?: Budget(maxOf(MinBudget, document.text.length)))
         }
 
-        private val Label = Regex("\\[[^\\[\\]]+]")
+        private val Label = Regex("\\[[^\\[\\]]+\\]")
     }
 }

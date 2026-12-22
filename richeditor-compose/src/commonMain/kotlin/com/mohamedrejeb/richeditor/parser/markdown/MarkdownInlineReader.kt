@@ -21,6 +21,7 @@ import com.mohamedrejeb.richeditor.parser.utils.BoldSpanStyle
 import com.mohamedrejeb.richeditor.parser.utils.ItalicSpanStyle
 import com.mohamedrejeb.richeditor.parser.utils.MaxSpanDepth
 import com.mohamedrejeb.richeditor.parser.utils.StrikethroughSpanStyle
+import com.mohamedrejeb.richeditor.parser.utils.within
 import com.mohamedrejeb.richeditor.utils.customMerge
 import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.MarkdownTokenTypes
@@ -74,7 +75,12 @@ internal class MarkdownInlineReader(
             spanStyle: SpanStyle? = null,
             richSpanStyle: RichSpanStyle = this.richSpanStyle,
             linkUrl: String? = this.linkUrl,
-        ) = Style(if (spanStyle == null) this.spanStyle else this.spanStyle.customMerge(spanStyle), richSpanStyle, linkUrl)
+        ): Style {
+            if (spanStyle == null) return Style(this.spanStyle, richSpanStyle, linkUrl)
+            // `<small>` in `<small>` is smaller.
+            val resolved = spanStyle.copy(fontSize = spanStyle.fontSize.within(this.spanStyle.fontSize))
+            return Style(this.spanStyle.customMerge(resolved), richSpanStyle, linkUrl)
+        }
     }
 
     /** Something that is open around the text: an HTML [tag], or an element of the Markdown when it is null. */
@@ -205,7 +211,8 @@ internal class MarkdownInlineReader(
     private fun append(text: String, style: Style = this.style, isMath: Boolean = false) {
         if (text.isEmpty()) return
         val start = this.text.length
-        this.text.append(text)
+        // An entity such as `&#10;` can be a line end, and a block has none in its text.
+        text.forEach { this.text.append(if (it == '\n' || it == '\r') ' ' else it) }
         leaves += StyledText(start, this.text.length, style.spanStyle, style.richSpanStyle, style.linkUrl, isMath)
     }
 

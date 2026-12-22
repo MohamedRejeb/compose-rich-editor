@@ -23,11 +23,11 @@ import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
 import com.mohamedrejeb.richeditor.paragraph.type.ParagraphType
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedList
 import com.mohamedrejeb.richeditor.parser.RichTextStateParser
-import com.mohamedrejeb.ksoup.entities.KsoupEntities
 import com.mohamedrejeb.richeditor.parser.html.BrElement
 import com.mohamedrejeb.richeditor.parser.html.CustomSpanAttrsAttr
 import com.mohamedrejeb.richeditor.parser.html.CustomSpanKindAttr
 import com.mohamedrejeb.richeditor.parser.html.RichTextStateHtmlParser
+import com.mohamedrejeb.richeditor.parser.html.decodeHtmlEntities
 import com.mohamedrejeb.richeditor.parser.html.htmlElementsSpanStyleEncodeMap
 import com.mohamedrejeb.richeditor.parser.utils.*
 import com.mohamedrejeb.richeditor.utils.InlineContentPlaceholder
@@ -225,7 +225,8 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                     }
 
                     val newRichSpan = RichSpan(paragraph = currentRichParagraph)
-                    newRichSpan.spanStyle = tagSpanStyle ?: SpanStyle()
+                    newRichSpan.spanStyle =
+                        (tagSpanStyle ?: SpanStyle()).withUsableValues(parent = currentRichSpan)
 
                     if (newRichSpan.spanStyle != SpanStyle()) {
                         currentRichSpan = newRichSpan
@@ -241,7 +242,8 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
                     val currentRichParagraph = richParagraphList.last()
                     val newRichSpan = RichSpan(paragraph = currentRichParagraph)
-                    newRichSpan.spanStyle = tagSpanStyle ?: SpanStyle()
+                    newRichSpan.spanStyle =
+                        (tagSpanStyle ?: SpanStyle()).withUsableValues(parent = currentRichSpan)
                     newRichSpan.richSpanStyle = richSpanStyle
 
                     val currentRichSpanParent = currentRichSpan?.parent
@@ -391,7 +393,8 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                     if (tagName != BrElement) {
                         val currentRichParagraph = richParagraphList.last()
                         val newRichSpan = RichSpan(paragraph = currentRichParagraph)
-                        newRichSpan.spanStyle = tagSpanStyle ?: SpanStyle()
+                        newRichSpan.spanStyle =
+                            (tagSpanStyle ?: SpanStyle()).withUsableValues(parent = currentRichSpan)
 
                         // Inline HTML spans carry custom styles the same way full HTML does.
                         val customKind =
@@ -829,5 +832,5 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             .find(tag)
             ?.groupValues
             ?.getOrNull(1)
-            ?.let(KsoupEntities::decodeHtml)
+            ?.let(::decodeHtmlEntities)
 }

@@ -1,5 +1,7 @@
 package com.mohamedrejeb.richeditor.parser.html
 
+import com.mohamedrejeb.ksoup.entities.KsoupEntities
+
 /**
  * Collapses runs of ASCII whitespace from HTML text content, matching the
  * "white-space: normal" rule that browsers apply by default.
@@ -81,6 +83,25 @@ internal val skippedHtmlElements = setOf(
 )
 
 internal const val BrElement = "br"
+
+private val NumericReferenceRegex = Regex("&#(?:[xX]([0-9a-fA-F]+)|([0-9]+));?")
+
+/**
+ * This text with its character references decoded. A number that is no Unicode character, which
+ * `KsoupEntities` throws on, becomes the replacement character, as in a browser.
+ */
+internal fun decodeHtmlEntities(text: String): String {
+    val decodable =
+        if ("&#" !in text) text
+        else NumericReferenceRegex.replace(text) { match ->
+            val (hex, decimal) = match.destructured
+            val code = if (hex.isNotEmpty()) hex.toIntOrNull(radix = 16) else decimal.toIntOrNull()
+            if (code != null && code <= MaxUnicodeCode) match.value else "\uFFFD"
+        }
+    return KsoupEntities.decodeHtml(decodable)
+}
+
+private const val MaxUnicodeCode = 0x10FFFF
 
 /** The CSS property that carries a list's marker style on `<ol>`, `<ul>` and `<li>`. */
 internal const val ListStyleTypeCssProperty = "list-style-type"

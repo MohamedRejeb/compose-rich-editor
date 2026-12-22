@@ -5,7 +5,7 @@
 | Format | Calls | Use it when | What is lost |
 |---|---|---|---|
 | JSON | `toJson()`, `setJson()` from `richeditor-compose-json` | The editor owns the stored content | Font family. Custom spans without a registered descriptor |
-| HTML | `toHtml()`, `setHtml()` | A website, email or server also reads it | Font family. Custom spans without a registered descriptor. Before 1.4 also image sizes and descriptions |
+| HTML | `toHtml()`, `setHtml()` | A website, email or server also reads it | Font family. Custom spans without a registered descriptor. The level of a heading inside a list item. Before 1.4 also image sizes and descriptions |
 | Markdown | `toMarkdown()`, `setMarkdown()` | The content is Markdown elsewhere | Colors, font sizes, alignment, image sizes, custom spans |
 | Plain text | `toText()`, `setText()` | Search, previews | All formatting |
 

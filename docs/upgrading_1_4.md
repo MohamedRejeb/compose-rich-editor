@@ -59,6 +59,12 @@ throws an `IllegalArgumentException`. Use a kind with a namespace, such as `"app
 keeps its text. Rename it before you load the content: `"k":"math"` marks that have `attrs` in JSON,
 and `data-richeditor-kind="math"` in HTML.
 
+## HTML
+
+`toHtml` writes the size of a heading inside a list item as an inline style and its weight as `<b>`,
+so it still looks like a heading when the HTML is loaded. In 1.3 it came back as plain text. The level itself is
+still not in the HTML. See [Headings](headings.md#html).
+
 ## Sizes that cannot be drawn
 
 A negative line height or a huge font size in a document could crash the app, while loading or later in

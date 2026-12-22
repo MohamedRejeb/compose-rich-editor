@@ -189,6 +189,29 @@ class RemoveStyleAroundChildrenTest {
     }
 
     @Test
+    fun `text typed with bold and the link switched off is plain`() {
+        val state = RichTextState().setHtml("<p><a href=\"https://a.b\">a<b>bcd</b>e</a> f</p>")
+        state.selection = TextRange(2)
+        state.clearSpanStyles()
+        state.clearRichSpans()
+        for (typed in listOf("X", "Y")) state.addTextAfterSelection(typed)
+        assertEquals("abXYcde f", state.annotatedString.text)
+        assertEquals("X [] []", state.characters()[2])
+    }
+
+    @Test
+    fun `everything typed without bold in a link with two styles is not bold`() {
+        val state = RichTextState().setHtml("<p><a href=\"https://a.b\">abcde</a></p>")
+        state.addSpanStyle(bold, TextRange(1, 4))
+        state.addSpanStyle(SpanStyle(fontStyle = FontStyle.Italic), TextRange(2, 3))
+        state.selection = TextRange(3)
+        state.toggleSpanStyle(bold)
+        for (typed in listOf("X", "Y")) state.addTextAfterSelection(typed)
+        assertEquals("abcXYde", state.annotatedString.text)
+        for (index in 3..4) assertEquals(false, "bold" in state.characters()[index], state.characters().toString())
+    }
+
+    @Test
     fun `text that replaces plain text before a link with a bold start is plain`() {
         val state = RichTextState().setHtml("<p>See <a href=\"https://a.b\"><b>my</b> link</a></p>")
         state.selection = TextRange(0, 4)

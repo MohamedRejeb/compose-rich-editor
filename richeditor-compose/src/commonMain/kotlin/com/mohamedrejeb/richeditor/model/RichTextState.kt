@@ -5050,6 +5050,7 @@ public class RichTextState internal constructor(
         // Typed text stays inside its link. In a link of its own, nothing typed after it would join it.
         val linkAroundTypedText = generateSequence(richSpan.parent) { it.parent }.firstOrNull {
             isTyped &&
+                toRemoveRichSpanStyleKClass == RichSpanStyle.Default::class &&
                 newRichSpanStyle === richSpan.richSpanStyle &&
                 !richSpan.fullStyle.acceptsNewTextAtEdges &&
                 !it.richSpanStyle.isAtomic &&
@@ -5102,7 +5103,11 @@ public class RichTextState internal constructor(
             // Text inside a link stays in that link when it loses a style such as bold. An image or
             // a token that holds other text is not repeated around it.
             val style = container.richSpanStyle.takeUnless { it.isAtomic } ?: RichSpanStyle.Default
-            if (style !is RichSpanStyle.Default && toRemoveRichSpanStyleKClass == RichSpanStyle.Default::class)
+            if (
+                style !is RichSpanStyle.Default &&
+                toRemoveRichSpanStyleKClass == RichSpanStyle.Default::class &&
+                linkAroundTypedText == null
+            )
                 middle = middle.wrappedIn(style)
 
             val wrapper = RichSpan(

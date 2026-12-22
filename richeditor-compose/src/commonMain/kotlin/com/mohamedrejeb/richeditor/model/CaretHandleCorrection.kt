@@ -92,7 +92,10 @@ private fun TextLayoutResult.canBeRightOf(paragraphEnd: Int, offset: Int): Boole
 private fun TextLayoutResult.isAboveStartOfOtherDirection(step: CaretHandleStep): Boolean {
     if (getParagraphDirection(step.from) == getParagraphDirection(step.to)) return false
     val firstCharacterEnd = (step.to + 1).coerceAtMost(layoutInput.text.length)
-    return abs(xOf(step.from) - xOf(step.to)) <= abs(xOf(firstCharacterEnd) - xOf(step.to))
+    // An empty paragraph has no first character: the next offset is in the paragraph after it.
+    val isEmpty = getLineForOffset(firstCharacterEnd) != getLineForOffset(step.to)
+    val width = if (isEmpty) 0f else abs(xOf(firstCharacterEnd) - xOf(step.to))
+    return abs(xOf(step.from) - xOf(step.to)) <= width
 }
 
 private fun TextLayoutResult.xOf(offset: Int): Float =

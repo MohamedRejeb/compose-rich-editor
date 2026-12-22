@@ -14,6 +14,7 @@ import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.holdCaretHandleOnParagraphEnd
@@ -303,6 +304,17 @@ class Issue304CaretHandleParagraphEndTest {
     @Test
     fun `a handle dragged past the end of right to left text above code stays on its end`() =
         runRightToLeftEditor("${"\u0627".repeat(5)}\n\n```\ncode\n```") { state ->
+            placeCaret(state, 4)
+
+            assertTrue(caretHandleStep(state, TextRange(6)))
+
+            assertEquals(TextRange(5), state.selection)
+        }
+
+    @Test
+    fun `a handle dragged past the end of right to left text stays there when the code below starts empty`() =
+        runRightToLeftEditor("${"\u0627".repeat(5)}\n\n```\n\n```\n\n${"\u0627".repeat(5)}") { state ->
+            assertEquals(ResolvedTextDirection.Ltr, checkNotNull(state.textLayoutResult).getParagraphDirection(6))
             placeCaret(state, 4)
 
             assertTrue(caretHandleStep(state, TextRange(6)))

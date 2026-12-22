@@ -5,9 +5,12 @@ import com.mohamedrejeb.richeditor.document.RichTextBlock
 import com.mohamedrejeb.richeditor.document.RichTextBlockType
 import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.document.RichTextSpanMark
+import com.mohamedrejeb.richeditor.document.RichTextTable
+import com.mohamedrejeb.richeditor.document.RichTextTableCell
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalRichTextApi::class)
 class JsonNestingTest {
@@ -40,6 +43,23 @@ class JsonNestingTest {
         places(arrays(100)).take(2).forEach { json ->
             assertFailsWith<MalformedRichTextJsonException> { codecDecode(json) }
         }
+    }
+
+    @Test
+    fun `a document is read up to its limit`() {
+        // The document itself is one level.
+        fun document(depth: Int) = """{"v":1,"n":${arrays(depth - 1)},"blocks":[]}"""
+        assertEquals(RichTextDocument.empty(), codecDecode(document(120)))
+        assertFailsWith<MalformedRichTextJsonException> { codecDecode(document(121)) }
+    }
+
+    @Test
+    fun `an unknown mark in a table is read again`() {
+        val mark = RichTextSpanMark.Unknown(range = 0..0, kind = "x", rawJson = """{"n":${arrays(99)}}""")
+        val table = RichTextTable(header = listOf(RichTextTableCell("a", listOf(mark))), rows = emptyList())
+        val json = codecEncode(RichTextDocument(listOf(RichTextBlock(type = RichTextBlockType.Table(table)))))
+        assertEquals(json, codecEncode(codecDecode(json)))
+        assertTrue(arrays(99) in json)
     }
 
     @Test

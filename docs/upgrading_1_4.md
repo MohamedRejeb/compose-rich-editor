@@ -126,7 +126,7 @@ state.config.features = RichTextFeature.All - RichTextFeature.Quote
 
 ## Dividers in the editor
 
-- An `<hr>` in HTML, also in HTML inside Markdown, and a divider in JSON or a `RichTextDocument`, now loads as a line and is exported as one. In
+- An `<hr>` in HTML, also on a line of its own in Markdown, and a divider in JSON or a `RichTextDocument`, now loads as a line and is exported as one. In
   1.3 an `<hr>` loaded as an empty line. See [Dividers](dividers.md).
 - The text of a divider is `---`: `annotatedString.text`, `toText()` and `toMarkdown()` have it. Markdown with an `<hr>` that
   is loaded and saved has the text `---` in its place, where 1.3 had an empty line.

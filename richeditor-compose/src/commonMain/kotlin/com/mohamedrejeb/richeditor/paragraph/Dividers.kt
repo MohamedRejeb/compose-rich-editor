@@ -113,12 +113,13 @@ internal fun MutableList<RichParagraph>.separateDividers(): List<SeparatorEdit> 
 private fun List<RichParagraph>.needsSeparation(index: Int): Boolean {
     val paragraph = this[index]
     if (index > 0 && paragraph.isFromLineBreak && this[index - 1].isDivider) return true
+    if (!paragraph.isDivider) return false
     val isPlain = paragraph.children.size == 1 &&
         paragraph.type is DefaultParagraph &&
         paragraph.headingStyle == HeadingStyle.Normal &&
         paragraph.paragraphStyle == RichParagraph.DefaultParagraphStyle &&
         !paragraph.isFromLineBreak
-    return !isPlain && paragraph.isDivider
+    return !isPlain
 }
 
 /** Takes the dividers out, for an editor with one paragraph, which has no line for them. */

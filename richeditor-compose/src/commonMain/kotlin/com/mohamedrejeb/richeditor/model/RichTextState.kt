@@ -3051,31 +3051,13 @@ public class RichTextState internal constructor(
     }
 
     /**
-     * Longest common prefix/suffix diff of two [TextFieldValue]s into one contiguous edit.
-     * IME batch edits can change text away from the selection, so the selection alone
-     * cannot locate the change (#716).
+     * The difference of two [TextFieldValue]s as one contiguous edit. IME batch edits can change text away
+     * from the selection, so the selection alone cannot locate the change (#716). It only decides where an
+     * edit went that fits in several places, such as a `-` typed in front of the hidden text of a divider.
      */
-    private fun diffTextFieldValues(old: TextFieldValue, new: TextFieldValue): InputDelta {
-        val oldText = old.text
-        val newText = new.text
-        var prefix = 0
-        val maxPrefix = minOf(oldText.length, newText.length)
-        while (prefix < maxPrefix && oldText[prefix] == newText[prefix]) prefix++
-        var oldSuffix = oldText.length
-        var newSuffix = newText.length
-        while (
-            oldSuffix > prefix &&
-            newSuffix > prefix &&
-            oldText[oldSuffix - 1] == newText[newSuffix - 1]
-        ) {
-            oldSuffix--
-            newSuffix--
-        }
-        return InputDelta(
-            originalRange = TextRange(prefix, oldSuffix),
-            newText = newText.substring(prefix, newSuffix),
-        )
-    }
+    private fun diffTextFieldValues(old: TextFieldValue, new: TextFieldValue): InputDelta =
+        differingPart(original = old.text, rewritten = new.text, caret = new.selection.min)
+            ?: InputDelta(originalRange = TextRange(new.selection.min.coerceAtMost(old.text.length)), newText = "")
 
     /**
      * A selection-only value update from the legacy bridge. Platform gesture selections
@@ -3353,6 +3335,37 @@ public class RichTextState internal constructor(
     }
 
     /**
+     * This range without the line breaks that keep text off the line of a divider. What is left of a line whose
+     * start is deleted together with the break above it stays there, with its own heading, marker and alignment.
+     */
+    private fun TextRange.withoutBreaksBesideDividers(): TextRange {
+        if (collapsed || singleParagraphMode) return this
+        if (styledRichSpanList.none { it.richSpanStyle is DividerSpanStyle }) return this
+        val ranges = annotatedString.paragraphStyles
+        if (ranges.size != richParagraphList.size) return this
+        fun indexAt(offset: Int): Int =
+            ranges.binarySearch { it.start.compareTo(offset) }.let { if (it >= 0) it else -it - 2 }.coerceAtLeast(0)
+        fun contentStart(index: Int) = ranges[index].start + richParagraphList[index].type.startText.length
+        fun contentEnd(index: Int) = ranges.getOrNull(index + 1)?.let { it.start - 1 } ?: annotatedString.text.length
+
+        var start = min
+        var end = max
+        val below = indexAt(start + 1)
+        if (
+            below > 0 && ranges[below].start == start + 1 &&
+            richParagraphList[below - 1].isDivider && end < contentEnd(indexAt(end))
+        )
+            start = contentStart(below).coerceAtMost(end)
+        val last = indexAt(end)
+        if (
+            start < end && last > 0 && ranges[last].start == end &&
+            richParagraphList[last].isDivider && start > contentStart(indexAt(start))
+        )
+            end--
+        return TextRange(start, end)
+    }
+
+    /**
      * Applies a single edit delta: replaces [originalRange] in the current text with [newText].
      * Shared entry point for the BTF2 InputTransformation (via applyChangeList) and the
      * [onTextFieldValueChange] bridge. Composes deleteRange and insertText; reversed ranges
@@ -3363,14 +3376,17 @@ public class RichTextState internal constructor(
         require(originalRange.min in 0..textLength && originalRange.max in 0..textLength) {
             "applyChange: range $originalRange out of bounds for text of length $textLength"
         }
-        val normalizedRange = snapToAtomicSpans(TextRange(originalRange.min, originalRange.max))
+        val snappedRange = snapToAtomicSpans(TextRange(originalRange.min, originalRange.max))
         // The IME startText echo is only absorbed until the user actually types; an edit
         // that inserts something disarms it, before the removal half can read it.
         if (newText.isNotEmpty()) justInsertedListParagraph = false
-        if (newText.isEmpty() && leaveQuoteOnBackspace(normalizedRange.min, normalizedRange.max)) return
-        if (newText.isEmpty() && removeDividerBeside(normalizedRange)) return
+        if (newText.isEmpty() && leaveQuoteOnBackspace(snappedRange.min, snappedRange.max)) return
+        if (newText.isEmpty() && removeDividerBeside(snappedRange)) return
+        val normalizedRange = snappedRange.withoutBreaksBesideDividers()
         if (!normalizedRange.collapsed) {
             deleteRange(normalizedRange)
+        } else if (!snappedRange.collapsed) {
+            updateTextFieldValue(textFieldValue.copy(selection = normalizedRange))
         }
         if (newText.isNotEmpty()) {
             // The removal may have rewritten the text around it (a list prefix dropped, a

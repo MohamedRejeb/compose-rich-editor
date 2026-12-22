@@ -258,6 +258,59 @@ class DividerTest {
     }
 
     @Test
+    fun `a line partly deleted from the divider on keeps its format`() {
+        listOf(
+            "<h2>%</h2>",
+            "<ul><li>%</li></ul>",
+            "<ol start=\"2\"><li>%</li></ol>",
+            "<p style=\"text-align: center;\">%</p>",
+            "<blockquote><p>%</p></blockquote>",
+        ).forEach { line ->
+            val below = html("<ol><li>a</li></ol><hr>" + line.replace("%", "bcd"))
+            below.selection = TextRange(below.text().indexOf("---") + 3, below.text().indexOf("cd"))
+            below.removeSelectedText()
+            assertEquals("<ol><li>a</li></ol><hr>" + line.replace("%", "cd"), below.toHtml())
+            assertEquals(TextRange(below.text().indexOf("cd")), below.selection)
+            assertConsistent(below)
+
+            // Typing over the selection is the same delete.
+            val typed = html("<hr>" + line.replace("%", "bcd"))
+            val text = typed.text()
+            typed.onTextFieldValueChange(TextFieldValue(text.replaceRange(3, text.indexOf("cd"), "x"), TextRange(4)))
+            assertEquals("<hr>" + line.replace("%", "xcd"), typed.toHtml())
+
+            val above = html(line.replace("%", "bcd") + "<hr><p>a</p>")
+            above.removeTextRange(TextRange(above.text().indexOf("cd"), above.text().indexOf("---")))
+            assertEquals(line.replace("%", "b") + "<hr><p>a</p>", above.toHtml())
+            assertConsistent(above)
+        }
+    }
+
+    @Test
+    fun `deleting the whole line below a divider removes the line`() {
+        val state = html("<hr><h2>bcd</h2><hr>")
+        state.removeTextRange(TextRange(3, 7))
+        assertEquals("<hr><hr>", state.toHtml())
+        assertConsistent(state)
+    }
+
+    @Test
+    fun `a list below keeps its start when text above the divider is deleted`() {
+        val state = html("<ol><li>ab</li></ol><hr><ol start=\"2\"><li>c</li></ol>")
+        state.delete(TextRange(4, 6))
+        assertEquals("<ol><li>a</li></ol><hr><ol start=\"2\"><li>c</li></ol>", state.toHtml())
+    }
+
+    @Test
+    fun `a dash typed in front of a divider stays there`() {
+        for (text in listOf("-", "- x", "--", "x-")) {
+            val state = html("<p>a</p><hr><p>b</p>", caret = 2)
+            state.addTextAfterSelection(text)
+            assertEquals("<p>a</p><p>$text</p><hr><p>b</p>", state.toHtml())
+        }
+    }
+
+    @Test
     fun `content inserted in front of a divider has no line through it`() {
         listOf("<p>x</p>", "<p>x</p><p>y</p>", "<p>x</p><p>y</p><p>z</p>", "<hr>", "<hr><hr>").forEach { inserted ->
             listOf("<p>a</p><hr><p>b</p>" to 2, "<hr><p>b</p>" to 0, "<p>a</p><hr><p>b</p>" to 5).forEach { (content, position) ->

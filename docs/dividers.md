@@ -21,7 +21,7 @@ At the start of a paragraph the divider goes above it. In the middle it splits t
 
 - `Backspace` on the line below a divider removes the divider, and so does `Delete` at the end of the line above it. `Backspace` right before a divider and `Delete` right behind it do the same. When the line next to it is empty, that line is removed first, except by `Backspace` on that line.
 - `Backspace` right behind the divider, on its own line, leaves an empty line in its place.
-- A divider is always on a line of its own. Text typed or pasted beside one goes to a new line above or below it.
+- A divider is always on a line of its own. Text typed or pasted beside one goes to a new line above or below it. A line that is partly deleted from there keeps its format.
 - List, heading, paragraph and text styles do not change a divider. When it is inside the selection, they apply to the text around it.
 
 ## Appearance

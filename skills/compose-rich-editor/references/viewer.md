@@ -49,7 +49,7 @@ fun Answer(document: RichTextDocument) {
 - The entries are `heading`, `quote`, `codeBlock`, `table`, `image`, `divider` and `math`. The last entry of a kind counts, except that `codeBlock` with a language goes before `codeBlock` without one. Text, list items and links have no entry. An `image` entry is given `image` and `linkUrl`, and has to open the link itself unless it calls `DefaultContent()`.
 - Colors and typography are in `RichTextStyle`. `state.config` has no effect.
 - The viewer does not scroll and composes every block. Put it in a scrolling parent or a `LazyColumn` item.
-- It takes a document only. `setMarkdown(...)` or `setJson(...)` followed by `toRichTextDocument()` works, but tables and formulas are plain text by then, and quotes and dividers from Markdown are lost. To show them, build the `RichTextDocument` in code.
+- It takes a document only. `setMarkdown(...)` or `setJson(...)` followed by `toRichTextDocument()` works, but tables and formulas are plain text by then, and quotes and `---` dividers from Markdown are lost. To show them, build the `RichTextDocument` in code.
 - There is no formula renderer in the library. Without a `math` entry the LaTeX source is shown.
 - `javascript:`, `vbscript:` and `data:` links are shown as text. Check other schemes in a custom `UriHandler` for untrusted content, and use an `ImageLoader` that accepts only your own hosts.
 - The length of a document and the number of its images are not limited, and a layout that gets too high crashes. Limit both for untrusted content.

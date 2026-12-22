@@ -90,6 +90,8 @@ an earlier version saved can load differently for that reason: the text `C:\_tmp
 - `![alt](url)` - Inline images (see [Images](images.md))
 - `[label](trigger:<triggerId>:<tokenId>)` - Mention/hashtag/command tokens (see [Mentions & Triggers](mentions_and_triggers.md))
 
+[Quotes](quotes.md#limitations) and [dividers](dividers.md#limitations) are not kept in Markdown yet.
+
 ## Notes
 
 - Unsupported Markdown syntax will be preserved as plain text, and escaped on export where Markdown would read it as formatting

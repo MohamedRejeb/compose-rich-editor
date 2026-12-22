@@ -74,6 +74,7 @@ import com.mohamedrejeb.richeditor.document.RichTextTableCell
 import com.mohamedrejeb.richeditor.model.ImageData
 import com.mohamedrejeb.richeditor.model.ImageLoader
 import com.mohamedrejeb.richeditor.model.withRange
+import com.mohamedrejeb.richeditor.paragraph.type.SquareMarker
 import com.mohamedrejeb.richeditor.ui.material3.RichTextViewer
 import kotlin.math.abs
 import kotlin.test.Test
@@ -344,7 +345,7 @@ class RichTextViewerTest {
             }
         }
 
-        listOf("\u2022 two words", "\u25AA three short words", "\u2611 four quite short words")
+        listOf("\u2022 two words", "$SquareMarker three short words", "\u2611 four quite short words")
             .forEach { assertEquals(1, textLayoutOf(it).lineCount, it) }
     }
 
@@ -447,7 +448,7 @@ class RichTextViewerTest {
             moveTo(Offset(1f, 3f)); press(); moveTo(Offset(100f, 40f)); moveTo(Offset(290f, 190f)); release()
         }
         waitForIdle()
-        onNodeWithTag(TAG).performKeyInput { withKeyDown(Key.CtrlLeft) { keyDown(Key.C); keyUp(Key.C) } }
+        onNodeWithTag(TAG).performKeyInput { withKeyDown(SHORTCUT_MODIFIER) { keyDown(Key.C); keyUp(Key.C) } }
         waitForIdle()
 
         assertEquals("First\n1. one\n2. two\n\u2611 done", copied)
@@ -646,5 +647,7 @@ class RichTextViewerTest {
 
     private companion object {
         const val TAG = "viewer"
+        val SHORTCUT_MODIFIER: Key =
+            if (System.getProperty("os.name") == "Mac OS X") Key.MetaLeft else Key.CtrlLeft
     }
 }

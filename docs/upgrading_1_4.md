@@ -38,7 +38,8 @@ when (val type = block.type) {
 tags, as HTML import does. Deeper text, images and code are kept, without the formatting, links and list levels past the limit.
 Content that nests thousands of levels crashed before.
 
-Text after an `<img>` in formatted text no longer keeps that formatting: in `<u>a <img src="b.png"> c</u> d`, only `a` and `c` are underlined.
+Formatting with an `<img>`, `<hr>`, `<wbr>` or `<input>` in it now ends at its closing marker. In
+`<u>a <img src="b.png"> c</u> d`, `d` was underlined too. `<br/>` in a line now breaks it, like `<br>`.
 
 ## JSON
 

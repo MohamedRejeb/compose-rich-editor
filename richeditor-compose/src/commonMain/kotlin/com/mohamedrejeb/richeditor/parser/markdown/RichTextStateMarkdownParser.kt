@@ -375,8 +375,8 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                     .substringBefore(">")
                     .substringBefore(" ")
                     .trim()
-                    .removeSuffix("/")
                     .lowercase()
+                    .let { name -> name.removeSuffix("/").takeIf { it == BrElement || it in voidHtmlElements } ?: name }
 
                 // It holds no text, so it opens no span and has none to close.
                 if (tagName in voidHtmlElements) return@encodeMarkdownToRichText

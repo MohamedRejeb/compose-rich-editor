@@ -122,9 +122,11 @@ class MarkdownDeepNestingTest {
 
     @Test
     fun `a line break inside a tag keeps the text after it`() {
-        val state = imported("<u>a<br>b</u> c")
+        listOf("<br>", "<br/>", "<br />").forEach { lineBreak ->
+            val state = imported("<u>a${lineBreak}b</u> c")
 
-        assertEquals("a b c", state.annotatedString.text)
-        assertEquals(2, state.richParagraphList.size)
+            assertEquals("a b c", state.annotatedString.text)
+            assertEquals(2, state.richParagraphList.size)
+        }
     }
 }

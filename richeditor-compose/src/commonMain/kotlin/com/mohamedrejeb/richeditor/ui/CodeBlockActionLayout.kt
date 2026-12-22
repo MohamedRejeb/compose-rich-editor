@@ -13,7 +13,8 @@ import com.mohamedrejeb.richeditor.model.verticalBoundsOf
 import kotlin.math.roundToInt
 
 /**
- * Lays [text] out and puts [action] over the top end corner of each code block in it. A code
+ * Lays [text] out and puts [action] over the top right corner of each code block in it, where a
+ * line of code ends in every layout direction. A code
  * block shares one text layout with the text around it, so the action is drawn over the block
  * and takes no room of its own. Without an [action], [text] is emitted as it is.
  */
@@ -52,7 +53,7 @@ internal fun CodeBlockActionLayout(
             actionPlaceables.forEachIndexed { index, placeable ->
                 // A block that maxLines or overflow left out has no line to sit on and is not placed.
                 val bounds = blocks.getOrNull(index)?.let { layoutResult.verticalBoundsOf(it) } ?: return@forEachIndexed
-                placeable.placeRelative(
+                placeable.place(
                     x = textPlaceable.width - placeable.width,
                     y = (bounds.start + CodeBlockVerticalGap.toPx()).roundToInt(),
                 )

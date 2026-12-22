@@ -116,7 +116,7 @@ Read for performance and for security, whenever code loops over text, spans or p
 - **C1. Time that grows with the square.** A loop that searches again from each position. Think of 200,000 times the
   same character. (#902)
 - **C2. Recursion as deep as the input.** Nested tags, quotes, lists and JSON values overflow the stack. Does every
-  parser, also one from another library, and every new path have a limit, such as `MaxSpanDepth`? (#911, #PRNUM)
+  parser, also one from another library, and every new path have a limit, such as `MaxSpanDepth`? (#911, #954)
 - **C3. A crash instead of a skipped value.** A malformed number, colour, size or attribute from a document must be
   ignored. (#809)
 - **C4. A value that loads and cannot be drawn.** A number is well formed, but negative, not finite, huge, or multiplied

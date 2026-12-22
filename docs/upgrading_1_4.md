@@ -61,8 +61,8 @@ Content that nests thousands of levels crashed before.
 Formatting with an `<img>`, `<hr>`, `<wbr>` or `<input>` in it now ends at its closing marker. In
 `<u>a <img src="b.png"> c</u> d`, `d` was underlined too. `<br/>` in a line now breaks it, like `<br>`.
 
-Export writes the spaces at the edges of underlined text inside `<u>`, where 1.3 moved them out, and import keeps all of
-them. Bold, italic and struck text still move them out, because Markdown reads no marker next to a space.
+Export writes the spaces at the edges of underlined text inside `<u>`, where 1.3 moved them out, and import keeps every
+space next to a `<u>` or `</u>`, where 1.3 read one. Bold, italic and struck text still move them out, because Markdown reads no marker next to a space.
 
 Export indents a code block above a nested list item like that item, so that the item stays in the list. In 1.3 it came back
 as text. Items below a number of three or more digits are indented by its width, for the same reason.

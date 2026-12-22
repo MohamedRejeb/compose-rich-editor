@@ -88,7 +88,7 @@ fun RichTextState.loadUntrustedHtml(html: String): Boolean {
 ```
 
 - Leaving a feature out does not replace the catch. The value is parsed first, and that is where it throws.
-- This does not stop everything in 1.3.0. An ordered list with Roman numbers and a very large `start` or `value` gets a marker of millions of characters, which freezes the app or uses up its memory. Leaving out `OrderedList` does not help. Remove those two attributes on your server.
+- This does not stop everything in 1.3.0. An ordered list with Roman numbers and a very large `start` or `value` gets a marker of millions of characters, which freezes the app or uses up its memory. Leaving out `OrderedList` does not help. Remove those two attributes on your server. Markdown has the same problem: a nested list uses Roman numbers by default, so `- 999999999. x` gets a marker of a million characters. Limit list numbers to a few digits there.
 - When a load throws, the state keeps its old content.
 - Before 1.4, thousands of nested HTML tags overflow the stack, and that is not an `Exception`. Thousands of nested Markdown quotes overflow it too. Limit nesting on your server.
 - A formatted paste is parsed in the same way, and there the app cannot catch. In an editor that must not crash on it, set `state.config.richClipboardEnabled = false` (experimental), which makes copy and paste plain text.

@@ -1,10 +1,12 @@
 package com.mohamedrejeb.richeditor.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -102,6 +104,23 @@ class CodeBlockRightToLeftTest {
     }
 
     @Test
+    fun `a scrolling block starts at the left edge of a text without a width limit`() = runDesktopComposeUiTest {
+        val state = RichTextState().apply { setMarkdown("${"word ".repeat(30)}\n\n```\n$SHORT_CODE\n```") }
+        var layout: TextLayoutResult? = null
+        setRightToLeftContent {
+            Box(Modifier.width(300.dp).horizontalScroll(rememberScrollState())) {
+                BasicRichText(
+                    state = state,
+                    onTextLayout = { layout = it },
+                    codeBlockOverflow = CodeBlockOverflow.Scroll,
+                )
+            }
+        }
+
+        assertEquals(0f, assertNotNull(layout).placeholderRects.single()?.left)
+    }
+
+    @Test
     fun `the action sits at the end of the code`() = runDesktopComposeUiTest {
         val state = RichTextState().apply { setMarkdown(markdown) }
         setRightToLeftContent {
@@ -179,6 +198,7 @@ class CodeBlockRightToLeftTest {
     }
 
     private companion object {
+        const val SHORT_CODE = "x = 1"
         const val TEXT_TAG = "text"
         const val ACTION_TAG = "action"
     }

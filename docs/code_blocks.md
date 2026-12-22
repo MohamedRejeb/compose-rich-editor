@@ -322,9 +322,13 @@ its language tag on export.
 
 ## Right To Left Apps
 
-Code is laid out left to right in every language: its lines start at the left edge, scroll from
-there, and the action sits at the top right corner. The text around a code block follows the
-layout direction as usual.
+Code blocks and `BasicCodeText` lay code out left to right in every language: its lines start at
+the left edge, scroll from there, and the action sits at the top right corner. A text direction
+set on a line of a code block has no effect on how it is drawn. The text around a code block
+follows the layout direction as usual.
+
+A `Text` of your own, for example with `highlightCode`, needs
+`style = TextStyle(textDirection = TextDirection.Ltr)` for the same result.
 
 ## Limitations
 
@@ -349,7 +353,8 @@ layout direction as usual.
   neither `codeBlockAction` nor `codeBlockOverflow`.
 
 ## Related
-
+ In a right
+  to left app its code follows the direction of the app.
 - For the feature set that switches code blocks on and off, see [Editor features](features.md).
 - For format details, see [HTML Import and Export](html_import_export.md),
   [Markdown Import and Export](markdown_import_export.md) and

@@ -40,6 +40,7 @@ import com.mohamedrejeb.richeditor.model.codeBlockInlineId
 import com.mohamedrejeb.richeditor.model.codeText
 import com.mohamedrejeb.richeditor.model.withCodeBlockPlaceholders
 import com.mohamedrejeb.richeditor.model.withCodeBlockStyles
+import com.mohamedrejeb.richeditor.model.withHighlights
 import com.mohamedrejeb.richeditor.paragraph.codeBlockBaseStyle
 import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
 import kotlin.math.ceil
@@ -146,7 +147,7 @@ internal class ScrollingCodeBlocksMeasurePolicy(
 
     /** As narrow as the same text with wrapping blocks: no word is cut, in the code either. */
     override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int {
-        val text = state.annotatedString.withCodeBlockStyles(state.renderedCodeBlocks)
+        val text = state.annotatedString.withCodeBlockStyles(state.renderedCodeBlocks).withHighlights(state.highlights)
         return MultiParagraphIntrinsics(
             annotatedString = text,
             style = resolveDefaults(style, layoutDirection),
@@ -179,7 +180,7 @@ internal class ScrollingCodeBlocksMeasurePolicy(
 
     private fun IntrinsicMeasureScope.measureText(maxWidth: Int): IntSize {
         val blocks = state.renderedCodeBlocks
-        val text = state.annotatedString.withCodeBlockPlaceholders(blocks)
+        val text = state.annotatedString.withCodeBlockPlaceholders(blocks).withHighlights(state.highlights)
         val codeStyle = style.merge(state.config.codeBlockBaseStyle())
         val content = inlineContent + state.inlineContentMap +
             scrollingCodeBlocks(blocks, codeStyle, maxWidth, this, textMeasurer)

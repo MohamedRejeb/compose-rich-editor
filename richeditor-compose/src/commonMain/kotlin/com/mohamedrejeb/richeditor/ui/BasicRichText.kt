@@ -72,7 +72,7 @@ public fun BasicRichText(
         val textMeasurer = rememberTextMeasurer()
         state.measureStartTextWidths(textMeasurer, style, LocalDensity.current)
         val fontFamilyResolver = LocalFontFamilyResolver.current
-        // Only built when a parent asks: BoxWithConstraints has no intrinsic size of its own.
+        // Answers a parent that asks for intrinsic size, which BoxWithConstraints cannot.
         val measurePolicy = remember(
             state, style, overflow, softWrap, maxLines, minLines, inlineContent, textMeasurer, fontFamilyResolver,
         ) {

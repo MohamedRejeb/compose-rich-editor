@@ -23,9 +23,13 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.model.RichTextHighlight
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.linesOf
 import com.mohamedrejeb.richeditor.model.verticalBoundsOf
@@ -187,7 +191,7 @@ class CodeBlockOverflowTest {
                     )
                 }
                 BasicRichText(
-                    state = remember { state.copy() },
+                    state = remember { state.copy().apply { highlights = state.highlights } },
                     modifier = Modifier.width((VIEW_WIDTH - 4).dp).testTag(TEXT_TAG),
                     minLines = minLines,
                     maxLines = maxLines,
@@ -230,6 +234,15 @@ class CodeBlockOverflowTest {
         val (parent, text) = intrinsicAndLaidOutHeight(state)
         assertEquals(text, parent)
         assertTrue(text > 90, "the image is part of the $text")
+    }
+
+    @Test
+    fun `the intrinsic height counts highlights`() = runDesktopComposeUiTest {
+        val state = state().apply {
+            highlights = listOf(RichTextHighlight(TextRange(0, 4), SpanStyle(fontSize = 60.sp)))
+        }
+        val (parent, text) = intrinsicAndLaidOutHeight(state)
+        assertEquals(text, parent)
     }
 
     @Test

@@ -25,7 +25,7 @@ All artifacts are on Maven Central and share one version. In a multiplatform pro
 |---|---|
 | `com.mohamedrejeb.richeditor:richeditor-compose:1.3.0` | Everything except the two rows below |
 | `com.mohamedrejeb.richeditor:richeditor-compose-coil3:1.3.0` | Showing network images with Coil 3 |
-| `com.mohamedrejeb.richeditor:richeditor-compose-json:1.3.0` | `toJson()` and `setJson()` |
+| `com.mohamedrejeb.richeditor:richeditor-compose-json:1.3.0` | `toJson()` and `setJson()`, and since 1.4.0 `RichTextDocument.fromJson()` |
 
 Targets: Android (API 23+), iOS (`iosArm64`, `iosSimulatorArm64`), desktop JVM 17+, `js` and `wasmJs`.
 

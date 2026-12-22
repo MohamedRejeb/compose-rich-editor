@@ -13,6 +13,9 @@ experimental, and these changes can need a change in your code:
 - `RichTextBlock` and `RichTextBlockType.ListItem` have new properties at the end, all with a
   default. A library that was compiled against 1.3 and uses them has to be compiled again.
 
+`RichTextDocument.fromMarkdown` and `toMarkdown` read and write a document as Markdown, and `fromJson` and `toJson` of
+`richeditor-compose-json` as JSON, without an editor and with all of its content.
+
 ```kotlin
 // 1.3
 when (block.type) {

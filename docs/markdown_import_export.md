@@ -46,6 +46,31 @@ val markdown = richTextState.toMarkdown()
 println(markdown) // Outputs formatted Markdown string
 ```
 
+## Documents
+
+`RichTextDocument.fromMarkdown` and `toMarkdown` are new in 1.4 and marked `@ExperimentalRichTextApi`. They read and write a [document](rich_text_document.md)
+without an editor, with content that the editor has no form for yet:
+
+```kotlin
+val document = RichTextDocument.fromMarkdown(answer)
+val markdown = document.toMarkdown()
+```
+
+| Markdown | In the document |
+|---|---|
+| `\| a \| b \|` with `\|---\|---\|` below it | A table, with the alignment of its columns |
+| `> text`, `> [!NOTE]` | A quote, an alert |
+| `- [ ] text`, `- [x] text` | A task |
+| `---` | A divider |
+| `$x$`, `\(x\)` | A formula in the text |
+| `$$` or `\[` on lines of their own, a `math` code block | A formula on its own line |
+| Four spaces in front of a line | Code |
+
+Prices such as `$5 and $10` stay text. Formulas are written with dollar signs, or as `\(x\)` where those would not be read again. A line
+end in a paragraph stays a line end, and an empty line starts a new paragraph.
+
+To show a document, use [`RichTextViewer`](viewer.md). To edit Markdown, use `setMarkdown`.
+
 ## Supported Markdown Syntax
 
 The following Markdown syntax elements are supported:

@@ -157,6 +157,11 @@ public final class com/mohamedrejeb/richeditor/document/RichTextDocument$Compani
 	public final fun empty ()Lcom/mohamedrejeb/richeditor/document/RichTextDocument;
 }
 
+public final class com/mohamedrejeb/richeditor/document/RichTextDocumentMarkdownKt {
+	public static final fun fromMarkdown (Lcom/mohamedrejeb/richeditor/document/RichTextDocument$Companion;Ljava/lang/String;)Lcom/mohamedrejeb/richeditor/document/RichTextDocument;
+	public static final fun toMarkdown (Lcom/mohamedrejeb/richeditor/document/RichTextDocument;)Ljava/lang/String;
+}
+
 public final class com/mohamedrejeb/richeditor/document/RichTextQuote {
 	public static final field $stable I
 	public fun <init> ()V

@@ -7,7 +7,8 @@
 | Mentions, undo history, headings, `ExpandableRichText`, `insertHtml` and `insertMarkdown` | 1.0.0 |
 | `richeditor-compose-json`, `RichTextDocument`, `history.group`, `spanStyleRegistry`, `richClipboardEnabled` | 1.1.0 |
 | `config.features`, code blocks, `highlights`, `setAnnotatedString`, `rememberRichTextState { }`, automatic links, Markdown shortcuts for headings and inline text, `headingTextStyles`, `listMarkerStyle`, `preserveSelectionOnFocusLoss` | 1.3.0 |
-| Quotes, tasks, tables, formulas and dividers in `RichTextDocument`. The editor, HTML and Markdown do not keep them yet | 1.4.0 |
+| Quotes, tasks, tables, formulas and dividers in `RichTextDocument`. The editor and HTML do not keep them yet | 1.4.0 |
+| `RichTextDocument.fromMarkdown` and `toMarkdown`, and `fromJson` and `toJson` in `richeditor-compose-json` | 1.4.0 |
 | `RichTextViewer`, `BasicRichTextViewer`, `RichTextStyle`, `TableCopyButton` | 1.4.0 |
 
 | Compose Rich Editor | Kotlin | Compose Multiplatform |

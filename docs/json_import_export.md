@@ -24,9 +24,17 @@ val json: String = state.toJson()
 state.setJson(json)
 ```
 
-These two extensions are the whole public API of the module. To work with the structural snapshot instead of a state, combine them with the [document model](rich_text_document.md): `state.toRichTextDocument()` after `setJson`, or `setRichTextDocument` before `toJson`.
+The editor has no form for tables, formulas, dividers, quotes and tasks yet. `setJson` turns them into plain text, see [Limitations](rich_text_document.md#limitations).
 
-The editor has no form for tables, formulas, dividers, quotes and tasks yet. They become plain text on both routes, also when the version of the document is supported, see [Limitations](rich_text_document.md#limitations).
+To keep them, read and write a [document](rich_text_document.md) without an editor. These functions are new in 1.4:
+
+```kotlin
+val document = RichTextDocument.fromJson(json)
+val json: String = document.toJson()
+```
+
+Both take a `spanStyleRegistry` for [custom span styles](custom_span_styles.md). Without one, a custom mark is read as `Unknown`, and is not written.
+`fromJson` throws the same exceptions as `setJson`, see [Error handling](#error-handling).
 
 ## Format
 

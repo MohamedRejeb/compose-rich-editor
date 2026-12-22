@@ -22,6 +22,17 @@ state.setRichTextDocument(document, selection = TextRange(0, 5))
 
 `setRichTextDocument` clears undo history, matching `setHtml`. Without an explicit `selection` the caret moves to the end. Sizes that cannot be drawn, such as a font size over 1000 sp, are left out, with the [same limits as HTML](html_import_export.md).
 
+A document can also be read and written without an editor, from [Markdown](markdown_import_export.md#documents) and [JSON](json_import_export.md):
+
+```kotlin
+val document = RichTextDocument.fromMarkdown("# Title\n\n- [x] Done")
+val markdown = document.toMarkdown()
+
+// With richeditor-compose-json
+val stored = document.toJson()
+val loaded = RichTextDocument.fromJson(stored)
+```
+
 ## Structure
 
 A document is a list of blocks. A paragraph is one block, and so is a table, a formula on its own line or a divider:

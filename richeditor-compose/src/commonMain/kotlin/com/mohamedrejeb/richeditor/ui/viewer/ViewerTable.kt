@@ -120,7 +120,7 @@ private fun TableGrid(table: RichTextTable, context: ViewerContext, room: TableR
                             spans = cell.spans,
                             textStyle = (if (row == 0) headerTextStyle else context.textStyle)
                                 .merge(TextStyle(textAlign = table.columnAlignments[column])),
-                            style = context.style,
+                            context = context,
                             imageLimit = imageLimit,
                         )
                     }

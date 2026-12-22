@@ -1,0 +1,362 @@
+package com.mohamedrejeb.richeditor.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.Clipboard
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.DesktopComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.width
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.document.RichTextBlock
+import com.mohamedrejeb.richeditor.document.RichTextBlockType
+import com.mohamedrejeb.richeditor.document.RichTextDocument
+import com.mohamedrejeb.richeditor.document.RichTextSpanMark
+import com.mohamedrejeb.richeditor.document.RichTextTable
+import com.mohamedrejeb.richeditor.document.RichTextTableCell
+import com.mohamedrejeb.richeditor.model.ImageData
+import com.mohamedrejeb.richeditor.model.ImageLoader
+import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.Transferable
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalTestApi::class, ExperimentalRichTextApi::class)
+class ViewerInlineSlotTest {
+
+    private class Links : UriHandler {
+        val opened = mutableListOf<String>()
+        override fun openUri(uri: String) {
+            opened += uri
+        }
+    }
+
+    private object Images : ImageLoader {
+        @Composable
+        override fun load(model: Any): ImageData = ImageData(
+            object : Painter() {
+                override val intrinsicSize = Size(20f, 20f)
+                override fun DrawScope.onDraw() = drawRect(Color.Red)
+            }
+        )
+    }
+
+    /** `[part](url)` is a link and `$part$` a formula. */
+    private fun block(source: String, type: RichTextBlockType = RichTextBlockType.Paragraph, headingLevel: Int = 0): RichTextBlock {
+        val text = StringBuilder()
+        val spans = mutableListOf<RichTextSpanMark>()
+        var rest = source
+        val pattern = Regex("""\[(.*?)]\((.*?)\)|\$(.*?)\$""")
+        while (true) {
+            val match = pattern.find(rest) ?: break
+            text.append(rest, 0, match.range.first)
+            val start = text.length
+            val isFormula = match.value.startsWith("$")
+            text.append(match.groupValues[if (isFormula) 3 else 1])
+            val range = start until text.length
+            spans += if (isFormula) RichTextSpanMark.Math(range) else RichTextSpanMark.Link(range, match.groupValues[2])
+            rest = rest.substring(match.range.last + 1)
+        }
+        return RichTextBlock(text.append(rest).toString(), type, spans, headingLevel)
+    }
+
+    private fun DesktopComposeUiTest.show(
+        vararg blocks: RichTextBlock,
+        modifier: Modifier = Modifier.width(300.dp),
+        links: UriHandler = Links(),
+        direction: LayoutDirection = LayoutDirection.Ltr,
+        content: RichTextViewerScope.() -> Unit,
+    ) {
+        setContent {
+            CompositionLocalProvider(LocalUriHandler provides links, LocalLayoutDirection provides direction) {
+                BasicRichTextViewer(
+                    RichTextDocument(blocks.toList()),
+                    modifier.testTag("viewer"),
+                    textStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+                    imageLoader = Images,
+                    content = content,
+                )
+            }
+        }
+        waitForIdle()
+    }
+
+    private fun DesktopComposeUiTest.layoutOf(text: String): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
+        onNodeWithText(text, substring = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        return results.single()
+    }
+
+    private fun DesktopComposeUiTest.bounds(tag: String): DpRect = onNodeWithTag(tag).getUnclippedBoundsInRoot()
+
+    private fun RichTextViewerScope.boxes(width: Int = 40, height: Int = 16) {
+        inlineMath { Box(Modifier.testTag("formula").size(width.dp, height.dp)) }
+        link({ it.url.startsWith("cite:") }) { Box(Modifier.testTag("citation").size(width.dp, height.dp)) }
+    }
+
+    @Test
+    fun `formulas and matching links are replaced and the others stay`() = runDesktopComposeUiTest(width = 400, height = 300) {
+        val links = Links()
+        show(block("see \$x^2\$ and [1](cite:7) or [site](https://a.b) end"), links = links) {
+            inlineMath { BasicText("formula ${it.latex}") }
+            link({ it.url.startsWith("cite:") }) { BasicText("${it.text} to ${it.url}") }
+        }
+
+        onNodeWithText("formula x^2").assertIsDisplayed()
+        onNodeWithText("1 to cite:7").assertIsDisplayed()
+        val text = "see \uFFFC and \uFFFC or site end"
+        val layout = layoutOf(text)
+        onNodeWithText(text).performMouseInput { click(layout.getBoundingBox(text.indexOf("site") + 1).center) }
+        assertEquals(listOf("https://a.b"), links.opened)
+    }
+
+    private fun androidx.compose.ui.test.MouseInjectionScope.click(position: Offset) {
+        moveTo(position)
+        press()
+        release()
+    }
+
+    @Test
+    fun `content has its own size and sits where the text leaves room`() {
+        listOf(LayoutDirection.Ltr, LayoutDirection.Rtl).forEach { direction ->
+            runDesktopComposeUiTest(width = 400, height = 400) {
+                show(block("above"), block("some words \$x\$ more"), block("below"), direction = direction) { boxes(width = 60, height = 50) }
+
+                val formula = bounds("formula")
+                assertEquals(60.dp, formula.width)
+                assertEquals(50.dp, formula.bottom - formula.top)
+                val text = onNodeWithText("some words", substring = true).getUnclippedBoundsInRoot()
+                val layout = layoutOf("some words")
+                assertEquals(layout.placeholderRects.single()!!.left, (formula.left - text.left).value, 1f)
+                assertTrue(text.bottom - text.top >= 50.dp, "$text")
+                assertTrue(formula.top >= onNodeWithText("above").getUnclippedBoundsInRoot().bottom)
+                assertTrue(formula.bottom <= onNodeWithText("below").getUnclippedBoundsInRoot().top)
+            }
+        }
+    }
+
+    @Test
+    fun `text makes room again when the content grows`() = runDesktopComposeUiTest(width = 400, height = 400) {
+        var side by mutableStateOf(10)
+        show(block("some \$x\$ words \$y\$ end"), block("below")) {
+            inlineMath { Box(Modifier.testTag(it.latex).size(side.dp)) }
+        }
+        val before = bounds("y")
+
+        side = 80
+        waitForIdle()
+
+        assertEquals(80.dp, bounds("x").width)
+        assertTrue(bounds("y").left >= bounds("x").right, "$before ${bounds("y")}")
+        assertTrue(onNodeWithText("below").getUnclippedBoundsInRoot().top >= bounds("y").bottom)
+
+        side = 10
+        waitForIdle()
+        assertEquals(before, bounds("y"))
+    }
+
+    @Test
+    fun `parents that ask for the size get the one it is drawn with`() {
+        val block = block("some words around \$x\$ and [1](cite:1), enough of them for a second line")
+        val item = block("an item with \$x\$ in it", RichTextBlockType.ListItem(ordered = true))
+        val table = RichTextTable(listOf(RichTextTableCell("Name")), listOf(listOf(RichTextTableCell("a x b", listOf(RichTextSpanMark.Math(2..2))))))
+        listOf(block, item, RichTextBlock(type = RichTextBlockType.Table(table))).forEach { content ->
+            val heights = listOf(
+                Modifier.width(200.dp),
+                Modifier.width(200.dp).height(IntrinsicSize.Min),
+                Modifier.width(200.dp).height(IntrinsicSize.Max),
+            ).map { modifier ->
+                var height = 0.dp
+                runDesktopComposeUiTest(width = 400, height = 600) {
+                    setContent { Box(modifier.testTag("parent")) { BasicRichTextViewer(RichTextDocument(listOf(content))) { boxes(height = 45) } } }
+                    waitForIdle()
+                    onNodeWithTag("formula").assertIsDisplayed()
+                    height = bounds("parent").let { it.bottom - it.top }
+                }
+                height
+            }
+            assertEquals(1, heights.distinct().size, "$heights ${content.type}")
+        }
+    }
+
+    @Test
+    fun `a parent as wide as the content keeps it on one line`() = runDesktopComposeUiTest(width = 600, height = 600) {
+        setContent {
+            Column {
+                Box(Modifier.width(IntrinsicSize.Max)) {
+                    BasicRichTextViewer(RichTextDocument(listOf(block("first with \$x\$ in it"), block("item with \$x\$ in it", RichTextBlockType.ListItem(ordered = false))))) { boxes() }
+                }
+                Box(Modifier.width(IntrinsicSize.Min)) { BasicRichTextViewer(RichTextDocument(listOf(block("narrow \$x\$ one")))) { boxes(width = 90) } }
+                LazyColumn(Modifier.height(100.dp)) { item { BasicRichTextViewer(RichTextDocument(listOf(block("lazy \$x\$ one")))) { boxes() } } }
+            }
+        }
+        waitForIdle()
+
+        assertEquals(1, layoutOf("first with").lineCount)
+        assertEquals(1, layoutOf("item with").lineCount)
+        assertTrue(onNodeWithText("narrow", substring = true).getUnclippedBoundsInRoot().width >= 90.dp)
+        onNodeWithText("lazy", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `content is never wider than the text`() = runDesktopComposeUiTest(width = 400, height = 400) {
+        show(block("a \$x\$ b", RichTextBlockType.ListItem(ordered = false))) {
+            inlineMath { Box(Modifier.testTag("formula").fillMaxWidth().height(10.dp)) }
+        }
+
+        val viewer = bounds("viewer")
+        assertTrue(bounds("formula").right <= viewer.right && bounds("formula").width > 200.dp, "${bounds("formula")}")
+    }
+
+    @Test
+    fun `a heading with a formula is still one`() = runDesktopComposeUiTest(width = 400, height = 200) {
+        show(block("Title \$x\$", headingLevel = 2)) { boxes() }
+
+        onNodeWithText("Title", substring = true).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        onNodeWithTag("formula").assertIsDisplayed()
+    }
+
+    @Test
+    fun `content is handed the style of its text without the indent`() = runDesktopComposeUiTest(width = 400, height = 200) {
+        val styles = mutableMapOf<String, TextStyle>()
+        show(block("Title \$a\$", headingLevel = 1), block("item \$b\$", RichTextBlockType.ListItem(ordered = false)), block("[c](https://a.b)")) {
+            inlineMath { styles[it.latex] = it.textStyle }
+            link { styles[it.text] = it.textStyle }
+        }
+
+        assertTrue(styles.getValue("a").fontSize.value > 14f)
+        assertEquals(14.sp, styles.getValue("c").fontSize)
+        assertEquals(null, styles.getValue("b").textIndent)
+    }
+
+    @Test
+    fun `a selection has one character for the content`() = runDesktopComposeUiTest(width = 400, height = 200) {
+        var copied = ""
+        val clipboard = object : Clipboard {
+            override val nativeClipboard get() = error("not used")
+            override suspend fun getClipEntry() = null
+
+            @OptIn(ExperimentalComposeUiApi::class)
+            override suspend fun setClipEntry(clipEntry: ClipEntry?) {
+                val transferable = clipEntry?.nativeClipEntry as Transferable
+                copied = transferable.getTransferData(DataFlavor.stringFlavor).toString()
+            }
+        }
+        setContent {
+            CompositionLocalProvider(LocalClipboard provides clipboard) {
+                SelectionContainer(Modifier.testTag("selection")) {
+                    BasicRichTextViewer(RichTextDocument(listOf(block("one \$x\$ two"), block("three"))), Modifier.size(300.dp, 150.dp)) {
+                        inlineMath { BasicText("formula") }
+                    }
+                }
+            }
+        }
+        onNodeWithTag("selection").performMouseInput {
+            moveTo(Offset(1f, 3f)); press(); moveTo(Offset(100f, 20f)); moveTo(Offset(290f, 140f)); release()
+        }
+        waitForIdle()
+        val shortcut = if (System.getProperty("os.name") == "Mac OS X") Key.MetaLeft else Key.CtrlLeft
+        onNodeWithTag("selection").performKeyInput { withKeyDown(shortcut) { keyDown(Key.C); keyUp(Key.C) } }
+        waitForIdle()
+
+        assertEquals("one \uFFFC two\nthree", copied)
+    }
+
+    @Test
+    fun `the last entry that matches counts and can read a state`() = runDesktopComposeUiTest(width = 400, height = 200) {
+        var isSpecial by mutableStateOf(false)
+        show(block("a [b](cite:1) c [d](https://a.b)")) {
+            link { BasicText("any ${it.text}") }
+            link({ isSpecial && it.url.startsWith("cite:") }) { BasicText("special ${it.text}") }
+        }
+        onNodeWithText("any b").assertExists()
+        onNodeWithText("any d").assertExists()
+
+        isSpecial = true
+        waitForIdle()
+
+        onNodeWithText("special b").assertExists()
+        onNodeWithText("any d").assertExists()
+        onAllNodesWithText("any b").assertCountEquals(0)
+    }
+
+    @Test
+    fun `a link that runs as code is not handed over`() = runDesktopComposeUiTest(width = 400, height = 200) {
+        show(block("a [b](java script:x) c [d](javascript:x)")) { link { BasicText("entry ${it.text}") } }
+
+        onAllNodesWithText("entry", substring = true).assertCountEquals(0)
+        onNodeWithText("a b c d").assertExists()
+    }
+
+    @Test
+    fun `marks and images around and inside a replaced link are kept apart`() = runDesktopComposeUiTest(width = 400, height = 200) {
+        val clicks = mutableListOf<String>()
+        val spans = listOf(
+            RichTextSpanMark.Image(0..0, "a.png", description = "first"),
+            RichTextSpanMark.Link(2..6, "cite:1"),
+            RichTextSpanMark.Image(4..4, "b.png", description = "logo"),
+            RichTextSpanMark.Math(6..6),
+            RichTextSpanMark.Bold(3..9),
+            RichTextSpanMark.CodeSpan(5..10),
+            RichTextSpanMark.Image(12..12, "c.png", description = "last"),
+        )
+        show(RichTextBlock("\uFFFC a \uFFFC b cde \uFFFC", spans = spans)) {
+            inlineMath { BasicText("formula") }
+            link { link -> BasicText("link:${link.text}", Modifier.clickable { clicks += link.url }) }
+        }
+
+        onAllNodesWithText("formula").assertCountEquals(0)
+        onNodeWithText("link:", substring = true).performClick()
+        assertEquals(listOf("cite:1"), clicks)
+    }
+}

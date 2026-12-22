@@ -1,0 +1,156 @@
+package com.mohamedrejeb.richeditor.ui.viewer
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.text.selection.DisableSelection
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+
+/** What the measure pass of an [InlineSlotLayout] hands to the text in it. */
+private class InlineSlotState {
+    var sizes: List<IntSize> by mutableStateOf(emptyList())
+    var textLayout: TextLayoutResult? by mutableStateOf(null)
+}
+
+/**
+ * A text with content of any size in it.
+ *
+ * Compose needs the size of inline content before it composes a text. So the content of [slots] is
+ * measured first, and [drawText] is composed while the layout is measured, with the room each one
+ * needs. The text is then right in the first frame. A layout that composes while it measures cannot
+ * answer a parent that asks for its size, so this measures the text with a [TextMeasurer] for that.
+ *
+ * @param otherPlaceholders the inline content of the text that is not from [slots].
+ * @param maxSlotWidth the most width one of [slots] gets, in pixels.
+ */
+@Composable
+internal fun InlineSlotLayout(
+    slots: List<InlineSlot>,
+    content: ViewerTextContent,
+    textStyle: TextStyle,
+    otherPlaceholders: List<AnnotatedString.Range<Placeholder>>,
+    maxSlotWidth: Int,
+    drawText: @Composable (rooms: List<Placeholder>, onLayout: (TextLayoutResult) -> Unit) -> Unit,
+) {
+    val state = remember { InlineSlotState() }
+    val textMeasurer = rememberTextMeasurer(cacheSize = 2)
+    val isIndentCounted = isIndentInIntrinsicWidth()
+    val measurePolicy = remember(content, textStyle, otherPlaceholders, maxSlotWidth, textMeasurer, isIndentCounted, state) {
+        InlineSlotMeasurePolicy(content, textStyle, otherPlaceholders, maxSlotWidth, textMeasurer, isIndentCounted, state)
+    }
+
+    Layout(
+        content = {
+            slots.forEachIndexed { index, slot ->
+                key(index) { Box { DisableSelection { slot.content() } } }
+            }
+            SubcomposeLayout { constraints ->
+                val rooms = state.sizes.map { placeholderOf(it) }
+                val text = subcompose(Unit) { drawText(rooms) { state.textLayout = it } }.map { it.measure(constraints) }
+                layout(text.maxOf { it.width }, text.maxOf { it.height }) { text.forEach { it.place(0, 0) } }
+            }
+        },
+        measurePolicy = measurePolicy,
+    )
+}
+
+private fun Density.placeholderOf(size: IntSize): Placeholder =
+    Placeholder(size.width.toSp(), size.height.toSp(), PlaceholderVerticalAlign.TextCenter)
+
+/** Measures the slots, which come first, and then the text around them, which is last. */
+private class InlineSlotMeasurePolicy(
+    private val content: ViewerTextContent,
+    private val textStyle: TextStyle,
+    private val otherPlaceholders: List<AnnotatedString.Range<Placeholder>>,
+    private val maxSlotWidth: Int,
+    private val textMeasurer: TextMeasurer,
+    private val isIndentCounted: Boolean,
+    private val state: InlineSlotState,
+) : MeasurePolicy {
+
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        val slotConstraints = Constraints(maxWidth = slotWidth(constraints.maxWidth))
+        val slots = measurables.dropLast(1).map { it.measure(slotConstraints) }
+        state.sizes = slots.map { IntSize(it.width, it.height) }
+        val text = measurables.last().measure(constraints)
+
+        return layout(text.width, text.height) {
+            text.place(0, 0)
+            val textLayout = state.textLayout ?: return@layout
+            val placeholders = textLayout.layoutInput.placeholders
+            slots.forEachIndexed { index, slot ->
+                val start = content.slotRanges.getOrNull(index)?.min
+                val room = textLayout.placeholderRects.getOrNull(placeholders.indexOfFirst { it.start == start })
+                if (room != null) slot.place(room.left.roundToInt(), room.top.roundToInt())
+            }
+        }
+    }
+
+    /** The most width a slot gets in a text that is [width] wide. */
+    private fun Density.slotWidth(width: Int): Int {
+        val room = if (width == Constraints.Infinity) width else (width - (textStyle.textIndent?.widestIn(this, textStyle) ?: 0)).coerceAtLeast(0)
+        return minOf(room, maxSlotWidth)
+    }
+
+    /** The text as it is laid out in [width], when each slot has the size it asks for. */
+    private fun IntrinsicMeasureScope.textIn(width: Int, measurables: List<IntrinsicMeasurable>): TextLayoutResult {
+        val slotWidth = slotWidth(width)
+        val rooms = measurables.dropLast(1).mapIndexedNotNull { index, slot ->
+            val range = content.slotRanges.getOrNull(index) ?: return@mapIndexedNotNull null
+            val ownWidth = minOf(slot.maxIntrinsicWidth(Constraints.Infinity), slotWidth)
+            AnnotatedString.Range(placeholderOf(IntSize(ownWidth, slot.maxIntrinsicHeight(ownWidth))), range.min, range.max)
+        }
+        val placeholders = otherPlaceholders + rooms
+        return textMeasurer.measure(
+            text = content.text,
+            style = textStyle.withRoomFor(placeholders.maxOfOrNull { it.item.height.value } ?: 0f),
+            softWrap = width != Constraints.Infinity,
+            placeholders = placeholders,
+            // A text that may be narrower takes the width it asks for, which can leave out its indent.
+            constraints = if (width == Constraints.Infinity) Constraints() else Constraints.fixedWidth(width.coerceIn(0, MaxContentWidth)),
+            layoutDirection = layoutDirection,
+            density = this,
+        )
+    }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int {
+        val indent = if (isIndentCounted) 0 else textStyle.textIndent?.widthOnOneLine(content.text, this, textStyle) ?: 0
+        return (ceil(textIn(Constraints.Infinity, measurables).multiParagraph.maxIntrinsicWidth).toInt() + indent).coerceAtMost(MaxContentWidth)
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int {
+        val indent = textStyle.textIndent?.widestIn(this, textStyle) ?: 0
+        val text = ceil(textIn(Constraints.Infinity, measurables).multiParagraph.minIntrinsicWidth).toInt()
+        val slots = measurables.dropLast(1).maxOf { minOf(it.minIntrinsicWidth(Constraints.Infinity), maxSlotWidth) }
+        return (maxOf(text, slots) + indent).coerceAtMost(MaxContentWidth)
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        textIn(width, measurables).size.height
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        textIn(width, measurables).size.height
+}

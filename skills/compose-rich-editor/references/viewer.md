@@ -41,16 +41,19 @@ fun Answer(document: RichTextDocument) {
                 }
             }
             math { formula -> Text(formula.latex) }
+            // Formulas between words, and citations: links with a scheme of your own.
+            inlineMath { formula -> Text(formula.latex, style = formula.textStyle) }
+            link(matches = { it.url.startsWith("cite:") }) { link -> Text("[${link.text}]") }
         }
     }
 }
 ```
 
-- The entries are `heading`, `quote`, `codeBlock`, `table`, `image`, `divider` and `math`. The last entry of a kind counts, except that `codeBlock` with a language goes before `codeBlock` without one. Text, list items and links have no entry. An `image` entry is given `image` and `linkUrl`, and has to open the link itself unless it calls `DefaultContent()`.
+- The entries are `heading`, `quote`, `codeBlock`, `table`, `image`, `divider` and `math`. The last entry of a kind counts, except that `codeBlock` with a language goes before `codeBlock` without one. `inlineMath` and `link(matches)` replace parts of a text. Their content has any size, sits in the line, cannot be selected, has no `DefaultContent()` and handles its own taps. Without `matches`, `link` replaces every link. Text and list items have no entry. An `image` entry is given `image` and `linkUrl`, and has to open the link itself unless it calls `DefaultContent()`.
 - Colors and typography are in `RichTextStyle`. `state.config` has no effect.
 - The viewer does not scroll and composes every block. Put it in a scrolling parent or a `LazyColumn` item.
 - It takes a document only. `setMarkdown(...)` or `setJson(...)` followed by `toRichTextDocument()` works, but tables, quotes and tasks are plain text by then. To show them, build the `RichTextDocument` in code.
-- There is no formula renderer in the library. Without a `math` entry the LaTeX source is shown.
+- There is no formula renderer in the library. Without a `math` or `inlineMath` entry the LaTeX source is shown.
 - `javascript:`, `vbscript:` and `data:` links are shown as text. Check other schemes in a custom `UriHandler` for untrusted content, and use an `ImageLoader` that accepts only your own hosts.
 - The length of a document and the number of its images are not limited, and a layout that gets too high crashes. Limit both for untrusted content.
 - Mentions are drawn but do not react to taps.

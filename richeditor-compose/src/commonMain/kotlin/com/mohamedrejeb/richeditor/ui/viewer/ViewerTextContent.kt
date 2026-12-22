@@ -1,19 +1,25 @@
 package com.mohamedrejeb.richeditor.ui.viewer
 
 import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextDocumentDecoder
 import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextConfig
+import com.mohamedrejeb.richeditor.ui.InlineMathInfo
+import com.mohamedrejeb.richeditor.ui.LinkInfo
 import com.mohamedrejeb.richeditor.ui.RichTextStyle
+import com.mohamedrejeb.richeditor.ui.RichTextViewerSlots
 import com.mohamedrejeb.richeditor.utils.customMerge
 
 /** More marks than this over one character are not from an editor. The ones that start last are left out. */
@@ -26,12 +32,21 @@ internal val ViewerSpanConfig = RichTextConfig(updateText = {})
 
 internal fun inlineImageId(index: Int): String = "richeditor-viewer-image-$index"
 
+internal fun inlineSlotId(index: Int): String = "richeditor-viewer-slot-$index"
+
+/**
+ * Stands in a text for content an app draws. It is one character, because the text engines outside
+ * Android lay out inline content as one, whatever it stands for, and later offsets would be wrong.
+ */
+private const val InlineSlotText = "\uFFFC"
+
 /**
  * The text of a block with its marks applied.
  *
  * @property codeRanges where the background of inline code is drawn.
  * @property customStyles the app-defined styles, which can draw behind their text.
  * @property imageRanges where each image that is inline content sits, by its index.
+ * @property slotRanges where the content of each [InlineSlot] sits, by its index.
  */
 @OptIn(ExperimentalRichTextApi::class)
 internal class ViewerTextContent(
@@ -39,7 +54,56 @@ internal class ViewerTextContent(
     val codeRanges: List<TextRange>,
     val customStyles: List<Pair<RichSpanStyle, TextRange>>,
     val imageRanges: Map<Int, TextRange> = emptyMap(),
+    val slotRanges: List<TextRange> = emptyList(),
 )
+
+/** A part of a text that an entry of the app draws: [mark] is the link or the formula it replaces. */
+@OptIn(ExperimentalRichTextApi::class)
+@Immutable
+internal class InlineSlot(val mark: RichTextSpanMark, val content: @Composable () -> Unit)
+
+/** The parts of [text] that have an entry in [slots], in text order. One that overlaps an earlier one is left out. */
+@OptIn(ExperimentalRichTextApi::class)
+internal fun inlineSlotsOf(
+    text: String,
+    spans: List<RichTextSpanMark>,
+    textStyle: TextStyle,
+    slots: RichTextViewerSlots,
+): List<InlineSlot> {
+    if (!slots.hasInline) return emptyList()
+    // The indent is for the lines of the text and not for what is in one.
+    val style = textStyle.copy(textIndent = null)
+    var end = 0
+    return spans.filter { it is RichTextSpanMark.Link || it is RichTextSpanMark.Math }
+        .sortedWith(compareBy({ it.range.first }, { -it.range.last }))
+        .mapNotNull { mark ->
+            if (mark.range.first < end || mark.range.isEmpty()) return@mapNotNull null
+            val slot = when (mark) {
+                is RichTextSpanMark.Math -> slots.inlineMath?.let { content ->
+                    val formula = InlineMathInfo(text.substring(mark.range), style)
+                    InlineSlot(mark) { content(formula) }
+                }
+                is RichTextSpanMark.Link -> if (!canOpenLink(mark.url)) null else {
+                    val link = LinkInfo(mark.url, textWithDescriptions(text, mark.range, spans), style)
+                    slots.linkFor(link)?.let { content -> InlineSlot(mark) { content(link) } }
+                }
+                else -> null
+            }
+            slot?.also { end = mark.range.last + 1 }
+        }
+}
+
+/** The part of [text] in [range], with the description of each image in place of its character. */
+@OptIn(ExperimentalRichTextApi::class)
+private fun textWithDescriptions(text: String, range: IntRange, spans: List<RichTextSpanMark>): String = buildString {
+    var position = range.first
+    imagesOf(spans).filter { it.range.first in range && it.range.last in range }.forEach { image ->
+        append(text, position, image.range.first)
+        append(image.description.orEmpty())
+        position = image.range.last + 1
+    }
+    append(text, position, range.last + 1)
+}
 
 /**
  * The images among [spans] in text order. An image covers one character, and a second one over the
@@ -56,7 +120,7 @@ internal fun imagesOf(spans: List<RichTextSpanMark>): List<RichTextSpanMark.Imag
 /**
  * [prefix] followed by [text] with [spans] applied. The image at an index in [images] is inline
  * content when [isImageLoaded] says so and its description when not. The text around the marks is
- * [fontSize] sp large.
+ * [fontSize] sp large. Each of [slots] is inline content too, and no image is in one of them.
  */
 @OptIn(ExperimentalRichTextApi::class)
 internal fun viewerTextContent(
@@ -68,6 +132,7 @@ internal fun viewerTextContent(
     isImageLoaded: (index: Int) -> Boolean = { false },
     prefix: AnnotatedString = AnnotatedString(""),
     fontSize: Float = DefaultFontSize.value,
+    slots: List<InlineSlot> = emptyList(),
 ): ViewerTextContent {
     val builder = AnnotatedString.Builder()
     builder.append(prefix)
@@ -80,8 +145,21 @@ internal fun viewerTextContent(
         builder.append(text.substring(position, end))
         position = end
     }
+    val slotRanges = mutableListOf<TextRange>()
+    fun appendSlotsUntil(end: Int) {
+        while (slotRanges.size < slots.size && slots[slotRanges.size].mark.range.first < end) {
+            val replaced = slots[slotRanges.size].mark.range
+            appendTextUntil(replaced.first)
+            val start = builder.length
+            for (offset in replaced) offsets[offset] = start
+            position = replaced.last + 1
+            builder.appendInlineContent(inlineSlotId(slotRanges.size), InlineSlotText)
+            slotRanges += TextRange(start, builder.length)
+        }
+    }
     val imageRanges = mutableMapOf<Int, TextRange>()
     images.forEachIndexed { index, image ->
+        appendSlotsUntil(image.range.first)
         appendTextUntil(image.range.first)
         for (offset in image.range) offsets[offset] = builder.length
         position = image.range.last + 1
@@ -93,6 +171,7 @@ internal fun viewerTextContent(
             builder.append(image.description.orEmpty())
         }
     }
+    appendSlotsUntil(text.length)
     appendTextUntil(text.length)
     offsets[text.length] = builder.length
     fun rangeOf(mark: RichTextSpanMark) = TextRange(offsets[mark.range.first], offsets[mark.range.last + 1])
@@ -108,7 +187,8 @@ internal fun viewerTextContent(
     )
     val codeRanges = mutableListOf<TextRange>()
     val customStyles = mutableListOf<Pair<RichSpanStyle, TextRange>>()
-    val marks = spans.atMostAtOnce(MaxMarksAtOnce)
+    val replacedMarks = slots.mapTo(HashSet()) { it.mark }
+    val marks = spans.filter { it !in replacedMarks }.atMostAtOnce(MaxMarksAtOnce)
     val openableLinks = marks.filterTo(HashSet()) { it is RichTextSpanMark.Link && canOpenLink(it.url) }
     marks.forEach { mark ->
         val range = rangeOf(mark)
@@ -141,7 +221,7 @@ internal fun viewerTextContent(
         val spanStyle = base.customMerge(with(RichTextDocumentDecoder) { active.mergedSpanStyle() }).drawable(fontSize)
         if (spanStyle != SpanStyle()) builder.addStyle(spanStyle, offsets[start], offsets[end])
     }
-    return ViewerTextContent(builder.toAnnotatedString(), codeRanges.merged(), customStyles, imageRanges)
+    return ViewerTextContent(builder.toAnnotatedString(), codeRanges.merged(), customStyles, imageRanges, slotRanges)
 }
 
 /** These marks in text order, without the ones that start where [max] others already are. */

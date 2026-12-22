@@ -1249,6 +1249,25 @@ public final class com/mohamedrejeb/richeditor/ui/InlineCodeStyle {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/mohamedrejeb/richeditor/ui/InlineMathInfo {
+	public static final field $stable I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLatex ()Ljava/lang/String;
+	public final fun getTextStyle ()Landroidx/compose/ui/text/TextStyle;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/mohamedrejeb/richeditor/ui/LinkInfo {
+	public static final field $stable I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getText ()Ljava/lang/String;
+	public final fun getTextStyle ()Landroidx/compose/ui/text/TextStyle;
+	public final fun getUrl ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/mohamedrejeb/richeditor/ui/ListStyle {
 	public static final field $stable I
 	public fun <init> ()V
@@ -1327,9 +1346,16 @@ public abstract interface class com/mohamedrejeb/richeditor/ui/RichTextViewerSco
 	public abstract fun divider (Lkotlin/jvm/functions/Function3;)V
 	public abstract fun heading (Lkotlin/jvm/functions/Function4;)V
 	public abstract fun image (Lkotlin/jvm/functions/Function4;)V
+	public abstract fun inlineMath (Lkotlin/jvm/functions/Function3;)V
+	public abstract fun link (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;)V
+	public static synthetic fun link$default (Lcom/mohamedrejeb/richeditor/ui/RichTextViewerScope;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;ILjava/lang/Object;)V
 	public abstract fun math (Lkotlin/jvm/functions/Function4;)V
 	public abstract fun quote (Lkotlin/jvm/functions/Function4;)V
 	public abstract fun table (Lkotlin/jvm/functions/Function4;)V
+}
+
+public final class com/mohamedrejeb/richeditor/ui/RichTextViewerScope$DefaultImpls {
+	public static synthetic fun link$default (Lcom/mohamedrejeb/richeditor/ui/RichTextViewerScope;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;ILjava/lang/Object;)V
 }
 
 public final class com/mohamedrejeb/richeditor/ui/TableCopyButtonKt {
@@ -1436,6 +1462,12 @@ public final class com/mohamedrejeb/richeditor/ui/material3/RichTextViewerKt {
 
 public final class com/mohamedrejeb/richeditor/ui/material3/TriggerSuggestionsKt {
 	public static final fun TriggerSuggestions-aF7bR5A (Lcom/mohamedrejeb/richeditor/model/RichTextState;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;FJJJLandroidx/compose/ui/graphics/Shape;ILkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;III)V
+}
+
+public final class com/mohamedrejeb/richeditor/ui/viewer/ComposableSingletons$ViewerTextKt {
+	public static final field INSTANCE Lcom/mohamedrejeb/richeditor/ui/viewer/ComposableSingletons$ViewerTextKt;
+	public fun <init> ()V
+	public final fun getLambda$-120642294$com_mohamedrejeb_richeditor_richeditor_compose ()Lkotlin/jvm/functions/Function3;
 }
 
 public final class com/mohamedrejeb/richeditor/utils/FloatUtilsKt {

@@ -472,7 +472,7 @@ public fun BasicRichTextEditor(
             },
             textStyle = textStyle,
             keyboardOptions = keyboardOptions,
-            onKeyboardAction = keyboardActions.toKeyboardActionHandler(keyboardOptions.imeAction),
+            onKeyboardAction = keyboardActions.toKeyboardActionHandler(keyboardOptions.imeAction, singleLine),
             lineLimits = computeLineLimits(singleLine, minLines, maxLines),
             onTextLayout = textLayoutCallback@{ resultProvider ->
                 val result = resultProvider() ?: return@textLayoutCallback
@@ -515,6 +515,7 @@ private fun computeLineLimits(
 
 private fun KeyboardActions.toKeyboardActionHandler(
     imeAction: ImeAction,
+    singleLine: Boolean,
 ): KeyboardActionHandler =
     KeyboardActionHandler { performDefaultAction ->
         val callback = when (imeAction) {
@@ -524,6 +525,8 @@ private fun KeyboardActions.toKeyboardActionHandler(
             ImeAction.Previous -> onPrevious
             ImeAction.Search -> onSearch
             ImeAction.Send -> onSend
+            // The keyboard shows its Done key for a single line field that names no action.
+            ImeAction.Unspecified, ImeAction.Default -> if (singleLine) onDone else null
             else -> null
         }
         val scope = object : KeyboardActionScope {

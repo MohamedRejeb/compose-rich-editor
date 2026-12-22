@@ -132,7 +132,11 @@ class RichTextHtmlRoundTripFuzzTest {
                         }
 
                         8 -> {
-                            when (random.nextInt(9)) {
+                            when (random.nextInt(10)) {
+                                9 -> {
+                                    opLog += "insertHtml@$caret"
+                                    state.insertHtml(if (random.nextBoolean()) "<hr>" else "<p>xx</p><hr><p>yy</p>", caret)
+                                }
                                 8 -> {
                                     opLog += "insertDivider"
                                     state.insertDivider()
@@ -184,6 +188,9 @@ class RichTextHtmlRoundTripFuzzTest {
 
                 val text0 = state.textFieldValue.text
                 val html1 = state.toHtml()
+                val dividers = state.richParagraphList.count { it.isDivider }
+                if (state.styledRichSpanList.count { it.richSpanStyle is DividerSpanStyle } != dividers)
+                    finding("a divider is drawn where none is:\n  $html1")
                 state.richParagraphList.forEach {
                     if (it.isDivider && (it.children.size != 1 || it.children[0].text != "---" || it.type !is DefaultParagraph))
                         finding("a divider is not alone in its paragraph:\n  $html1")

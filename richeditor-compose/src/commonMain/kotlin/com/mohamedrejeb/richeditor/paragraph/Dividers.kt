@@ -8,6 +8,7 @@ import com.mohamedrejeb.richeditor.document.RichTextQuote
 import com.mohamedrejeb.richeditor.model.DividerSpanStyle
 import com.mohamedrejeb.richeditor.model.HeadingStyle
 import com.mohamedrejeb.richeditor.model.RichSpan
+import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.paragraph.type.DefaultParagraph
 
 /** The text of a divider. It is not drawn, and is what plain text and a screen reader have of the line. */
@@ -46,6 +47,12 @@ internal class SeparatorEdit(val offset: Int, val length: Int)
  */
 @OptIn(ExperimentalRichTextApi::class)
 internal fun MutableList<RichParagraph>.separateDividers(): List<SeparatorEdit> {
+    fastForEach { paragraph ->
+        // Splitting a paragraph in front of a divider leaves the divider's style without its text.
+        paragraph.children.fastForEach {
+            if (it.richSpanStyle is DividerSpanStyle && it.text.isEmpty()) it.richSpanStyle = RichSpanStyle.Default
+        }
+    }
     if (indices.none { needsSeparation(it) }) return emptyList()
 
     val edits = mutableListOf<SeparatorEdit>()

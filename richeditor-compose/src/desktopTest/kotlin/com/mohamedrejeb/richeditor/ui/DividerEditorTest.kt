@@ -18,6 +18,8 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextState
@@ -95,6 +97,21 @@ class DividerEditorTest {
         onNodeWithTag(EditorTag).performTextInput("https://a.b")
         waitForIdle()
         assertTrue("<hr><p><a href=\"https://a.b\"" in state.toHtml(), state.toHtml())
+    }
+
+    @Test
+    fun `centered text does not shorten the line`() = runDesktopComposeUiTest(width = 300, height = 200) {
+        val state = RichTextState().setHtml("<p>a</p><hr><p>b</p>")
+        state.config.dividerColor = Color.Red
+        setContent {
+            BasicRichTextEditor(
+                state = state,
+                textStyle = TextStyle(textAlign = TextAlign.Center),
+                modifier = Modifier.background(Color.White).fillMaxSize().testTag(EditorTag),
+            )
+        }
+        val pixels = onNodeWithTag(EditorTag).captureToImage().toPixelMap()
+        assertEquals(1, (0 until 200).count { y -> (0 until 300).all { x -> pixels[x, y] == Color.Red } })
     }
 
     @Test

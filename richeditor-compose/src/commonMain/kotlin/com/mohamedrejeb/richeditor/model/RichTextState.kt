@@ -24,11 +24,11 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
-import com.mohamedrejeb.richeditor.paragraph.next
 import com.mohamedrejeb.richeditor.paragraph.isQuoteEdge
 import com.mohamedrejeb.richeditor.paragraph.quoteSpanStyle
 import com.mohamedrejeb.richeditor.paragraph.joinQuote
@@ -2253,8 +2253,9 @@ public class RichTextState internal constructor(
     }
 
     /**
-     * Adds a divider, a line across the text, after the selection. It splits the paragraph there, and
-     * the caret goes to the line below. The divider stays in the quote of that paragraph.
+     * Adds a divider, a line across the text, after the selection, and keeps the selected text. It splits
+     * the paragraph there, or goes above it at its start, and the caret goes to the line below. The divider
+     * stays in the quote of that paragraph. The insert is one undo step.
      *
      * Does nothing in a code block, without [RichTextFeature.Divider], or in an editor with
      * `singleParagraph = true`.
@@ -3313,8 +3314,8 @@ public class RichTextState internal constructor(
     }
 
     /**
-     * Backspace on the line below a divider, and Delete on the line above it or right behind it, remove the
-     * divider. The line break alone would put that line beside the divider, where it cannot be.
+     * Backspace and Delete at a line break beside a divider remove the divider. Removing the line
+     * break alone would put the other line beside the divider, where it cannot be.
      */
     private fun removeDividerBeside(range: TextRange): Boolean {
         val caret = textFieldValue.selection
@@ -3326,11 +3327,12 @@ public class RichTextState internal constructor(
         if (belowIndex <= 0) return false
         val above = richParagraphList[belowIndex - 1]
         val below = richParagraphList[belowIndex]
+        val isBackspace = caret.min == range.max
+        if (!isBackspace && caret.min != range.min) return false
         val index = when {
-            caret.min == range.max && above.isDivider -> belowIndex - 1
-            // Delete removes an empty line and leaves the divider beside it.
-            caret.min == range.min && above.isDivider && !below.isEmpty() -> belowIndex - 1
-            caret.min == range.min && below.isDivider && !above.isEmpty() -> belowIndex
+            // An empty line beside a divider goes away instead, but not with Backspace on that line.
+            above.isDivider && (isBackspace || !below.isEmpty()) -> belowIndex - 1
+            below.isDivider && !above.isEmpty() -> belowIndex
             else -> return false
         }
 
@@ -3340,6 +3342,7 @@ public class RichTextState internal constructor(
         richParagraphList.getOrNull(index)?.let { next ->
             if (quote?.isQuoteStart == true && next.quote == quote.next()) next.quote = quote
         }
+        closeListLevelGapsBelow(anchorIndex = index - 1)
         tempTextFieldValue = textFieldValue.copy(
             text = computeTextFromTree(),
             selection = TextRange(if (index == belowIndex) range.min else ranges[index].start),
@@ -3595,6 +3598,10 @@ public class RichTextState internal constructor(
      * its own, so an alignment set on the heading itself still wins.
      */
     private fun renderedParagraphStyle(richParagraph: RichParagraph, index: Int): ParagraphStyle {
+        // The line of a divider begins where its text does, so centered text around it does not move it.
+        if (richParagraph.isDivider)
+            return richParagraph.paragraphStyle.copy(textAlign = TextAlign.Start)
+                .indentedBy(richParagraph.quoteIndent(config.quoteStyle))
         val headingTextStyle = config.headingTextStyleFor(richParagraph.headingStyle)
         val paragraphStyle =
             if (headingTextStyle == null)
@@ -6933,6 +6940,8 @@ public class RichTextState internal constructor(
         val takesFirstType = targetCodeBlock == null &&
             !joinsFollowingText &&
             targetParagraphFirstHalf.isEmpty() &&
+            // A divider in front of text gets a line of its own and leaves that text as it is.
+            !(newParagraphs.size == 1 && firstNewParagraph.isDivider && targetParagraphSecondHalf.isNotEmpty()) &&
             (firstNewParagraph.isNotEmpty() || firstNewParagraph.type is CodeBlock)
         // One heading in front of text joins that text and does not turn it into a heading.
         val takesHeading = takesFirstType &&

@@ -9,6 +9,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextBlockType
+import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -254,6 +255,56 @@ class DividerTest {
         state.selection = TextRange(state.text().indexOf("---") + 3)
         state.insertDivider()
         assertEquals(2, Regex("<hr>").findAll(state.toHtml()).count())
+    }
+
+    @Test
+    fun `content inserted in front of a divider has no line through it`() {
+        listOf("<p>x</p>", "<p>x</p><p>y</p>", "<p>x</p><p>y</p><p>z</p>", "<hr>", "<hr><hr>").forEach { inserted ->
+            listOf("<p>a</p><hr><p>b</p>" to 2, "<hr><p>b</p>" to 0, "<p>a</p><hr><p>b</p>" to 5).forEach { (content, position) ->
+                val state = html(content)
+                state.insertHtml(inserted, position)
+                val expected = 1 + Regex("<hr>").findAll(inserted).count()
+                val name = "$inserted at $position of $content: ${state.toHtml()}"
+                assertEquals(expected, Regex("<hr>").findAll(state.toHtml()).count(), name)
+                assertEquals(expected, state.styledRichSpanList.count { it.richSpanStyle is DividerSpanStyle }, name)
+                assertConsistent(state)
+            }
+        }
+    }
+
+    @Test
+    fun `a divider pasted in front of an item keeps the item`() {
+        val state = html("<p>x</p><ul><li>b</li></ul>")
+        state.insertHtml("<hr>", 4)
+        assertEquals("<p>x</p><hr><ul><li>b</li></ul>", state.toHtml())
+        assertConsistent(state)
+    }
+
+    @Test
+    fun `backspace before a divider removes it`() {
+        val state = html("<p>a</p><hr><p>b</p>", caret = 2)
+        state.delete(TextRange(1, 2))
+        assertEquals("<p>a</p><p>b</p>", state.toHtml())
+        assertEquals(TextRange(1), state.selection)
+        assertConsistent(state)
+    }
+
+    @Test
+    fun `items joined by removing a divider have no level gap`() {
+        val state = html("<ul><li>a<ul><li>b<ul><li>c</li></ul></li></ul></li></ul>")
+        fun levels() = state.richParagraphList.map { (it.type as? ConfigurableListLevel)?.level }
+        state.selection = TextRange(state.text().indexOf("c"))
+        state.insertDivider()
+        state.selection = TextRange(state.text().indexOf("b") + 1)
+        state.decreaseListLevel()
+        assertEquals(listOf(1, 1, null, 3), levels())
+
+        val lineBreak = state.text().indexOf("---") - 1
+        state.selection = TextRange(lineBreak)
+        state.delete(TextRange(lineBreak, lineBreak + 1))
+
+        assertEquals(listOf<Int?>(1, 1, 2), levels())
+        assertConsistent(state)
     }
 
     @Test

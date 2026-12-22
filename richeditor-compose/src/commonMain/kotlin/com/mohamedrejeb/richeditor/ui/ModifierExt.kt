@@ -42,6 +42,8 @@ internal fun Modifier.drawRichSpanStyle(
             val styledRichSpanList = mutableListOf<Pair<RichSpanStyle, TextRange>>()
 
             richTextState.styledRichSpanList.fastForEach { richSpan ->
+                // Drawn below, inside the text area.
+                if (richSpan.richSpanStyle is DividerSpanStyle) return@fastForEach
                 val lastAddedItem = styledRichSpanList.lastOrNull()
 
                 val end = richSpan.getLastNonEmptyChild()?.textRange?.end ?: richSpan.textRange.end
@@ -83,11 +85,11 @@ internal fun Modifier.drawRichSpanStyle(
                             val firstLine = textLayoutResult.getLineForVerticalPosition(scrolledBy - topPadding)
                             val lastLine = textLayoutResult.getLineForVerticalPosition(scrolledBy + size.height)
                             val visibleText = textLayoutResult.getLineStart(firstLine)..textLayoutResult.getLineEnd(lastLine)
-                            styledRichSpanList.fastForEach { (style, textRange) ->
-                                if (style is DividerSpanStyle && textRange.start in visibleText) with(style) {
+                            richTextState.styledRichSpanList.fastForEach { richSpan ->
+                                if (richSpan.richSpanStyle is DividerSpanStyle && richSpan.textRange.start in visibleText) with(DividerSpanStyle) {
                                     drawCustomStyle(
                                         layoutResult = textLayoutResult,
-                                        textRange = textRange,
+                                        textRange = richSpan.textRange,
                                         config = richTextState.config,
                                         topPadding = topPadding,
                                         startPadding = leftPadding,
@@ -121,8 +123,6 @@ internal fun Modifier.drawRichSpanStyle(
 
             translate(top = -scrolledBy) {
                 styledRichSpanList.fastForEach { (style, textRange) ->
-                    // Drawn above, inside the text area.
-                    if (style is DividerSpanStyle) return@fastForEach
                     source.layoutResult?.let { textLayoutResult ->
                         with(style) {
                             if (textLayoutResult.isForModelText(richTextState.annotatedString.length)) {

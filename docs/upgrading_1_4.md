@@ -68,6 +68,7 @@ and `data-richeditor-kind="math"` in HTML.
   1.3 the checkbox was dropped. See [Task Lists](task_lists.md).
 - Typing `[ ] ` or `[x] ` at the start of a paragraph or list item starts a task. Turn off
   `config.listTypingShortcutsEnabled` to keep the typed text, together with the other list shortcuts.
+- A tap or a click on the checkbox checks or unchecks the task, unless the editor is read-only or disabled.
 - A task is not a bullet item: `isUnorderedList` is false for it, `removeUnorderedList` leaves it, and
   `toggleUnorderedList` turns it into a bullet item. Use `isTaskList`, `removeTaskList` and `toggleTaskList`.
 - `toText` has the checkbox where it had a bullet: `☐`, or `☑` for a checked item (`☒` on iOS and macOS).

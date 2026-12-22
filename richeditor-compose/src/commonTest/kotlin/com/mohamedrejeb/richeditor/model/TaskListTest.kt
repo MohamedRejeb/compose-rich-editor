@@ -512,6 +512,44 @@ class TaskListTest {
     }
 
     @Test
+    fun `an item below line breaks is numbered when the last line is not selected`() {
+        val actions = listOf<RichTextState.() -> Unit>({ addUnorderedList() }, { addTaskList() })
+        actions.forEach { action ->
+            val state = RichTextState().setHtml("<ol><li>A<br>B<br>C</li><li>D</li></ol>")
+            val text = state.annotatedString.text
+            state.selection = TextRange(text.indexOf("A"), text.indexOf("B") + 1)
+
+            state.action()
+
+            assertTrue(state.annotatedString.text.endsWith("B C 1. D"), state.annotatedString.text)
+        }
+    }
+
+    @Test
+    fun `a typed box takes the style type of the list above`() {
+        val state = RichTextState().setHtml("<ul style=\"list-style-type: square\"><li>a</li></ul><p></p>")
+        state.selection = TextRange(state.annotatedString.text.length)
+
+        "[ ] b".forEach { state.insert(it.toString()) }
+        state.toggleUnorderedList()
+
+        assertEquals(RichTextState().setHtml(state.toHtml()).annotatedString.text, state.annotatedString.text)
+    }
+
+    @Test
+    fun `Enter at the start of a checked task keeps the check with its text`() {
+        listOf("- [x] milk", "1. [x] milk").forEach { markdown ->
+            val state = RichTextState().setMarkdown(markdown)
+            state.selection = TextRange(state.annotatedString.text.indexOf("milk"))
+
+            state.insert("\n")
+
+            assertEquals(listOf(false, true), state.richParagraphList.map { assertTask(it.type).checked })
+            assertTrue(state.annotatedString.text.endsWith("$Checked milk"), state.annotatedString.text)
+        }
+    }
+
+    @Test
     fun `a bullet that becomes a task and back keeps the style type of its list`() {
         val state = RichTextState()
         state.setMarkdown("- a\n- b")

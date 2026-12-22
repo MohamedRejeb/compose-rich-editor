@@ -260,6 +260,7 @@ The editor supports common keyboard shortcuts for list operations:
 Typing a list marker at the start of a paragraph turns it into a list:
 - `- ` or `* `: unordered list
 - A number followed by `. ` (for example `1. ` or `57. `): ordered list starting at that number
+- `[ ] ` or `[x] `, also at the start of a list item: a task, see [Task Lists](task_lists.md)
 
 To keep lists but turn these shortcuts off, so the typed characters stay as text:
 

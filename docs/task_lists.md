@@ -66,6 +66,7 @@ A read-only or disabled editor does not toggle on tap, and neither does the read
 Task list items follow the [list behavior](ordered_unordered_lists.md#list-behavior) of the other lists:
 
 - `Enter` in an item starts a new item, which is unchecked whatever the state of the item it came from.
+- `Enter` at the start of an item adds an empty unchecked item above it, and the text keeps its checked state.
 - `Enter` on an empty item leaves the list (configurable with `config.exitListOnEmptyItem`).
 - `Backspace` at the start of an item lifts a nested item one level and keeps its state, and turns a first-level item into a paragraph.
 - `Tab` and `Shift + Tab` indent and outdent.

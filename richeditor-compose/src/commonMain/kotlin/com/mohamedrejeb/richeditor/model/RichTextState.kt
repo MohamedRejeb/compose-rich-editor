@@ -974,17 +974,17 @@ public class RichTextState internal constructor(
     private fun getTaskByBoxPosition(position: Offset): RichParagraph? {
         val layout = textLayoutResult ?: return null
         if (!layout.isForModelText(annotatedString.text.length)) return null
-        val laidOutLength = layout.laidOutTextLength(annotatedString.text.length)
+        // One lookup for all tasks. A position above or below the text gives the nearest line.
+        val line = layout.getLineForVerticalPosition(position.y)
+        if (position.y < layout.getLineTop(line) || position.y >= layout.getLineBottom(line)) return null
+        val lineRange = layout.getLineStart(line) until layout.getLineEnd(line)
 
         return richParagraphList.firstOrNull { paragraph ->
             if (!paragraph.type.isTask) return@firstOrNull false
             val boxEnd = paragraph.type.startRichSpan.textRange.max
-            // The layout throws for text below its last line.
-            if (boxEnd > laidOutLength) return@firstOrNull false
             val boxStart = boxEnd - TaskBoxLength
-            val line = layout.getLineForOffset(boxStart)
-            if (position.y < layout.getLineTop(line) || position.y >= layout.getLineBottom(line))
-                return@firstOrNull false
+            // Also leaves out the text below maxLines, for which the layout throws.
+            if (boxStart !in lineRange || boxEnd - 1 !in lineRange) return@firstOrNull false
 
             // The boxes of the characters, not the caret positions around them: the caret
             // after a marker that wraps onto its own line is on the next line.
@@ -2567,24 +2567,34 @@ public class RichTextState internal constructor(
         val edits = MarkerEdits(tempTextFieldValue)
         var index = firstIndex
         var endIndex = -1
+        var firstContentStart = tempTextFieldValue.selection.min
+        var changesSeveral = false
         paragraphs.fastForEach { paragraph ->
             while (index < richParagraphList.size && richParagraphList[index] !== paragraph) index++
             if (index == richParagraphList.size) return@fastForEach
 
             val newType = newTypeAt(index) ?: return@fastForEach
-            // The lines after its line breaks become paragraphs of their own.
-            endIndex = lastLineBreakLineIndex(index)
+            if (endIndex == -1)
+                firstContentStart = paragraph.getFirstNonEmptyChild()?.textRange?.min ?: firstContentStart
+            else
+                changesSeveral = true
+            // The lines after its line breaks become paragraphs of their own, so the next item does not find them.
+            endIndex = maxOf(endIndex, lastLineBreakLineIndex(index))
             updateParagraphType(paragraph = paragraph, newType = newType, edits = edits)
         }
         if (endIndex == -1) return false
 
         tempTextFieldValue = edits.result()
-        // Numbering finds the markers by the offsets of the last applied text.
-        if (!isTyping && richParagraphList.any { it.type is OrderedList }) {
+        // Numbering finds the markers by the offsets of the last applied text and one change since then.
+        if (changesSeveral && !isTyping && richParagraphList.any { it.type is OrderedList }) {
             updateTextFieldValue()
             tempTextFieldValue = textFieldValue
         }
-        checkOrderedListsNumbers(startParagraphIndex = firstIndex - 1, endParagraphIndex = endIndex + 1)
+        checkOrderedListsNumbers(
+            startParagraphIndex = firstIndex - 1,
+            endParagraphIndex = endIndex + 1,
+            changeStart = if (isTyping) tempTextFieldValue.selection.min else firstContentStart,
+        )
         return true
     }
 
@@ -4254,7 +4264,8 @@ public class RichTextState internal constructor(
 
         val oldType = richSpan.paragraph.type
         val newType = when {
-            oldType is DefaultParagraph && allowsTaskList -> UnorderedList(config = config, checked = checked)
+            oldType is DefaultParagraph && allowsTaskList ->
+                unorderedListAt(richParagraphList.indexOf(richSpan.paragraph), checked)
             oldType is ConfigurableListLevel && !oldType.isTask -> oldType.withChecked(checked)
             else -> return false
         }
@@ -4391,6 +4402,7 @@ public class RichTextState internal constructor(
     private fun checkOrderedListsNumbers(
         startParagraphIndex: Int,
         endParagraphIndex: Int,
+        changeStart: Int = tempTextFieldValue.selection.min,
     ) {
         // List number per level. Seed it by walking back through the list run so a
         // window starting at a deep level still knows the shallower levels' numbers.
@@ -4427,7 +4439,7 @@ public class RichTextState internal constructor(
 
         // Update the paragraph type of the paragraphs after the new paragraph;
         // a negative start means "renumber from the beginning".
-        val edits = MarkerEdits(tempTextFieldValue)
+        val edits = MarkerEdits(tempTextFieldValue, changeStart)
         for (i in (startParagraphIndex + 1).coerceAtLeast(0)..richParagraphList.lastIndex) {
             val currentParagraph = richParagraphList[i]
             val currentParagraphType = currentParagraph.type
@@ -4605,6 +4617,18 @@ public class RichTextState internal constructor(
                     newParagraph.applyHeadingStyle(HeadingStyle.Normal)
                 else if (richSpan.paragraph.isEmpty())
                     richSpan.paragraph.applyHeadingStyle(HeadingStyle.Normal)
+            }
+
+            // Enter at the start of a checked task adds an item above it, and the check stays with the text.
+            val upperType = richSpan.paragraph.type
+            val lowerType = newParagraph.type
+            if (
+                upperType is ConfigurableListLevel && upperType.checked == true &&
+                lowerType is ConfigurableListLevel && lowerType.isTask &&
+                richSpan.paragraph.isEmpty() && !newParagraph.isEmpty()
+            ) {
+                richSpan.paragraph.type = upperType.withChecked(false)
+                newParagraph.type = lowerType.withChecked(true)
             }
 
             // Get the text before and after the slice index

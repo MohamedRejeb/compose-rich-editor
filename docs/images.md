@@ -185,8 +185,8 @@ state.setHtml("""<p><img src="https://.../hero.png" width="600" height="400" alt
 val roundTripped = state.toHtml()
 ```
 
-Sizes do not survive a full round trip in 1.3.0. `toHtml()` writes them with a
-decimal, such as `width="600.0"`, and `setHtml` reads only whole numbers, so
+Sizes do not survive a full round trip in 1.3.0. On most targets
+`toHtml()` writes them with a decimal, such as `width="600.0"`, and `setHtml` reads only whole numbers, so
 they come back as `0`. Use [JSON](json_import_export.md) to keep them.
 
 ## Markdown Round-Trip

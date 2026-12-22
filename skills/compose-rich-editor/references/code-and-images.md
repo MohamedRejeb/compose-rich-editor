@@ -89,4 +89,4 @@ To set it for a whole screen, provide `LocalImageLoader` with `CompositionLocalP
 - Images are drawn in `RichText` only. An editor reserves their space and does not draw them.
 - Images come from `<img>` in HTML or `![alt](url)` in Markdown. To add one to existing content, use `insertHtml` with an `<img>` tag.
 - An image wider than the container is scaled down.
-- `toHtml()` does not write `alt`. It writes sizes with a decimal, such as `width="600.0"`, and `setHtml` in 1.3.0 reads only whole numbers, so an exported size comes back as 0. The restore of `rememberRichTextState` uses HTML and has the same limits. Use JSON to keep sizes and descriptions.
+- `toHtml()` does not write `alt`. On most targets it writes sizes with a decimal, such as `width="600.0"`, and `setHtml` in 1.3.0 reads only whole numbers, so an exported size comes back as 0. The restore of `rememberRichTextState` uses HTML and has the same limits. Use JSON to keep sizes and descriptions.

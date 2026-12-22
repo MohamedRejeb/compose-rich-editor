@@ -163,6 +163,9 @@ fun <T> TriggerSuggestions(
 )
 ```
 
+`suggestions` is called once per query. When results load asynchronously, wrap
+the call in `key(results) { ... }`, so that results arriving later are shown.
+
 Place `TriggerSuggestions` inside a `Box` alongside the editor so its popup is
 parented to the same layout. Render one `TriggerSuggestions` per registered
 trigger - each one checks `activeTriggerQuery.triggerId` and shows nothing when

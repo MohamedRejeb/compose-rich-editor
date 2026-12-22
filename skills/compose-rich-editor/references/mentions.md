@@ -51,7 +51,7 @@ Rules:
 - The token's `label` must start with the trigger character. Otherwise the insert throws.
 - `triggerId` in the token must be the `id` of the trigger. Neither that id nor the token's id may contain `:`.
 - Put `TriggerSuggestions` in the same `Box` as the editor, with one `TriggerSuggestions` for each trigger.
-- `suggestions` is a plain function that returns a list, so it cannot suspend. For a server search, observe `state.activeTriggerQuery?.query`, load into Compose state, and return that state's list.
+- `suggestions` is a plain function that returns a list, so it cannot suspend. For a server search, observe `state.activeTriggerQuery?.query`, load the results into Compose state, and return them. The popup asks for suggestions once per query, so results that arrive later are not shown unless you wrap the call: `key(results) { TriggerSuggestions(suggestions = { results }, ...) }`.
 - `TriggerSuggestions` is Material 3. For another design, draw your own popup from `state.activeTriggerQuery` and commit with `state.insertToken(triggerId, id, label)`. That call throws when no query for the trigger is active.
 - Two triggers on one state cannot share a character.
 

@@ -16,7 +16,7 @@ typing adjacent to it creates a sibling span).
 ## Quick Start
 
 ```kotlin
-@OptIn(ExperimentalRichTextApi::class)
+@OptIn(ExperimentalRichTextApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun MentionsSample() {
     val state = rememberRichTextState()
@@ -163,6 +163,9 @@ fun <T> TriggerSuggestions(
 )
 ```
 
+`suggestions` is called once per query. When results load asynchronously, wrap
+the call in `key(results) { ... }`, so that results arriving later are shown.
+
 Place `TriggerSuggestions` inside a `Box` alongside the editor so its popup is
 parented to the same layout. Render one `TriggerSuggestions` per registered
 trigger - each one checks `activeTriggerQuery.triggerId` and shows nothing when
@@ -293,9 +296,11 @@ so server-side rendering stays consistent.
 ### HTML
 
 Committed tokens are serialized as `<span>` elements carrying `data-trigger`
-and `data-id` attributes. On `setHtml`, unknown trigger ids render as
-plain text - so make sure to `registerTrigger(...)` **before** loading content
-that contains tokens.
+and `data-id` attributes. On `setHtml` they become tokens again, even when
+no trigger with that id is registered. An unregistered token is drawn in
+`config.linkColor`, because its style comes from the trigger, so call
+`registerTrigger(...)` **before** loading content that contains tokens, or call
+`state.invalidateStyles()` after registering it.
 
 ### Markdown
 

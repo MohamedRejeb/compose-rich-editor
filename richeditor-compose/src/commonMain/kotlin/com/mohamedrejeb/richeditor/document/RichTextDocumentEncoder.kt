@@ -9,6 +9,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.isSpecified
+import com.mohamedrejeb.richeditor.paragraph.isQuoteEdge
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.HeadingStyle
 import com.mohamedrejeb.richeditor.model.RichSpan
@@ -33,7 +34,11 @@ internal object RichTextDocumentEncoder {
         val orderedCounters = mutableMapOf<Int, Int>()
         return RichTextDocument(
             blocks = paragraphs
-                .map { paragraph -> encodeParagraph(paragraph, orderedCounters) }
+                .mapIndexed { index, paragraph ->
+                    // A list starts again in a quote and after it.
+                    if (paragraphs.isQuoteEdge(index)) orderedCounters.clear()
+                    encodeParagraph(paragraph, orderedCounters)
+                }
                 .ifEmpty { listOf(RichTextBlock(text = "")) },
         )
     }
@@ -110,6 +115,7 @@ internal object RichTextDocumentEncoder {
             // for non-list paragraphs (mirror RichTextStateHtmlParser.decode).
             textIndent = style.textIndent.takeIf { type is RichTextBlockType.Paragraph },
             isLineBreak = paragraph.isFromLineBreak,
+            quote = paragraph.quote,
         )
     }
 

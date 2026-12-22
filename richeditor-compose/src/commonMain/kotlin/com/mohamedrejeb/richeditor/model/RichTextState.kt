@@ -28,6 +28,14 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
+import com.mohamedrejeb.richeditor.paragraph.next
+import com.mohamedrejeb.richeditor.paragraph.isQuoteEdge
+import com.mohamedrejeb.richeditor.paragraph.quoteSpanStyle
+import com.mohamedrejeb.richeditor.paragraph.quoteIndent
+import com.mohamedrejeb.richeditor.paragraph.indentedBy
+import com.mohamedrejeb.richeditor.paragraph.renderQuotes
+import com.mohamedrejeb.richeditor.paragraph.RenderedQuote
+import com.mohamedrejeb.richeditor.document.RichTextQuote
 import com.mohamedrejeb.richeditor.annotation.InternalRichTextApi
 import androidx.compose.ui.util.fastCoerceAtLeast
 import androidx.compose.ui.util.fastFirstOrNull
@@ -382,17 +390,23 @@ public class RichTextState internal constructor(
 
     private val codeBlockTokenCache = CodeBlockTokenCache()
 
+    /** The quoted paragraphs as located in [annotatedString]. Not part of the document. */
+    internal var renderedQuotes: List<RenderedQuote> by mutableStateOf(emptyList())
+        private set
+
     /** The code blocks as located in [annotatedString], with their token styles. Not part of the document. */
     internal var renderedCodeBlocks: List<RenderedCodeBlock> by mutableStateOf(emptyList())
         private set
 
-    private fun updateRenderedCodeBlocks() {
+    private fun updateRenderedBlocks() {
+        renderedQuotes = renderQuotes(richParagraphList, annotatedString, config.quoteStyle)
         renderedCodeBlocks = renderCodeBlocks(
             richParagraphList,
             annotatedString,
             config.codeBlockColors,
             codeBlockTokenCache,
             config.codeBlockTokenizer,
+            config.quoteStyle,
         )
     }
 
@@ -1199,6 +1213,13 @@ public class RichTextState internal constructor(
     @ExperimentalRichTextApi
     public var isTaskListItemChecked: Boolean by mutableStateOf(
         (currentRichParagraphType as? ConfigurableListLevel)?.checked == true
+    )
+        private set
+
+    /** Whether every paragraph of the selection is in a quote. A quoted list item is in a list too. */
+    @ExperimentalRichTextApi
+    public var isQuote: Boolean by mutableStateOf(
+        getRichParagraphByTextIndex(textIndex = selection.min - 1)?.quote != null
     )
         private set
 
@@ -2176,6 +2197,67 @@ public class RichTextState internal constructor(
         setTasksChecked(getRichParagraphListByTextRange(selection), checked)
     }
 
+    /**
+     * Puts the selected paragraphs in a quote, or takes them out of it when the first of them is
+     * in one. The paragraphs keep their own type, so a quote can hold lists, headings and code.
+     *
+     * Putting them in a quote needs [RichTextFeature.Quote].
+     */
+    @ExperimentalRichTextApi
+    public fun toggleQuote() {
+        val first = getRichParagraphListByTextRange(selection).firstOrNull() ?: return
+        if (first.quote != null) removeQuote() else addQuote()
+    }
+
+    /**
+     * Puts the selected paragraphs in a quote. Those below a quote join it, and a paragraph that is
+     * in a quote already does not change. Does nothing without [RichTextFeature.Quote].
+     */
+    @ExperimentalRichTextApi
+    public fun addQuote() {
+        if (RichTextFeature.Quote !in config.features) return
+        recordHistory(CommitTrigger.Structural) { addQuote(getRichParagraphListByTextRange(selection)) }
+    }
+
+    internal fun addQuote(paragraphs: List<RichParagraph>) {
+        changeQuotes(paragraphs) { index ->
+            val quote = richParagraphList[index].quote
+            quote ?: richParagraphList.getOrNull(index - 1)?.quote?.next() ?: RichTextQuote()
+        }
+    }
+
+    /** Takes the selected paragraphs out of every quote they are in. */
+    @ExperimentalRichTextApi
+    public fun removeQuote() {
+        recordHistory(CommitTrigger.Structural) {
+            changeQuotes(getRichParagraphListByTextRange(selection)) { null }
+        }
+    }
+
+    /** Gives each of [paragraphs], in the order of the text, the quote [newQuoteAt] returns for its index. */
+    private fun changeQuotes(paragraphs: List<RichParagraph>, newQuoteAt: (index: Int) -> RichTextQuote?) {
+        val firstIndex = paragraphs.firstOrNull()?.let(richParagraphList::indexOf) ?: return
+        if (firstIndex == -1) return
+        var index = firstIndex
+        var lastChangedIndex = -1
+        paragraphs.fastForEach { paragraph ->
+            while (index < richParagraphList.size && richParagraphList[index] !== paragraph) index++
+            if (index == richParagraphList.size) return@fastForEach
+            val quote = newQuoteAt(index)
+            if (quote == paragraph.quote) return@fastForEach
+            // The lines after its line breaks become paragraphs of their own.
+            clearLineBreakContinuations(paragraph)
+            paragraph.quote = quote
+            lastChangedIndex = index
+        }
+        if (lastChangedIndex == -1) return
+
+        tempTextFieldValue = textFieldValue
+        // Lists start again at the edges of a quote.
+        checkOrderedListsNumbers(startParagraphIndex = firstIndex - 1, endParagraphIndex = lastChangedIndex + 1)
+        updateTextFieldValue()
+    }
+
     private fun setTasksChecked(paragraphs: List<RichParagraph>, checked: Boolean) {
         val tasks = paragraphs.filter { (it.type as? ConfigurableListLevel)?.checked == !checked }
         if (tasks.isEmpty()) return
@@ -2293,7 +2375,7 @@ public class RichTextState internal constructor(
         var lastIndex = richParagraphList.indexOf(selected.last())
         while (true) {
             val next = richParagraphList.getOrNull(lastIndex + 1)?.type as? ConfigurableListLevel ?: break
-            if (next.level <= minLevel) break
+            if (next.level <= minLevel || richParagraphList.isQuoteEdge(lastIndex + 1)) break
             lastIndex++
         }
         val endIndex = lastLineBreakLineIndex(lastIndex)
@@ -2441,6 +2523,8 @@ public class RichTextState internal constructor(
         into: MutableSet<RichParagraph>,
     ) {
         for (i in indices) {
+            val edgeIndex = if (indices.step < 0) i + 1 else i
+            if (i != indices.first && richParagraphList.isQuoteEdge(edgeIndex)) break
             val type = richParagraphList[i].type
             if (type !is ConfigurableListLevel || type.level < level)
                 break
@@ -2497,6 +2581,7 @@ public class RichTextState internal constructor(
      */
     private fun getListItemAbove(paragraphIndex: Int, level: Int): ParagraphType? {
         for (i in paragraphIndex - 1 downTo 0) {
+            if (richParagraphList.isQuoteEdge(i + 1)) return null
             val type = richParagraphList[i].type
             if (type !is ConfigurableListLevel || type.level < level)
                 return null
@@ -2649,6 +2734,8 @@ public class RichTextState internal constructor(
         if (event.type != KeyEventType.KeyDown)
             return false
 
+        if (event.key == Key.Backspace) return leaveQuoteAtTextStart()
+
         if (event.key != Key.Tab)
             return false
 
@@ -2669,6 +2756,15 @@ public class RichTextState internal constructor(
         else
             return false
 
+        return true
+    }
+
+    /** Backspace before the first character changes no text, so the quote there is left from the key itself. */
+    private fun leaveQuoteAtTextStart(): Boolean {
+        if (textFieldValue.selection != TextRange.Zero) return false
+        val first = richParagraphList.firstOrNull() ?: return false
+        if (first.quote == null || first.type.startText.isNotEmpty()) return false
+        recordHistory(CommitTrigger.Structural) { changeQuotes(listOf(first)) { null } }
         return true
     }
 
@@ -2703,7 +2799,11 @@ public class RichTextState internal constructor(
         val previousParagraphType = previousParagraph?.type
 
         // The previous paragraph must be a list, otherwise we can't increase the list level
-        if (previousParagraph == null || previousParagraphType !is ConfigurableListLevel)
+        if (
+            previousParagraph == null ||
+            previousParagraphType !is ConfigurableListLevel ||
+            firstParagraph.isQuoteEdge(previousParagraph)
+        )
             return false
 
         // The first paragraph must have the same or lower list level than the previous one
@@ -3398,6 +3498,13 @@ public class RichTextState internal constructor(
         return paragraphStyle
             .merge(richParagraph.type.getStyle(config))
             .merge(richParagraphList.codeBlockEdgeStyle(index))
+            .indentedBy(richParagraph.quoteIndent(config.quoteStyle))
+    }
+
+    /** The style every character of [richParagraph] starts from. */
+    private fun renderedBaseSpanStyle(richParagraph: RichParagraph, headingSpanStyle: SpanStyle?): SpanStyle {
+        val baseStyle = headingSpanStyle ?: richParagraph.baseSpanStyle(config)
+        return richParagraph.quoteSpanStyle(config.quoteStyle)?.merge(baseStyle) ?: baseStyle
     }
 
     private inner class HistoryHostImpl : RichTextHistoryHost {
@@ -3627,7 +3734,7 @@ public class RichTextState internal constructor(
                     richParagraph.type.startRichSpan.textRange =
                         TextRange(index, index + richParagraphStartTextLength)
                     index += richParagraphStartTextLength
-                    withStyle(headingSpanStyle ?: richParagraph.baseSpanStyle(config)) {
+                    withStyle(renderedBaseSpanStyle(richParagraph, headingSpanStyle)) {
                         index = append(
                             state = this@RichTextState,
                             richSpanList = richParagraph.children,
@@ -3670,7 +3777,7 @@ public class RichTextState internal constructor(
         )
         setTextFieldStateFromValue(text = annotatedString.text, selection = clampedSelection)
         styledRichSpanList.addAll(newStyledRichSpanList)
-        updateRenderedCodeBlocks()
+        updateRenderedBlocks()
     }
 
     /**
@@ -3818,6 +3925,26 @@ public class RichTextState internal constructor(
     }
 
     /**
+     * Backspace at the start of the first paragraph of a quote takes it out of the quote, and the
+     * text keeps the line break that the key was about to remove. Returns whether it did.
+     */
+    private fun leaveQuoteOnBackspace(minRemoveIndex: Int, maxRemoveIndex: Int): Boolean {
+        val caret = textFieldValue.selection
+        if (singleParagraphMode || maxRemoveIndex - minRemoveIndex != 1 || caret != TextRange(maxRemoveIndex)) return false
+        val paragraph = getRichParagraphByTextIndex(minRemoveIndex) ?: return false
+        if (paragraph.quote == null || paragraph.type.startText.isNotEmpty()) return false
+        val index = richParagraphList.indexOf(paragraph)
+        if (index <= 0 || !richParagraphList.isQuoteEdge(index)) return false
+        if (paragraph.getFirstNonEmptyChild()?.textRange?.min != maxRemoveIndex) return false
+
+        clearLineBreakContinuations(paragraph)
+        paragraph.quote = null
+        tempTextFieldValue = textFieldValue
+        checkOrderedListsNumbers(startParagraphIndex = index - 1, endParagraphIndex = index + 1)
+        return true
+    }
+
+    /**
      * Handles removing characters from the text field value.
      * This method will update the [richParagraphList] to reflect the new changes.
      * This method will use the [tempTextFieldValue] to get the removed characters.
@@ -3835,6 +3962,8 @@ public class RichTextState internal constructor(
         val maxRemoveIndex =
             (minRemoveIndex + removedCharsCount)
                 .coerceAtMost(textFieldValue.text.length)
+
+        if (leaveQuoteOnBackspace(minRemoveIndex, maxRemoveIndex)) return
 
         val removeRange = TextRange(minRemoveIndex, maxRemoveIndex)
 
@@ -4324,6 +4453,8 @@ public class RichTextState internal constructor(
             val currentParagraph = richParagraphList[i]
             val currentParagraphType = currentParagraph.type
 
+            if (i > startParagraphIndex && richParagraphList.isQuoteEdge(i)) break
+
             if (currentParagraphType !is ConfigurableListLevel) {
                 if (isLineBreakLine(currentParagraph)) continue
                 break
@@ -4391,7 +4522,7 @@ public class RichTextState internal constructor(
 
         for (i in anchorIndex + 1..richParagraphList.lastIndex) {
             val type = richParagraphList[i].type
-            if (type !is ConfigurableListLevel || type.level <= anchorLevel) break
+            if (type !is ConfigurableListLevel || type.level <= anchorLevel || richParagraphList.isQuoteEdge(i)) break
 
             while (open.last().first > type.level) open.removeAt(open.lastIndex)
             if (open.last().first < type.level) open.add(type.level to open.last().second + 1)
@@ -4417,7 +4548,7 @@ public class RichTextState internal constructor(
                 val seedParagraph = richParagraphList.getOrNull(seedIndex) ?: break
                 val seedType = seedParagraph.type
                 if (seedType !is ConfigurableListLevel) {
-                    if (!isLineBreakLine(seedParagraph)) break
+                    if (!isLineBreakLine(seedParagraph) || richParagraphList.isQuoteEdge(seedIndex)) break
                     seedIndex--
                     continue
                 }
@@ -4434,6 +4565,7 @@ public class RichTextState internal constructor(
                     }
                     maxSeedableLevel = seedType.level
                 }
+                if (richParagraphList.isQuoteEdge(seedIndex)) break
                 seedIndex--
             }
         }
@@ -4444,6 +4576,8 @@ public class RichTextState internal constructor(
         for (i in (startParagraphIndex + 1).coerceAtLeast(0)..richParagraphList.lastIndex) {
             val currentParagraph = richParagraphList[i]
             val currentParagraphType = currentParagraph.type
+
+            if (richParagraphList.isQuoteEdge(i)) levelNumberMap.clear()
 
             if (currentParagraphType is ConfigurableListLevel) {
                 // Clear the completed list levels: a shallower item ends all deeper runs.
@@ -4581,6 +4715,20 @@ public class RichTextState internal constructor(
                     newParagraphFirstRichSpan.richSpanStyle = RichSpanStyle.Default
 
                     // Ignore adding the new paragraph
+                    index--
+                    continue
+                } else if (
+                    isSelectionAtNewRichSpan &&
+                    richSpan.paragraph.quote != null &&
+                    richSpan.paragraph.isEmpty() &&
+                    richSpan.paragraph.type is DefaultParagraph
+                ) {
+                    // Enter on an empty line of a quote leaves the quote, the way it leaves a list.
+                    tempTextFieldValue = tempTextFieldValue.copy(
+                        text = tempTextFieldValue.text.removeRange(index, index + 1),
+                        selection = TextRange(tempTextFieldValue.selection.min - 1),
+                    )
+                    richSpan.paragraph.quote = null
                     index--
                     continue
                 } else if (
@@ -5278,6 +5426,7 @@ public class RichTextState internal constructor(
         val newRichParagraph = RichParagraph(
             paragraphStyle = paragraphStyle,
             type = type.getNextParagraphType(),
+            quote = quote?.next(),
         )
 
         var previousRichSpan: RichSpan
@@ -5645,6 +5794,7 @@ public class RichTextState internal constructor(
             isTaskList = richParagraph?.type?.isTask == true
             isTaskListItemChecked = (richParagraph?.type as? ConfigurableListLevel)?.checked == true
             isList = richParagraph?.type is ConfigurableListLevel
+            isQuote = richParagraph?.quote != null
             canIncreaseListLevel = richParagraph?.let { canIncreaseListLevel(listOf(it)) } == true
             canDecreaseListLevel = richParagraph?.let { canDecreaseListLevel(listOf(it)) } == true
             currentOrderedListStyleType = (richParagraph?.type as? OrderedList)?.styleTypeOverride
@@ -5664,6 +5814,7 @@ public class RichTextState internal constructor(
             isTaskList = richParagraphList.all { it.type.isTask }
             isTaskListItemChecked = richParagraphList.all { (it.type as? ConfigurableListLevel)?.checked == true }
             isList = richParagraphList.all { it.type is ConfigurableListLevel }
+            isQuote = richParagraphList.all { it.quote != null }
             canIncreaseListLevel = canIncreaseListLevel(richParagraphList)
             canDecreaseListLevel = canDecreaseListLevel(richParagraphList)
             currentOrderedListStyleType =
@@ -6342,6 +6493,8 @@ public class RichTextState internal constructor(
         richTextState.config.listTypingShortcutsEnabled = config.listTypingShortcutsEnabled
         richTextState.config.autoLinkEnabled = config.autoLinkEnabled
         richTextState.config.headingTypingShortcutsEnabled = config.headingTypingShortcutsEnabled
+        richTextState.config.quoteTypingShortcutEnabled = config.quoteTypingShortcutEnabled
+        richTextState.config.quoteStyle = config.quoteStyle
         richTextState.config.inlineTypingShortcutsEnabled = config.inlineTypingShortcutsEnabled
         richTextState.config.listMarkerStyle = config.listMarkerStyle
         richTextState.config.headingTextStyles = config.headingTextStyles
@@ -6591,6 +6744,16 @@ public class RichTextState internal constructor(
         val newParagraphs = if (targetCodeBlock == null) newParagraphs else newParagraphs.asCodeLinesOf(targetCodeBlock)
         val firstNewParagraph = newParagraphs.first()
 
+        // Whatever lands inside a quote stays in it.
+        targetParagraph.quote?.let { targetQuote ->
+            newParagraphs.fastForEach { paragraph ->
+                val quote = paragraph.quote
+                paragraph.quote =
+                    if (quote == null) targetQuote.next()
+                    else RichTextQuote(quote.depth + targetQuote.depth, quote.alert, quote.isQuoteStart)
+            }
+        }
+
         val sliceIndex = max(position, richSpan.textRange.min)
 
         val targetParagraphFirstHalf = targetParagraph
@@ -6616,6 +6779,7 @@ public class RichTextState internal constructor(
         if (takesFirstType) {
             targetParagraphFirstHalf.paragraphStyle = firstNewParagraph.paragraphStyle
             targetParagraphFirstHalf.type = firstNewParagraph.type
+            if (targetParagraphFirstHalf.quote == null) targetParagraphFirstHalf.quote = firstNewParagraph.quote
             if (takesHeading) targetParagraphFirstHalf.headingStyle = firstNewParagraph.headingStyle
         }
 
@@ -6744,7 +6908,7 @@ public class RichTextState internal constructor(
                     richParagraph.type.startRichSpan.textRange =
                         TextRange(index, index + richParagraphStartTextLength)
                     index += richParagraphStartTextLength
-                    withStyle(headingSpanStyle ?: richParagraph.baseSpanStyle(config)) {
+                    withStyle(renderedBaseSpanStyle(richParagraph, headingSpanStyle)) {
                         index = append(
                             state = this@RichTextState,
                             richSpanList = richParagraph.children,
@@ -6787,7 +6951,7 @@ public class RichTextState internal constructor(
         styledRichSpanList.clear()
         setTextFieldStateFromValue(text = annotatedString.text, selection = selection)
         styledRichSpanList.addAll(newStyledRichSpanList)
-        updateRenderedCodeBlocks()
+        updateRenderedBlocks()
 
         // Clear un-applied styles
         toAddSpanStyle = SpanStyle()
@@ -6820,6 +6984,8 @@ public class RichTextState internal constructor(
 
         richParagraphList.fastForEachIndexed { index, richParagraph ->
             val type = richParagraph.type
+
+            if (richParagraphList.isQuoteEdge(index)) levelNumberMap.clear()
 
             if (type is ConfigurableListLevel) {
                 // Clear the completed list levels

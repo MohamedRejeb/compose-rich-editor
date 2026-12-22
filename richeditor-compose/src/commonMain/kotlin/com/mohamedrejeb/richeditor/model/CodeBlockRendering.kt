@@ -1,5 +1,7 @@
 package com.mohamedrejeb.richeditor.model
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.ParagraphStyle
@@ -9,6 +11,9 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.withStyle
+import com.mohamedrejeb.richeditor.ui.QuoteStyle
+import com.mohamedrejeb.richeditor.paragraph.quoteIndent
+import com.mohamedrejeb.richeditor.paragraph.indentedBy
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.highlight.CodeBlockColors
 import com.mohamedrejeb.richeditor.highlight.CodeHighlighter
@@ -24,6 +29,7 @@ import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
  * A code block as it sits in the rendered text: where it is and the token styles drawn over it.
  * [lastLineOffset] is an offset on the last line of the block, which [range] cannot give: its
  * end is the start of whatever follows, and an empty last line has no character of its own.
+ * [indent] is the room the quotes around the block take before it.
  */
 internal data class RenderedCodeBlock(
     val range: TextRange,
@@ -31,6 +37,7 @@ internal data class RenderedCodeBlock(
     val styles: List<AnnotatedString.Range<SpanStyle>>,
     val code: String,
     val language: String?,
+    val indent: TextUnit = 0.sp,
 )
 
 /**
@@ -118,6 +125,7 @@ internal fun renderCodeBlocks(
     colors: CodeBlockColors,
     cache: CodeBlockTokenCache,
     tokenizer: CodeTokenizer? = null,
+    quoteStyle: QuoteStyle = QuoteStyle(),
 ): List<RenderedCodeBlock> {
     val ranges = annotated.paragraphStyles
     val groups = if (ranges.size == paragraphs.size) paragraphs.codeBlockGroups() else emptyList()
@@ -140,6 +148,7 @@ internal fun renderCodeBlocks(
             },
             code = group.joinToString("\n") { paragraphs[it].plainText() },
             language = language,
+            indent = paragraphs[group.first].quoteIndent(quoteStyle),
         )
     }
     cache.keepOnlyUsed()
@@ -193,7 +202,7 @@ internal fun AnnotatedString.withCodeBlockPlaceholders(blocks: List<RenderedCode
             // An empty piece still carries the start of the paragraph after it, here the block's
             // own first line, and a layout rejects a placeholder that touches a second paragraph.
             if (from < block.range.min) append(source.subSequence(from, block.range.min))
-            withStyle(ParagraphStyle(textDirection = TextDirection.Ltr)) {
+            withStyle(ParagraphStyle(textDirection = TextDirection.Ltr).indentedBy(block.indent)) {
                 appendInlineContent(codeBlockInlineId(index), source.text.substring(block.range.min, block.range.max))
             }
             from = block.range.max

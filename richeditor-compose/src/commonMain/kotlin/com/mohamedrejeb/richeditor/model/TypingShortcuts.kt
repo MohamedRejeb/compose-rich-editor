@@ -61,7 +61,8 @@ private fun matchInlineShortcut(text: String, caret: Int, shortcut: InlineShortc
 /**
  * Applies the typing shortcut an edit may have completed, when the matching setting in
  * [RichTextConfig] is on. [inserted] is the text the edit put in front of the caret. A space
- * after `#` to `######` at a paragraph start sets the heading level; a closing inline mark
+ * after `#` to `######` at a paragraph start sets the heading level, and one after `>` starts a
+ * quote; a closing inline mark
  * formats the text between the marks. The marks are removed and the caret ends after the text.
  * Runs after the edit's own history record, so the conversion is a separate undo step.
  */
@@ -80,7 +81,7 @@ internal fun RichTextState.applyTypingShortcuts(inserted: String) {
     val contentStart = paragraphRange.min + paragraph.type.startRichSpan.text.length
     if (caret <= contentStart) return
 
-    if (!applyHeadingShortcut(paragraph, contentStart, caret))
+    if (!applyHeadingShortcut(paragraph, contentStart, caret) && !applyQuoteShortcut(paragraph, contentStart, caret))
         applyInlineShortcut(TextRange(contentStart, paragraphRange.max), caret, at)
 }
 
@@ -107,6 +108,19 @@ private fun RichTextState.applyHeadingShortcut(paragraph: RichParagraph, content
     recordHistoryForInput(CommitTrigger.Structural) {
         applyChange(originalRange = TextRange(contentStart, caret), newText = "")
         setHeadingStyle(headingStyle, listOf(paragraph))
+    }
+    return true
+}
+
+@OptIn(ExperimentalRichTextApi::class)
+private fun RichTextState.applyQuoteShortcut(paragraph: RichParagraph, contentStart: Int, caret: Int): Boolean {
+    if (!config.quoteTypingShortcutEnabled || RichTextFeature.Quote !in config.features) return false
+    if (paragraph.type !is DefaultParagraph || paragraph.quote != null) return false
+    if (textFieldValue.text.substring(contentStart, caret) != "> ") return false
+
+    recordHistoryForInput(CommitTrigger.Structural) {
+        applyChange(originalRange = TextRange(contentStart, caret), newText = "")
+        addQuote(listOf(paragraph))
     }
     return true
 }

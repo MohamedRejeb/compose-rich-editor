@@ -110,7 +110,7 @@ private fun scrollingCodeBlocks(
             val vertical = CodeBlockVerticalGap + ScrollingCodeBlockVerticalPadding
             val width =
                 if (maxWidth == Constraints.Infinity) codeSize.width + 2 * horizontal.roundToPx()
-                else maxWidth
+                else (maxWidth - block.indent.roundToPx()).coerceAtLeast(0)
             val height = codeSize.height + 2 * vertical.roundToPx()
             put(
                 codeBlockInlineId(index),

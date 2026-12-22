@@ -1,5 +1,10 @@
 package com.mohamedrejeb.richeditor.ui
 
+import androidx.compose.ui.util.fastForEachIndexed
+import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
@@ -9,6 +14,8 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.mohamedrejeb.richeditor.paragraph.indent
+import com.mohamedrejeb.richeditor.paragraph.RenderedQuote
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
@@ -62,12 +69,21 @@ internal fun Modifier.drawRichSpanStyle(
                 translate(top = -scrolledBy) {
                     source.layoutResult?.let { textLayoutResult ->
                         if (textLayoutResult.isForModelText(richTextState.annotatedString.length)) {
+                            translate(left = leftPadding, top = topPadding) {
+                                drawQuoteBars(
+                                    layout = textLayoutResult,
+                                    quotes = richTextState.renderedQuotes,
+                                    style = richTextState.config.quoteStyle,
+                                    width = this@drawBehind.size.width - leftPadding - rightPadding,
+                                )
+                            }
                             richTextState.renderedCodeBlocks.fastForEach { block ->
                                 val bounds = textLayoutResult.verticalBoundsOf(block) ?: return@fastForEach
                                 val gap = CodeBlockVerticalGap.toPx()
                                 val top = bounds.start + gap
+                                val indent = block.indent.toPx()
                                 val blockSize = Size(
-                                    width = size.width - leftPadding - rightPadding,
+                                    width = size.width - leftPadding - rightPadding - indent,
                                     height = bounds.endInclusive - gap - top,
                                 )
                                 // A shape may reject a size that is not positive.
@@ -77,7 +93,7 @@ internal fun Modifier.drawRichSpanStyle(
                                     layoutDirection = layoutDirection,
                                     density = this,
                                 )
-                                translate(left = leftPadding, top = top + topPadding) {
+                                translate(left = leftPadding + indent, top = top + topPadding) {
                                     drawOutline(outline, richTextState.config.codeBlockBackgroundColor)
                                 }
                             }
@@ -108,3 +124,33 @@ internal fun Modifier.drawRichSpanStyle(
 
 /** Left clear above and below a block's background, inside the room its first and last line make. */
 internal val CodeBlockVerticalGap = 2.dp
+
+/** The bars before each paragraph of [quotes], on the side its lines start. */
+@OptIn(ExperimentalRichTextApi::class)
+private fun DrawScope.drawQuoteBars(
+    layout: TextLayoutResult,
+    quotes: List<RenderedQuote>,
+    style: QuoteStyle,
+    width: Float,
+) {
+    if (quotes.isEmpty() || layout.lineCount == 0) return
+    val barWidth = style.barWidth.toPx()
+    val indent = style.indent.toPx()
+    val laidOutEnd = layout.getLineEnd(layout.lineCount - 1)
+    quotes.fastForEach { quote ->
+        // Text below maxLines has no line, and asking for one throws.
+        if (quote.start > laidOutEnd || (quote.start == laidOutEnd && laidOutEnd < layout.layoutInput.text.length)) return@fastForEach
+        val firstLine = layout.getLineForOffset(quote.start)
+        val top = layout.getLineTop(firstLine)
+        val bottom = layout.getLineBottom(layout.getLineForOffset(quote.lastOffset.coerceAtMost(laidOutEnd)))
+        val isRtl = layout.getParagraphDirection(quote.start) == ResolvedTextDirection.Rtl
+        quote.barColors.fastForEachIndexed { index, color ->
+            val start = index * indent
+            drawRect(
+                color = color,
+                topLeft = Offset(if (isRtl) width - start - barWidth else start, top),
+                size = Size(barWidth, bottom - top),
+            )
+        }
+    }
+}

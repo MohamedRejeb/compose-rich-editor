@@ -1,0 +1,262 @@
+package com.mohamedrejeb.richeditor.model
+
+import androidx.compose.ui.text.TextRange
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.document.RichTextAlert
+import com.mohamedrejeb.richeditor.document.RichTextBlock
+import com.mohamedrejeb.richeditor.document.RichTextBlockType
+import com.mohamedrejeb.richeditor.document.RichTextDocument
+import com.mohamedrejeb.richeditor.document.RichTextQuote
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalRichTextApi::class)
+class QuoteTest {
+
+    private fun RichTextState.depths() = richParagraphList.map { it.quote?.depth ?: 0 }
+
+    private fun RichTextState.text() = annotatedString.text
+
+    private fun quoted(vararg text: String) =
+        RichTextState().setHtml(text.joinToString("") { if (it.startsWith(">")) "<blockquote><p>${it.drop(1)}</p></blockquote>" else "<p>$it</p>" })
+
+    private fun RichTextState.type(text: String) = text.forEach { addTextAfterSelection(it.toString()) }
+
+    private fun RichTextState.backspace() {
+        val caret = selection.min
+        removeTextRange(TextRange(caret - 1, caret))
+    }
+
+    @Test
+    fun `toggle puts the selected paragraphs in a quote and back in one undo step`() {
+        val state = RichTextState().setText("a\nb\nc")
+        state.history.clear()
+        state.selection = TextRange(2, 5)
+
+        state.toggleQuote()
+
+        assertEquals(listOf(0, 1, 1), state.depths())
+        assertTrue(state.isQuote)
+        assertEquals(TextRange(2, 5), state.selection)
+        assertEquals("<p>a</p><blockquote><p>b</p><p>c</p></blockquote>", state.toHtml())
+
+        state.history.undo()
+        assertEquals(listOf(0, 0, 0), state.depths())
+        assertFalse(state.history.canUndo)
+        state.history.redo()
+        state.selection = TextRange(2, 5)
+
+        state.toggleQuote()
+        assertEquals(listOf(0, 0, 0), state.depths())
+        assertFalse(state.isQuote)
+    }
+
+    @Test
+    fun `a paragraph below a quote joins it`() {
+        val state = RichTextState().setHtml(alertHtml + "<p>b</p>")
+        state.selection = TextRange(state.text().length)
+
+        state.addQuote()
+
+        assertEquals(RichTextQuote(alert = RichTextAlert.Note), state.richParagraphList[1].quote)
+        assertEquals(alertHtml.removeSuffix("</div>") + "<p>b</p></div>", state.toHtml())
+    }
+
+    @Test
+    fun `lists start again at the edges of a quote`() {
+        val state = RichTextState().setHtml("<ol><li>a</li><li>b</li><li>c</li></ol>")
+        state.selection = TextRange(state.text().indexOf("b"))
+
+        state.addQuote()
+        assertEquals("1. a 1. b 1. c", state.text())
+        assertTrue(state.isOrderedList)
+        assertEquals("1. a 1. b 1. c", RichTextState().setHtml(state.toHtml()).text())
+
+        state.removeQuote()
+        assertEquals("1. a 2. b 3. c", state.text())
+    }
+
+    @Test
+    fun `an ordered list right after a quoted one starts at 1`() {
+        val state = RichTextState().setHtml(
+            "<blockquote><ol><li>a</li><li>b</li></ol></blockquote><ol><li>c</li><li>d</li></ol>"
+        )
+        assertEquals("1. a 2. b 1. c 2. d", state.text())
+
+        val again = RichTextState().setRichTextDocument(state.toRichTextDocument())
+        assertEquals("1. a 2. b 1. c 2. d", again.text())
+        state.selection = TextRange(state.text().length)
+        state.type("\n")
+        assertEquals("1. a 2. b 1. c 2. d 3. ", state.text())
+    }
+
+    @Test
+    fun `Enter goes on in the quote and leaves it from an empty line`() {
+        val state = quoted(">a")
+        state.selection = TextRange(1)
+
+        state.type("\n")
+        assertEquals(listOf(1, 1), state.depths())
+
+        state.type("\n")
+        assertEquals(listOf(1, 0), state.depths())
+        assertEquals("a ", state.text())
+        assertFalse(state.isQuote)
+
+        state.type("b")
+        assertEquals("<blockquote><p>a</p></blockquote><p>b</p>", state.toHtml())
+    }
+
+    @Test
+    fun `Enter on an empty line in the middle splits the quote`() {
+        val state = RichTextState().setHtml("<blockquote><p>a</p><p></p><p>b</p></blockquote>")
+        state.selection = TextRange(2)
+
+        state.type("\n")
+
+        assertEquals(listOf(1, 0, 1), state.depths())
+        assertEquals("a  b", state.text())
+    }
+
+    @Test
+    fun `Enter leaves the list in a quote first`() {
+        val state = RichTextState().setHtml("<blockquote><ul><li>a</li></ul></blockquote>")
+        state.selection = TextRange(state.text().length)
+
+        state.type("\n\n")
+        assertEquals(listOf(1, 1), state.depths())
+        assertFalse(state.isList)
+
+        state.type("\n")
+        assertEquals(listOf(1, 0), state.depths())
+    }
+
+    @Test
+    fun `Backspace at the start of a quote leaves it and keeps the line`() {
+        val state = quoted("a", ">b", "c")
+        state.selection = TextRange(2)
+
+        state.backspace()
+        assertEquals(listOf(0, 0, 0), state.depths())
+        assertEquals("a b c", state.text())
+        assertEquals(TextRange(2), state.selection)
+
+        state.backspace()
+        assertEquals("ab c", state.text())
+    }
+
+    @Test
+    fun `Backspace inside a quote joins two lines`() {
+        val state = RichTextState().setHtml("<blockquote><p>a</p><p>b</p></blockquote>")
+        state.selection = TextRange(2)
+
+        state.backspace()
+
+        assertEquals("<blockquote><p>ab</p></blockquote>", state.toHtml())
+    }
+
+    @Test
+    fun `the typed marker starts a quote when the shortcut is on`() {
+        val off = RichTextState()
+        off.type("> a")
+        assertEquals("> a", off.text())
+
+        val state = RichTextState().apply { config.quoteTypingShortcutEnabled = true }
+        state.type("> ")
+        assertEquals(listOf(1), state.depths())
+        assertEquals("", state.text())
+        state.type("a")
+        assertEquals("<blockquote><p>a</p></blockquote>", state.toHtml())
+    }
+
+    @Test
+    fun `an editor without quotes has none`() {
+        val state = RichTextState().apply { config.features = RichTextFeature.All - RichTextFeature.Quote }
+        state.setHtml("<blockquote><p>a</p></blockquote>")
+        assertEquals(listOf(0), state.depths())
+        state.addQuote()
+        assertEquals(listOf(0), state.depths())
+    }
+
+    @Test
+    fun `pasted text stays in the quote it lands in`() {
+        val state = quoted(">ab")
+        state.insertHtml("<p>1</p><p>2</p>", position = 1)
+
+        assertEquals("<blockquote><p>a1</p><p>2b</p></blockquote>", state.toHtml())
+    }
+
+    @Test
+    fun `a copied quote is pasted as a quote`() {
+        val state = RichTextState()
+        state.insertHtml(quoted(">a", ">b").toHtml(), position = 0)
+
+        assertEquals("<blockquote><p>a</p></blockquote><blockquote><p>b</p></blockquote>", state.toHtml())
+    }
+
+    @Test
+    fun `HTML keeps every kind of quote`() {
+        listOf(
+            "<blockquote><p>a</p></blockquote>",
+            "<blockquote><p>a</p></blockquote><blockquote><p>b</p></blockquote>",
+            "<blockquote><p>a</p><blockquote><p>b</p></blockquote><p>c</p></blockquote>",
+            "<blockquote><p>a</p><blockquote><p>b</p></blockquote><blockquote><p>c</p></blockquote></blockquote>",
+            "<blockquote><blockquote><p>b</p></blockquote></blockquote><p>c</p>",
+            "<blockquote><h2>a</h2><ul><li>b<ol><li>c</li></ol></li></ul><pre><code>d</code></pre></blockquote><pre><code>e</code></pre>",
+            "<blockquote><p>a<br>b</p></blockquote><p>c<br>d</p>",
+            "<ol><li>a</li></ol><blockquote><ol><li>b</li></ol></blockquote><p>c</p>",
+            alertHtml,
+            alertHtml + "<blockquote><p>a</p></blockquote>",
+            "<blockquote>$alertHtml<p>b</p></blockquote>",
+            alertHtml.removeSuffix("</div>") + "<blockquote><p>b</p></blockquote><p>c</p></div>",
+        ).forEach { html ->
+            val state = RichTextState().setHtml(html)
+            assertEquals(html, state.toHtml())
+            val document = state.toRichTextDocument()
+            val again = RichTextState().setRichTextDocument(document)
+            assertEquals(html, again.toHtml())
+            assertEquals(document, again.toRichTextDocument())
+        }
+    }
+
+    @Test
+    fun `HTML without paragraphs in the quote is read`() {
+        assertEquals("<blockquote><p>a</p></blockquote><p>b</p>", RichTextState().setHtml("<blockquote>a</blockquote>b").toHtml())
+    }
+
+    @Test
+    fun `a very deep quote is kept to a limit`() {
+        val html = "<blockquote>".repeat(5_000) + "a" + "</blockquote>".repeat(5_000)
+        assertEquals(listOf(100), RichTextState().setHtml(html).depths())
+        val document = RichTextDocument(listOf(RichTextBlock("a", quote = RichTextQuote(depth = Int.MAX_VALUE))))
+        val state = RichTextState().setRichTextDocument(document)
+        assertEquals(document, state.toRichTextDocument())
+        assertEquals(100, state.toHtml().split("<blockquote>").size - 1)
+    }
+
+    @Test
+    fun `a list goes on after a quote in one of its items`() {
+        fun item(text: String, indent: Int = 0) =
+            RichTextBlock(text, type = RichTextBlockType.ListItem(ordered = true, indent = indent))
+        val document = RichTextDocument(
+            listOf(
+                item("a"),
+                RichTextBlock("q", quote = RichTextQuote(), listDepth = 1),
+                item("b"),
+                item("r", indent = 1).copy(quote = RichTextQuote()),
+                item("c"),
+                item("s").copy(quote = RichTextQuote()),
+                item("d"),
+            ),
+        )
+        val state = RichTextState().setRichTextDocument(document)
+        assertEquals("1. a q 2. b i. r 3. c 1. s 1. d", state.text())
+    }
+
+    private companion object {
+        const val alertHtml =
+            "<div class=\"markdown-alert markdown-alert-note\"><p class=\"markdown-alert-title\">Note</p><p>a</p></div>"
+    }
+}

@@ -22,7 +22,10 @@ internal object MarkdownDocumentWriter {
     fun write(document: RichTextDocument): String = MarkdownBlockWriter(document.blocks).write()
 
     /** The lines of [table]. A line break in a cell is written as `<br>`, because a row is one line. */
-    fun tableLines(table: RichTextTable): List<String> {
+    fun tableLines(
+        table: RichTextTable,
+        repeats: RepeatedAddresses = RepeatedAddresses((table.header + table.rows.flatten()).sumOf { it.text.length }),
+    ): List<String> {
         val alignments = table.columnAlignments.map { alignment ->
             when (alignment) {
                 TextAlign.Start, TextAlign.Left -> ":---"
@@ -31,15 +34,32 @@ internal object MarkdownDocumentWriter {
                 else -> "---"
             }
         }
-        val header = table.header.map(::cell)
-        return (listOf(header, alignments) + table.rows.map { it.map(::cell) })
+        val cells = table.header + table.rows.flatten()
+        // A reader without tables takes all of it for one paragraph.
+        val hasCode = cells.any { cell -> cell.spans.any { it is RichTextSpanMark.CodeSpan } }
+        fun cell(cell: RichTextTableCell) = cell(cell, hasCode, repeats)
+        return (listOf(table.header.map(::cell), alignments) + table.rows.map { it.map(::cell) })
             .map { cells -> cells.joinToString(separator = " | ", prefix = "| ", postfix = " |") }
     }
 
-    private fun cell(cell: RichTextTableCell): String {
+    /**
+     * How many characters of addresses can still be repeated. A link in a cell repeats its address on each line, so
+     * without a limit for all of them together a small document could fill the memory.
+     */
+    class RepeatedAddresses(textLength: Int) {
+        private var left = maxOf(100_000, textLength)
+
+        fun canRepeat(address: String): Boolean {
+            if (address.length > left) return false
+            left -= address.length
+            return true
+        }
+    }
+
+    private fun cell(cell: RichTextTableCell, hasCode: Boolean, repeats: RepeatedAddresses): String {
         val lines = cell.text.withoutCarriageReturns().split('\n')
         // Before they are split, or a mark for every line on every line would be too many.
-        val marks = marksByLine(lines, MarkdownInlineWriter.writableMarks(cell.spans))
+        val marks = marksByLine(lines, MarkdownInlineWriter.writableMarks(cell.text, cell.spans), repeats)
         val lastTagEnd = cell.text.lastIndexOf('>')
         val lastMath = maxOf(cell.text.lastIndexOf('$'), cell.spans.maxOfOrNull { if (it is RichTextSpanMark.Math) it.range.last else -1 } ?: -1)
         var start = 0
@@ -54,6 +74,7 @@ internal object MarkdownDocumentWriter {
                 hasTagEndBelow = lastTagEnd >= start + line.length,
                 readsMath = true,
                 hasMathBelow = lastMath >= start + line.length,
+                hasCodeAround = hasCode,
             )
             start += line.length + 1
             // A bar ends the cell, also in code and in a formula.
@@ -64,28 +85,30 @@ internal object MarkdownDocumentWriter {
     /**
      * The part of each of [marks] that is in each of [lines].
      *
-     * An image or a mention over several lines is only in the first of them. A link repeats its address on each line,
-     * so without a limit a small cell could fill the memory. Past the limit its text has no link.
+     * An image or a mention over several lines is only in the first of them. The text of a link has no link on
+     * the lines for which there are no [repeats] left.
      */
-    private fun marksByLine(lines: List<String>, marks: List<RichTextSpanMark>): List<List<RichTextSpanMark>> {
+    private fun marksByLine(
+        lines: List<String>,
+        marks: List<RichTextSpanMark>,
+        repeats: RepeatedAddresses,
+    ): List<List<RichTextSpanMark>> {
         if (lines.size == 1) return listOf(marks)
         val starts = lines.runningFold(0) { start, line -> start + line.length + 1 }
         val result = List(lines.size) { mutableListOf<RichTextSpanMark>() }
-        var repeatable = maxOf(MinRepeatedAddresses, starts.last())
         marks.fastForEach { mark ->
             if (mark.range.isEmpty()) return@fastForEach
             var index = starts.binarySearch(mark.range.first).let { if (it < 0) -it - 2 else it }.coerceAtLeast(0)
+            var isRepeated = false
             while (index < lines.size && starts[index] <= mark.range.last) {
                 val first = maxOf(mark.range.first - starts[index], 0)
                 val last = minOf(mark.range.last - starts[index], lines[index].length - 1)
                 index++
                 if (first > last) continue
+                if (isRepeated && mark is RichTextSpanMark.Link && !repeats.canRepeat(mark.url)) break
                 result[index - 1] += mark.withRange(first..last)
                 if (mark is RichTextSpanMark.Image || mark is RichTextSpanMark.Token) break
-                if (mark is RichTextSpanMark.Link) {
-                    if (mark.url.length > repeatable) break
-                    repeatable -= mark.url.length
-                }
+                isRepeated = true
             }
         }
         return result
@@ -105,8 +128,6 @@ internal object MarkdownDocumentWriter {
             if (range.isEmpty()) null else mark.withRange(range)
         }
     }
-
-    private const val MinRepeatedAddresses = 100_000
 
     /** Markdown reads a carriage return alone as a line end. The text stays as long as it is, so that the marks still fit. */
     fun String.withoutCarriageReturns(): String = replace('\r', ' ')
@@ -158,21 +179,30 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
 
     // Each line starts with the markers of all quotes and lists it is in. For many short lines that are deep in them,
     // that would be a thousand times the text. Past the limit the rest of the document is written without them.
+    private val repeats = MarkdownDocumentWriter.RepeatedAddresses(blocks.sumOf { it.text.length })
     private var isFlat = false
     private var room = 1_000_000
 
     private fun hasRoomFor(start: Int, end: Int): Boolean {
         val first = blocks[start]
-        val width = minOf(first.quote?.depth ?: 0, MaxQuoteDepth) * 2 + first.depthInLists * ListIndent
+        // A number can need more than the usual width.
+        val width = minOf(first.quote?.depth ?: 0, MaxQuoteDepth) * 2 + first.depthInLists * ListIndent +
+            containers.sumOf { if (it is Item) it.prefix.length - ListIndent else 0 }
         val lines = (start until end).sumOf { index ->
             val block = blocks[index]
-            1 + ((block.type as? RichTextBlockType.Math)?.latex ?: block.text).count { it == '\n' || it == '\r' }
+            when (val type = block.type) {
+                is RichTextBlockType.Table -> type.table.rows.size + 2
+                is RichTextBlockType.Math -> type.latex.countLines()
+                else -> block.text.countLines()
+            }
         }
         val needed = (width - 40L) * lines
         if (needed > room) return false
         if (needed > 0) room -= needed.toInt()
         return true
     }
+
+    private fun String.countLines(): Int = 1 + count { it == '\n' || it == '\r' }
 
     private fun RichTextBlock.flat(): RichTextBlock =
         copy(type = (type as? RichTextBlockType.ListItem)?.copy(indent = 0) ?: type, quote = null, listDepth = 0)
@@ -190,11 +220,12 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
             }
         } else if (first.isText && first.text.isNotBlank()) {
             val listDepth = if (type is RichTextBlockType.ListItem) type.indent + 1 else first.listDepth
-            while (end < blocks.size) {
-                val next = blocks[end]
-                if (!next.isLineBreak || next.type !is RichTextBlockType.Paragraph || next.text.isBlank()) break
+            for (index in end until blocks.size) {
+                val next = blocks[index]
+                if (!next.isLineBreak || next.type !is RichTextBlockType.Paragraph) break
                 if (next.headingLevel != first.headingLevel || !next.isIn(first, listDepth)) break
-                end++
+                // Empty lines are only in the paragraph when text is below them.
+                if (next.text.isNotBlank()) end = index + 1
             }
         }
         return end
@@ -321,7 +352,7 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
         val block = group.first()
         return when (val type = block.type) {
             is RichTextBlockType.Table ->
-                if (type.table.header.isEmpty()) emptyList() else MarkdownDocumentWriter.tableLines(type.table)
+                if (type.table.header.isEmpty()) emptyList() else MarkdownDocumentWriter.tableLines(type.table, repeats)
             is RichTextBlockType.Math -> MarkdownDocumentWriter.formulaLines(type.latex)
             is RichTextBlockType.Divider -> listOf("---")
             is RichTextBlockType.CodeBlock -> {
@@ -349,8 +380,10 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
         var hasMathBelow = false
         var hasTagEndBelow = false
         val isInOneLine = block.headingLevel > 0
+        val hasCode = group.any { line -> line.spans.any { it is RichTextSpanMark.CodeSpan } }
         val lines = group.asReversed().map { line ->
-            val (text, marks) = trimmed(line.text.withoutCarriageReturns().replace('\n', ' '), MarkdownInlineWriter.writableMarks(line.spans))
+            if (line.text.isBlank()) return@map if (isInOneLine) "" else "<br>"
+            val (text, marks) = trimmed(line.text.withoutCarriageReturns().replace('\n', ' '), MarkdownInlineWriter.writableMarks(line.text, line.spans))
             MarkdownInlineWriter.write(
                 text = text,
                 marks = marks,
@@ -361,6 +394,7 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
                 hasMathBelow = hasMathBelow,
                 isBelowBreak = isInOneLine && line !== group.first(),
                 isAboveBreak = isInOneLine && line !== group.last(),
+                hasCodeAround = hasCode,
             ).trim().also {
                 hasMathBelow = hasMathBelow || '$' in line.text || line.spans.any { it is RichTextSpanMark.Math }
                 hasTagEndBelow = hasTagEndBelow || '>' in line.text

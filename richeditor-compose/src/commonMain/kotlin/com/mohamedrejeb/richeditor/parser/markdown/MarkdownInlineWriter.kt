@@ -30,8 +30,10 @@ internal object MarkdownInlineWriter {
      *
      * No two of the same kind overlap, and no two of images, tokens and formulas. So however many there are, they nest
      * only a few levels deep, and a character is in only a few of them.
+     *
+     * @param text the text that the [marks] are on.
      */
-    fun writableMarks(marks: List<RichTextSpanMark>): List<RichTextSpanMark> {
+    fun writableMarks(text: String, marks: List<RichTextSpanMark>): List<RichTextSpanMark> {
         val bold = mutableListOf<IntRange>()
         val italic = mutableListOf<IntRange>()
         val underline = mutableListOf<IntRange>()
@@ -72,10 +74,19 @@ internal object MarkdownInlineWriter {
             return first..last
         }
         fun List<IntRange>.joined(): List<IntRange> = map { if (it.isEmpty()) it else it.widened() }.joinedRanges()
-        bold.joined().mapTo(writable) { RichTextSpanMark.Bold(it) }
-        italic.joined().mapTo(writable) { RichTextSpanMark.Italic(it) }
+        // A style on a space in code cannot be seen, and would cut the code where nothing is between the backticks.
+        fun List<IntRange>.withoutSpacesInCode(): List<IntRange> = if (codeRanges.isEmpty()) this else map { range ->
+            fun isSpaceInCode(index: Int) = text.getOrNull(index)?.isWhitespace() == true && codeRanges.around(index) != null
+            var first = range.first
+            var last = range.last
+            while (first <= last && isSpaceInCode(first)) first++
+            while (last >= first && isSpaceInCode(last)) last--
+            first..last
+        }
+        bold.joined().withoutSpacesInCode().filterNot { it.isEmpty() }.mapTo(writable) { RichTextSpanMark.Bold(it) }
+        italic.joined().withoutSpacesInCode().filterNot { it.isEmpty() }.mapTo(writable) { RichTextSpanMark.Italic(it) }
         underline.joined().mapTo(writable) { RichTextSpanMark.Underline(it) }
-        strikethrough.joined().mapTo(writable) { RichTextSpanMark.Strikethrough(it) }
+        strikethrough.joined().withoutSpacesInCode().filterNot { it.isEmpty() }.mapTo(writable) { RichTextSpanMark.Strikethrough(it) }
         code.joined().mapTo(writable) { RichTextSpanMark.CodeSpan(it) }
         // Markdown has no link in a link. The outer one stays, and another one starts behind it.
         var linkEnd = -1
@@ -133,6 +144,7 @@ internal object MarkdownInlineWriter {
         hasMathBelow: Boolean = false,
         isBelowBreak: Boolean = false,
         isAboveBreak: Boolean = false,
+        hasCodeAround: Boolean = marks.any { it is RichTextSpanMark.CodeSpan },
     ): String = write(
         spans = RichTextDocumentDecoder.nestedSpans(text, marks),
         isHeading = isHeading,
@@ -143,6 +155,7 @@ internal object MarkdownInlineWriter {
         hasMathBelow = hasMathBelow || marks.any { it is RichTextSpanMark.Custom },
         isBelowBreak = isBelowBreak,
         isAboveBreak = isAboveBreak,
+        hasCodeAround = hasCodeAround,
     )
 
     /**
@@ -162,6 +175,7 @@ internal object MarkdownInlineWriter {
         hasMathBelow: Boolean = false,
         isBelowBreak: Boolean = false,
         isAboveBreak: Boolean = false,
+        hasCodeAround: Boolean = false,
     ): String {
         val text = buildString { spans.fastForEach { appendSpanText(it) } }
         val escaper = MarkdownTextEscaper(
@@ -176,6 +190,7 @@ internal object MarkdownInlineWriter {
             hasMathBelow = hasMathBelow,
             isBelowBreak = isBelowBreak,
             isAboveBreak = isAboveBreak,
+            hasCodeAround = hasCodeAround,
         )
         val isBlank = spans.all { it.isBlank() }
         val markdown = MarkdownSpans()
@@ -193,9 +208,12 @@ internal object MarkdownInlineWriter {
      *
      * @param isAlone nothing touches the formula, or the parser would read the dollar signs as text.
      * @param hasTagEnd a `>` in the formula or behind it could end a tag that starts in it. LaTeX ignores a space there.
+     * @param hasCode a reader without formulas could pair a backtick with one of the code, whose text is not escaped.
      */
-    private fun formulaFor(source: String, isAlone: Boolean, hasTagEnd: Boolean): String {
-        val latex = if (hasTagEnd) source.replace(TagStart, "< ") else source
+    private fun formulaFor(source: String, isAlone: Boolean, hasTagEnd: Boolean, hasCode: Boolean): String {
+        val withoutTags = if (hasTagEnd) source.replace(TagStart, "< ") else source
+        // LaTeX draws `\lq` as a backtick.
+        val latex = if (hasCode) withoutTags.replace("`", "\\lq ").trimEnd() else withoutTags
         // A backslash at the end would escape what ends the formula.
         if (latex.endsWith('\\')) return "\\($latex \\)"
         val hasSpaces = latex.firstOrNull()?.isWhitespace() == true || latex.lastOrNull()?.isWhitespace() == true
@@ -319,6 +337,7 @@ internal object MarkdownInlineWriter {
                     source = text,
                     isAlone = !isInMarkers && !isLink && !escapeBrackets && escaper.isWord(start, escaper.position),
                     hasTagEnd = escaper.hasTagEndBehind(start),
+                    hasCode = escaper.hasCodeAround,
                 )
                 else -> decodeMarkdownElementFromRichSpan(text, richSpanStyle)
             },

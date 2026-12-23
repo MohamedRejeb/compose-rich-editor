@@ -149,6 +149,13 @@ class MarkdownDocumentWriterTest {
         val table = RichTextTable(header = listOf(marked(tag, tag)), rows = emptyList(), columnAlignments = emptyList())
         assertEquals("| \\(< img src=x onerror=y>\\) |", MarkdownDocumentWriter.tableLines(table).first())
 
+        val code = RichTextBlock("` $tag", spans = listOf(RichTextSpanMark.Math(0..0), RichTextSpanMark.CodeSpan(2..tag.length + 1)))
+        assertEquals("$\\lq$ `$tag`", written(code))
+        val cells = listOf(marked("`", "`"), RichTextTableCell(tag, listOf(RichTextSpanMark.CodeSpan(tag.indices))))
+        val codeTable = RichTextTable(header = cells, rows = emptyList(), columnAlignments = emptyList())
+        assertEquals("| $\\lq$ | `$tag` |", MarkdownDocumentWriter.tableLines(codeTable).first())
+        assertEquals("\\(`\\)", written("`", latex = "`"))
+
         assertEquals("\\(0<x \\le 1\\)", written("0<x \\le 1", latex = "0<x \\le 1"))
         assertEquals("$$\n0<x \\le 1\n$$", written(RichTextBlock(type = RichTextBlockType.Math("0<x \\le 1"))))
     }
@@ -230,5 +237,31 @@ class MarkdownDocumentWriterTest {
     fun `a description cannot end its line`() {
         val image = RichTextSpanMark.Image(0..0, "u", description = "a\n\n[b]: c\r# d")
         assertEquals(1, written(RichTextBlock("\uFFFC", spans = listOf(image))).lines().size)
+    }
+
+    @Test
+    fun `many cells and rows stay small`() {
+        val cell = RichTextTableCell("a\n".repeat(180), listOf(RichTextSpanMark.Link(0..359, "u".repeat(550))))
+        val links = RichTextTable(header = listOf(cell), rows = List(500) { listOf(cell) }, columnAlignments = emptyList())
+        assertTrue(MarkdownDocumentWriter.tableLines(links).sumOf { it.length } < 1_500_000)
+
+        val rows = RichTextTable(header = listOf(RichTextTableCell("")), rows = List(20_000) { listOf(RichTextTableCell("")) }, columnAlignments = emptyList())
+        val deep = RichTextBlock(type = RichTextBlockType.Table(rows), listDepth = 99, quote = RichTextQuote(depth = 100))
+        val items = List(99) { item("a", indent = it, ordered = true, start = 999_999_999) }
+        assertTrue(MarkdownDocumentWriter.write(RichTextDocument(items + deep)).length < 1_500_000)
+    }
+
+    @Test
+    fun `a style on a space in code does not cut the code`() {
+        val block = RichTextBlock("a b c", spans = listOf(RichTextSpanMark.CodeSpan(0..4), RichTextSpanMark.Bold(1..1)))
+        assertEquals("`a b c`", written(block))
+    }
+
+    @Test
+    fun `an empty line in a paragraph stays in it`() {
+        assertEquals("a\n<br>\nb", written(RichTextBlock("a"), RichTextBlock(isLineBreak = true), RichTextBlock("b", isLineBreak = true)))
+        val heading = listOf("a", "", "b").mapIndexed { index, text -> RichTextBlock(text, headingLevel = 1, isLineBreak = index > 0) }
+        assertEquals("# a<br><br>b", MarkdownDocumentWriter.write(RichTextDocument(heading)))
+        assertEquals(heading, MarkdownDocumentReader.read("# a<br><br>b").blocks)
     }
 }

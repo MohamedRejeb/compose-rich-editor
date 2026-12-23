@@ -94,8 +94,11 @@ an earlier version saved can load differently for that reason: the text `C:\_tmp
 - `<https://example.com>` - The address as a link, from 1.4
 
 ### Rich Content
+- `---`, `***` or `___` on a line of its own - A [divider](dividers.md), from 1.4. Export writes `***` right below a line of text, where `---` would make that line a heading
 - `![alt](url)` - Inline images (see [Images](images.md))
 - `[label](trigger:<triggerId>:<tokenId>)` - Mention/hashtag/command tokens (see [Mentions & Triggers](mentions_and_triggers.md))
+
+[Quotes](quotes.md#limitations) are not kept in Markdown yet.
 
 ## Notes
 
@@ -110,4 +113,4 @@ an earlier version saved can load differently for that reason: the text `C:\_tmp
 - The Markdown output is clean and properly formatted
 - Markdown has no native width/height syntax for images, so explicit dimensions are lost in a Markdown round-trip. Use [JSON](json_import_export.md), or HTML from 1.4, if you need to preserve them
 - HTML inside Markdown is partly supported: inline formatting tags such as `<b>`, `<i>`, `<u>`, `<br>` and `<span>` are applied, and block-level HTML is passed to the HTML parser. Inline `<a>` and `<img>` tags are not converted to links or images
-- The editor shows the rows of a table as text, and leaves out horizontal lines
+- The editor shows the rows of a table as text

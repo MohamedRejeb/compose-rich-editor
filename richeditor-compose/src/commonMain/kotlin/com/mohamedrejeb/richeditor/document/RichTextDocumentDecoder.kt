@@ -10,6 +10,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.sp
+import com.mohamedrejeb.richeditor.paragraph.dividerParagraph
 import com.mohamedrejeb.richeditor.paragraph.isQuoteEdge
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.HeadingStyle
@@ -35,14 +36,16 @@ internal object RichTextDocumentDecoder {
      * with a word in italics is one bold span with a span in it, as Markdown writes it. Otherwise the spans are in a row.
      */
     fun decode(document: RichTextDocument, nestSpans: Boolean = false): List<RichParagraph> {
-        // The editor has no paragraph for a table, a formula or a divider: it shows their text.
-        val blocks = document.blocks.flatMap { it.toTextBlocks() }
+        // The editor has no paragraph for a table or a formula: it shows their text.
+        val blocks = document.blocks.flatMap { if (it.type is RichTextBlockType.Divider) listOf(it) else it.toTextBlocks() }
         val paragraphs = blocks.map { decodeBlock(it, nestSpans) }
         applyOrderedNumbers(paragraphs, blocks)
         return paragraphs
     }
 
     private fun decodeBlock(block: RichTextBlock, nestSpans: Boolean): RichParagraph {
+        if (block.type is RichTextBlockType.Divider) return dividerParagraph(block.quote)
+
         val paragraph = RichParagraph()
         paragraph.paragraphStyle = ParagraphStyle(
             textAlign = block.textAlign,

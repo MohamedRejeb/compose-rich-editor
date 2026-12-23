@@ -12,6 +12,9 @@ import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichSpanStyleRegistry
 import com.mohamedrejeb.richeditor.model.RichTextState
+import com.mohamedrejeb.richeditor.paragraph.DividerText
+import com.mohamedrejeb.richeditor.paragraph.isDivider
+import com.mohamedrejeb.richeditor.paragraph.isOnlyDivider
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.paragraph.codeBlockGroups
 import com.mohamedrejeb.richeditor.paragraph.plainText
@@ -85,6 +88,19 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                         if (paragraphs[group.last + 1].type !is CodeBlock) builder.appendLine()
                     }
                 }
+                useLineBreak = false
+                isInHtmlBlock = false
+                return@fastForEachIndexed
+            }
+
+            if (richParagraph.isOnlyDivider) {
+                val above = richTextState.richParagraphList.getOrNull(index - 1)
+                // Right below a line of text, dashes would make it a heading. A line that is only a <br> starts an
+                // HTML block, which would run on into the divider without a blank line.
+                if (isInHtmlBlock) builder.appendLine()
+                val isBelowText = above != null && !above.isBlank() && !above.isDivider && above.type !is CodeBlock
+                builder.append(if (isBelowText) "***" else DividerText)
+                if (index < richTextState.richParagraphList.lastIndex) builder.appendLine()
                 useLineBreak = false
                 isInHtmlBlock = false
                 return@fastForEachIndexed
@@ -195,8 +211,8 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                     indents[index] = indent
                 }
                 // Text below an empty line ends the list. So does the second empty paragraph in a
-                // row, which is written as <br>, and a heading.
-                paragraph.headingStyle != HeadingStyle.Normal || (if (isBlank) isAfterBlank else isAfterEmptyLine) ->
+                // row, which is written as <br>, a heading and a divider.
+                paragraph.headingStyle != HeadingStyle.Normal || paragraph.isDivider || (if (isBlank) isAfterBlank else isAfterEmptyLine) ->
                     openItems.clear()
             }
             // Text below a heading does not continue its item.

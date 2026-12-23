@@ -26,7 +26,7 @@ state.setJson(json)
 
 These two extensions are the whole public API of the module. To work with the structural snapshot instead of a state, combine them with the [document model](rich_text_document.md): `state.toRichTextDocument()` after `setJson`, or `setRichTextDocument` before `toJson`.
 
-The editor has no form for tables, formulas and dividers yet. They become plain text on both routes, also when the version of the document is supported, see [Limitations](rich_text_document.md#limitations).
+The editor has no form for tables and formulas yet. They become plain text on both routes, also when the version of the document is supported, see [Limitations](rich_text_document.md#limitations).
 
 ## Format
 

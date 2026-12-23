@@ -100,6 +100,7 @@ To show the content of a `RichTextState`, use `RichText`. Do not use an editor w
 | Heading | `setHeadingStyle(HeadingStyle.H2)`, back with `HeadingStyle.Normal` | `currentHeadingStyle` |
 | Bulleted, numbered list | `toggleUnorderedList()`, `toggleOrderedList()` | `isUnorderedList`, `isOrderedList` |
 | Quote (since 1.4.0, experimental) | `toggleQuote()` | `isQuote` |
+| Divider (since 1.4.0, experimental) | `insertDivider()` | none |
 | Task list, a checkbox per item (since 1.4.0, experimental) | `toggleTaskList()`, `toggleTaskListItemChecked()` | `isTaskList`, `isTaskListItemChecked` |
 | List nesting | `increaseListLevel()`, `decreaseListLevel()` | `canIncreaseListLevel`, `canDecreaseListLevel` |
 | Inline code | `toggleCodeSpan()` | `isCodeSpan` |

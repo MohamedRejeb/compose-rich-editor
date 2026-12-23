@@ -234,6 +234,15 @@ fun RichTextStyleRow(
         item {
             RichTextStyleButton(
                 onClick = {
+                    state.insertDivider()
+                },
+                icon = Icons.Outlined.HorizontalRule,
+            )
+        }
+
+        item {
+            RichTextStyleButton(
+                onClick = {
                     state.increaseListLevel()
                 },
                 enabled = state.canIncreaseListLevel,

@@ -9,6 +9,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.isSpecified
+import com.mohamedrejeb.richeditor.paragraph.isOnlyDivider
 import com.mohamedrejeb.richeditor.paragraph.isQuoteEdge
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.HeadingStyle
@@ -60,6 +61,10 @@ internal object RichTextDocumentEncoder {
         orderedCounters: MutableMap<Int, Int>,
         keepLinksOfCustomStyles: Boolean,
     ): RichTextBlock {
+        if (paragraph.isOnlyDivider) {
+            orderedCounters.clear()
+            return RichTextBlock(text = "", type = RichTextBlockType.Divider, quote = paragraph.quote)
+        }
         val text = StringBuilder()
         val leaves = mutableListOf<StyledText>()
         paragraph.children.forEach { collectLeaves(it, text, leaves, keepLinksOfCustomStyles) }

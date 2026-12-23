@@ -21,7 +21,7 @@ import kotlin.math.min
  *
  * The indent of a left to right paragraph, such as the space in front of a list item, is not part of the bounds.
  * Bounds of whole lines within one paragraph leave out the smallest indent of its lines, in both directions.
- * Bounds of several entire paragraphs include their indents.
+ * With [flattenForFullParagraphs], the bounds of several entire paragraphs include their indents.
  *
  * @param startOffset the start offset of the range to read bounds for.
  * @param endOffset the end offset of the range to read bounds for.
@@ -94,7 +94,10 @@ public fun TextLayoutResult.getBoundingBoxes(
                     offset = start,
                     usePrimaryDirection = isLtr
                 )
-            else if (isLtr && currentPlatform.isAndroid)
+            else if (
+                currentPlatform.isAndroid &&
+                multiParagraph.getParagraphDirection(getLineStart(lineNum)) == ResolvedTextDirection.Ltr
+            )
                 // On Android getLineLeft leaves out the text indent. Elsewhere it is right, and this position is not
                 // the left edge of a line that starts with right to left text.
                 getHorizontalPosition(

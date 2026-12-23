@@ -28,6 +28,10 @@ internal val RichParagraph.isLineBreakLine: Boolean
 internal val RichParagraph.depthInItem: Int
     get() = if (listDepth == 0 && isLineBreakLine) listItem?.openListDepth ?: 0 else listDepth
 
+/** The [nesting] this paragraph has when it becomes an item. A line below a `<br>` in an item goes next to that item. */
+internal val RichParagraph.nestingAsItem: Int
+    get() = if (listDepth == 0 && isLineBreakLine) listItem?.nesting ?: 0 else nesting
+
 /**
  * Takes the blocks out of the list items that are not above them any more, and tells each block which item it is
  * in. Every edit can remove or move an item, so this runs before the text is built.

@@ -73,6 +73,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
     private fun write(paragraphs: List<RichParagraph>): String {
         val builder = StringBuilder()
+        paragraphs.linesAboveBlocksToBlocks()
 
         var useLineBreak = false
         // A line with only <br> starts an HTML block, which goes on up to an empty line.
@@ -357,6 +358,33 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             }
         }
         return result
+    }
+
+    /**
+     * A line below a `<br>` in an item is written without an indent, which ends the item. So one that has a block of
+     * the item below it is written as a block too.
+     */
+    private fun List<RichParagraph>.linesAboveBlocksToBlocks() {
+        var level = 0
+        var firstLine = -1
+        fastForEachIndexed { index, paragraph ->
+            val type = paragraph.type
+            when {
+                type is ConfigurableListLevel -> level = type.level
+                paragraph.isLineBreakLine && paragraph.listDepth == 0 && level > 0 -> {
+                    if (firstLine == -1) firstLine = index
+                    return@fastForEachIndexed
+                }
+                else -> {
+                    if (firstLine != -1 && paragraph.listDepth > 0) subList(firstLine, index).fastForEach {
+                        it.isFromLineBreak = false
+                        it.listDepth = level
+                    }
+                    level = 0
+                }
+            }
+            firstLine = -1
+        }
     }
 
     private fun StringBuilder.appendParagraphStartText(paragraph: RichParagraph, indent: Int) {

@@ -36,6 +36,7 @@ import com.mohamedrejeb.richeditor.paragraph.listIndent
 import com.mohamedrejeb.richeditor.paragraph.depthInItem
 import com.mohamedrejeb.richeditor.paragraph.isLineBreakLine
 import com.mohamedrejeb.richeditor.paragraph.nesting
+import com.mohamedrejeb.richeditor.paragraph.nestingAsItem
 import com.mohamedrejeb.richeditor.paragraph.openListDepth
 import com.mohamedrejeb.richeditor.paragraph.isQuoteEdge
 import com.mohamedrejeb.richeditor.paragraph.quoteSpanStyle
@@ -2299,7 +2300,8 @@ public class RichTextState internal constructor(
     /**
      * Adds a divider, a line across the text, after the selection, and keeps the selected text. It splits
      * the paragraph there, or goes above it at its start, and the caret goes to the line below. The divider
-     * stays in the quote of that paragraph. The insert is one undo step.
+     * stays in the quote of that paragraph, and in its list item unless the paragraph is the first line of
+     * the item, where the divider leaves the list. The insert is one undo step.
      *
      * Does nothing in a code block, without [RichTextFeature.Divider], or in an editor with
      * `singleParagraph = true`.
@@ -2616,34 +2618,43 @@ public class RichTextState internal constructor(
             if (index == -1)
                 return@fastForEach
 
-            collectListItems(index downTo 0, type.level, isListKind, result)
-            collectListItems(index..richParagraphList.lastIndex, type.level, isListKind, result)
+            result += paragraph
+            for (step in intArrayOf(-1, 1)) {
+                forEachItemOfList(index, step, type.level) { item ->
+                    isListKind(item.type).also { if (it) result += item }
+                }
+            }
         }
 
         return richParagraphList.filter { it in result }
     }
 
-    private fun collectListItems(
-        indices: IntProgression,
-        level: Int,
-        isListKind: (ParagraphType) -> Boolean,
-        into: MutableSet<RichParagraph>,
-    ) {
-        for (i in indices) {
-            val edgeIndex = if (indices.step < 0) i + 1 else i
-            if (i != indices.first && richParagraphList.isQuoteEdge(edgeIndex)) break
-            val paragraph = richParagraphList[i]
+    /**
+     * Goes from the paragraph at [index] through the items on [level] of the list it is in or would join, up when
+     * [step] is -1 and down when it is 1, until [visit] returns false. The blocks, the lines and the quotes in the
+     * items of a list do not end it.
+     */
+    private inline fun forEachItemOfList(index: Int, step: Int, level: Int, visit: (RichParagraph) -> Boolean) {
+        val quote = richParagraphList.getOrNull(index)?.quote
+        val quoteDepth = quote?.depth ?: 0
+        var i = index
+        while (true) {
+            val isStartOfQuote = richParagraphList[i].quote.let { it != null && it.depth == quoteDepth && it.isQuoteStart }
+            if (step < 0 && isStartOfQuote) return
+            i += step
+            val paragraph = richParagraphList.getOrNull(i) ?: return
+            val depth = paragraph.quote?.depth ?: 0
+            if (if (step > 0) paragraph.isOutsideOf(quote) else depth < quoteDepth || depth == quoteDepth && paragraph.quote?.alert != quote?.alert)
+                return
+
             val type = paragraph.type
-            // The blocks in an item do not end its list.
-            if (type !is ConfigurableListLevel && paragraph.listDepth >= level)
-                continue
-            if (type !is ConfigurableListLevel || type.level < level)
-                break
-            if (type.level > level)
-                continue
-            if (!isListKind(type))
-                break
-            into.add(richParagraphList[i])
+            val itemDepth = maxOf(paragraph.nesting, paragraph.depthInItem)
+            when {
+                depth > quoteDepth -> if (minOf(itemDepth, paragraph.quoteListDepth) < level) return
+                type !is ConfigurableListLevel -> if (itemDepth < level) return
+                type.level < level -> return
+                type.level == level -> if (!visit(paragraph)) return
+            }
         }
     }
 
@@ -2691,17 +2702,7 @@ public class RichTextState internal constructor(
      * item above it at that level, with no shallower or non-list paragraph in between.
      */
     private fun getListItemAbove(paragraphIndex: Int, level: Int): ParagraphType? {
-        for (i in paragraphIndex - 1 downTo 0) {
-            if (richParagraphList.isQuoteEdge(i + 1)) return null
-            val paragraph = richParagraphList[i]
-            val type = paragraph.type
-            if (type !is ConfigurableListLevel && paragraph.listDepth >= level)
-                continue
-            if (type !is ConfigurableListLevel || type.level < level)
-                return null
-            if (type.level == level)
-                return type
-        }
+        forEachItemOfList(paragraphIndex, step = -1, level) { return it.type }
         return null
     }
 
@@ -2718,7 +2719,7 @@ public class RichTextState internal constructor(
     }
 
     private fun unorderedListAt(index: Int, checked: Boolean?): UnorderedList {
-        val level = richParagraphList[index].nesting + 1
+        val level = richParagraphList[index].nestingAsItem + 1
         return UnorderedList(
             config = config,
             initialLevel = level,
@@ -2734,7 +2735,7 @@ public class RichTextState internal constructor(
         val type = richParagraphList[index].type
         if (type is OrderedList) return null
 
-        val level = richParagraphList[index].nesting + 1
+        val level = richParagraphList[index].nestingAsItem + 1
         return OrderedList(
             number = 1,
             config = config,
@@ -4629,7 +4630,7 @@ public class RichTextState internal constructor(
             return
 
         val features = config.features
-        val level = richSpan.paragraph.nesting + 1
+        val level = richSpan.paragraph.nestingAsItem + 1
         val listItemAbove = getListItemAbove(richParagraphList.indexOf(richSpan.paragraph), level)
         val newType =
             if ((richSpan.text == "- " || richSpan.text == "* ") && RichTextFeature.UnorderedList in features) {

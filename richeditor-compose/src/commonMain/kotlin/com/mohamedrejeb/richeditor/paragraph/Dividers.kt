@@ -71,22 +71,24 @@ internal fun MutableList<RichParagraph>.separateDividers(): List<SeparatorEdit> 
             var isParagraphUsed = false
             var textRun: RichParagraph? = null
             var pieces = 0
+            val children = paragraph.children.toList()
+            // Read before the text is gone, which makes it a line below a `<br>`.
+            val blockDepth = paragraph.depthOfBlocksIn
             fun add(piece: RichParagraph, startLength: Int) {
                 if (pieces++ > 0) {
                     edits += SeparatorEdit(offset, 1 + startLength)
                     piece.quote = paragraph.quote?.next()
                     piece.isFromLineBreak = false
-                    piece.listDepth = paragraph.openListDepth
+                    piece.listDepth = maxOf(blockDepth, paragraph.openListDepth)
                 }
                 separated += piece
             }
-            val children = paragraph.children.toList()
             paragraph.children.clear()
             children.fastForEach { child ->
                 val length = child.textLength()
                 if (child.isDivider) {
                     if (pieces == 0 && startLength > 0) edits += SeparatorEdit(offset, -startLength)
-                    add(dividerParagraph(paragraph.quote, listDepth = paragraph.listDepth), startLength = 0)
+                    add(dividerParagraph(paragraph.quote, listDepth = blockDepth), startLength = 0)
                     textRun = null
                 } else if (length > 0) {
                     val run = textRun ?: run {

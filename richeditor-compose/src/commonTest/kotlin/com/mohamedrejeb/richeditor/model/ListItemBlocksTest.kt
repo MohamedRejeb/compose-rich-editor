@@ -7,6 +7,8 @@ import com.mohamedrejeb.richeditor.document.RichTextBlock
 import com.mohamedrejeb.richeditor.document.RichTextBlockType
 import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.document.RichTextQuote
+import com.mohamedrejeb.richeditor.paragraph.nesting
+import com.mohamedrejeb.richeditor.paragraph.type.OrderedListStyleType
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -216,6 +218,7 @@ class ListItemBlocksTest {
             RichTextBlock("q", listDepth = 1, quote = RichTextQuote()),
             RichTextBlock("m", type = ordered.copy(indent = 1), quote = RichTextQuote()),
             RichTextBlock("o", quote = RichTextQuote()),
+            RichTextBlock("l", isLineBreak = true),
         )
         val failures = mutableListOf<String>()
         val length = 3
@@ -228,13 +231,14 @@ class ListItemBlocksTest {
             val document = state.toRichTextDocument()
             val html = state.toHtml()
             fun check(format: String, back: RichTextState) {
-                if (back.toRichTextDocument().blocks.map { it.copy(isLineBreak = false) } != document.blocks || back.text() != state.text())
+                fun RichTextDocument.withoutLineBreaks() = blocks.map { it.copy(isLineBreak = false) }
+                if (back.toRichTextDocument().withoutLineBreaks() != document.withoutLineBreaks() || back.text() != state.text())
                     failures += "$format ${blocks.map { "${it.text}${it.listDepth}" }} ${state.text()} -> ${back.text()} ${state.depths()} -> ${back.depths()}\n$html"
             }
             check("document", RichTextState().setRichTextDocument(document))
             check("HTML", RichTextState().setHtml(html))
             // Markdown has an empty line between some blocks, and no nested item without an item above it.
-            if (blocks.none { it.quote != null } && blocks.first().text in listOf("i", "u")) {
+            if (blocks.none { it.quote != null || it.isLineBreak } && blocks.first().text in listOf("i", "u")) {
                 fun RichTextState.shape(): List<String> {
                     var isBelowText = false
                     return toRichTextDocument().blocks
@@ -389,6 +393,7 @@ class ListItemBlocksTest {
         assertEquals("1. a m1 2n 2. c", pasted.text())
         val list = lines().apply { insertHtmlAfterSelection("<p>1</p><ul><li>2</li></ul>") }
         assertTrue(list.toHtml().endsWith("<ul><li>2n</li></ul></li><li>c</li></ol>"), list.toHtml())
+        assertEquals(listOf(0, 0, 1, 1, 0), lines().apply { insertHtmlAfterSelection("<hr>") }.depths())
         val listInFront = html("<ol><li>a<br>n</li><li>c</li></ol>").caretAt("n").apply { insertHtmlAfterSelection("<ul><li>1</li><li>2</li></ul>") }
         assertEquals("<ol><li>a<ul><li>1</li><li>2n</li></ul></li><li>c</li></ol>", listInFront.toHtml())
     }
@@ -431,6 +436,49 @@ class ListItemBlocksTest {
             "<ol><li>a<blockquote><ul><li>n</li><li>m</li></ul></blockquote></li><li>c</li></ol>",
             listAt("<ol><li>a<blockquote><ul><li>n<br>m</li></ul></blockquote></li><li>c</li></ol>"),
         )
+    }
+
+    @Test
+    fun `a list typed below a line break in a quoted item stays in the quote`() {
+        val html = "<ol><li>a<blockquote><ul><li>n<br>m</li></ul></blockquote></li><li>c</li></ol>"
+        listOf("- ", "[ ] ").forEach { typed ->
+            val state = html(html).caretAt("m", 1).apply { backspace(); type(typed); type("x") }
+            assertEquals("1. a", state.text().substringBefore(" ◦"))
+            assertTrue(state.text().endsWith("x 2. c"), state.text())
+            assertEquals(listOf(1, 1), state.richParagraphList.filter { it.quote != null }.map { it.nesting })
+        }
+    }
+
+    @Test
+    fun `a list style goes on around a quote in an item`() {
+        fun assertStyled(html: String, at: String, text: String) {
+            val state = html(html).caretAt(at)
+            state.setOrderedListStyleType(OrderedListStyleType.UpperAlpha)
+            assertEquals(text, state.text())
+            assertEquals(text, html(state.toHtml()).text())
+        }
+        val quoted = "<ol><li>a<blockquote><p>q</p><ol><li>n</li></ol></blockquote></li><li>c</li></ol>"
+        assertStyled(quoted, "a", "A. a q i. n B. c")
+        assertStyled(quoted, "c", "A. a q i. n B. c")
+        assertStyled(quoted, "n", "1. a q A. n 2. c")
+        assertStyled("<ol><li>a<br>m</li><li>c</li></ol>", "c", "A. a m B. c")
+        assertStyled("<ol><li>a</li></ol><blockquote><p>q</p></blockquote><ol><li>c</li></ol>", "a", "A. a q 1. c")
+
+        val state = html("<ol><li>a<blockquote><p>q</p></blockquote></li></ol><p>c</p>").caretAt("a")
+        state.setOrderedListStyleType(OrderedListStyleType.UpperAlpha)
+        state.caretAt("c").toggleOrderedList()
+        assertEquals("A. a q B. c", state.text())
+        assertEquals("A. a q B. c", html(state.toHtml()).text())
+    }
+
+    @Test
+    fun `Markdown keeps a block behind a line break in its item`() {
+        val state = html("<ol><li>a<br>m<p>x</p></li><li>c</li></ol>")
+        assertEquals("1. a\n    m\n    x\n2. c", state.toMarkdown())
+        val back = RichTextState().setMarkdown(state.toMarkdown())
+        assertEquals(state.text(), back.text())
+        assertEquals(listOf(0, 1, 1, 0), back.depths())
+        assertEquals("1. a\nm\n\n2. c", html("<ol><li>a<br>m</li><li>c</li></ol>").toMarkdown())
     }
 
     @Test

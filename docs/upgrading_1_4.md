@@ -203,7 +203,7 @@ state.config.features = RichTextFeature.All - RichTextFeature.Divider
   with a new level or kind for the item.
   No feature turns this off, so update every app that reads the JSON first.
 - An `<li>` with only code in it is an empty item with the code below it. 1.3 dropped the item.
-- `Enter` in a line below a `<br>` of an item, and a new level, kind or quote for that item, keep the lines below the `<br>` in the item,
+- `Enter` in a line below a `<br>` of an item, and a new level or kind for that item, keep the lines below the `<br>` in the item,
   so the numbers go on. In 1.3 those lines left the list and the numbers started again.
 - List items in HTML, JSON or a `RichTextDocument` are nested 100 deep at most, as in Markdown.
 

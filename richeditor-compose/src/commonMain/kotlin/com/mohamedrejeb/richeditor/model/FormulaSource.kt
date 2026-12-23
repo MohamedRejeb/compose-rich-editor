@@ -4,6 +4,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontFamily
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextBlock
+import com.mohamedrejeb.richeditor.document.RichTextBlockType
 import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 
 /**
@@ -100,6 +101,8 @@ internal fun RichTextBlock.withFormulaSources(): RichTextBlock {
 internal fun RichTextBlock.withFormulas(): RichTextBlock {
     val sources = spans.filter { it is RichTextSpanMark.Custom && it.style is FormulaSource }
     if (sources.isEmpty()) return this
+    // A line that was joined onto code is code.
+    if (type is RichTextBlockType.CodeBlock) return copy(spans = spans - sources.toSet())
     val kept = BooleanArray(text.length) { true }
     val formulas = mutableListOf<RichTextSpanMark>()
     var end = -1

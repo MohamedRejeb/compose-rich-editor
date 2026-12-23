@@ -21,6 +21,11 @@ internal object FormulaStyle : RichSpanStyle {
 /** What a reader without formulas can take for the start of an HTML tag. Each reader has its own rules for what follows. */
 internal val TagStart = Regex("<(?=[A-Za-z/!?])")
 
+private const val ImageStart = "!["
+
+/** Whether a reader could find an image such as `![a](b)` or `![a][b]` in this text. */
+internal fun String.canHaveImage(): Boolean = ImageStart in this && ("](" in this || "][" in this)
+
 /** Writes the formatted text of one paragraph as Markdown. */
 @OptIn(ExperimentalRichTextApi::class)
 internal object MarkdownInlineWriter {
@@ -221,7 +226,8 @@ internal object MarkdownInlineWriter {
      * @param hasCode a reader without formulas could pair a backtick with one of the code, whose text is not escaped.
      */
     private fun formulaFor(source: String, isAlone: Boolean, hasCode: Boolean, isInCell: Boolean): String {
-        val withoutTags = source.replace(TagStart, "< ")
+        // Without formulas a reader would also load an image. LaTeX draws the same with a space.
+        val withoutTags = source.replace(TagStart, "< ").let { if (it.canHaveImage()) it.replace(ImageStart, "! [") else it }
         val latex = withOtherCommands(withoutTags, backticks = hasCode, bars = isInCell)
         // A backslash at the end would escape what ends the formula.
         if (latex.endsWith('\\')) return "\\($latex \\)"

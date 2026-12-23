@@ -157,9 +157,9 @@ internal object MarkdownDocumentWriter {
     /** The lines of the formula [latex] on lines of its own. */
     fun formulaLines(latex: String): List<String> {
         val lines = latex.lines()
-        // An empty line or the delimiter would end it. A reader without formulas would read a tag, or take a fence in it
+        // An empty line or the delimiter would end it. A reader without formulas would read a tag or an image, or take a fence in it
         // for the start of code, and the code below would be text.
-        val hasSyntax = TagStart.containsMatchIn(latex) || "```" in latex || "~~~" in latex
+        val hasSyntax = TagStart.containsMatchIn(latex) || latex.canHaveImage() || "```" in latex || "~~~" in latex
         if (!hasSyntax && lines.none { it.isBlank() || "$$" in it }) return listOf("$$") + lines + "$$"
         val fence = fenceFor(latex)
         return listOf(fence + "math") + lines + fence

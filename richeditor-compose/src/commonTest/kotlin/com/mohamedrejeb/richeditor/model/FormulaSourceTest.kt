@@ -11,6 +11,7 @@ import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.document.RichTextQuote
 import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
+import com.mohamedrejeb.richeditor.model.trigger.Trigger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -177,6 +178,17 @@ class FormulaSourceTest {
         assertLinked(state().apply { addLinkToTextRange(url, TextRange(0, 14)) }, 0..11)
         assertLinked(state().apply { addLinkToTextRange(url, TextRange(4, 9)) }, 4..6)
         assertLinked(state().apply { addLinkToTextRange(url, TextRange(6, 7)) }, 4..6)
+        val nested = document(text("see x", RichTextSpanMark.Link(0..4, url), RichTextSpanMark.Math(4..4)))
+        val html = RichTextState().setHtml("<p>see <span data-type=\"inline-math\" data-latex=\"x\"></span></p>")
+        html.selection = TextRange(0, 7)
+        html.addLinkToSelection(url)
+        assertEquals(nested, html.toRichTextDocument())
+        val bold = RichTextState().setMarkdown("**see \$x\$**")
+        bold.addLinkToTextRange(url, TextRange(0, 7))
+        assertEquals(listOf(RichTextSpanMark.Bold(0..4)) + nested.blocks.single().spans, bold.toRichTextDocument().blocks.single().spans)
+        val code = RichTextState().setHtml("<p>see <code>x</code></p>")
+        code.addLinkToTextRange(url, TextRange(0, 5))
+        assertTrue(url in code.toHtml(), code.toHtml())
         assertLinked(state().apply { addSpanStyle(SpanStyle(), TextRange(6, 7)); addLinkToTextRange(url, TextRange(2, 7)) }, 2..6)
 
         val state = state()
@@ -283,6 +295,41 @@ class FormulaSourceTest {
             assertEquals(List(count) { line }, source.read(lines).map { it.text })
             assertTrue(reads < count * 10, "$line: $reads")
         }
+    }
+
+    @Test
+    fun aFormulaJoinedOntoCodeIsCode() {
+        val state = RichTextState().setMarkdown("```kt\na = 1\n```\n\n\$x\$ b")
+        state.type("", at = 5, replacing = 1)
+        assertEquals("a = 1\$x\$ b", state.annotatedString.text)
+        assertEquals("```kt\na = 1\$x\$ b\n```", state.toMarkdown())
+        val block = state.toRichTextDocument().blocks.single()
+        assertEquals("a = 1\$x\$ b", block.text)
+        assertEquals(emptyList(), block.spans)
+        assertEquals(block, RichTextState().setHtml(state.toHtml()).toRichTextDocument().blocks.single())
+    }
+
+    @Test
+    fun pricesAreText() {
+        val state = RichTextState().setMarkdown("It costs \$5 and \$10")
+        assertEquals(document(text("It costs \$5 and \$10")), state.toRichTextDocument())
+    }
+
+    @Test
+    fun aStyledFormulaOpensNoTrigger() {
+        val state = RichTextState().setMarkdown("\$x + y\$")
+        state.registerTrigger(Trigger(id = "user", char = '@'))
+        state.addSpanStyle(SpanStyle(fontWeight = FontWeight.Bold), TextRange(1, 2))
+        state.type("@", at = 5)
+        assertEquals(null, state.activeTriggerQuery)
+    }
+
+    @Test
+    fun aFormulaIsWrittenOnceWhenTheQuotesEnd() {
+        val quote = RichTextQuote(depth = 100)
+        val formulas = List(3_000) { math("x\ny", quote = quote) }
+        val markdown = RichTextState().setRichTextDocument(RichTextDocument(formulas)).toMarkdown()
+        assertEquals(6_000, Regex("[$]{2}").findAll(markdown).count())
     }
 
     @Test

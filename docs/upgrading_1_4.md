@@ -210,13 +210,16 @@ state.config.features = RichTextFeature.All - RichTextFeature.Divider
   the lines of a `$$` block as text. See [Formulas](formulas.md).
 - The text of the editor and `toText()` have the dollar signs: `$x$`, and lines with `$$` around a formula on a line of its own, also when it
   was written on one line.
+- Text with one `$` in front of a word and one behind a word, such as `$5 or 7$`, is a formula, and formatting in it becomes its source.
+  `$5 and $10` stays text. Write `\$` for a dollar sign that is always text.
 - `$$x$$` with text on the same line is a formula in the text, and `toMarkdown` writes it as `$x$`. 1.3 kept both dollar signs.
 - `setMarkdown` reads the empty lines around a formula on a line of its own as syntax. In 1.3 they were empty paragraphs.
 - Text that a user typed between two `$$` is written without an escape, as in 1.3, so `setMarkdown` now loads it as a formula. A typed `$x$` is
   escaped and stays text.
 - A `math` code block was a code block in 1.3 and is a formula now. A `codeBlockAction` still gets it with the language `math`, and also gets
   the `$$` blocks. A `codeBlockTokenizer` gets the lines with `$$` as well.
-- An element with a `data-latex` attribute in HTML loads as a formula.
+- An element with a `data-latex` attribute in HTML loads as a formula, and the text in it is ignored. In 1.3 that text was loaded. Without the
+  feature the LaTeX source is loaded as text.
 - JSON with a formula has version 3, which 1.3 rejects. When apps on 1.3 read the same JSON, remove formulas from the
   features until all of them are on 1.4. `setMarkdown` then reads them as 1.3 did:
 

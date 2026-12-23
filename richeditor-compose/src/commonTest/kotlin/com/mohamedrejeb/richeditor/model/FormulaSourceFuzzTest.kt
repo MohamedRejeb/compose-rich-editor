@@ -26,7 +26,8 @@ class FormulaSourceFuzzTest {
         }
         append(text).append(' ')
         append(spans.filter { it is RichTextSpanMark.Math }.map { it.range })
-        append(spans.filter { it is RichTextSpanMark.Link }.map { it.range })
+        // HTML has no link in code.
+        if (type !is RichTextBlockType.CodeBlock) append(spans.filter { it is RichTextSpanMark.Link }.map { it.range })
     }
 
     /** The formulas in this text without spaces: Markdown drops those at the edges, and one breaks up a tag. */
@@ -43,7 +44,7 @@ class FormulaSourceFuzzTest {
         repeat(500) { seed ->
             val random = Random(seed)
             val state = RichTextState().setMarkdown(
-                "a \$x\$ b\n\n$$\ny\nz\n$$\n\n1. c \\(v\\)\\(w\\)\n\n    $$\n    u\n    $$\n\n> $$\n> t\n> $$\n\nd",
+                "a \$x\$ b\n\n$$\ny\nz\n$$\n\n1. c \\(v\\)\\(w\\)\n\n    $$\n    u\n    $$\n\n> $$\n> t\n> $$\n\n```kt\nf\n```\n\n\$g\$ d",
             )
             repeat(8) {
                 val text = state.textFieldValue.text

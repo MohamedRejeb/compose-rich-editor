@@ -3889,7 +3889,7 @@ public class RichTextState internal constructor(
         // Guard against detection inside an existing atomic Token span - tokens
         // are atomic units and can't host a nested active trigger - or a formula, where `@` is LaTeX.
         val spanAtCaret = getRichSpanByTextIndex(caret - 1)
-        if (spanAtCaret?.richSpanStyle is RichSpanStyle.Token || spanAtCaret?.richSpanStyle is FormulaSource) {
+        if (spanAtCaret?.richSpanStyle is RichSpanStyle.Token || spanAtCaret?.formula() != null) {
             _activeTriggerQuery = null
             return
         }
@@ -5493,6 +5493,7 @@ public class RichTextState internal constructor(
             ) {
                 richSpan.text = firstRichSpan.text
                 richSpan.spanStyle = richSpan.spanStyle.customMerge(firstRichSpan.spanStyle)
+                if (firstRichSpan.richSpanStyle !is RichSpanStyle.Default) richSpan.richSpanStyle = firstRichSpan.richSpanStyle
                 richSpan.children.clear()
                 richSpan.adoptChildrenOf(firstRichSpan)
             }

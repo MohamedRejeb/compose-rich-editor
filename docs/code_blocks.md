@@ -346,7 +346,8 @@ A `Text` of your own, for example with `highlightCode`, needs
   code span, is not placed on the code either.
 - There is no editor action yet to turn text into a code block or to leave one. A code block
   that was loaded can be edited, and Enter adds a line to it.
-- Only fenced Markdown code is a code block. Code indented by four spaces is not.
+- Only fenced Markdown code is a code block. Code indented by four spaces is not, except in
+  `RichTextDocument.fromMarkdown`.
 - HTML, XML, CSS and diffs are not coloured yet.
 - Markup inside an HTML `<pre>` is read as plain code. Code copied from an IDE arrives as a
   `<pre>` with coloured spans and no language, so it is pasted as a code block without colours.

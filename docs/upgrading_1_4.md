@@ -32,6 +32,10 @@ when (val type = block.type) {
 }
 ```
 
+`RichTextDocument.fromMarkdown` and `toMarkdown` read and write a document as Markdown, and `fromJson` and `toJson` of
+`richeditor-compose-json` as JSON. They work without an editor and keep tables, quotes, tasks, formulas and dividers. Markdown has no form
+for colors, sizes and alignment.
+
 ## Markdown
 
 Markdown import reads backslash escapes and entities, and export writes them. See
@@ -74,13 +78,17 @@ Export writes some formatting in another way:
   wrote `**abc**`.
 - Code with bold text in it is code all over, `` `a`**`b`** ``, where 1.3 wrote `` `a`**b** ``.
 - Styles over the same text are written in one order, `**[x](u)**`, also when the bold was inside the link. Where a letter touches the
-  link, they are inside of the brackets: `a[**x**](u)`.
+  link or the underline, they are inside of it: `a[**x**](u)` and `a<u>**x**</u>b`.
 - Two links in a row with the same address are one.
 - Bold and italic text in front of text that is only italic now loads back.
 - A line end in the description of an image or the label of a mention is written as a space.
 - A `*`, `_`, `~` or `!` next to text in another color or size is only escaped where it has to be.
+- A `[` or `]` without its other half in formatted text is escaped: `**a \[b**`.
 - Code with backticks in it is written between more of them, and import reads such code without its outer backticks.
 - Below a `<br>` line, a `<` that could start a tag is written as `&lt;`.
+
+In return, a few texts do not load back that did in 1.3: with punctuation at the edge of a style that touches a letter or another
+style, see [Notes](markdown_import_export.md#notes). More texts load back now than before.
 
 Formatting with a comment or an element without a closing tag in it, such as `<img>` or `<hr>`, now ends at its closing marker. In
 `<u>a <img src="b.png"> c</u> d`, `d` was underlined too. `<br/>` in a line now breaks it, like `<br>`.
@@ -92,7 +100,7 @@ Import reads more of what Markdown can hold:
 
 - An underlined heading, a text with a line of `===` or `---` below it, is a heading.
 - Links and images by reference, such as `[text][1]` and `![text][1]` with `[1]: https://example.com` on a line of its own, are read. The line with the
-  address is no longer shown. When no link uses it, it stays as text.
+  address is no longer shown. When no link uses it, it stays as text in the editor, and `RichTextDocument.fromMarkdown` leaves it out.
 - `<https://example.com>` and `<me@example.com>` are links. 1.3 dropped the address and showed `<>`.
 - Bold, italic and struck text, links, and tags such as `<u>` go on over a line end. 1.3 formatted only the first of the lines.
 - A backtick without a second one stays in the text.
@@ -156,7 +164,7 @@ state.config.features = RichTextFeature.All - RichTextFeature.TaskList
 ## Quotes in the editor
 
 - A `<blockquote>` in HTML, a `>` quote in Markdown and a quote in JSON or a `RichTextDocument` now load as a quote with
-  a bar. HTML and JSON export write it, `toMarkdown` still writes only its text. In 1.3 its paragraphs loaded without the quote. See [Quotes](quotes.md).
+  a bar. HTML and JSON export write it, `state.toMarkdown()` still writes only its text. In 1.3 its paragraphs loaded without the quote. See [Quotes](quotes.md).
 - An alert in HTML, `<div class="markdown-alert markdown-alert-note">`, or in Markdown, `> [!NOTE]`, loads as an alert. Its title is no longer
   text when it is the default one, such as `Note`. `toHtml` writes the title again, so 1.3 shows it as a paragraph.
   `toMarkdown` and `toText` do not have it any more.
@@ -234,6 +242,9 @@ limit that your app sets itself is gone after a restore. Keep the original docum
 matters to you.
 
 A very large image is [drawn smaller](images.md#very-large-images). Its size in the document does not change.
+
+`toJson` leaves out a size, or a shadow or baseline shift, with a number that is not finite, such as `Float.NaN`, and keeps the
+text. In 1.3 it threw a `SerializationException`.
 
 ## HTML
 

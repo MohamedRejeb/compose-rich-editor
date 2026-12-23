@@ -29,6 +29,13 @@ internal class RepeatedAddresses(textLength: Int) {
     }
 }
 
+/** A byte order mark is no space, but other readers drop it, and a `<br>` below it would start an HTML block there. */
+private fun Char.isInvisible(): Boolean = isWhitespace() || this == '\uFEFF'
+
+private fun String.isEmptyLine(): Boolean = all { it.isInvisible() }
+
+private fun String.isNotEmptyLine(): Boolean = !isEmptyLine()
+
 /** Writes a document as Markdown that [MarkdownDocumentReader] reads as the same document. */
 @OptIn(ExperimentalRichTextApi::class)
 internal object MarkdownDocumentWriter {
@@ -122,9 +129,9 @@ internal object MarkdownDocumentWriter {
      * the text is escaped: behind them can be what starts a block, and in front of them a backslash.
      */
     fun trimmed(text: String, marks: List<RichTextSpanMark>): Pair<String, List<RichTextSpanMark>> {
-        val start = text.indexOfFirst { !it.isWhitespace() }
+        val start = text.indexOfFirst { !it.isInvisible() }
         if (start < 0) return "" to emptyList()
-        val end = text.indexOfLast { !it.isWhitespace() }
+        val end = text.indexOfLast { !it.isInvisible() }
         if (start == 0 && end == text.lastIndex) return text to marks
         return text.substring(start, end + 1) to marks.mapNotNull { mark ->
             val range = maxOf(mark.range.first, start) - start..minOf(mark.range.last, end) - start
@@ -223,14 +230,14 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
                 if (next.isBlockStart || next.language != type.language || !blocks[end].isIn(first, first.listDepth)) break
                 end++
             }
-        } else if (first.isText && first.text.isNotBlank()) {
+        } else if (first.isText && first.text.isNotEmptyLine()) {
             val listDepth = if (type is RichTextBlockType.ListItem) type.indent + 1 else first.listDepth
             for (index in end until blocks.size) {
                 val next = blocks[index]
                 if (!next.isLineBreak || next.type !is RichTextBlockType.Paragraph) break
                 if (next.headingLevel != first.headingLevel || !next.isIn(first, listDepth)) break
                 // Empty lines are only in the paragraph when text is below them.
-                if (next.text.isNotBlank()) end = index + 1
+                if (next.text.isNotEmptyLine()) end = index + 1
             }
         }
         return end
@@ -262,8 +269,8 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
         val newItem = item?.let { itemBelow(it, sibling) }
         // Text goes on in the line below, unless what is there can end it.
         val canEndText = newItem != null && isBelowText && isInItem && (sibling != null || isDirectlyBelowItem) &&
-            (newItem.continues(sibling) || (block.text.isNotBlank() && (newItem.number ?: 1) == 1))
-        val isFirstInEmptyItem = isDirectlyBelowItem && previous?.text?.isBlank() == true && previous.headingLevel == 0 && !block.isTextIn(previous)
+            (newItem.continues(sibling) || (block.text.isNotEmptyLine() && (newItem.number ?: 1) == 1))
+        val isFirstInEmptyItem = isDirectlyBelowItem && previous?.text?.isEmptyLine() == true && previous.headingLevel == 0 && !block.isTextIn(previous)
         if (result.isNotEmpty()) {
             if (!canEndText && !isFirstInEmptyItem) result.append('\n').append(prefix().trimEnd())
             result.append('\n')
@@ -374,7 +381,7 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
     private fun textLines(group: List<RichTextBlock>, next: RichTextBlock?): List<String> {
         val block = group.first()
         val isItem = block.type is RichTextBlockType.ListItem
-        if (block.text.isBlank()) {
+        if (block.text.isEmptyLine()) {
             return when {
                 block.headingLevel > 0 -> listOf("#".repeat(block.headingLevel))
                 // Without the line break the text below would be the text of the item.
@@ -386,10 +393,10 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
         val isInOneLine = block.headingLevel > 0
         val hasCode = group.any { line -> line.spans.any { it is RichTextSpanMark.CodeSpan } }
         // A reader can skip what is above the first `<br>`, and then an HTML block starts with it.
-        val firstBreak = if (isInOneLine) -1 else group.indexOfFirst { it.text.isBlank() }
+        val firstBreak = if (isInOneLine) -1 else group.indexOfFirst { it.text.isEmptyLine() }
         val lines = group.indices.reversed().map { index ->
             val line = group[index]
-            if (line.text.isBlank()) return@map if (isInOneLine) "" else "<br>"
+            if (line.text.isEmptyLine()) return@map if (isInOneLine) "" else "<br>"
             val (text, marks) = trimmed(
                 text = line.text.withoutCarriageReturns().replace('\n', ' '),
                 marks = MarkdownInlineWriter.writableMarks(line.text, line.spans, isHeading = line.headingLevel > 0),

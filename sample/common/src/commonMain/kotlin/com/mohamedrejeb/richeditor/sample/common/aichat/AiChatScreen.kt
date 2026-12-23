@@ -106,6 +106,7 @@ private fun Conversation(
     LaunchedEffect(turns.size) {
         if (scrolledTurns == turns.size) return@LaunchedEffect
         scrolledTurns = turns.size
+        if (turns.isEmpty()) return@LaunchedEffect
         // The list may not have measured the new item yet, and then there is nothing to scroll to.
         snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it == turns.size }
         listState.animateScrollToItem(turns.lastIndex)

@@ -146,6 +146,7 @@ fun Conversation(viewModel: ChatViewModel, modifier: Modifier = Modifier) {
     LaunchedEffect(turns.size) {
         if (scrolledTurns == turns.size) return@LaunchedEffect
         scrolledTurns = turns.size
+        if (turns.isEmpty()) return@LaunchedEffect
         // The list may not have measured the new item yet, and then there is nothing to scroll to.
         snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it == turns.size }
         listState.animateScrollToItem(turns.lastIndex)
@@ -256,7 +257,7 @@ More about these entries is in [Replacing a block](viewer.md#replacing-a-block) 
 `answer.markdown` is the text exactly as it was received.
 
 - **Copy.** Offer a button that copies `answer.markdown`. A selection has no formulas or links that your own entries draw.
-- **Save.** Store `answer.markdown`, and show it later with `RichTextViewer(markdown = savedText)`. Read it when `appendAll` or `finish` has returned.
+- **Save.** Store `answer.markdown`, and show it later with `RichTextViewer(markdown = savedText)`. Read it when `appendAll` or `finish` has returned. This reads the text during composition, again each time the item scrolls back into view. For very long answers, keep a `RichTextStreamState` for each one in the view model and fill it with `setMarkdown`, which reads in the background.
 - **Edit.** `editorState.setRichTextDocument(answer.document)` opens the answer in an editor.
 
 ## Before you ship

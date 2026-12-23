@@ -73,8 +73,14 @@ internal val claudeCannedReplies: List<String> = listOf(
         ```kotlin
         val reply = RichTextStreamState()
 
+        private var job: Job? = null
+
         fun send(prompt: String) {
-            viewModelScope.launch {
+            val previous = job
+            previous?.cancel()
+            job = viewModelScope.launch {
+                previous?.join()
+                reply.setMarkdown("")
                 reply.appendAll(api.stream(prompt))
             }
         }

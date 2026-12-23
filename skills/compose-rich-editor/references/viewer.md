@@ -122,7 +122,7 @@ fun AnswerView(model: AnswerModel) {
 - Do not scroll to the end with every piece, which moves the text while the user reads. Scroll once, when the question is sent, so that it is at the top, and give the last item `heightIn(min = <height of the list>)` so that it can get there. The answer grows below it. Before the scroll, wait until `listState.layoutInfo.totalItemsCount` has the new item, or `animateScrollToItem` can return without scrolling.
 - Read `state.markdown` in a composable only through `remember(state) { derivedStateOf { state.markdown.isEmpty() } }` or in a callback. A direct read composes again for every piece.
 - For a copy button, use `state.markdown`. Formulas and links with an entry of their own cannot be selected.
-- To save a finished answer, store `state.markdown`. Show a stored one with `RichTextViewer(markdown = text)`.
+- To save a finished answer, store `state.markdown`. Show a stored one with `RichTextViewer(markdown = text)`, or a very long one with a `RichTextStreamState` kept outside the list and filled with `setMarkdown`.
 - For citations, let the model write `[1](cite:some-id)` and look the id up in the sources your app sent. Do not open an address that the model wrote without a check.
 - Write the question in a `RichTextEditor` and send `editorState.toMarkdown()`, which escapes typed characters such as `*`. For plain text use a `TextField`.
 

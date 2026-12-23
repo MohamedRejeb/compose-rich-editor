@@ -77,6 +77,8 @@ richTextState.config.orderedListStyleType = OrderedListStyleType.Multiple(
 )
 ```
 
+Roman numbers go up to 3999. A larger number is written as a decimal, as in browsers.
+
 ### Unordered Lists
 
 You can customize the style of unordered lists using different bullet types:
@@ -85,7 +87,7 @@ You can customize the style of unordered lists using different bullet types:
 // Set unordered list style type
 richTextState.config.unorderedListStyleType = UnorderedListStyleType.Disc    // •
 richTextState.config.unorderedListStyleType = UnorderedListStyleType.Circle  // ◦
-richTextState.config.unorderedListStyleType = UnorderedListStyleType.Square  // ▪
+richTextState.config.unorderedListStyleType = UnorderedListStyleType.Square  // ▪ (⬝ on iOS and macOS)
 
 // Use custom markers for different nesting levels
 richTextState.config.unorderedListStyleType = UnorderedListStyleType.from(
@@ -94,6 +96,8 @@ richTextState.config.unorderedListStyleType = UnorderedListStyleType.from(
     "▪"   // Third level
 )
 ```
+
+On iOS and macOS `▪` is drawn as an emoji that ignores the text color. Use `⬝` there for a square, or keep the default markers, which already do.
 
 ### Per-List Style Types
 
@@ -112,7 +116,7 @@ richTextState.setUnorderedListStyleType(UnorderedListStyleType.Square)
 richTextState.setOrderedListStyleType(null)
 ```
 
-The style applies to every item of the list each selected item belongs to: the items at its nesting level, up to the previous and next paragraph that is not a list item, is nested less deeply, or is a list of the other kind. A nested list is a list of its own and keeps or sets its style independently. New items created with `Enter`, with the typing shortcuts, or by toggling a paragraph right below the list inherit its style. Changing the config afterwards does not affect a list with a style type of its own. Each call is one undo step.
+The style applies to every item of the list each selected item belongs to: the items at its nesting level, up to the previous and next paragraph that is not a list item, is nested less deeply, is on the other side of the edge of a quote, or is a list of the other kind. A nested list is a list of its own and keeps or sets its style independently. New items created with `Enter`, with the typing shortcuts, or by toggling a paragraph right below the list inherit its style. Changing the config afterwards does not affect a list with a style type of its own. Each call is one undo step.
 
 For a toolbar, read the style type of the list at the selection. It is `null` when the selection is not in a list of that kind, when the list follows the config, or when the selected items carry different style types:
 
@@ -213,9 +217,6 @@ With `InheritFromText` (the default), markers match the paragraph's typography s
 
 Use `AlwaysDefault` when you want bullets that look identical no matter how the line is formatted (for example, editors that style markers entirely through a separate theme).
 
-## Common Operations
-
-
 ### Styling the markers directly
 
 To style the bullets and numbers on their own, set `listMarkerStyle`. It is applied on top of the marker style behavior above, so anything it leaves unset still follows that behavior:
@@ -230,6 +231,8 @@ richTextState.config.listMarkerStyle = SpanStyle(color = Color.Gray, fontWeight 
 
 It is an appearance setting of the editor, like the link and code span colors: it applies to every list in the editor and is not saved in the document, so `toHtml()` and `toMarkdown()` do not include it. Reset it with `SpanStyle()`.
 
+## Common Operations
+
 ### Default Values
 By default, the Rich Text Editor uses these configurations:
 - Ordered List Style: `OrderedListStyleType.Multiple` with:
@@ -239,7 +242,7 @@ By default, the Rich Text Editor uses these configurations:
 - Unordered List Style: `UnorderedListStyleType.from` with:
   - First level: `•` (bullet)
   - Second level: `◦` (circle)
-  - Third level: `▪` (square)
+  - Third level: `▪` (square). On iOS and macOS it is `⬝`, because `▪` is drawn there as an emoji that ignores the text color
 - List Indentation: 38
 - List Prefix Alignment: `ListPrefixAlignment.End` (HTML-style, dots aligned)
 - List Marker Style: `ListMarkerStyleBehavior.InheritFromText`
@@ -257,6 +260,7 @@ The editor supports common keyboard shortcuts for list operations:
 Typing a list marker at the start of a paragraph turns it into a list:
 - `- ` or `* `: unordered list
 - A number followed by `. ` (for example `1. ` or `57. `): ordered list starting at that number
+- `[ ] ` or `[x] `, also at the start of a list item: a task, see [Task Lists](task_lists.md)
 
 To keep lists but turn these shortcuts off, so the typed characters stay as text:
 
@@ -291,9 +295,9 @@ When working with lists:
 #### Ordered List Example
 ```
 1. First level item
-   a. Second level item
-      i. Third level item
-   b. Another second level
+   i. Second level item
+      a. Third level item
+   ii. Another second level
 2. Back to first level
 ```
 
@@ -308,5 +312,6 @@ When working with lists:
 
 ## Related Documentation
 
+- For checklists, see [Task Lists](task_lists.md)
 - For HTML list import/export, see [HTML Import and Export](html_import_export.md)
 - For Markdown list import/export, see [Markdown Import and Export](markdown_import_export.md)

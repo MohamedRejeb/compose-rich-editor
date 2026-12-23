@@ -1,17 +1,14 @@
 package com.mohamedrejeb.richeditor.sample.common.notion
 
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.font.FontStyle
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.HeadingStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
 
 /**
  * The set of block transformations exposed in the Notion-style slash menu.
  *
- * Every command here maps onto public `RichTextState` APIs. A couple of blocks
- * (Quote, Divider, Code) are visual approximations because the core library
- * doesn't yet model those as first-class paragraph types - the sample makes
- * the compromise explicit rather than hiding it.
+ * Every command here maps onto public `RichTextState` APIs. Code formats
+ * text inside the line, not a block of its own.
  */
 internal enum class NotionBlockCommand(
     val id: String,
@@ -92,13 +89,12 @@ internal enum class NotionBlockCommand(
     }
 }
 
-private const val DIVIDER_TEXT = "────────────────"
-
 /**
  * Mutates [state] to apply [command] to the paragraph that currently contains the
  * caret. Assumes any trigger query text (e.g. "/head") has already been removed
  * by the caller; see [NotionSlashMenu] for that orchestration.
  */
+@OptIn(ExperimentalRichTextApi::class)
 internal fun applyNotionBlockCommand(
     state: RichTextState,
     command: NotionBlockCommand,
@@ -108,20 +104,25 @@ internal fun applyNotionBlockCommand(
             state.setHeadingStyle(HeadingStyle.Normal)
             state.removeUnorderedList()
             state.removeOrderedList()
+            state.removeTaskList()
+            state.removeQuote()
         }
         NotionBlockCommand.Heading1 -> {
             state.removeUnorderedList()
             state.removeOrderedList()
+            state.removeTaskList()
             state.setHeadingStyle(HeadingStyle.H1)
         }
         NotionBlockCommand.Heading2 -> {
             state.removeUnorderedList()
             state.removeOrderedList()
+            state.removeTaskList()
             state.setHeadingStyle(HeadingStyle.H2)
         }
         NotionBlockCommand.Heading3 -> {
             state.removeUnorderedList()
             state.removeOrderedList()
+            state.removeTaskList()
             state.setHeadingStyle(HeadingStyle.H3)
         }
         NotionBlockCommand.BulletedList -> {
@@ -136,15 +137,11 @@ internal fun applyNotionBlockCommand(
             state.setHeadingStyle(HeadingStyle.Normal)
             state.removeUnorderedList()
             state.removeOrderedList()
-            state.toggleSpanStyle(
-                SpanStyle(
-                    fontStyle = FontStyle.Italic,
-                    color = NotionColors.TextSecondary,
-                )
-            )
+            state.removeTaskList()
+            state.addQuote()
         }
         NotionBlockCommand.Divider -> {
-            state.addTextAfterSelection("$DIVIDER_TEXT\n")
+            state.insertDivider()
         }
         NotionBlockCommand.Code -> {
             state.toggleCodeSpan()

@@ -1,0 +1,77 @@
+package com.mohamedrejeb.richeditor.parser.markdown
+
+import org.intellij.markdown.MarkdownElementTypes
+import org.intellij.markdown.ast.ASTNode
+import org.intellij.markdown.ast.findChildOfType
+import org.intellij.markdown.ast.getTextInNode
+
+/**
+ * The addresses of links that stand apart from them, such as `[name]: https://example.com`.
+ *
+ * @param urls the addresses by their name.
+ * @param used the names that a link has.
+ * @param around the addresses of the Markdown that this one is a part of, or null.
+ */
+internal class MarkdownReferences private constructor(
+    private val urls: Map<String, String>,
+    private val used: Set<String>,
+    private val around: MarkdownReferences?,
+    private val budget: Budget,
+) {
+    /** How many characters of addresses can still be put in the document. */
+    private class Budget(var length: Int)
+
+    /**
+     * The address of the link with this [label], or null when there is none.
+     *
+     * A short link can repeat a long address, so without a limit a small text could fill the memory. Past the limit,
+     * links stay text.
+     */
+    fun urlOf(label: String): String? {
+        val key = referenceKey(label)
+        val url = generateSequence(this) { it.around }.firstNotNullOfOrNull { it.urls[key] }
+        if (url == null || url.length > budget.length) return null
+        budget.length -= url.length
+        return url
+    }
+
+    fun isUsed(label: String): Boolean = referenceKey(label) in used
+
+    companion object {
+        private const val MinBudget = 100_000
+
+        fun read(document: MarkdownDocument, formulas: MarkdownFormulas, around: MarkdownReferences?): MarkdownReferences {
+            fun ASTNode.source() = formulas.restore(getTextInNode(document.text).toString())
+
+            val urls = mutableMapOf<String, String>()
+            val used = mutableSetOf<String>()
+            val nodes = mutableListOf(document.tree)
+            while (nodes.isNotEmpty()) {
+                val node = nodes.removeAt(nodes.lastIndex)
+                val label = node.findChildOfType(MarkdownElementTypes.LINK_LABEL)
+                when (node.type) {
+                    MarkdownElementTypes.LINK_DEFINITION -> {
+                        val name = label?.source() ?: continue
+                        val url = node.findChildOfType(MarkdownElementTypes.LINK_DESTINATION)?.source() ?: continue
+                        // The first of two counts.
+                        if (!name.startsWith("[^")) urls.getOrPut(referenceKey(name)) { readMarkdownDestination(url) }
+                        continue
+                    }
+                    MarkdownElementTypes.FULL_REFERENCE_LINK, MarkdownElementTypes.SHORT_REFERENCE_LINK ->
+                        label?.let { used += referenceKey(it.source()) }
+                    // Text below a `<br>` can have links too.
+                    MarkdownElementTypes.HTML_BLOCK -> {
+                        val html = node.source()
+                        if (html.lineBreakEnd() > 0) Label.findAll(html).forEach { if (it.value[0] == '[') used += referenceKey(it.value) }
+                        continue
+                    }
+                }
+                for (index in node.children.indices.reversed()) nodes += node.children[index]
+            }
+            return MarkdownReferences(urls, used, around, around?.budget ?: Budget(maxOf(MinBudget, document.text.length)))
+        }
+
+        // Also a backslash with what it escapes, so that `\[a]` is no label.
+        private val Label = Regex("\\\\.|\\[[^\\[\\]]+\\]")
+    }
+}

@@ -8,9 +8,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FormatAlignLeft
 import androidx.compose.material.icons.automirrored.outlined.FormatAlignRight
+import androidx.compose.material.icons.automirrored.outlined.FormatIndentDecrease
+import androidx.compose.material.icons.automirrored.outlined.FormatIndentIncrease
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,7 +29,6 @@ import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.sample.common.richeditor.SpellCheck
-import com.mohamedrejeb.richeditor.sample.common.slack.SlackDemoPanelButton
 
 @OptIn(ExperimentalRichTextApi::class)
 @Composable
@@ -185,7 +187,7 @@ fun RichTextStyleRow(
                 Modifier
                     .height(24.dp)
                     .width(1.dp)
-                    .background(Color(0xFF393B3D))
+                    .background(MaterialTheme.colorScheme.outlineVariant)
             )
         }
 
@@ -210,22 +212,51 @@ fun RichTextStyleRow(
         }
 
         item {
-            SlackDemoPanelButton(
+            RichTextStyleButton(
                 onClick = {
-                    state.increaseListLevel()
+                    state.toggleTaskList()
                 },
-                enabled = state.canIncreaseListLevel,
-                icon = Icons.Outlined.TextIncrease,
+                isSelected = state.isTaskList,
+                icon = Icons.Outlined.Checklist,
             )
         }
 
         item {
-            SlackDemoPanelButton(
+            RichTextStyleButton(
+                onClick = {
+                    state.toggleQuote()
+                },
+                isSelected = state.isQuote,
+                icon = Icons.Outlined.FormatQuote,
+            )
+        }
+
+        item {
+            RichTextStyleButton(
+                onClick = {
+                    state.insertDivider()
+                },
+                icon = Icons.Outlined.HorizontalRule,
+            )
+        }
+
+        item {
+            RichTextStyleButton(
+                onClick = {
+                    state.increaseListLevel()
+                },
+                enabled = state.canIncreaseListLevel,
+                icon = Icons.AutoMirrored.Outlined.FormatIndentIncrease,
+            )
+        }
+
+        item {
+            RichTextStyleButton(
                 onClick = {
                     state.decreaseListLevel()
                 },
                 enabled = state.canDecreaseListLevel,
-                icon = Icons.Outlined.TextDecrease,
+                icon = Icons.AutoMirrored.Outlined.FormatIndentDecrease,
             )
         }
 
@@ -234,7 +265,7 @@ fun RichTextStyleRow(
                 Modifier
                     .height(24.dp)
                     .width(1.dp)
-                    .background(Color(0xFF393B3D))
+                    .background(MaterialTheme.colorScheme.outlineVariant)
             )
         }
 

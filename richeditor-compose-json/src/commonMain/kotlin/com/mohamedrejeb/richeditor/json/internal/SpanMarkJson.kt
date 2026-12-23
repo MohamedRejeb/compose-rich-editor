@@ -2,11 +2,11 @@
 
 package com.mohamedrejeb.richeditor.json.internal
 
-import androidx.compose.ui.unit.isSpecified
 import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 import com.mohamedrejeb.richeditor.json.MalformedRichTextJsonException
 import com.mohamedrejeb.richeditor.model.RichSpanStyleRegistry
 import com.mohamedrejeb.richeditor.model.RichTextFormat
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -15,14 +15,15 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
 /**
  * Encodes [mark], or returns null for a custom mark whose style has no registered
- * descriptor opted into the JSON format (the mark is then skipped).
+ * descriptor opted into the JSON format, or a mark with a number that [decodeMark] rejects (the
+ * mark is then skipped).
  */
 internal fun encodeMark(mark: RichTextSpanMark, registry: RichSpanStyleRegistry): JsonObject? {
+    if (!mark.hasWritableNumbers()) return null
     if (mark is RichTextSpanMark.Custom) {
         val descriptor = registry.findForStyle(mark.style, RichTextFormat.Json) ?: return null
         return buildJsonObject {
@@ -40,7 +41,7 @@ internal fun encodeMark(mark: RichTextSpanMark, registry: RichSpanStyleRegistry)
         // Re-emit the preserved payload verbatim, but keep k and r authoritative. rawJson
         // is a public, unvalidated field, so a payload that is not a JSON object degrades
         // to a bare mark instead of crashing the encode.
-        val raw = runCatching { Json.parseToJsonElement(mark.rawJson).jsonObject }.getOrNull()
+        val raw = parseRawJson(mark.rawJson)
         return buildJsonObject {
             put("k", mark.kind)
             putRange(mark.range)
@@ -72,8 +73,8 @@ internal fun encodeMark(mark: RichTextSpanMark, registry: RichSpanStyleRegistry)
             }
             is RichTextSpanMark.Image -> {
                 put("url", mark.url)
-                if (mark.width.isSpecified) put("width", mark.width.toJsonObject())
-                if (mark.height.isSpecified) put("height", mark.height.toJsonObject())
+                if (mark.width.isWritable) put("width", mark.width.toJsonObject())
+                if (mark.height.isWritable) put("height", mark.height.toJsonObject())
                 mark.description?.let { put("alt", it) }
             }
             is RichTextSpanMark.Token -> {
@@ -84,6 +85,17 @@ internal fun encodeMark(mark: RichTextSpanMark, registry: RichSpanStyleRegistry)
             else -> Unit
         }
     }
+}
+
+private val FontWeights = 1..1000
+
+private fun RichTextSpanMark.hasWritableNumbers(): Boolean = when (this) {
+    is RichTextSpanMark.FontSize -> size.isWritable
+    is RichTextSpanMark.LetterSpacing -> size.isWritable
+    is RichTextSpanMark.FontWeight -> weight in FontWeights
+    is RichTextSpanMark.BaselineShift -> multiplier.isFinite()
+    is RichTextSpanMark.Shadow -> offsetX.isFinite() && offsetY.isFinite() && blurRadius.isFinite()
+    else -> true
 }
 
 private fun JsonObjectBuilder.putRange(range: IntRange) {
@@ -109,13 +121,15 @@ internal fun decodeMark(json: JsonObject, registry: RichSpanStyleRegistry): Rich
         "underline" -> RichTextSpanMark.Underline(range)
         "strike" -> RichTextSpanMark.Strikethrough(range)
         "code" -> RichTextSpanMark.CodeSpan(range)
+        // Up to 1.3 an app could register its own "math" kind, which always has attributes.
+        "math" if "attrs" !in json -> RichTextSpanMark.Math(range)
         "link" -> RichTextSpanMark.Link(range, url = json.requireString("url", kind))
         "color" -> RichTextSpanMark.TextColor(range, argb = json.requireString("argb", kind).parseArgbHex())
         "highlight" -> RichTextSpanMark.Highlight(range, argb = json.requireString("argb", kind).parseArgbHex())
         "font-size" -> RichTextSpanMark.FontSize(range, size = textUnitFromJson(json))
         "font-weight" -> {
             val weight = json.requireInt("value", kind)
-            if (weight !in 1..1000) {
+            if (weight !in FontWeights) {
                 throw MalformedRichTextJsonException("font-weight value must be in 1..1000, was $weight")
             }
             RichTextSpanMark.FontWeight(range, weight = weight)
@@ -148,9 +162,21 @@ internal fun decodeMark(json: JsonObject, registry: RichSpanStyleRegistry): Rich
             ?: RichTextSpanMark.Unknown(
                 range = range,
                 kind = kind,
-                rawJson = Json.encodeToString(JsonObject.serializer(), json),
+                rawJson = json.toRawJson(),
             )
     }
+}
+
+/** This object as text to keep. A number that JSON cannot write again, such as 1e999, is malformed, and so is one too deep. */
+internal fun JsonObject.toRawJson(): String {
+    val rawJson = try {
+        Json.encodeToString(JsonObject.serializer(), this)
+    } catch (e: SerializationException) {
+        throw MalformedRichTextJsonException(e.message ?: "Invalid JSON", e)
+    }
+    if (rawJson.isNestedDeeperThan(MaxRawJsonDepth))
+        throw MalformedRichTextJsonException("Unknown content nested deeper than $MaxRawJsonDepth levels")
+    return rawJson
 }
 
 /**
@@ -215,6 +241,7 @@ internal fun RichTextSpanMark.kindName(): String = when (this) {
     is RichTextSpanMark.Underline -> "underline"
     is RichTextSpanMark.Strikethrough -> "strike"
     is RichTextSpanMark.CodeSpan -> "code"
+    is RichTextSpanMark.Math -> "math"
     is RichTextSpanMark.Link -> "link"
     is RichTextSpanMark.TextColor -> "color"
     is RichTextSpanMark.Highlight -> "highlight"

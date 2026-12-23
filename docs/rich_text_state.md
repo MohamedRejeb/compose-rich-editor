@@ -279,6 +279,24 @@ richTextState.setHtml(savedHtml)
 richTextState.setMarkdown(savedMarkdown)
 ```
 
+### What `rememberRichTextState` keeps
+
+`rememberRichTextState` survives a configuration change by saving the content as HTML, together with the selection. It does not keep the undo history, `config`, registered triggers, the `spanStyleRegistry` or `highlights`, and `coalesceWindowMs` goes back to its default. Before 1.4 `historyLimit` does too. Set those in an effect that has the state as its key, so that a restored state gets them again:
+
+```kotlin
+val state = rememberRichTextState()
+
+LaunchedEffect(state) {
+    state.config.linkColor = Color.Blue
+}
+```
+
+A size over the [limits of the HTML import](html_import_export.md#notes) is lost as well.
+
+Registering a trigger does not redraw tokens that are already in the content. If a trigger has its own `style`, call `state.invalidateStyles()` after `registerTrigger` in that effect. Until then the tokens are drawn in `config.linkColor`.
+
+[Custom span styles](custom_span_styles.md) are lost in that restore, because the HTML is read before a descriptor can be registered. If your content uses them, hold the `RichTextState` somewhere that outlives the configuration change, such as a `ViewModel`.
+
 ### Exporting a Range
 
 `toText`, `toHtml`, `toMarkdown` and `toRichTextDocument` also take a `TextRange` and export only that part of the content with its formatting. Pass the selection to get what the user selected:
@@ -323,6 +341,7 @@ into a single undo step. The following always start a new group:
 - Formatting toggles (bold, color, link, list, paragraph style, rich span style)
 - Structural changes (image/token insert, list level changes)
 - Paste operations
+- Inserted content (`insertHtml`, `insertMarkdown` and their `AfterSelection` forms)
 - Programmatic replacements (`setHtml`, `setMarkdown`, `setConfig` - these also
   clear the stacks entirely since they typically mean "load a new document")
 - Caret moves (do not push a snapshot but seal the pending group, so the next
@@ -365,6 +384,15 @@ back to `BasicTextField`'s native shortcuts. You can still call
 `state.history.limit` caps the undo stack (default 100 entries; oldest are
 evicted FIFO). `state.history.clear()` empties both stacks.
 
+Each step keeps a copy of the document from before and after it, and every call to `insertHtml` or
+`insertMarkdown` is a step. This matters in two cases:
+
+- **Streaming.** Inserting an answer chunk by chunk fills the stack and evicts the user's own
+  steps. Give a state that only displays content `historyLimit = 0`.
+- **Initial content.** Load it with `setHtml` or `setMarkdown`, which leave nothing to undo.
+
+Before 1.4 these inserts record no step, and the next undo also discards what they inserted.
+
 ## Scrolling
 
 `RichTextState` exposes the editor's internal scroll position as `scrollState`, a standard Compose `ScrollState`. It's hoisted on the state so app code can read, observe, or drive the editor's scrolling from outside the composable. Custom span overlays (rich span backgrounds, underlines, and similar custom drawing) track it automatically, no extra wiring required.
@@ -394,6 +422,15 @@ Button(
     Text("Scroll to bottom")
 }
 ```
+
+## One state in several places
+
+Several editors and rich texts can show the same state. They share its text, and editors also
+share the selection and the scroll position.
+
+Give editors on one state the same width and text size. The state keeps one text layout, that of
+the focused editor, so where they differ a press in another editor can put the caret in the wrong
+place. The indent of a list fits the text size of the first composable shown.
 
 ## Related Documentation
 

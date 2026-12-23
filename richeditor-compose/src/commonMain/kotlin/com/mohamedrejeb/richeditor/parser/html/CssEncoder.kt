@@ -13,6 +13,8 @@ import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
+import com.mohamedrejeb.richeditor.parser.utils.takeIfUsable
+import com.mohamedrejeb.richeditor.parser.utils.usableLineHeightOrUnspecified
 
 internal object CssEncoder {
 
@@ -162,8 +164,9 @@ internal object CssEncoder {
         return ParagraphStyle(
             textAlign = cssStyleMap["text-align"]?.let { parseCssTextAlign(it) } ?: TextAlign.Unspecified,
             textDirection = direction?.let { parseCssTextDirection(it) } ?: TextDirection.Unspecified,
-            lineHeight = cssStyleMap["line-height"]?.let { parseCssLineHeight(it) } ?: TextUnit.Unspecified,
-            textIndent = cssStyleMap["text-indent"]?.let { parseCssTextIndent(it) },
+            lineHeight = cssStyleMap["line-height"]?.let { parseCssLineHeight(it) }?.usableLineHeightOrUnspecified()
+                ?: TextUnit.Unspecified,
+            textIndent = cssStyleMap["text-indent"]?.let { parseCssTextIndent(it) }?.takeIfUsable(),
         )
     }
 

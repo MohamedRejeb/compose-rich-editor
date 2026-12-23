@@ -1,7 +1,6 @@
 package com.mohamedrejeb.richeditor.ui
 
 import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.runtime.Composable
@@ -17,6 +16,7 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -42,7 +42,7 @@ import com.mohamedrejeb.richeditor.model.withHighlights
 /**
  * Read-only rich text.
  *
- * @param codeBlockAction drawn over the top end corner of each code block and given the block,
+ * @param codeBlockAction drawn over the top right corner of each code block and given the block,
  * for example a [CodeBlockCopyButton]. Null draws nothing.
  * @param codeBlockOverflow what happens to a line of a code block that is wider than the text:
  * it wraps, or its block scrolls sideways.
@@ -69,8 +69,28 @@ public fun BasicRichText(
         state.renderedCodeBlocks.any { !it.range.collapsed }
 
     if (scrollCodeBlocks) {
+        val textMeasurer = rememberTextMeasurer()
+        state.measureStartTextWidths(textMeasurer, style, LocalDensity.current)
+        val fontFamilyResolver = LocalFontFamilyResolver.current
+        // Answers a parent that asks for intrinsic size, which BoxWithConstraints cannot.
+        val measurePolicy = remember(
+            state, style, overflow, softWrap, maxLines, minLines, inlineContent, textMeasurer, fontFamilyResolver,
+        ) {
+            ScrollingCodeBlocksMeasurePolicy(
+                state = state,
+                style = style,
+                overflow = overflow,
+                softWrap = softWrap,
+                maxLines = maxLines,
+                minLines = minLines,
+                inlineContent = inlineContent,
+                textMeasurer = textMeasurer,
+                fontFamilyResolver = fontFamilyResolver,
+            )
+        }
+
         // A scrolling block is sized for the width the text may take, which is only known here.
-        BoxWithConstraints(modifier = modifier, propagateMinConstraints = true) {
+        ScrollingCodeBlocksLayout(modifier = modifier, measurePolicy = measurePolicy) { maxWidth ->
             BasicRichTextContent(
                 state = state,
                 modifier = Modifier,
@@ -85,7 +105,7 @@ public fun BasicRichText(
                 onTokenClick = onTokenClick,
                 onTokenHover = onTokenHover,
                 codeBlockAction = codeBlockAction,
-                codeBlockMaxWidth = constraints.maxWidth,
+                codeBlockMaxWidth = maxWidth,
             )
         }
     } else {
@@ -138,6 +158,7 @@ private fun BasicRichTextContent(
         mutableStateOf(PointerIcon.Default)
     }
     val maxImageWidthProvider = remember { RichTextMaxImageWidthProvider() }
+    val textLayoutSource = rememberTextLayoutSource(state, isEditor = false)
 
     // Before the first read of the annotated string, so the first frame has the final indent.
     state.measureStartTextWidths(rememberTextMeasurer(), style, density)
@@ -146,13 +167,14 @@ private fun BasicRichTextContent(
         if (codeBlockMaxWidth != null) rememberScrollingCodeBlocks(state, style, codeBlockMaxWidth) else emptyMap()
 
     val text = remember(state.annotatedString, state.renderedCodeBlocks, state.highlights, codeBlockMaxWidth != null) {
-        val withCodeBlocks =
-            if (codeBlockMaxWidth != null) state.annotatedString.withCodeBlockPlaceholders(state.renderedCodeBlocks)
-            else state.annotatedString.withCodeBlockStyles(state.renderedCodeBlocks)
-        withCodeBlocks.withHighlights(state.highlights)
+        // A placeholder has no highlights: the code it stands for is drawn with them.
+        if (codeBlockMaxWidth != null)
+            state.annotatedString.withHighlights(state.highlights).withCodeBlockPlaceholders(state.renderedCodeBlocks)
+        else
+            state.annotatedString.withCodeBlockStyles(state.renderedCodeBlocks).withHighlights(state.highlights)
     }
 
-    CodeBlockActionLayout(state = state, modifier = modifier, action = codeBlockAction) { textModifier ->
+    CodeBlockActionLayout(state = state, source = textLayoutSource, modifier = modifier, action = codeBlockAction) { textModifier ->
         CompositionLocalProvider(
             LocalImageLoader provides imageLoader,
             LocalRichTextMaxImageWidthProvider provides maxImageWidthProvider,
@@ -160,9 +182,9 @@ private fun BasicRichTextContent(
             BasicText(
                 text = text,
                 modifier = textModifier
-                    .drawRichSpanStyle(state)
+                    .drawRichSpanStyle(state, textLayoutSource)
                     .pointerHoverIcon(pointerIcon.value)
-                    .pointerInput(state, effectiveTokenClick != null, effectiveTokenHover) {
+                    .pointerInput(state, textLayoutSource, effectiveTokenClick != null, effectiveTokenHover) {
                         var lastHoveredToken: RichSpanStyle.Token? = null
                         try {
                             awaitEachGesture {
@@ -171,9 +193,9 @@ private fun BasicRichTextContent(
                                 val exited = event.type == PointerEventType.Exit
 
                                 val tokenUnderPointer =
-                                    if (exited) null else state.getTokenByOffset(position)
+                                    if (exited) null else state.getTokenByOffset(position, textLayoutSource.layoutResult)
                                 val isInteractive = !exited && (
-                                    state.isLink(position) ||
+                                    state.isLink(position, textLayoutSource.layoutResult) ||
                                         (effectiveTokenClick != null && tokenUnderPointer != null)
                                     )
 
@@ -192,15 +214,15 @@ private fun BasicRichTextContent(
 
                         }
                     }
-                    .pointerInput(state, effectiveTokenClick) {
+                    .pointerInput(state, textLayoutSource, effectiveTokenClick) {
                         detectTapGestures(
                             onTap = { offset ->
-                                val token = state.getTokenByOffset(offset)
+                                val token = state.getTokenByOffset(offset, textLayoutSource.layoutResult)
                                 if (token != null && effectiveTokenClick != null) {
                                     effectiveTokenClick.invoke(token, offset)
                                     return@detectTapGestures
                                 }
-                                state.getLinkByOffset(offset)?.let { url ->
+                                state.getLinkByOffset(offset, textLayoutSource.layoutResult)?.let { url ->
                                     try {
                                         uriHandler.openUri(url)
                                     } catch (e: Exception) {
@@ -209,8 +231,8 @@ private fun BasicRichTextContent(
                                 }
                             },
                             consumeDown = { offset ->
-                                state.isLink(offset) ||
-                                    (effectiveTokenClick != null && state.isToken(offset))
+                                state.isLink(offset, textLayoutSource.layoutResult) ||
+                                    (effectiveTokenClick != null && state.isToken(offset, textLayoutSource.layoutResult))
                             },
                         )
                     }
@@ -225,6 +247,7 @@ private fun BasicRichTextContent(
                     state.onTextLayout(
                         textLayoutResult = it,
                         density = density,
+                        source = textLayoutSource,
                     )
                     onTextLayout(it)
                 },

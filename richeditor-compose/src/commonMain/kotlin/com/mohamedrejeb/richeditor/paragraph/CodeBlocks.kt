@@ -17,7 +17,7 @@ internal fun List<RichParagraph>.codeBlockGroups(): List<IntRange> {
     var start = -1
     forEachIndexed { index, paragraph ->
         val type = paragraph.type as? CodeBlock
-        if (start != -1 && (type == null || type.isBlockStart)) {
+        if (start != -1 && (type == null || type.isBlockStart || isQuoteEdge(index))) {
             groups += start until index
             start = -1
         }
@@ -74,9 +74,9 @@ internal fun RichParagraph.baseSpanStyle(config: RichTextConfig): SpanStyle =
  */
 internal fun List<RichParagraph>.codeBlockEdgeStyle(index: Int): ParagraphStyle? {
     val type = getOrNull(index)?.type as? CodeBlock ?: return null
-    val isFirst = type.isBlockStart || getOrNull(index - 1)?.type !is CodeBlock
+    val isFirst = type.isBlockStart || getOrNull(index - 1)?.type !is CodeBlock || isQuoteEdge(index)
     val next = getOrNull(index + 1)?.type as? CodeBlock
-    val isLast = next == null || next.isBlockStart
+    val isLast = next == null || next.isBlockStart || isQuoteEdge(index + 1)
     return when {
         isFirst && isLast -> CodeBlockOnlyLineStyle
         isFirst -> CodeBlockFirstLineStyle

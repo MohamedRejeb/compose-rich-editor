@@ -18,8 +18,7 @@ richTextState.setHeadingStyle(HeadingStyle.Normal)
 ```
 
 `setHeadingStyle` applies to **every paragraph that intersects the current
-selection**. Wrap the call in `recordHistory` automatically so undo/redo
-restores heading changes alongside other formatting.
+selection**. The change is one undo step, like other formatting.
 
 ### Reading the current level
 
@@ -104,7 +103,8 @@ the heading paragraph.
 !!! note
     A font size or weight equal to the level's default (bold, or `2em` on an H1)
     counts as the heading's own typography, not as added formatting. It is not
-    exported, and it is replaced by the configured style.
+    exported, and it is replaced by the configured style. A heading inside a list item is the
+    exception in [HTML](#html).
 
 > **Note:** This API is marked `@ExperimentalRichTextApi` and may change in a future release.
 
@@ -114,13 +114,8 @@ the heading paragraph.
 // From an integer (e.g. a toolbar picker)
 val style = HeadingStyle.fromLevel(3)  // H3
 
-// From an HTML tag name
-val fromHtml = HeadingStyle.fromHtmlTag("h2")  // H2
-val unknown  = HeadingStyle.fromHtmlTag("div") // Normal
-
-// Access the serialization constants directly
-HeadingStyle.H3.markdownPrefix   // "### "
-HeadingStyle.H3.htmlTag          // "h3"
+// Any number outside 1..6 is Normal
+val normal = HeadingStyle.fromLevel(0) // Normal
 ```
 
 ## Typing shortcut
@@ -162,6 +157,10 @@ val html = state.toHtml()
 On import, recognized tags (`h1`..`h6`) become the matching `HeadingStyle`;
 other block tags stay as `Normal` paragraphs.
 
+A heading inside a list item, such as `- # Title`, is written as an `<li>` with the level's size as
+an inline style and its bold as `<b>`. It keeps its look, but loads as a `Normal` list item, and `headingTextStyles`
+no longer applies to it. Store the content as JSON when it has to stay a heading.
+
 ### Markdown
 
 ATX-style headings (`#`..`######` followed by a space) import and export
@@ -173,8 +172,8 @@ val markdown = state.toMarkdown()
 // "## Section\n\nBody."
 ```
 
-Setext-style headings (`Title\n=====`) are not supported on export but may be
-parsed on import depending on the Markdown dialect.
+Underlined headings, `Title` with a line of `===` or `---` below it, are read as H1 and H2 from 1.4.
+Export writes them with `#`.
 
 ## Why a first-class field?
 
@@ -183,7 +182,7 @@ Earlier revisions of the library modeled headings as a bundle of
 must be an H1"). That approach breaks the moment a user applies partial
 formatting - italicizing one word in an H1 shouldn't demote it.
 
-Storing the level directly on `RichParagraph.headingStyle` means:
+Storing the level on the paragraph means:
 
 - **Toolbar highlighting stays accurate** regardless of partial inline styling.
 - **Round-trips are lossless** - `setHtml → toHtml` and `setMarkdown →

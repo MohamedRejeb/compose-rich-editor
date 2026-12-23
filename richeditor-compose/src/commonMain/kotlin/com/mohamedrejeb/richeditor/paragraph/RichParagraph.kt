@@ -7,6 +7,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.fastForEachIndexed
 import androidx.compose.ui.util.fastForEachReversed
+import com.mohamedrejeb.richeditor.document.RichTextQuote
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.HeadingStyle
 import com.mohamedrejeb.richeditor.model.RichSpan
@@ -20,6 +21,7 @@ import com.mohamedrejeb.richeditor.utils.customMerge
 import com.mohamedrejeb.richeditor.utils.diff
 import com.mohamedrejeb.richeditor.utils.unmerge
 
+@OptIn(ExperimentalRichTextApi::class)
 internal class RichParagraph(
     val key: Int = 0,
     val children: MutableList<RichSpan> = mutableListOf(),
@@ -32,6 +34,8 @@ internal class RichParagraph(
      */
     var isFromLineBreak: Boolean = false,
     headingStyle: HeadingStyle = HeadingStyle.Normal,
+    /** The quote this paragraph sits in, or null outside of one. Its [type] says nothing about it. */
+    var quote: RichTextQuote? = null,
 ) {
 
     /**
@@ -436,6 +440,7 @@ internal class RichParagraph(
             paragraphStyle = paragraphStyle.copy(),
             type = type.copy(),
             headingStyle = headingStyle,
+            quote = quote,
         )
         children.fastForEach { childRichSpan ->
             val newRichSpan = childRichSpan.copy(newParagraph)

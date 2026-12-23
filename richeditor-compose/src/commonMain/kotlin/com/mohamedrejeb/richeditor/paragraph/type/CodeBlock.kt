@@ -1,6 +1,7 @@
 package com.mohamedrejeb.richeditor.paragraph.type
 
 import androidx.compose.ui.text.ParagraphStyle
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
@@ -38,6 +39,10 @@ internal class CodeBlock(
 
     companion object {
         val Inset: TextUnit = 12.sp
-        private val Style = ParagraphStyle(textIndent = TextIndent(firstLine = Inset, restLine = Inset))
+        private val Style = ParagraphStyle(
+            // Code reads left to right in every language.
+            textDirection = TextDirection.Ltr,
+            textIndent = TextIndent(firstLine = Inset, restLine = Inset),
+        )
     }
 }

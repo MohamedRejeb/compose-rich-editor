@@ -6,6 +6,8 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.paragraph.isDivider
+import com.mohamedrejeb.richeditor.paragraph.type.DefaultParagraph
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.fail
@@ -22,7 +24,7 @@ class RichTextHtmlRoundTripFuzzTest {
 
     @Test
     fun `html export round trip must preserve text and be idempotent`() {
-        val scenarios = 400
+        val scenarios = 1000
         val stepsPerScenario = 12
 
         for (seed in 0 until scenarios) {
@@ -44,7 +46,12 @@ class RichTextHtmlRoundTripFuzzTest {
                 )
 
             try {
-                when (random.nextInt(7)) {
+                when (random.nextInt(10)) {
+                    9 -> state.setHtml("<p>aa</p><hr><hr><ul><li>bb</li></ul><hr><blockquote><p>cc</p><hr></blockquote><h2>dd</h2>")
+                    8 -> state.setHtml(
+                        "<ol><li>aa</li></ol><blockquote><ol><li>bb<br>cc</li><li>dd</li></ol><blockquote><p>ee</p></blockquote>" +
+                            "<p>ff</p></blockquote><blockquote><p>gg</p></blockquote><ol><li>hh</li></ol>",
+                    )
                     0 -> state.setText("plain text content here")
                     1 -> state.setMarkdown("- item one\n- item two")
                     2 -> state.setMarkdown("1. first\n2. second\n3. third")
@@ -54,6 +61,10 @@ class RichTextHtmlRoundTripFuzzTest {
                     5 -> state.setMarkdown(
                         "intro line\n\n1. first title\ncontinuation text here\n\n" +
                             "2. second title\n\n3. third title\nmore continuation",
+                    )
+                    // Items with a line break, which the editor keeps as paragraphs of their own
+                    7 -> state.setHtml(
+                        "<ol><li>aa</li><li>bb<br>cc</li><li>dd</li></ol><ul><li>ee<br>ff</li></ul><ol><li>gg</li></ol>",
                     )
                     // #736 shape: nested list levels (built via the level API below)
                     6 -> {
@@ -121,7 +132,19 @@ class RichTextHtmlRoundTripFuzzTest {
                         }
 
                         8 -> {
-                            when (random.nextInt(4)) {
+                            when (random.nextInt(10)) {
+                                9 -> {
+                                    opLog += "insertHtml@$caret"
+                                    state.insertHtml(if (random.nextBoolean()) "<hr>" else "<p>xx</p><hr><p>yy</p>", caret)
+                                }
+                                8 -> {
+                                    opLog += "insertDivider"
+                                    state.insertDivider()
+                                }
+                                6, 7 -> {
+                                    opLog += "toggleQuote"
+                                    state.toggleQuote()
+                                }
                                 0 -> {
                                     opLog += "toggleUnorderedList"
                                     state.toggleUnorderedList()
@@ -129,6 +152,14 @@ class RichTextHtmlRoundTripFuzzTest {
                                 1 -> {
                                     opLog += "toggleOrderedList"
                                     state.toggleOrderedList()
+                                }
+                                4 -> {
+                                    opLog += "toggleTaskList"
+                                    state.toggleTaskList()
+                                }
+                                5 -> {
+                                    opLog += "toggleTaskListItemChecked"
+                                    state.toggleTaskListItemChecked()
                                 }
                                 2 -> {
                                     opLog += "increaseListLevel"
@@ -157,6 +188,13 @@ class RichTextHtmlRoundTripFuzzTest {
 
                 val text0 = state.textFieldValue.text
                 val html1 = state.toHtml()
+                val dividers = state.richParagraphList.count { it.isDivider }
+                if (state.styledRichSpanList.count { it.richSpanStyle is DividerSpanStyle } != dividers)
+                    finding("a divider is drawn where none is:\n  $html1")
+                state.richParagraphList.forEach {
+                    if (it.isDivider && (it.children.size != 1 || it.children[0].text != "---" || it.type !is DefaultParagraph))
+                        finding("a divider is not alone in its paragraph:\n  $html1")
+                }
 
                 val state2 = RichTextState()
                 state2.setHtml(html1)

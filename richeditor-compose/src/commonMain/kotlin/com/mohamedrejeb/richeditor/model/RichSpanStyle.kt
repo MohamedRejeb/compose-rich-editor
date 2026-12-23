@@ -1,5 +1,9 @@
 package com.mohamedrejeb.richeditor.model
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.InlineTextContent
@@ -23,6 +27,7 @@ import androidx.compose.ui.unit.isUnspecified
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEachIndexed
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.parser.utils.drawableImageSide
 import com.mohamedrejeb.richeditor.utils.getBoundingBoxes
 import kotlin.random.Random
 
@@ -249,8 +254,8 @@ public interface RichSpanStyle {
         ): InlineTextContent =
             InlineTextContent(
                 placeholder = Placeholder(
-                    width = width.value.coerceAtLeast(0f).sp,
-                    height = height.value.coerceAtLeast(0f).sp,
+                    width = drawableImageSide(width.value, otherSide = height.value).sp,
+                    height = drawableImageSide(height.value, otherSide = width.value).sp,
                     placeholderVerticalAlign = PlaceholderVerticalAlign.TextBottom
                 ),
                 children = {
@@ -437,5 +442,36 @@ public interface RichSpanStyle {
 
     public companion object {
         internal val DefaultSpanStyle = SpanStyle()
+    }
+}
+
+/** The line of a divider, drawn over its hidden text. It is always alone in its paragraph. */
+@OptIn(ExperimentalRichTextApi::class)
+internal data object DividerSpanStyle : RichSpanStyle {
+    override fun getSpanStyle(config: RichTextConfig): SpanStyle = SpanStyle(color = Color.Transparent)
+
+    override val acceptsNewTextAtEdges: Boolean = false
+
+    override val isAtomic: Boolean = true
+
+    override fun DrawScope.drawCustomStyle(
+        layoutResult: TextLayoutResult,
+        textRange: TextRange,
+        config: RichTextConfig,
+        topPadding: Float,
+        startPadding: Float,
+    ) {
+        if (textRange.start >= layoutResult.getLineEnd(layoutResult.lineCount - 1)) return
+        val line = layoutResult.getLineForOffset(textRange.start)
+        val y = topPadding + (layoutResult.getLineTop(line) + layoutResult.getLineBottom(line)) / 2
+        // From the indent of the paragraph to the other side. drawRichSpanStyle clips the padding there.
+        val start = startPadding + layoutResult.getHorizontalPosition(textRange.start, usePrimaryDirection = true)
+        val isRtl = layoutResult.getParagraphDirection(textRange.start) == ResolvedTextDirection.Rtl
+        drawLine(
+            color = config.dividerColor,
+            start = Offset(start, y),
+            end = Offset(if (isRtl) 0f else size.width, y),
+            strokeWidth = 1.dp.toPx(),
+        )
     }
 }

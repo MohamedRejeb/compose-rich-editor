@@ -266,8 +266,14 @@ class RichTextEditCorruptionFuzzTest {
 
                         in 90..92 -> {
                             if (!plainMode) {
-                                if (random.nextBoolean()) state.toggleUnorderedList() else state.toggleOrderedList()
-                                opLog += "toggleList"
+                                when (random.nextInt(6)) {
+                                    0 -> state.toggleUnorderedList()
+                                    1 -> state.toggleOrderedList()
+                                    2 -> state.toggleTaskList()
+                                    3, 4 -> state.insertDivider()
+                                    else -> state.toggleTaskListItemChecked()
+                                }
+                                opLog += "toggleList or insertDivider"
                                 valueHistory += state.textFieldValue
                             }
                         }

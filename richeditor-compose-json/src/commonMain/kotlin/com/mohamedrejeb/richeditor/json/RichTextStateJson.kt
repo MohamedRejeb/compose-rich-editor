@@ -4,7 +4,7 @@ import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextState
 
 /**
- * Serializes the editor content to versioned rich text JSON (schema v1). Custom span styles
+ * Serializes the editor content to versioned rich text JSON. Custom span styles
  * are carried when a matching descriptor on [RichTextState.spanStyleRegistry] opts into the
  * JSON format.
  */
@@ -14,9 +14,11 @@ public fun RichTextState.toJson(): String =
 
 /**
  * Replaces the editor content from rich text JSON produced by [toJson]. Unknown mark kinds
- * survive document decoding but are not applied to the editor state.
+ * survive document decoding but are not applied to the editor state. Content the editor has no
+ * form for yet, such as a table, is loaded as plain text, see [RichTextState.setRichTextDocument].
  *
- * @throws MalformedRichTextJsonException on structurally invalid input
+ * @throws MalformedRichTextJsonException on structurally invalid input, and on JSON nested more
+ * than 120 deep, or 100 in an unknown block or mark
  * @throws UnsupportedRichTextJsonVersionException when the document is from a newer schema
  */
 @ExperimentalRichTextApi

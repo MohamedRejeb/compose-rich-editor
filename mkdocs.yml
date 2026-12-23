@@ -2,7 +2,7 @@
 site_name: 'Compose Rich Editor'
 site_description: 'A rich text editor for Jetpack Compose and Compose multiplatform.'
 site_author: 'Mohamed Rejeb'
-site_url: 'https://github.com/MohamedRejeb/Compose-Rich-Editor'
+site_url: 'https://mohamedrejeb.github.io/compose-rich-editor/'
 remote_branch: gh-pages
 edit_uri: ""
 
@@ -16,8 +16,8 @@ repo_url: 'https://github.com/MohamedRejeb/Compose-Rich-Editor'
 theme:
   name: 'material'
   language: 'en'
-  favicon: 'images/logo-dark.ico'
-  logo: 'images/logo-dark.svg'
+  favicon: 'images/favicon.ico'
+  logo: 'images/logo.svg'
   palette:
     - scheme: default
       toggle:
@@ -37,6 +37,9 @@ theme:
   features:
     - content.tabs.link
     - content.code.copy
+
+extra_css:
+  - css/site.css
 
 # Social
 extra:
@@ -66,9 +69,13 @@ nav:
     - 'Links': links.md
     - 'Code Blocks': code_blocks.md
     - 'Ordered/Unordered lists': ordered_unordered_lists.md
+    - 'Task lists': task_lists.md
+    - 'Quotes': quotes.md
+    - 'Dividers': dividers.md
     - 'Images': images.md
     - 'Mentions & Triggers': mentions_and_triggers.md
   - 'Read-only views':
+    - 'Document viewer': viewer.md
     - 'Expandable text': expandable_text.md
   - 'Import / Export':
     - 'HTML import/export': html_import_export.md
@@ -76,11 +83,13 @@ nav:
     - 'JSON import/export': json_import_export.md
   - 'Reference':
     - 'FAQ': faq.md
+    - 'Using a coding agent': coding_agents.md
+    - 'Upgrading to 1.4': upgrading_1_4.md
     - 'Upgrading to 1.3': upgrading_1_3.md
     - 'Upgrading from 0.x to 1.x': upgrading.md
     - 'Code of Conduct': code_of_conduct.md
-  - 'Sample code': https://github.com/MohamedRejeb/Compose-Rich-Editor/blob/main/sample/common/src/commonMain/kotlin/com/mohamedrejeb/richeditor/sample/common
-  - '🕸️ Sample WASM app': https://compose-richeditor.netlify.app/
+  - 'Sample code': https://github.com/MohamedRejeb/compose-rich-editor/tree/main/sample
+  - 'Web demo': https://compose-richeditor.netlify.app/
 
 # Extensions
 markdown_extensions:

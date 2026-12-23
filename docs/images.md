@@ -7,7 +7,8 @@ in the read-only `RichText` as atomic inline content, round-trip through HTML
 sources don't overflow the layout.
 
 > **Note:** The image APIs are marked `@ExperimentalRichTextApi` and may change
-> in a future release. Images currently render in the read-only `RichText` view;
+> in a future release. Images currently render in the read-only `RichText` and in
+> [`RichTextViewer`](viewer.md);
 > full editor-surface rendering is tracked for future work.
 
 ## Loading Images
@@ -83,6 +84,23 @@ val image = RichSpanStyle.Image(
 At least one of `width` / `height` must be specified; both must be finite and
 non-negative.
 
+`addRichSpan(image, textRange)` replaces the text in the range with the image. To add an image
+without replacing text, insert it as HTML:
+
+```kotlin
+state.insertHtml(
+    html = """<img src="https://picsum.photos/id/1015/600/400" width="600" height="400">""",
+    position = state.selection.max,
+)
+```
+
+## Very Large Images
+
+A layout cannot measure every size, so the space an image takes up in the text is limited. When one side
+is at most 1,000 sp, the other can be up to 30,000 sp. Otherwise the longer side is limited to 8,000 sp and
+the shorter one to 4,000 sp, and two equal sides to 4,000 sp each. This limit does not change the size in
+the document.
+
 ## Container-Width Clamping
 
 When an image's intrinsic width exceeds the `RichText` container width, it is
@@ -117,9 +135,10 @@ class ImageData(
 )
 ```
 
-Return `null` while the image is still loading or failed - the Placeholder stays
-at its reserved size and the layout doesn't jump when your loader later returns
-a painter.
+Return `null` while the image is still loading or failed. In `RichText` the
+Placeholder stays at its reserved size, so the layout doesn't jump when your
+loader later returns a painter. [`RichTextViewer`](viewer.md) shows the
+description of the image until then, and reserves no space for it.
 
 ### Custom loaders
 
@@ -175,6 +194,12 @@ state.setHtml("""<p><img src="https://.../hero.png" width="600" height="400" alt
 val roundTripped = state.toHtml()
 ```
 
+Sizes are read as pixels (`600`, `600.0` or `600px`) and written as whole pixels. A size that is
+not known yet, and an empty description, are left out of the exported tag.
+
+Before 1.4, `toHtml()` does not write `alt`, and on most targets the sizes it writes
+come back as `0`. With those versions, use [JSON](json_import_export.md) to keep them.
+
 ## Markdown Round-Trip
 
 Standard Markdown image syntax is supported on import and export:
@@ -184,13 +209,15 @@ Standard Markdown image syntax is supported on import and export:
 ```
 
 Markdown has no native width/height syntax, so programmatic sizes are lost in a
-Markdown round-trip. Prefer HTML if you need to preserve explicit dimensions.
+Markdown round-trip. Use [JSON](json_import_export.md), or HTML from 1.4, if you
+need to preserve explicit dimensions.
 
 ## Notes
 
 - Images are **atomic**: backspace deletes the whole image span, typing adjacent
   to an image creates a sibling text span instead of merging.
-- Images render in `RichText` / `BasicRichText` (the read-only surfaces).
+- Images render in `RichText` / `BasicRichText` and in the
+  [document viewer](viewer.md) (the read-only surfaces).
   Editor-surface rendering is a work in progress - expect images to appear as
   placeholders inside `RichTextEditor` until that lands.
 - `DefaultImageLoader` returns `null` for every model, so configure
@@ -200,6 +227,6 @@ Markdown round-trip. Prefer HTML if you need to preserve explicit dimensions.
 ## Sample
 
 See the [Images sample][images-sample] for a live demo that exercises the
-container-width clamp with preset and custom images.
+container-width clamp with preset images.
 
 [images-sample]: https://github.com/MohamedRejeb/Compose-Rich-Editor/blob/main/sample/common/src/commonMain/kotlin/com/mohamedrejeb/richeditor/sample/common/images/ImagesSampleScreen.kt

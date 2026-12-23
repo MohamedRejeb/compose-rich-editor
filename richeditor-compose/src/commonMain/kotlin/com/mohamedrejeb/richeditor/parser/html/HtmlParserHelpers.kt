@@ -1,5 +1,10 @@
 package com.mohamedrejeb.richeditor.parser.html
 
+import com.mohamedrejeb.richeditor.document.RichTextQuote
+import com.mohamedrejeb.richeditor.document.RichTextAlert
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.ksoup.entities.KsoupEntities
+
 /**
  * Collapses runs of ASCII whitespace from HTML text content, matching the
  * "white-space: normal" rule that browsers apply by default.
@@ -82,6 +87,29 @@ internal val skippedHtmlElements = setOf(
 
 internal const val BrElement = "br"
 
+/** The classes GitHub gives the list and the item of a task list. */
+internal const val TaskListClass = "contains-task-list"
+internal const val TaskListItemClass = "task-list-item"
+
+private val NumericReferenceRegex = Regex("&#(?:[xX]([0-9a-fA-F]+)|([0-9]+));?")
+
+/**
+ * This text with its character references decoded. A number that is no Unicode character, which
+ * `KsoupEntities` throws on, becomes the replacement character, as in a browser.
+ */
+internal fun decodeHtmlEntities(text: String): String {
+    val decodable =
+        if ("&#" !in text) text
+        else NumericReferenceRegex.replace(text) { match ->
+            val (hex, decimal) = match.destructured
+            val code = if (hex.isNotEmpty()) hex.toIntOrNull(radix = 16) else decimal.toIntOrNull()
+            if (code != null && code <= MaxUnicodeCode) match.value else "\uFFFD"
+        }
+    return KsoupEntities.decodeHtml(decodable)
+}
+
+private const val MaxUnicodeCode = 0x10FFFF
+
 /** The CSS property that carries a list's marker style on `<ol>`, `<ul>` and `<li>`. */
 internal const val ListStyleTypeCssProperty = "list-style-type"
 
@@ -122,3 +150,38 @@ private fun escapeCustomSpanToken(value: String): String =
 
 private fun unescapeCustomSpanToken(value: String): String =
     value.replace("%3D", "=").replace("%26", "&").replace("%25", "%")
+/** The classes GitHub gives an alert and its title: `<div class="markdown-alert markdown-alert-note">`. */
+internal const val AlertClass = "markdown-alert"
+internal const val AlertTitleClass = "markdown-alert-title"
+internal const val AlertKindClassPrefix = "markdown-alert-"
+
+/** An open quote or alert element. [parent] is the quote around it, and [depth] counts both. */
+@OptIn(ExperimentalRichTextApi::class)
+internal class HtmlQuote(val parent: HtmlQuote?, val alert: RichTextAlert?) {
+    val depth: Int = (parent?.depth ?: 0) + 1
+
+    fun atDepth(depth: Int): HtmlQuote? {
+        var quote: HtmlQuote? = this
+        while (quote != null && quote.depth > depth) quote = quote.parent
+        return quote?.takeIf { it.depth == depth }
+    }
+
+    /** The quote of a paragraph right in this element, below a paragraph in [previous]. */
+    fun toQuote(previous: HtmlQuote?): RichTextQuote {
+        val previousAtDepth = previous?.atDepth(depth)
+        val joinsAnother = previousAtDepth != null && previousAtDepth !== this &&
+            (previous.depth > depth || previous.alert == alert)
+        return RichTextQuote(depth = depth, alert = alert, isQuoteStart = joinsAnother)
+    }
+}
+
+/** The alert that an element with these attributes is, or null when it is none. */
+@OptIn(ExperimentalRichTextApi::class)
+internal fun alertOf(attributes: Map<String, String>): RichTextAlert? {
+    val classes = attributes["class"]?.split(' ') ?: return null
+    if (AlertClass !in classes) return null
+    return classes.firstOrNull { it.startsWith(AlertKindClassPrefix) && it != AlertTitleClass }
+        ?.removePrefix(AlertKindClassPrefix)
+        ?.takeIf { it.isNotBlank() }
+        ?.let { RichTextAlert(it) }
+}

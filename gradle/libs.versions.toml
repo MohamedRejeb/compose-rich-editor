@@ -1,5 +1,5 @@
 [versions]
-agp = "9.3.0"
+agp = "9.4.1"
 kotlin = "2.4.20"
 compose = "1.12.1"
 material3 = "1.12.0-alpha03"
@@ -8,7 +8,7 @@ dokka = "2.2.0"
 
 ksoup = "0.6.0"
 jetbrainsMarkdown = "0.7.16"
-coil = "3.6.2"
+coil = "3.6.3"
 kotlinx-serialization = "1.11.0"
 
 vanniktech-maven-publish = "0.37.0"
@@ -20,7 +20,7 @@ androidx-appcompat = "1.8.0"
 activity-compose = "1.13.0"
 richeditor = "1.2.1"
 coroutines = "1.11.0"
-ktor = "3.6.0"
+ktor = "3.6.2"
 android-minSdk = "23"
 # Navigation 2.10.0-beta01, the pairing for Compose Multiplatform 1.12.1, needs 24. The libraries stay on 23.
 android-sample-minSdk = "24"
@@ -79,4 +79,3 @@ kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref =
 composeMultiplatform = { id = "org.jetbrains.compose", version.ref = "compose" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 dokka = { id = "org.jetbrains.dokka", version.ref = "dokka" }
-bcv = "org.jetbrains.kotlinx.binary-compatibility-validator:0.18.2"

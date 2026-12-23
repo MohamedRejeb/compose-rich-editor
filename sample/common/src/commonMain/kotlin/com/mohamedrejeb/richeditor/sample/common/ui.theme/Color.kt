@@ -1,98 +1,70 @@
 package com.mohamedrejeb.richeditor.sample.common.ui.theme
 
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
-val Blue400 = Color(0xFF4572E8)
+// Neutral surfaces with one blue accent. Secondary and tertiary only color code tokens.
+internal val LightColors = lightColorScheme(
+    primary = Color(0xFF3A5BC7),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFE4E9F9),
+    onPrimaryContainer = Color(0xFF142B6B),
+    inversePrimary = Color(0xFFA8BBFF),
+    secondary = Color(0xFFA9650A),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE6E8EC),
+    onSecondaryContainer = Color(0xFF16181D),
+    tertiary = Color(0xFF13804F),
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFDDF3E6),
+    onTertiaryContainer = Color(0xFF0A3D25),
+    background = Color(0xFFF4F5F7),
+    onBackground = Color(0xFF16181D),
+    surface = Color(0xFFF4F5F7),
+    onSurface = Color(0xFF16181D),
+    surfaceVariant = Color(0xFFE6E8EC),
+    onSurfaceVariant = Color(0xFF5B6270),
+    surfaceTint = Color.Transparent,
+    inverseSurface = Color(0xFF2A2D33),
+    inverseOnSurface = Color(0xFFF2F3F5),
+    outline = Color(0xFF8A909B),
+    outlineVariant = Color(0xFFE2E5EA),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF8F9FA),
+    surfaceContainer = Color(0xFFEEF0F2),
+    surfaceContainerHigh = Color(0xFFE8EAED),
+    surfaceContainerHighest = Color(0xFFE2E4E8),
+)
 
-val md_theme_light_primary = Color(0xFF2156CB)
-val md_theme_light_onPrimary = Color(0xFFFFFFFF)
-val md_theme_light_primaryContainer = Color(0xFFDBE1FF)
-val md_theme_light_onPrimaryContainer = Color(0xFF00174B)
-val md_theme_light_secondary = Color(0xFFB90063)
-val md_theme_light_onSecondary = Color(0xFFFFFFFF)
-val md_theme_light_secondaryContainer = Color(0xFFFFD9E2)
-val md_theme_light_onSecondaryContainer = Color(0xFF3E001D)
-val md_theme_light_tertiary = Color(0xFF745470)
-val md_theme_light_onTertiary = Color(0xFFFFFFFF)
-val md_theme_light_tertiaryContainer = Color(0xFFFFD6F8)
-val md_theme_light_onTertiaryContainer = Color(0xFF2B122B)
-val md_theme_light_error = Color(0xFFBA1A1A)
-val md_theme_light_errorContainer = Color(0xFFFFDAD6)
-val md_theme_light_onError = Color(0xFFFFFFFF)
-val md_theme_light_onErrorContainer = Color(0xFF410002)
-val md_theme_light_background = Color(0xFFFEFBFF)
-val md_theme_light_onBackground = Color(0xFF1B1B1F)
-val md_theme_light_surface = Color(0xFFFEFBFF)
-val md_theme_light_onSurface = Color(0xFF1B1B1F)
-val md_theme_light_surfaceVariant = Color(0xFFE2E2EC)
-val md_theme_light_onSurfaceVariant = Color(0xFF45464F)
-val md_theme_light_outline = Color(0xFF757680)
-val md_theme_light_inverseOnSurface = Color(0xFFF2F0F4)
-val md_theme_light_inverseSurface = Color(0xFF303034)
-val md_theme_light_inversePrimary = Color(0xFFB4C5FF)
-val md_theme_light_shadow = Color(0xFF000000)
-val md_theme_light_surfaceTint = Color(0xFF2156CB)
-val md_theme_light_outlineVariant = Color(0xFFC5C6D0)
-val md_theme_light_scrim = Color(0xFF000000)
-
-val md_theme_dark_primary = Color(0xFFB4C5FF)
-val md_theme_dark_onPrimary = Color(0xFF002A78)
-val md_theme_dark_primaryContainer = Color(0xFF003EA8)
-val md_theme_dark_onPrimaryContainer = Color(0xFFDBE1FF)
-val md_theme_dark_secondary = Color(0xFFFFB1C8)
-val md_theme_dark_onSecondary = Color(0xFF650033)
-val md_theme_dark_secondaryContainer = Color(0xFF8E004A)
-val md_theme_dark_onSecondaryContainer = Color(0xFFFFD9E2)
-val md_theme_dark_tertiary = Color(0xFFE2BBDB)
-val md_theme_dark_onTertiary = Color(0xFF422741)
-val md_theme_dark_tertiaryContainer = Color(0xFF5A3D58)
-val md_theme_dark_onTertiaryContainer = Color(0xFFFFD6F8)
-val md_theme_dark_error = Color(0xFFFFB4AB)
-val md_theme_dark_errorContainer = Color(0xFF93000A)
-val md_theme_dark_onError = Color(0xFF690005)
-val md_theme_dark_onErrorContainer = Color(0xFFFFDAD6)
-val md_theme_dark_background = Color(0xFF11131A)
-val md_theme_dark_onBackground = Color(0xFFE4E2E6)
-val md_theme_dark_surface = Color(0xFF11131A)
-val md_theme_dark_onSurface = Color(0xFFE4E2E6)
-val md_theme_dark_surfaceVariant = Color(0xFF45464F)
-val md_theme_dark_onSurfaceVariant = Color(0xFFC5C6D0)
-val md_theme_dark_outline = Color(0xFF8F909A)
-val md_theme_dark_inverseOnSurface = Color(0xFF1B1B1F)
-val md_theme_dark_inverseSurface = Color(0xFFE4E2E6)
-val md_theme_dark_inversePrimary = Color(0xFF2156CB)
-val md_theme_dark_shadow = Color(0xFF000000)
-val md_theme_dark_surfaceTint = Color(0xFFB4C5FF)
-val md_theme_dark_outlineVariant = Color(0xFF45464F)
-val md_theme_dark_scrim = Color(0xFF000000)
-
-val seed = Color(0xFF4572E8)
-
-/* ─────────────────────────  Sample accent palette  ───────────────────────── */
-/* Vibrant accents used for category badges, gradient chips, and example tiles.
- * Tuned to read against both light and dark surfaces. */
-
-object SampleAccents {
-    val Indigo = Color(0xFF6366F1)
-    val Violet = Color(0xFF8B5CF6)
-    val Magenta = Color(0xFFEC4899)
-    val Coral = Color(0xFFFB7185)
-    val Amber = Color(0xFFF59E0B)
-    val Emerald = Color(0xFF10B981)
-    val Teal = Color(0xFF14B8A6)
-    val Sky = Color(0xFF0EA5E9)
-    val Slate = Color(0xFF64748B)
-}
-
-/* ─────────────────────────  Brand colors for example apps  ───────────────────────── */
-
-object BrandColors {
-    val Slack = Color(0xFF4A154B)
-    val Notion = Color(0xFF111111)
-    val GitHub = Color(0xFF24292F)
-    val Discord = Color(0xFF5865F2)
-    val Medium = Color(0xFF1A8917)
-    val X = Color(0xFF000000)
-    val Linear = Color(0xFF5E6AD2)
-    val Claude = Color(0xFFC96442)
-}
+internal val DarkColors = darkColorScheme(
+    primary = Color(0xFFA8BBFF),
+    onPrimary = Color(0xFF102466),
+    primaryContainer = Color(0xFF26386F),
+    onPrimaryContainer = Color(0xFFDCE3FF),
+    inversePrimary = Color(0xFF3A5BC7),
+    secondary = Color(0xFFF5B83D),
+    onSecondary = Color(0xFF3A2600),
+    secondaryContainer = Color(0xFF2C3039),
+    onSecondaryContainer = Color(0xFFF2F3F5),
+    tertiary = Color(0xFF8BE0B5),
+    onTertiary = Color(0xFF00391F),
+    tertiaryContainer = Color(0xFF1E4D36),
+    onTertiaryContainer = Color(0xFFC5F3DA),
+    background = Color(0xFF121418),
+    onBackground = Color(0xFFF2F3F5),
+    surface = Color(0xFF121418),
+    onSurface = Color(0xFFF2F3F5),
+    surfaceVariant = Color(0xFF23272F),
+    onSurfaceVariant = Color(0xFF9AA1AD),
+    surfaceTint = Color.Transparent,
+    inverseSurface = Color(0xFFE6E8EC),
+    inverseOnSurface = Color(0xFF1C1F26),
+    outline = Color(0xFF6B7280),
+    outlineVariant = Color(0xFF262A33),
+    surfaceContainerLowest = Color(0xFF1C1F26),
+    surfaceContainerLow = Color(0xFF171A1F),
+    surfaceContainer = Color(0xFF1F2229),
+    surfaceContainerHigh = Color(0xFF252931),
+    surfaceContainerHighest = Color(0xFF2C3039),
+)

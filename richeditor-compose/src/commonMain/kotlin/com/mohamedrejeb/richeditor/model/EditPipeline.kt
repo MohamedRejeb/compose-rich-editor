@@ -257,6 +257,8 @@ private fun RichTextState.materializeSpaceUnderImeCaret(
     caretWasAtParagraphEnd: Boolean,
 ): Boolean {
     if (!caretWasAtParagraphEnd || !buffer.selection.collapsed) return false
+    // A typing shortcut that changed the length moved the text: the caret of the buffer is in another place.
+    if (textFieldValue.text.length != buffer.length) return false
     if (deltas.last().newText.isEmpty() || deltas.any { '\n' in it.newText }) return false
     val boundary = buffer.selection.min - 1
     if (boundary < 0 || boundary < textFieldValue.selection.min) return false
@@ -379,6 +381,9 @@ internal fun RichTextState.applyRichTextStyles(buffer: TextFieldBuffer) {
     }
     highlights.toSpanStyleRanges(textLength = modelLength, selection = selection).forEach { range ->
         buffer.addStyle(range.item, range.start, range.end)
+    }
+    if (highlights.isNotEmpty() && annotated.length == modelLength) {
+        annotated.dividerTextStyles().forEach { buffer.addStyle(it.item, it.start, it.end) }
     }
     paragraphRanges.forEach { range ->
         if (range.start != range.end && range.start in 0..modelLength && range.end in 0..modelLength) {

@@ -10,13 +10,16 @@ typed range is replaced with an atomic **token** span that behaves as a single
 unit for editing (backspace deletes the whole token, selections snap to its edges,
 typing adjacent to it creates a sibling span).
 
+A trigger does not open inside a [code block](code_blocks.md), so `@Composable` stays code. `activeTriggerQuery`
+is null there, so check it before you call `insertToken` yourself.
+
 > **Note:** The trigger APIs are marked `@ExperimentalRichTextApi` and may change
 > in a future release.
 
 ## Quick Start
 
 ```kotlin
-@OptIn(ExperimentalRichTextApi::class)
+@OptIn(ExperimentalRichTextApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun MentionsSample() {
     val state = rememberRichTextState()
@@ -163,6 +166,25 @@ fun <T> TriggerSuggestions(
 )
 ```
 
+`suggestions` can read snapshot state. Results that load asynchronously show as soon as the state
+that holds them changes. It can run several times for one query, so start the loading outside it:
+
+```kotlin
+var users by remember { mutableStateOf(emptyList<User>()) }
+val query = state.activeTriggerQuery?.takeIf { it.triggerId == "mention" }?.query
+LaunchedEffect(query) { users = if (query == null) emptyList() else api.searchUsers(query) }
+
+TriggerSuggestions(
+    state = state,
+    triggerId = "mention",
+    suggestions = { users },
+    // ...
+)
+```
+
+Before 1.4 the popup calls `suggestions` once per query. There, wrap the call in `key(users) { ... }`, so that
+results arriving later are shown.
+
 Place `TriggerSuggestions` inside a `Box` alongside the editor so its popup is
 parented to the same layout. Render one `TriggerSuggestions` per registered
 trigger - each one checks `activeTriggerQuery.triggerId` and shows nothing when
@@ -293,9 +315,11 @@ so server-side rendering stays consistent.
 ### HTML
 
 Committed tokens are serialized as `<span>` elements carrying `data-trigger`
-and `data-id` attributes. On `setHtml`, unknown trigger ids render as
-plain text - so make sure to `registerTrigger(...)` **before** loading content
-that contains tokens.
+and `data-id` attributes. On `setHtml` they become tokens again, even when
+no trigger with that id is registered. An unregistered token is drawn in
+`config.linkColor`, because its style comes from the trigger, so call
+`registerTrigger(...)` **before** loading content that contains tokens, or call
+`state.invalidateStyles()` after registering it.
 
 ### Markdown
 

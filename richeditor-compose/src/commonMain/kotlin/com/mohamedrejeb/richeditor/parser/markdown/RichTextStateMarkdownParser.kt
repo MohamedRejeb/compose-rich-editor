@@ -105,13 +105,13 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             }
 
             if (richParagraph.isOnlyDivider) {
-                val above = richTextState.richParagraphList.getOrNull(index - 1)
+                val above = paragraphs.getOrNull(index - 1)
                 // Right below a line of text, dashes would make it a heading. A line that is only a <br> starts an
                 // HTML block, which would run on into the divider without a blank line.
                 if (isInHtmlBlock) builder.appendLine()
                 val isBelowText = above != null && !above.isBlank() && !above.isDivider && above.type !is CodeBlock
                 builder.append(if (isBelowText) "***" else DividerText)
-                if (index < richTextState.richParagraphList.lastIndex) builder.appendLine()
+                if (index < paragraphs.lastIndex) builder.appendLine()
                 useLineBreak = false
                 isInHtmlBlock = false
                 return@fastForEachIndexed

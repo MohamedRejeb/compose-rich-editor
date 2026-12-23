@@ -116,7 +116,7 @@ richTextState.setUnorderedListStyleType(UnorderedListStyleType.Square)
 richTextState.setOrderedListStyleType(null)
 ```
 
-The style applies to every item of the list each selected item belongs to: the items at its nesting level, up to the previous and next paragraph that is not a list item, is nested less deeply, or is a list of the other kind. A nested list is a list of its own and keeps or sets its style independently. New items created with `Enter`, with the typing shortcuts, or by toggling a paragraph right below the list inherit its style. Changing the config afterwards does not affect a list with a style type of its own. Each call is one undo step.
+The style applies to every item of the list each selected item belongs to: the items at its nesting level, up to the previous and next paragraph that is not a list item, is nested less deeply, is on the other side of the edge of a quote, or is a list of the other kind. A nested list is a list of its own and keeps or sets its style independently. New items created with `Enter`, with the typing shortcuts, or by toggling a paragraph right below the list inherit its style. Changing the config afterwards does not affect a list with a style type of its own. Each call is one undo step.
 
 For a toolbar, read the style type of the list at the selection. It is `null` when the selection is not in a list of that kind, when the list follows the config, or when the selected items carry different style types:
 

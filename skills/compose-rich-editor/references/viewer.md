@@ -2,7 +2,7 @@
 
 Since 1.4.0. Everything on this page is experimental and needs `@OptIn(ExperimentalRichTextApi::class)`.
 
-`RichTextViewer` draws a `RichTextDocument`, each block as its own composable. Use it when the content has tables, quotes, alerts, formulas or dividers, which a `RichTextState` cannot hold. For the content of a `RichTextState`, or for `maxLines`, use `RichText`.
+`RichTextViewer` draws a `RichTextDocument`, each block as its own composable. Use it when the content has tables, formulas or dividers, which a `RichTextState` cannot hold. For the content of a `RichTextState`, or for `maxLines`, use `RichText`.
 
 ```kotlin
 import androidx.compose.foundation.clickable
@@ -55,7 +55,7 @@ fun Answer(document: RichTextDocument, onCitation: (url: String) -> Unit) {
 - The entries are `heading`, `quote`, `codeBlock`, `table`, `image`, `divider` and `math`. The last entry of a kind counts, except that `codeBlock` with a language goes before `codeBlock` without one. `inlineMath` and `link(matches)` replace parts of a text. Their content has any size, sits in the line, must not contain `BoxWithConstraints` or another `SubcomposeLayout` (it crashes in a table cell, under `IntrinsicSize` and in a row that scrolls sideways), cannot be selected, has no `DefaultContent()` and handles its own taps. Without `matches`, `link` replaces every link, so put that entry before the other `link` entries. Text and list items have no entry. An `image` entry is given `image` and `linkUrl`, and has to open the link itself unless it calls `DefaultContent()`.
 - Colors and typography are in `RichTextStyle`. `state.config` has no effect.
 - The viewer does not scroll and composes every block. Put it in a scrolling parent or a `LazyColumn` item.
-- It takes a document only. Read one with `RichTextDocument.fromMarkdown(answer)`, in a composable as `remember(answer) { RichTextDocument.fromMarkdown(answer) }`, or with `RichTextDocument.fromJson(json)` from `richeditor-compose-json`. Read a long text on a background dispatcher, and not again for every piece of an answer that is still coming in. Import them from `com.mohamedrejeb.richeditor.document` and `com.mohamedrejeb.richeditor.json`: they are extension functions. Do not go through `setMarkdown` or `setJson` and `toRichTextDocument()`, because tables and quotes are plain text by then.
+- It takes a document only. Read one with `RichTextDocument.fromMarkdown(answer)`, in a composable as `remember(answer) { RichTextDocument.fromMarkdown(answer) }`, or with `RichTextDocument.fromJson(json)` from `richeditor-compose-json`. Read a long text on a background dispatcher, and not again for every piece of an answer that is still coming in. Import them from `com.mohamedrejeb.richeditor.document` and `com.mohamedrejeb.richeditor.json`: they are extension functions. Do not go through `setMarkdown` or `setJson` and `toRichTextDocument()`, because tables, formulas and dividers are plain text by then.
 - There is no formula renderer in the library. Without a `math` or `inlineMath` entry the LaTeX source is shown.
 - `javascript:`, `vbscript:` and `data:` links are shown as text. Check other schemes in a custom `UriHandler` for untrusted content, and in a `link` entry before it opens `link.url`, and use an `ImageLoader` that accepts only your own hosts.
 - The length of a document and the number of its images are not limited, and a layout that gets too high crashes. Limit both for untrusted content.

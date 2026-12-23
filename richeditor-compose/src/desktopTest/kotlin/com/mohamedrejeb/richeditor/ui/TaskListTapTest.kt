@@ -179,6 +179,22 @@ class TaskListTapTest {
     }
 
     @Test
+    fun `a click with Shift on the marker selects up to it and does not toggle`() = runEditorTest { state ->
+        tap(Input.Mouse, state, state.layout().getBoundingBox(4).center)
+        // Longer than a double click.
+        mainClock.advanceTimeBy(LONG_PRESS_MILLIS)
+        val position = nodePositionOf(state, state.markerCenter(item = 2))
+
+        onNodeWithTag(EDITOR_TAG).performKeyInput { keyDown(Key.ShiftLeft) }
+        onNodeWithTag(EDITOR_TAG).performMouseInput { click(position) }
+        onNodeWithTag(EDITOR_TAG).performKeyInput { keyUp(Key.ShiftLeft) }
+        waitForIdle()
+
+        assertFalse(state.selection.collapsed, "Expected the click to extend the selection")
+        assertEquals(listOf(false, true, false), state.checkedStates())
+    }
+
+    @Test
     fun `a drag that starts on the marker does not toggle`() = runEditorTest { state ->
         val press = nodePositionOf(state, state.markerCenter(item = 0))
 

@@ -24,7 +24,7 @@ val json: String = state.toJson()
 state.setJson(json)
 ```
 
-The editor has no form for tables, formulas, dividers and quotes yet. `setJson` turns them into plain text, see [Limitations](rich_text_document.md#limitations).
+The editor has no form for tables, formulas and dividers yet. `setJson` turns them into plain text, see [Limitations](rich_text_document.md#limitations).
 
 To keep them, read and write a [document](rich_text_document.md) without an editor. These functions are new in 1.4 and marked `@ExperimentalRichTextApi`:
 

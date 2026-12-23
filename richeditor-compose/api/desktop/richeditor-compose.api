@@ -744,6 +744,8 @@ public final class com/mohamedrejeb/richeditor/model/RichTextConfig {
 	public final fun getOrderedListStyleType ()Lcom/mohamedrejeb/richeditor/paragraph/type/OrderedListStyleType;
 	public final fun getPreserveSelectionOnFocusLoss ()Z
 	public final fun getPreserveStyleOnEmptyLine ()Z
+	public final fun getQuoteStyle ()Lcom/mohamedrejeb/richeditor/ui/QuoteStyle;
+	public final fun getQuoteTypingShortcutsEnabled ()Z
 	public final fun getRichClipboardEnabled ()Z
 	public final fun getUnorderedListIndent ()I
 	public final fun getUnorderedListStyleType ()Lcom/mohamedrejeb/richeditor/paragraph/type/UnorderedListStyleType;
@@ -775,6 +777,8 @@ public final class com/mohamedrejeb/richeditor/model/RichTextConfig {
 	public final fun setOrderedListStyleType (Lcom/mohamedrejeb/richeditor/paragraph/type/OrderedListStyleType;)V
 	public final fun setPreserveSelectionOnFocusLoss (Z)V
 	public final fun setPreserveStyleOnEmptyLine (Z)V
+	public final fun setQuoteStyle (Lcom/mohamedrejeb/richeditor/ui/QuoteStyle;)V
+	public final fun setQuoteTypingShortcutsEnabled (Z)V
 	public final fun setRichClipboardEnabled (Z)V
 	public final fun setUnorderedListIndent (I)V
 	public final fun setUnorderedListStyleType (Lcom/mohamedrejeb/richeditor/paragraph/type/UnorderedListStyleType;)V
@@ -847,6 +851,7 @@ public final class com/mohamedrejeb/richeditor/model/RichTextState {
 	public final fun addLinkToTextRange-FDrldGo (Ljava/lang/String;J)V
 	public final fun addOrderedList ()V
 	public final fun addParagraphStyle (Landroidx/compose/ui/text/ParagraphStyle;)V
+	public final fun addQuote ()V
 	public final fun addRichSpan (Lcom/mohamedrejeb/richeditor/model/RichSpanStyle;)V
 	public final fun addRichSpan-FDrldGo (Lcom/mohamedrejeb/richeditor/model/RichSpanStyle;J)V
 	public final fun addSpanStyle (Landroidx/compose/ui/text/SpanStyle;)V
@@ -899,6 +904,7 @@ public final class com/mohamedrejeb/richeditor/model/RichTextState {
 	public final fun isLink ()Z
 	public final fun isList ()Z
 	public final fun isOrderedList ()Z
+	public final fun isQuote ()Z
 	public final fun isRichSpan (Lcom/mohamedrejeb/richeditor/model/RichSpanStyle;)Z
 	public final fun isRichSpan (Lkotlin/reflect/KClass;)Z
 	public final fun isTaskList ()Z
@@ -910,6 +916,7 @@ public final class com/mohamedrejeb/richeditor/model/RichTextState {
 	public final fun removeLink ()V
 	public final fun removeOrderedList ()V
 	public final fun removeParagraphStyle (Landroidx/compose/ui/text/ParagraphStyle;)V
+	public final fun removeQuote ()V
 	public final fun removeRichSpan (Lcom/mohamedrejeb/richeditor/model/RichSpanStyle;)V
 	public final fun removeRichSpan-FDrldGo (Lcom/mohamedrejeb/richeditor/model/RichSpanStyle;J)V
 	public final fun removeSelectedText ()V
@@ -947,6 +954,7 @@ public final class com/mohamedrejeb/richeditor/model/RichTextState {
 	public final fun toggleCodeSpan ()V
 	public final fun toggleOrderedList ()V
 	public final fun toggleParagraphStyle (Landroidx/compose/ui/text/ParagraphStyle;)V
+	public final fun toggleQuote ()V
 	public final fun toggleRichSpan (Lcom/mohamedrejeb/richeditor/model/RichSpanStyle;)V
 	public final fun toggleSpanStyle (Landroidx/compose/ui/text/SpanStyle;)V
 	public final fun toggleTaskList ()V

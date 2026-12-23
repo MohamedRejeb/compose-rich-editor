@@ -114,7 +114,7 @@ document is written as before, except for links around an image, a mention or co
 An image, a mention or code inside a link is written with the link next to it, and loads with it. 1.3 lost the link of
 such content in JSON. It reads the new JSON, but shows code in a link as only a link.
 
-To show the new content, use [`RichTextViewer`](viewer.md). The editor holds tasks and has no form for the
+To show the new content, use [`RichTextViewer`](viewer.md). The editor holds tasks and quotes and has no form for the
 rest yet. `setJson` and `setRichTextDocument` load the rest as plain text, and saving the editor writes that
 text. See [Limitations](rich_text_document.md#limitations).
 
@@ -132,9 +132,9 @@ more than 100 deep. Before, such JSON loaded up to about a thousand levels and o
 
 - A list item with a checkbox now loads as a task from HTML and Markdown, and is exported as one. In
   1.3 the checkbox was dropped. See [Task Lists](task_lists.md).
-- Typing `[ ] ` or `[x] ` at the start of a paragraph or list item starts a task. Turn off
+- Typing `[ ] ` or `[x] ` in an empty paragraph or list item starts a task. Turn off
   `config.listTypingShortcutsEnabled` to keep the typed text, together with the other list shortcuts.
-- A tap or a click on the checkbox checks or unchecks the task, unless the editor is read-only or disabled.
+- A tap or a click without Shift on the checkbox checks or unchecks the task, unless the editor is read-only or disabled.
 - A task is not a bullet item: `isUnorderedList` is false for it, `removeUnorderedList` leaves it, and
   `toggleUnorderedList` turns it into a bullet item. Use `isTaskList`, `removeTaskList` and `toggleTaskList`.
 - `toText` has the checkbox where it had a bullet, and behind the number of a numbered item: `☐`, or `☑` for a checked
@@ -145,6 +145,24 @@ more than 100 deep. Before, such JSON loaded up to about a thousand levels and o
 
 ```kotlin
 state.config.features = RichTextFeature.All - RichTextFeature.TaskList
+```
+
+## Quotes in the editor
+
+- A `<blockquote>` in HTML, a `>` quote in Markdown and a quote in JSON or a `RichTextDocument` now load as a quote with
+  a bar. HTML and JSON export write it, `toMarkdown` still writes only its text. In 1.3 its paragraphs loaded without the quote. See [Quotes](quotes.md).
+- An alert in HTML, `<div class="markdown-alert markdown-alert-note">`, or in Markdown, `> [!NOTE]`, loads as an alert. Its title is no longer
+  text when it is the default one, such as `Note`. `toHtml` writes the title again, so 1.3 shows it as a paragraph.
+  `toMarkdown` and `toText` do not have it any more.
+- `Enter` on an empty line of a quote leaves it, and `Backspace` at its start takes the first paragraph out.
+- An ordered list starts again at the edges of a quote, and goes on around a quote in one of its items. In 1.3 the
+  item below such a quote could start at 1 again.
+- JSON with a quote has version 3, which 1.3 rejects. Loading HTML with a quote and saving JSON is enough to get one.
+  When apps on 1.3 read the same JSON, remove quotes from the features until all of them are on 1.4.
+- An editor without quotes removes them from the features:
+
+```kotlin
+state.config.features = RichTextFeature.All - RichTextFeature.Quote
 ```
 
 ## HTML
@@ -201,6 +219,7 @@ characters.
   by typing `1. ` or `- ` still leaves the numbers below as they are.
 - When a numbered item is turned off or its marker is deleted, an item below that was loaded with its own
   number, such as `5.`, keeps it. Leaving the list with Enter still starts the items below at `1.`.
+- Text typed again in an emptied `<br>` line of an item gives the items below their numbers back. Before, they stayed at `1.`.
 
 ## Undo
 

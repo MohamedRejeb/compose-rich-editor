@@ -1,5 +1,7 @@
 package com.mohamedrejeb.richeditor.model
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.ParagraphStyle
@@ -9,6 +11,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.withStyle
+import com.mohamedrejeb.richeditor.ui.QuoteStyle
+import com.mohamedrejeb.richeditor.paragraph.quoteIndent
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.highlight.CodeBlockColors
 import com.mohamedrejeb.richeditor.highlight.CodeHighlighter
@@ -24,6 +28,7 @@ import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
  * A code block as it sits in the rendered text: where it is and the token styles drawn over it.
  * [lastLineOffset] is an offset on the last line of the block, which [range] cannot give: its
  * end is the start of whatever follows, and an empty last line has no character of its own.
+ * [indent] is the room the quotes around the block take before it.
  */
 internal data class RenderedCodeBlock(
     val range: TextRange,
@@ -31,6 +36,7 @@ internal data class RenderedCodeBlock(
     val styles: List<AnnotatedString.Range<SpanStyle>>,
     val code: String,
     val language: String?,
+    val indent: TextUnit = 0.sp,
 )
 
 /**
@@ -118,6 +124,7 @@ internal fun renderCodeBlocks(
     colors: CodeBlockColors,
     cache: CodeBlockTokenCache,
     tokenizer: CodeTokenizer? = null,
+    quoteStyle: QuoteStyle = QuoteStyle(),
 ): List<RenderedCodeBlock> {
     val ranges = annotated.paragraphStyles
     val groups = if (ranges.size == paragraphs.size) paragraphs.codeBlockGroups() else emptyList()
@@ -140,6 +147,7 @@ internal fun renderCodeBlocks(
             },
             code = group.joinToString("\n") { paragraphs[it].plainText() },
             language = language,
+            indent = paragraphs[group.first].quoteIndent(quoteStyle),
         )
     }
     cache.keepOnlyUsed()
@@ -161,11 +169,17 @@ internal fun List<RenderedCodeBlock>.codeTexts(
     baseStyle: SpanStyle,
 ): List<AnnotatedString> {
     val paragraphBaseStyle = RichSpanStyle.DefaultSpanStyle.merge(baseStyle)
+    // In a quote the paragraph starts from that style in the color of the quote.
+    fun SpanStyle.withoutBase(): SpanStyle? = when {
+        this == paragraphBaseStyle -> null
+        copy(color = paragraphBaseStyle.color) == paragraphBaseStyle -> SpanStyle(color = color)
+        else -> this
+    }
     val spanStyles = List(size) { mutableListOf<AnnotatedString.Range<SpanStyle>>() }
     val allStyles = annotated.spanStyles + flatMap { it.styles } +
         highlights.toSpanStyleRanges(textLength = annotated.length)
     allStyles.forEach { style ->
-        if (style.item == paragraphBaseStyle) return@forEach
+        val item = style.item.withoutBase() ?: return@forEach
         // The blocks are in text order, so the ones under a style are next to each other.
         val firstBlock = binarySearch { if (it.range.max <= style.start) -1 else 1 }.inv()
         for (index in firstBlock until size) {
@@ -173,7 +187,7 @@ internal fun List<RenderedCodeBlock>.codeTexts(
             if (block.range.min >= style.end) break
             val start = maxOf(style.start - block.range.min, 0)
             val end = minOf(style.end - block.range.min, block.code.length)
-            if (start < end) spanStyles[index] += AnnotatedString.Range(style.item, start, end)
+            if (start < end) spanStyles[index] += AnnotatedString.Range(item, start, end)
         }
     }
     return mapIndexed { index, block -> AnnotatedString(text = block.code, spanStyles = spanStyles[index]) }

@@ -44,7 +44,11 @@ class RichTextHtmlRoundTripFuzzTest {
                 )
 
             try {
-                when (random.nextInt(8)) {
+                when (random.nextInt(9)) {
+                    8 -> state.setHtml(
+                        "<ol><li>aa</li></ol><blockquote><ol><li>bb<br>cc</li><li>dd</li></ol><blockquote><p>ee</p></blockquote>" +
+                            "<p>ff</p></blockquote><blockquote><p>gg</p></blockquote><ol><li>hh</li></ol>",
+                    )
                     0 -> state.setText("plain text content here")
                     1 -> state.setMarkdown("- item one\n- item two")
                     2 -> state.setMarkdown("1. first\n2. second\n3. third")
@@ -125,7 +129,11 @@ class RichTextHtmlRoundTripFuzzTest {
                         }
 
                         8 -> {
-                            when (random.nextInt(6)) {
+                            when (random.nextInt(8)) {
+                                6, 7 -> {
+                                    opLog += "toggleQuote"
+                                    state.toggleQuote()
+                                }
                                 0 -> {
                                     opLog += "toggleUnorderedList"
                                     state.toggleUnorderedList()

@@ -32,13 +32,22 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
     /**
      * Parses [input] resolving custom spans in inline HTML through [registry], which should
-     * be the target state's [RichTextState.spanStyleRegistry].
+     * be the target state's [RichTextState.spanStyleRegistry]. [keepAlertTitles] is for the HTML in it,
+     * see [RichTextStateHtmlParser.encode].
      */
     @OptIn(ExperimentalRichTextApi::class)
-    fun encode(input: String, registry: RichSpanStyleRegistry): RichTextState =
+    fun encode(
+        input: String,
+        registry: RichSpanStyleRegistry,
+        keepAlertTitles: Boolean = false,
+    ): RichTextState =
         RichTextState(
             initialRichParagraphList = RichTextDocumentDecoder.decode(
-                document = MarkdownDocumentReader.read(input, MarkdownReaderOptions.Editor, registry),
+                document = MarkdownDocumentReader.read(
+                    markdown = input,
+                    options = if (keepAlertTitles) MarkdownReaderOptions.EditorWithoutQuotes else MarkdownReaderOptions.Editor,
+                    registry = registry,
+                ),
                 nestSpans = true,
             ),
         )

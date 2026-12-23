@@ -6321,14 +6321,6 @@ public class RichTextState internal constructor(
                 this.textLayoutResult = textLayoutResult
             } else {
                 source.layoutResult = textLayoutResult
-                // A parent that asks an editor for its width gets a layout without one, where nothing wraps.
-                if (
-                    textLayoutResult.layoutInput.constraints.hasBoundedWidth &&
-                    textLayoutResult.isForModelText(annotatedString.length)
-                ) {
-                    val codeLines = renderedCodeBlocks.flatMap { it.edgeLines }
-                    source.onCodeLinesLaidOut(annotatedString.text, codeLines, textLayoutResult.wrapsOf(codeLines))
-                }
                 if (source !in textLayoutSources) textLayoutSources += source
                 if (source.takesOverFrom(textLayoutOwner)) textLayoutOwner = source
                 if (source === textLayoutOwner) this.textLayoutResult = textLayoutResult
@@ -6342,6 +6334,20 @@ public class RichTextState internal constructor(
             // OLD text layout (the new caret position is past the old layout's valid range),
             // so caretRect ends up stale. Re-resolve it now that we have the fresh layout.
             refreshActiveTriggerCaretRect()
+        }
+    }
+
+    /**
+     * Remembers which code lines wrap in the layout [source] draws. A parent that asks an editor for its
+     * size gets layouts of other widths before that one, so [onTextLayout] is too early.
+     */
+    internal fun onTextLayoutDrawn(source: TextLayoutSource) {
+        Snapshot.withoutReadObservation {
+            val layout = source.layoutResult ?: return
+            if (layout === source.codeLinesLayout || !layout.isForModelText(annotatedString.length)) return
+            source.codeLinesLayout = layout
+            val codeLines = renderedCodeBlocks.flatMap { it.edgeLines }
+            source.onCodeLinesLaidOut(annotatedString.text, codeLines, layout.wrapsOf(codeLines))
         }
     }
 

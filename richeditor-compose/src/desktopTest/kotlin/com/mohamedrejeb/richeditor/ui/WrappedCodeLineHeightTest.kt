@@ -2,10 +2,7 @@ package com.mohamedrejeb.richeditor.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +16,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.model.RichTextState
@@ -158,18 +156,19 @@ class WrappedCodeLineHeightTest {
         heights.forEach { assertEquals(wrappedHeight, it, 1.5f) }
     }
 
-    /** The row asks the editor how wide it wants to be, which it answers with a layout of unlimited width. */
+    /** A parent that asks an editor for its size gets layouts of other widths, which are never drawn. */
     @Test
-    fun `an editor in a parent that asks for its width settles`() = runDesktopComposeUiTest {
-        val state = RichTextState().apply { setMarkdown("```\n$long\n```") }
-        var layoutCount = 0
-        setContent {
-            Row(Modifier.width(narrow).height(IntrinsicSize.Min)) {
-                BasicRichTextEditor(state, onTextLayout = { check(++layoutCount < 100) { "never settles" } })
-            }
-        }
-        waitForIdle()
+    fun `a layout that is not drawn does not change the height`() = runEditorTest(long) { state ->
+        val source = assertNotNull(state.textLayoutOwner)
+        val drawn = state.layout()
+        val measured = readOnlyLayout("```\n$long\n```", wide)
+        assertEquals(1, measured.lineCount)
+        val wrapped = source.wrappedCodeLines(long, listOf(TextRange(0, long.length)))
 
+        state.onTextLayout(measured, Density(1f), source)
+        assertEquals(wrapped, source.wrappedCodeLines(long, listOf(TextRange(0, long.length))))
+        state.onTextLayout(drawn, Density(1f), source)
+        waitForIdle()
         assertEquals(wrappedHeight, state.layout().height(0), 1.5f)
     }
 

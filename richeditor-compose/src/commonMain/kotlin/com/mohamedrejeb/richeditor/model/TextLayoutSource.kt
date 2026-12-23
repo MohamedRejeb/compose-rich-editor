@@ -43,6 +43,8 @@ internal class TextLayoutSource(state: RichTextState, val isEditor: Boolean) {
      */
     var measuredCodeLines: List<Pair<String, Boolean>> = state.lastMeasuredCodeLines
         private set
+    /** The layout [measuredCodeLines] come from. A text is drawn more often than it is laid out. */
+    var codeLinesLayout: TextLayoutResult? = null
     private var codeLinesRevision by mutableIntStateOf(0)
 
     /** The starts of the lines among [lines] of [text] that wrap, as far as the last layout can tell. */

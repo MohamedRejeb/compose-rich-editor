@@ -38,6 +38,7 @@ internal fun Modifier.drawRichSpanStyle(
 ): Modifier {
     return this
         .drawBehind {
+            richTextState.onTextLayoutDrawn(source)
             // Only editors scroll by the state.
             val scrolledBy = if (source.isEditor) richTextState.scrollState.value.toFloat() else 0f
             val styledRichSpanList = mutableListOf<Pair<RichSpanStyle, TextRange>>()

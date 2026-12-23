@@ -33,13 +33,25 @@ internal val RichParagraph.depthInItem: Int
  * in. Every edit can remove or move an item, so this runs before the text is built.
  */
 internal fun List<RichParagraph>.updateListItemBlocks() {
-    // The items around the current paragraph, outermost first.
-    val items = mutableListOf<RichParagraph>()
-    var hasBlocks = false
-    fastForEach { if (it.listDepth > 0 || it.isFromLineBreak || it.listItem != null || it.quote != null) hasBlocks = true }
-    if (!hasBlocks) return
+    if (!fastAny { it.listDepth > 0 || it.isFromLineBreak || it.listItem != null || it.quote != null }) return
 
     val quoteGroups = if (fastAny { it.quote != null }) quoteGroups(MaxWrittenQuoteDepth) else null
+    var itemQuotes = findListItems(quoteGroups)
+    if (quoteGroups == null) return
+    quoteGroups.countListDepths(this)
+    // A block that leaves an item can be the reason that a quote around another block leaves it too.
+    while (leaveItemsOutsideOfQuotes(quoteGroups, itemQuotes)) {
+        itemQuotes = findListItems(quoteGroups)
+        quoteGroups.countListDepths(this)
+    }
+    fastForEachIndexed { index, paragraph -> paragraph.quoteListDepth = quoteGroups[index].lastOrNull()?.listDepth ?: 0 }
+}
+
+/** Sets the item and the depth of each block. Returns the quotes around the item of each paragraph, or null without an item. */
+private fun List<RichParagraph>.findListItems(quoteGroups: List<List<QuoteGroup>>?): List<List<QuoteGroup>?> {
+    val quotesOfItems = arrayOfNulls<List<QuoteGroup>>(size)
+    // The items around the current paragraph, outermost first.
+    val items = mutableListOf<RichParagraph>()
     // The quotes around each of the items.
     val itemQuotes = mutableListOf<List<QuoteGroup>>()
     var isItemAbove = false
@@ -63,11 +75,17 @@ internal fun List<RichParagraph>.updateListItemBlocks() {
             isItemAbove = true
             return@fastForEachIndexed
         }
+        // The first line of a quote, and the first one below it, is a block of its own.
+        if (paragraph.isLineBreakLine && index > 0 && quoteGroups != null && quotes !== quoteGroups[index - 1]) {
+            if (isItemAbove && items.isNotEmpty()) paragraph.listDepth = items.last().openListDepth
+            paragraph.isFromLineBreak = false
+        }
         val isLineBreakLine = paragraph.isLineBreakLine
         if (isLineBreakLine && isItemAbove && items.isNotEmpty()) {
             // It is part of the item, which it stays in when it stops being such a line.
             paragraph.listDepth = 0
             paragraph.listItem = items.last()
+            quotesOfItems[index] = itemQuotes.last()
             return@fastForEachIndexed
         }
         isItemAbove = false
@@ -80,16 +98,20 @@ internal fun List<RichParagraph>.updateListItemBlocks() {
             }
         paragraph.listItem = items.lastOrNull()
         paragraph.listDepth = items.lastOrNull()?.openListDepth ?: 0
+        quotesOfItems[index] = itemQuotes.lastOrNull()
     }
-    if (quoteGroups != null) updateQuoteListDepths(quoteGroups)
+    return quotesOfItems.asList()
 }
 
-/** Tells each paragraph how many list items its innermost quote is in. A quote is in those that all of its paragraphs are in. */
-private fun List<RichParagraph>.updateQuoteListDepths(quoteGroups: List<List<QuoteGroup>>) {
+/** Counts how many list items each quote around [paragraphs] is in. A quote is in those that all of its paragraphs are in. */
+internal fun List<List<QuoteGroup>>.countListDepths(paragraphs: List<RichParagraph>) {
+    fastForEach { quotes ->
+        for (depth in quotes.indices.reversed()) if (quotes[depth].listDepth == null) break else quotes[depth].listDepth = null
+    }
     var openAbove = 0
-    fastForEachIndexed { index, paragraph ->
+    paragraphs.fastForEachIndexed { index, paragraph ->
         val nesting = if (paragraph.type is ConfigurableListLevel) paragraph.nesting else paragraph.depthInItem
-        val quotes = quoteGroups[index]
+        val quotes = this[index]
         for (depth in quotes.indices.reversed()) {
             val quote = quotes[depth]
             val listDepth = minOf(nesting, quote.listDepth ?: openAbove)
@@ -99,7 +121,27 @@ private fun List<RichParagraph>.updateQuoteListDepths(quoteGroups: List<List<Quo
         }
         openAbove = if (paragraph.type is ConfigurableListLevel) paragraph.openListDepth else paragraph.depthInItem
     }
-    fastForEachIndexed { index, paragraph -> paragraph.quoteListDepth = quoteGroups[index].lastOrNull()?.listDepth ?: 0 }
+}
+
+/**
+ * Takes the quoted blocks out of the items around their quote that the quote is not in, because another paragraph of
+ * it is not. HTML has no other place for them. Returns whether there were any.
+ */
+private fun List<RichParagraph>.leaveItemsOutsideOfQuotes(
+    quoteGroups: List<List<QuoteGroup>>,
+    quotesOfItems: List<List<QuoteGroup>?>,
+): Boolean {
+    var hasChanged = false
+    fastForEachIndexed { index, paragraph ->
+        val outermostBelowItem = quotesOfItems[index]?.let { quoteGroups[index].getOrNull(it.size) } ?: return@fastForEachIndexed
+        val listDepth = outermostBelowItem.listDepth ?: return@fastForEachIndexed
+        if (paragraph.depthInItem <= listDepth) return@fastForEachIndexed
+        if (paragraph.isLineBreakLine) paragraph.isFromLineBreak = false
+        paragraph.listDepth = listDepth
+        paragraph.listItem = null
+        hasChanged = true
+    }
+    return hasChanged
 }
 
 /** The item level that an item in a quote cannot go below, because its quote is in the items up to it. 0 outside of a quote. */
@@ -129,9 +171,13 @@ internal fun RichParagraph.itemTextIndent(config: RichTextConfig): TextUnit {
 internal fun RichParagraph.itemInSameQuote(): RichParagraph? =
     listItem?.takeIf { listDepth > 0 && it.quote?.depth == quote?.depth }
 
+/** How many list items a block that is put into this paragraph is in. */
+internal val RichParagraph.depthOfBlocksIn: Int
+    get() = maxOf(depthInItem, outerListDepth)
+
 /** Moves these paragraphs, which are pasted into [target], into the items [target] is a block of. */
 internal fun List<RichParagraph>.joinListItemsOf(target: RichParagraph) {
-    val depth = target.depthInItem
+    val depth = target.depthOfBlocksIn
     if (depth == 0) return
     fastForEach { paragraph ->
         val type = paragraph.type

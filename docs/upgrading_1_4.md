@@ -189,7 +189,7 @@ state.config.features = RichTextFeature.All - RichTextFeature.Divider
 
 ## Blocks inside list items
 
-- A second paragraph, text below an empty `<br>` line, a code block, a quote or a divider inside an `<li>`, indented below an item in Markdown, or with a `listDepth` in JSON
+- A second paragraph, text below an empty `<br>` line, a code block, a quote or a divider inside an `<li>`, indented below an item or behind a `<br>` in it in Markdown, or with a `listDepth` in JSON
   or a `RichTextDocument`, now stays in its item. It is drawn under the text of the item, and the numbers go on below it. In 1.3
   such a block left the list. See [Lists](ordered_unordered_lists.md#more-than-one-block-in-an-item).
 - `toHtml` writes these blocks inside the `<li>`, and `toMarkdown` indents them below the item.
@@ -198,8 +198,9 @@ state.config.features = RichTextFeature.All - RichTextFeature.Divider
   started with. So a paragraph right below a list that 1.3 saved with as many spaces in front as the marker takes, two
   after `- ` and two or three after `1. `, now loads into the item, also with an empty
   line in between.
-- JSON with a block in an item has version 3, which 1.3 rejects. Loading HTML or Markdown with one and saving JSON is enough to get one,
-  and so is `Enter` in a line below a `<br>` of an item, or a new level or kind for that item.
+- JSON with a block in an item has version 3, which 1.3 rejects. Loading HTML or Markdown with one and saving JSON is enough to get one.
+  Editing the lines below a `<br>` of an item can also make one, for example with `Enter`, by emptying a line, by pasting several paragraphs, or
+  with a new level or kind for the item.
   No feature turns this off, so update every app that reads the JSON first.
 - An `<li>` with only code in it is an empty item with the code below it. 1.3 dropped the item.
 - `Enter` in a line below a `<br>` of an item, and a new level, kind or quote for that item, keep the lines below the `<br>` in the item,
@@ -261,7 +262,7 @@ characters.
 - When a numbered item is turned off or its marker is deleted, an item below that was loaded with its own
   number, such as `5.`, keeps it. Leaving the list with Enter still starts the items below at `1.`.
 - `Enter` above a nested list that was loaded with its own start number keeps that number. Before, the nested list started at 1.
-- Text typed again in an emptied `<br>` line of an item gives the items below their numbers back. Before, they stayed at `1.`.
+- Emptying a `<br>` line of an item does not change the numbers below. Before, they started again at `1.`.
 
 ## Undo
 

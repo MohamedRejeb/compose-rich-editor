@@ -174,6 +174,7 @@ internal fun renderQuotes(
     val ranges = annotated.paragraphStyles
     if (ranges.size != paragraphs.size || paragraphs.none { it.quote != null }) return emptyList()
     val groups = paragraphs.quoteGroups(MaxQuoteDepth)
+    groups.countListDepths(paragraphs)
     // Paragraphs in the same quotes share the list of them, so they share the colors too.
     var coloredQuotes = emptyList<QuoteGroup>()
     var barColors = emptyList<Color>()
@@ -189,7 +190,7 @@ internal fun renderQuotes(
             // A quote keeps its place when an item in it begins or ends.
             barIndents = open.mapIndexed { depth, group ->
                 if (coloredQuotes.getOrNull(depth) === group) barIndents[depth]
-                else items.lastOrNull { (it.quote?.depth ?: 0) <= depth }?.let(itemIndent) ?: 0.sp
+                else items.lastOrNull { (it.quote?.depth ?: 0) <= depth && it.openListDepth <= (group.listDepth ?: 0) }?.let(itemIndent) ?: 0.sp
             }
             coloredQuotes = open
             barColors = open.map { group -> group.alert?.let { style.alerts[it]?.color } ?: style.barColor }

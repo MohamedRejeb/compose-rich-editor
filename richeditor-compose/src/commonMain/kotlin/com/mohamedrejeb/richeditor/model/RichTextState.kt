@@ -2326,7 +2326,10 @@ public class RichTextState internal constructor(
                     type = (target.type as? OrderedList)?.takeUnless { isAtStart && it.number == it.startFrom }?.copy(startFrom = 1)
                         ?: target.type.copy(),
                     headingStyle = target.headingStyle,
-                )
+                ).also {
+                    // It joins the items around the quote like all that is put there, and is in them already.
+                    (it.type as? ConfigurableListLevel)?.run { level -= target.outerListDepth }
+                }
         val newParagraphs = if (isAtStart) listOf(dividerParagraph(), below) else listOf(RichParagraph(), dividerParagraph(), below)
         recordInsert(newParagraphs, position) {
             selection = TextRange(position)
@@ -2759,7 +2762,7 @@ public class RichTextState internal constructor(
         if (firstIndex == -1) return false
 
         val isTyping = tempTextFieldValue.text != textFieldValue.text
-        val lineBreakLines = paragraphs.filterTo(mutableSetOf()) { it.isLineBreakLine }
+        val lineBreakLines = paragraphs.filterTo(mutableSetOf()) { it.isLineBreakLine && it.listDepth == 0 }
 
         val edits = MarkerEdits(tempTextFieldValue)
         var index = firstIndex
@@ -2772,8 +2775,14 @@ public class RichTextState internal constructor(
 
             if (paragraph.isDivider) return@fastForEach
             // A line below a `<br>` becomes an item next to the one it was a line of.
-            if (paragraph in lineBreakLines) paragraph.listDepth = 0
-            val newType = newTypeAt(index) ?: return@fastForEach
+            val isLineOfItem = paragraph in lineBreakLines
+            val listDepth = paragraph.listDepth
+            if (isLineOfItem) paragraph.listDepth = paragraph.listItem?.nesting ?: 0
+            val newType = newTypeAt(index)
+            if (newType == null) {
+                paragraph.listDepth = listDepth
+                return@fastForEach
+            }
             if (endIndex == -1)
                 firstContentStart = paragraph.getFirstNonEmptyChild()?.textRange?.min ?: firstContentStart
             else
@@ -2785,6 +2794,8 @@ public class RichTextState internal constructor(
         if (endIndex == -1) return false
 
         tempTextFieldValue = edits.result()
+        // Before the lines below leave the items that are gone.
+        val endParagraphIndex = endOfListFrom(endIndex + 1)
         // Numbering finds the markers by the offsets of the last applied text and one change since then.
         if (changesSeveral && !isTyping && richParagraphList.any { it.type is OrderedList }) {
             updateTextFieldValue()
@@ -2792,7 +2803,7 @@ public class RichTextState internal constructor(
         }
         checkOrderedListsNumbers(
             startParagraphIndex = firstIndex - 1,
-            endParagraphIndex = endIndex + 1,
+            endParagraphIndex = endParagraphIndex,
             changeStart = if (isTyping) tempTextFieldValue.selection.min else firstContentStart,
         )
         return true
@@ -4494,9 +4505,12 @@ public class RichTextState internal constructor(
             )
         }
 
+        // The numbers depend on the items that the lines below are in now, up to the end of what was one list before.
+        val endParagraphIndex = endOfListFrom(minParagraphIndex + 1)
+        richParagraphList.updateListItemBlocks()
         checkOrderedListsNumbers(
             startParagraphIndex = minParagraphIndex - 1,
-            endParagraphIndex = minParagraphIndex + 1,
+            endParagraphIndex = endParagraphIndex,
         )
     }
 
@@ -4808,10 +4822,18 @@ public class RichTextState internal constructor(
         }
     }
 
+    /** The index of the first paragraph from [index] on that is in no list. */
+    private fun endOfListFrom(index: Int): Int {
+        var end = index
+        while (richParagraphList.getOrNull(end)?.let { it.openListDepth > 0 || it.isLineBreakLine } == true) end++
+        return end
+    }
+
     private fun checkOrderedListsNumbers(
         startParagraphIndex: Int,
         endParagraphIndex: Int,
         changeStart: Int = tempTextFieldValue.selection.min,
+        textLengthBefore: Int = textFieldValue.text.length,
     ) {
         // The numbers above the window, counted from the last paragraph above it that no list goes on around.
         val quoteCounters = QuoteCounters()
@@ -4862,6 +4884,7 @@ public class RichTextState internal constructor(
                         checked = currentParagraphType.checked,
                     ),
                     edits = edits,
+                    textLengthBefore = textLengthBefore,
                 )
             }
 
@@ -4881,6 +4904,9 @@ public class RichTextState internal constructor(
     private fun checkForParagraphs() {
         var index = tempTextFieldValue.text.lastIndex
         val newOrderedItems = mutableListOf<RichParagraph>()
+        // The topmost line below a line break that was split, and how many lines were made there.
+        var splitLineIndex = -1
+        var linesBelowSplit = 0
 
         // Every newline still in the text is an unprocessed paragraph break: the model's own
         // text separates paragraphs with a space (updateAnnotatedString builds it with
@@ -5073,15 +5099,25 @@ public class RichTextState internal constructor(
             if (newParagraphType is OrderedList) {
                 newOrderedItems.add(newParagraph)
             } else if (richSpan.paragraph.isFromLineBreak) {
-                // The new paragraph ends the list that went on below the line break.
-                checkOrderedListsNumbers(paragraphIndex + 1, paragraphIndex + 1)
+                splitLineIndex = paragraphIndex
             }
+            if (splitLineIndex != -1) linesBelowSplit++
 
             // Remove one from the index to continue searching for paragraphs
             index--
         }
 
         numberNewOrderedItems(newOrderedItems)
+        if (splitLineIndex != -1) {
+            // The new lines can end the list that went on below the line break. Once for all of them, and with the
+            // offsets of the text as it is now.
+            getRichSpanByTextIndex(Int.MAX_VALUE)
+            checkOrderedListsNumbers(
+                startParagraphIndex = splitLineIndex,
+                endParagraphIndex = splitLineIndex + linesBelowSplit,
+                textLengthBefore = tempTextFieldValue.text.length,
+            )
+        }
     }
 
     /** The new lines above the one that is split are still in the text. */
@@ -7140,6 +7176,9 @@ public class RichTextState internal constructor(
         if (takesFirstType) {
             targetParagraphFirstHalf.paragraphStyle = firstNewParagraph.paragraphStyle
             targetParagraphFirstHalf.type = firstNewParagraph.type
+            if (firstNewParagraph.type !is ConfigurableListLevel) targetParagraphFirstHalf.listDepth = firstNewParagraph.listDepth
+            // An item or code is no line of the paragraph above.
+            if (firstNewParagraph.type !is DefaultParagraph) targetParagraphFirstHalf.isFromLineBreak = false
             // Like a heading, one quoted paragraph in front of text joins that text.
             if (targetParagraphFirstHalf.quote == null && (newParagraphs.size > 1 || targetParagraphSecondHalf.isEmpty()))
                 targetParagraphFirstHalf.quote = firstNewParagraph.quote

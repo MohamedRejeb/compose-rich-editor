@@ -210,7 +210,7 @@ class ListNumbersBelowLeftItemTest {
         val line = state.annotatedString.text.indexOf("c")
 
         state.removeTextRange(TextRange(line, line + 1))
-        assertEquals("1. a 2. b  1. d", state.annotatedString.text)
+        assertEquals("1. a 2. b  3. d", state.annotatedString.text)
 
         state.addTextAfterSelection("e")
         assertEquals("1. a 2. b e 3. d", state.annotatedString.text)

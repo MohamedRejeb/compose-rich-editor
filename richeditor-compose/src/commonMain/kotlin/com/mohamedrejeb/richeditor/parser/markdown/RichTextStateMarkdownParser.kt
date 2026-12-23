@@ -77,6 +77,8 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         var useLineBreak = false
         // A line with only <br> starts an HTML block, which goes on up to an empty line.
         var isInHtmlBlock = false
+        // How far the line that started it is indented, and so the items it can be in.
+        var htmlBlockIndent = 0
 
         val codeGroups = paragraphs.codeBlockGroups()
         val tagEndsBelow = tagEndsBelow(paragraphs)
@@ -151,15 +153,19 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             val isLineBreak = useLineBreak && isBlank
 
             if (isLineBreak) {
-                if (richParagraph.listDepth > 0) builder.append(" ".repeat(listIndents[index]))
-                builder.append("<br>")
+                htmlBlockIndent = if (richParagraph.listDepth > 0) listIndents[index] else 0
+                builder.append(" ".repeat(htmlBlockIndent)).append("<br>")
             }
 
             // The first paragraph below the marker is the text of the item, so an empty item has to say that it is empty.
             val below = paragraphs.getOrNull(index + 1)
             val isEmptyItem = isBlank && richParagraph.type.isList() && below != null &&
                 !below.type.isList() && !below.isLineBreakLine && below.nesting >= richParagraph.openListDepth
-            if (isEmptyItem) builder.append("<br>")
+            if (isEmptyItem) {
+                // Right behind the marker of the item.
+                htmlBlockIndent = listIndents[index] + 1
+                builder.append("<br>")
+            }
 
             useLineBreak = isBlank
             isInHtmlBlock = isLineBreak || isEmptyItem || (isInHtmlBlock && !isBlank)
@@ -173,9 +179,12 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 // line is parsed as a setext H2 underline (turning the paragraph into a
                 // heading and dropping the list). See #441.
                 val nextParagraph = paragraphs[index + 1]
-                // An HTML block in an item ends with the item.
-                if (nextParagraph.type.isList() && nextParagraph.nesting < richParagraph.listDepth) isInHtmlBlock = false
-                val isBreakAboveList = isLineBreak && nextParagraph.type.isList() && nextParagraph.nesting >= richParagraph.listDepth
+                // An HTML block in an item ends with the item, but one that is not indented goes on.
+                if (
+                    nextParagraph.type.isList() && nextParagraph.nesting < richParagraph.listDepth &&
+                    listIndents[index + 1] < htmlBlockIndent
+                ) isInHtmlBlock = false
+                val isBreakAboveList = isLineBreak && isInHtmlBlock && nextParagraph.type.isList()
                 if (
                     !isBlank &&
                     !richParagraph.type.isList() &&

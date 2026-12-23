@@ -215,6 +215,7 @@ class ListItemBlocksTest {
             RichTextBlock(type = RichTextBlockType.Divider, listDepth = 1),
             RichTextBlock("q", listDepth = 1, quote = RichTextQuote()),
             RichTextBlock("m", type = ordered.copy(indent = 1), quote = RichTextQuote()),
+            RichTextBlock("o", quote = RichTextQuote()),
         )
         val failures = mutableListOf<String>()
         val length = 3
@@ -388,6 +389,101 @@ class ListItemBlocksTest {
         assertEquals("1. a m1 2n 2. c", pasted.text())
         val list = lines().apply { insertHtmlAfterSelection("<p>1</p><ul><li>2</li></ul>") }
         assertTrue(list.toHtml().endsWith("<ul><li>2n</li></ul></li><li>c</li></ol>"), list.toHtml())
+        val listInFront = html("<ol><li>a<br>n</li><li>c</li></ol>").caretAt("n").apply { insertHtmlAfterSelection("<ul><li>1</li><li>2</li></ul>") }
+        assertEquals("<ol><li>a<ul><li>1</li><li>2n</li></ul></li><li>c</li></ol>", listInFront.toHtml())
+    }
+
+    @Test
+    fun `a quote over the end of an item is not in the item`() {
+        val state = html("<ol><li>a<p>b</p></li><li>c</li></ol>")
+        state.selection = TextRange(state.text().indexOf('b'), state.text().length)
+        state.toggleQuote()
+        assertEquals(listOf(0, 0, 0), state.depths())
+        assertEquals("<ol><li>a</li></ol><blockquote><p>b</p><ol><li>c</li></ol></blockquote>", state.toHtml())
+        assertEquals(listOf(listOf(0f), listOf(0f)), state.renderedQuotes.map { quote -> quote.barIndents.map { it.value } })
+    }
+
+    @Test
+    fun `what is put into an item in a quote leaves the quote in its item`() {
+        fun put(html: String, at: String = "n", behind: Int = 1) = html(html).caretAt(at, behind)
+        fun assertInItem(state: RichTextState, quoted: String) =
+            assertEquals("<ol><li>a<blockquote><p>q</p>$quoted</blockquote></li><li>c</li></ol>", state.toHtml())
+        assertInItem(put(listInQuote).apply { insertHtmlAfterSelection("<p>1</p><p>2</p>") }, "<ul><li>n1</li></ul><p>2</p>")
+        assertInItem(
+            put(listInQuote).apply { insertHtmlAfterSelection("<ul><li>1</li><li>2</li></ul>") },
+            "<ul><li>n1</li><li>2</li></ul>",
+        )
+        val divided = put(listInQuote.replace("<li>n", "<li>nx")).apply { insertDivider() }
+        assertInItem(divided, "<ul><li>n</li></ul><hr><ul><li>x</li></ul>")
+        val emptied = put(listInQuote).apply { backspace(); insertHtmlAfterSelection("<p>1</p><p>2</p>") }
+        assertInItem(emptied, "<p>1</p><p>2</p>")
+    }
+
+    @Test
+    fun `a line below a line break becomes an item where it is`() {
+        fun listAt(html: String, text: String = "m") = html(html).caretAt(text).apply { toggleUnorderedList() }.toHtml()
+        assertEquals("<ol><li>a<p>b</p><ul><li>m</li></ul></li><li>c</li></ol>", listAt("<ol><li>a<p>b<br>m</p></li><li>c</li></ol>"))
+        assertEquals(
+            "<ol><li>a<blockquote><p>q</p><ul><li>m</li></ul></blockquote></li><li>c</li></ol>",
+            listAt("<ol><li>a<blockquote><p>q<br>m</p></blockquote></li><li>c</li></ol>"),
+        )
+        assertEquals(
+            "<ol><li>a<blockquote><ul><li>n</li><li>m</li></ul></blockquote></li><li>c</li></ol>",
+            listAt("<ol><li>a<blockquote><ul><li>n<br>m</li></ul></blockquote></li><li>c</li></ol>"),
+        )
+    }
+
+    @Test
+    fun `the numbers below items that are turned off start again`() {
+        val state = html("<ol><li>aa</li><li>bb<br>mn</li><li>dd</li></ol>").caretAt("n")
+        state.type("\n")
+        state.selection = TextRange(state.text().indexOf("a"), state.text().indexOf("bb") + 1)
+        state.toggleOrderedList()
+        assertEquals("aa bb m n 1. dd", state.text())
+    }
+
+    @Test
+    fun `many lines pasted below a line break in an item stay in it`() {
+        val state = html("<ol><li>a<br>x</li><li>c</li></ol>").caretAt("x", 1)
+        state.type("1")
+        val caret = state.selection.min
+        val lines = (2..30).joinToString("") { "\n$it" }
+        val text = state.text()
+        state.onTextFieldValueChange(TextFieldValue(text.replaceRange(caret, caret, lines), TextRange(caret + lines.length)))
+        assertEquals("1. a x1 " + (2..30).joinToString(" ") + " 2. c", state.text())
+        assertEquals(listOf(0, 0) + List(29) { 1 } + 0, state.depths())
+    }
+
+    @Test
+    fun `text of an item is never in an open HTML block of Markdown`() {
+        val tag = "&lt;img src=x onerror=alert(1)&gt;"
+        val states = listOf(
+            html("<ol><li>a<br>&#32;<br>&#32;<p>b</p></li><li>$tag</li></ol>"),
+            RichTextState().setRichTextDocument(
+                RichTextDocument(
+                    listOf(
+                        RichTextBlock("a", type = RichTextBlockType.ListItem(ordered = true)),
+                        RichTextBlock("h", headingLevel = 1, isLineBreak = true),
+                        RichTextBlock(listDepth = 1),
+                        RichTextBlock(listDepth = 1),
+                        RichTextBlock("<img src=x onerror=alert(1)>", type = RichTextBlockType.ListItem(ordered = true)),
+                    ),
+                ),
+            ),
+        )
+        states.forEach { state ->
+            val lines = state.toMarkdown().lines()
+            val item = lines.indexOfLast { "img" in it }
+            val lastBreak = lines.take(item).indexOfLast { it.startsWith("<br>") }
+            assertTrue("&lt;img" in lines[item] || lastBreak == -1 || lines.subList(lastBreak, item).any { it.isEmpty() }, state.toMarkdown())
+        }
+    }
+
+    @Test
+    fun `a line break in the text of a Markdown item stays in the item`() {
+        val state = RichTextState().setMarkdown("1. a<br>b\n2. c")
+        assertEquals("1. a b 2. c", state.text())
+        assertEquals("1. a b 2. c", RichTextState().setMarkdown(state.toMarkdown()).text())
     }
 
     @Test

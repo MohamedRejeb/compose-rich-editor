@@ -6,7 +6,9 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.paragraph.depthInItem
 import com.mohamedrejeb.richeditor.paragraph.isDivider
+import com.mohamedrejeb.richeditor.paragraph.nesting
 import com.mohamedrejeb.richeditor.paragraph.type.DefaultParagraph
 import kotlin.random.Random
 import kotlin.test.Test
@@ -46,7 +48,11 @@ class RichTextHtmlRoundTripFuzzTest {
                 )
 
             try {
-                when (random.nextInt(11)) {
+                when (random.nextInt(12)) {
+                    11 -> state.setHtml(
+                        "<ol><li>aa<blockquote><p>bb<br>cc</p><ul><li>dd<br>ee</li><li>ff</li></ul></blockquote><p>gg</p></li>" +
+                            "<li>hh</li></ol>",
+                    )
                     10 -> state.setHtml(
                         "<ol><li>aa<p>bb</p><ul><li>cc<pre><code>dd</code></pre></li></ul><p>ee</p></li><li>ff<br>ii<hr>" +
                             "<blockquote><p>gg</p></blockquote></li></ol><p>hh</p>",
@@ -139,7 +145,14 @@ class RichTextHtmlRoundTripFuzzTest {
                             when (random.nextInt(10)) {
                                 9 -> {
                                     opLog += "insertHtml@$caret"
-                                    state.insertHtml(if (random.nextBoolean()) "<hr>" else "<p>xx</p><hr><p>yy</p>", caret)
+                                    val pasted = listOf(
+                                        "<hr>",
+                                        "<p>xx</p><hr><p>yy</p>",
+                                        "<p>xx</p><p>yy</p>",
+                                        "<ul><li>xx</li><li>yy</li></ul>",
+                                        "<blockquote><p>xx</p><p>yy</p></blockquote>",
+                                    )
+                                    state.insertHtml(pasted[random.nextInt(pasted.size)], caret)
                                 }
                                 8 -> {
                                     opLog += "insertDivider"
@@ -211,6 +224,13 @@ class RichTextHtmlRoundTripFuzzTest {
                             "  html  =$html1",
                     )
                 }
+
+                // The editor has every block where the export puts it.
+                val (places, places2) = listOf(state, state2).map { edited ->
+                    edited.richParagraphList.map { maxOf(it.nesting, it.depthInItem) to it.quote?.depth }
+                }
+                if (places2 != places)
+                    finding("round-trip moved a block:\n  before=$places\n  after =$places2\n  html  =$html1")
 
                 val html2 = state2.toHtml()
                 val state3 = RichTextState()

@@ -33,7 +33,7 @@ When the project cannot move to the version that has an API, say so. Do not imit
 - `RichTextBlock.text` is empty for `RichTextBlockType.Table`, `Math` and `Divider`. Read a table or a formula from `block.type`.
 - `setJson` and `setRichTextDocument` load that new content as plain text, except tasks, quotes, dividers and blocks inside list items, and saving the editor writes that text. Keep the original document when it has such content.
 - List items with a checkbox load as tasks from HTML and Markdown, and typing `[ ] ` starts one. Remove `RichTextFeature.TaskList` from `config.features` when the app does not want tasks.
-- `<blockquote>` in HTML loads as a quote and is exported as one. Remove `RichTextFeature.Quote` from `config.features` when the app does not want quotes, or while apps on 1.3 read its JSON.
+- `<blockquote>` in HTML and `>` in Markdown load as a quote and are exported as one. `setMarkdown` reads the empty lines around a quote as syntax, and `toMarkdown` writes an empty paragraph there as `<br>`. Remove `RichTextFeature.Quote` from `config.features` when the app does not want quotes, or while apps on 1.3 read its JSON.
 - `<hr>` in HTML and a `---` line in Markdown load as a divider and are exported as one, instead of an empty line. `toText()` has `---` for it. Remove `RichTextFeature.Divider` in the same cases.
 - A second paragraph or a code block inside an `<li>`, or indented below an item in Markdown, stays in the item. `isList` is false in it. JSON with one has version 3, which 1.3 rejects, and no feature turns this off.
 - A custom span with the kind `"math"` throws when it is registered. Rename it to a kind with a prefix, such as `"app:math"`, also in the stored content.

@@ -533,7 +533,9 @@ class ListItemBlocksTest {
         val html = "<ol><li>a<br>m<p>x</p></li><li>c</li></ol>"
         val state = html(html)
         val copied = "<ol><li>a<p>m</p><p>x</p></li><li>c</li></ol>"
-        assertEquals(copied, state.copy().toHtml())
+        // A range can start in the middle of an item, and a copy of all of it does not.
+        assertEquals(html, state.copy().toHtml())
+        assertEquals(state.toRichTextDocument(), state.copy().toRichTextDocument())
         assertEquals(copied, state.toHtml(TextRange(0, state.text().length)))
     }
 

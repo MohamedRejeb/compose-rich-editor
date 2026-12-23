@@ -196,8 +196,9 @@ internal class MarkdownBlocks(private val options: MarkdownReaderOptions) {
         }
         val last = entries.lastOrNull()
         if (last != null && last.isOpen && !last.isFromBreak && entries.getOrNull(entries.lastIndex - 1)?.isBlankText == true) {
-            // More than one empty line above it.
-            last.isFromBreak = true
+            // More than one empty line above it. They can be in an item or a quote that has ended.
+            entries.removeAt(entries.lastIndex)
+            entries += Entry(RichTextBlock(quote = last.block.quote, listDepth = context.listDepth), context.quote, isOpen = true, isFromBreak = true)
             return
         }
         last?.isOpen = false

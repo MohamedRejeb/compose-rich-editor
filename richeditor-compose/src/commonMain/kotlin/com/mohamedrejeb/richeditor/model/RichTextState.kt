@@ -4507,8 +4507,10 @@ public class RichTextState internal constructor(
         }
 
         // The numbers depend on the items that the lines below are in now, up to the end of what was one list before.
-        val endParagraphIndex = endOfListFrom(minParagraphIndex + 1)
-        richParagraphList.updateListItemBlocks()
+        // Text that is only shorter moves none of them.
+        val canMoveItems = minParagraphIndex != maxParagraphIndex || minRemoveIndex < minParagraphFirstChildMinIndex || minParagraph.isBlank()
+        val endParagraphIndex = if (canMoveItems) endOfListFrom(minParagraphIndex + 1) else minParagraphIndex + 1
+        if (canMoveItems) richParagraphList.updateListItemBlocks()
         checkOrderedListsNumbers(
             startParagraphIndex = minParagraphIndex - 1,
             endParagraphIndex = endParagraphIndex,
@@ -6828,7 +6830,15 @@ public class RichTextState internal constructor(
      * @return A copy of this [RichTextState].
      */
     public fun copy(): RichTextState {
-        val richParagraphList = richParagraphList.map { it.copy() }
+        val richParagraphList = richParagraphList.map { paragraph ->
+            paragraph.copy().also { copy ->
+                // The item above is in the copy too, so a line below a `<br>` stays a line of it.
+                if (paragraph.isFromLineBreak && paragraph.listItem != null) {
+                    copy.isFromLineBreak = true
+                    copy.listDepth = paragraph.listDepth
+                }
+            }
+        }
         val richTextState = RichTextState(richParagraphList)
         richTextState.updateTextFieldValue(textFieldValue)
         richTextState.config.linkColor = config.linkColor

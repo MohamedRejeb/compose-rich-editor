@@ -192,6 +192,10 @@ class QuoteMarkdownRoundTripTest {
         val markdown = state.toMarkdown()
         assertTrue(markdown.length < 1_500_000, "${markdown.length}")
         assertEquals(8_000, markdown.count { it == 'a' })
+
+        val formula = RichTextBlock(type = RichTextBlockType.Math("a\n".repeat(50_000)), quote = RichTextQuote(depth = 100))
+        val length = RichTextState().setRichTextDocument(RichTextDocument(listOf(formula))).toMarkdown().length
+        assertTrue(length < 200_000, "$length")
     }
 
     @Test

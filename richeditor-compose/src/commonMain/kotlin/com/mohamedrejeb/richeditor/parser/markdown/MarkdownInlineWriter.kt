@@ -226,8 +226,8 @@ internal object MarkdownInlineWriter {
      * @param hasCode a reader without formulas could pair a backtick with one of the code, whose text is not escaped.
      */
     private fun formulaFor(source: String, isAlone: Boolean, hasCode: Boolean, isInCell: Boolean): String {
-        // Without formulas a reader would also load an image. LaTeX draws the same with a space.
-        val withoutTags = source.replace(TagStart, "< ").let { if (it.canHaveImage()) it.replace(ImageStart, "! [") else it }
+        // Without formulas a reader would also load an image, whose end can be in the text behind the formula. LaTeX draws the same with a space.
+        val withoutTags = source.replace(TagStart, "< ").replace(ImageStart, "! [")
         val latex = withOtherCommands(withoutTags, backticks = hasCode, bars = isInCell)
         // A backslash at the end would escape what ends the formula.
         if (latex.endsWith('\\')) return "\\($latex \\)"

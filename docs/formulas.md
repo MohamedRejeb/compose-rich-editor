@@ -20,7 +20,7 @@ richTextState.setMarkdown(
 )
 ```
 
-A formula inside a text is shown between dollar signs, `$\pi r^2$`. One on a line of its own is shown with a line of `$$` above and below it, or as a `math` code block when its source has an empty line, `$$` or something that looks like a tag in it.
+A formula inside a text is shown between dollar signs, `$\pi r^2$`. One on a line of its own is shown with a line of `$$` above and below it, or as a `math` code block when its source has an empty line, `$$` or something that looks like a tag, an image or a code fence in it.
 
 ## Editing
 

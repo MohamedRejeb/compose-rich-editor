@@ -5489,7 +5489,9 @@ public class RichTextState internal constructor(
             if (
                 firstRichSpan != null &&
                 richSpan.text.isEmpty() &&
-                richSpan.children.size == 1
+                richSpan.children.size == 1 &&
+                // A span has one of these styles, so a link around code stays a span of its own.
+                (richSpan.richSpanStyle is RichSpanStyle.Default || firstRichSpan.richSpanStyle is RichSpanStyle.Default)
             ) {
                 richSpan.text = firstRichSpan.text
                 richSpan.spanStyle = richSpan.spanStyle.customMerge(firstRichSpan.spanStyle)
@@ -5687,11 +5689,13 @@ public class RichTextState internal constructor(
             return
         }
 
-        // If there is no active rich span, add the rich span to the last paragraph
+        // At the start of an empty text, or right behind a span that takes no text at the end of its paragraph.
         if (activeRichSpan == null) {
-            val lastParagraph = richParagraphList.last()
-            richSpan.forEach { it.paragraph = lastParagraph }
-            lastParagraph.children.addAll(richSpan)
+            val paragraph =
+                if (previousIndex < 0) richParagraphList.first()
+                else getRichParagraphListByTextRange(TextRange(previousIndex)).firstOrNull() ?: richParagraphList.last()
+            richSpan.forEach { it.paragraph = paragraph }
+            paragraph.children.addAll(richSpan)
             return
         }
 

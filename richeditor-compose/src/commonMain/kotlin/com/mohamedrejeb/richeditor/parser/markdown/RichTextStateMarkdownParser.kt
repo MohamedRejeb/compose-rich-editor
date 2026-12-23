@@ -111,14 +111,18 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
      */
     private fun List<RichParagraph>.leaveQuotesPastLimit() {
         var room = 1_000_000
-        var isPastLimit = false
-        fastForEach { paragraph ->
-            val depth = minOf(paragraph.quote?.depth ?: 0, MaxWrittenQuoteDepth)
-            if (depth > 20) room -= (depth * 2 - 40) * paragraph.plainText().lines().size
+        var start = 0
+        while (start < size) {
             // The lines of a formula stay together.
-            val type = paragraph.type as? CodeBlock
-            if (room < 0 && (type?.source == null || type.isBlockStart)) isPastLimit = true
-            if (isPastLimit) paragraph.quote = null
+            val source = (this[start].type as? CodeBlock)?.source
+            var end = start + 1
+            while (source != null && end < size && (this[end].type as? CodeBlock).let { it?.source === source && !it.isBlockStart }) end++
+            val lines = subList(start, end)
+            val depth = minOf(lines.first().quote?.depth ?: 0, MaxWrittenQuoteDepth)
+            // Once it is used up it stays so.
+            if (depth > 20 && room >= 0) room -= (depth * 2 - 40) * lines.sumOf { it.plainText().lines().size }
+            if (room < 0) lines.fastForEach { it.quote = null }
+            start = end
         }
     }
 

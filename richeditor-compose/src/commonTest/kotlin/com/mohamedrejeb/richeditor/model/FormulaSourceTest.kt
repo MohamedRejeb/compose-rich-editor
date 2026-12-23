@@ -333,6 +333,29 @@ class FormulaSourceTest {
     }
 
     @Test
+    fun formattingAndLinksAroundRichSpansKeepThem() {
+        val markdown = "a [\$x\$](https://a.b) [`c`](https://a.b) **\$y\$** `d` ![i](https://a.b/c.png) [e](https://a.b) \$z\$\n\nbelow"
+        fun RichTextState.kinds() = toRichTextDocument().blocks.map { block ->
+            block.spans.filter { it !is RichTextSpanMark.Bold && it !is RichTextSpanMark.Italic }.map { it.toString() }.sorted()
+        }
+        val length = RichTextState().setMarkdown(markdown).textFieldValue.text.length
+        val kinds = RichTextState().setMarkdown(markdown).kinds()
+        for (start in 0 until length) for (end in start + 1..length) {
+            val state = RichTextState().setMarkdown(markdown)
+            state.addSpanStyle(SpanStyle(fontWeight = FontWeight.Bold), TextRange(start, end))
+            assertEquals(kinds, state.kinds(), "bold $start..$end")
+        }
+        for (at in 0..length) {
+            val state = RichTextState().setMarkdown(markdown)
+            val text = state.textFieldValue.text
+            state.selection = TextRange(at)
+            state.addLink("LINK", "https://l.k")
+            if (text.getOrNull(at - 1) != '\uFFFC' && text.getOrNull(at) != '\uFFFC')
+                assertEquals(text.replaceRange(at, at, "LINK"), state.textFieldValue.text, "link at $at")
+        }
+    }
+
+    @Test
     fun aFormulaNamesItsLanguageForCodeBlocks() {
         val state = RichTextState().setMarkdown("$$\nx\n$$")
         val block = state.renderedCodeBlocks.single()

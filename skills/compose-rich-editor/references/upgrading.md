@@ -31,6 +31,7 @@ When the project cannot move to the version that has an API, say so. Do not imit
 - A single `*` behind a space no longer closes italics when text follows it directly: `*args and *more` stays text. `toMarkdown()` writes nested or adjacent spans with the same style as one, `**abc**`, and code with backticks in it between more of them.
 - `setMarkdown` and the `insertMarkdown` functions read underlined headings (`===` or `---` below the text), links by reference and `<https://...>`, and carry bold, italic and struck text over a line end. JSON keeps the link around an image, a mention or code.
 - `setMarkdown` and the `insertMarkdown` functions drop formatting, links and list levels past 100 levels of nesting, and keep the text.
+- `setJson` throws `MalformedRichTextJsonException` for JSON nested more than 120 deep, or 100 in an unknown block or mark. Before 1.4 very deep JSON overflows the stack, which `catch (e: Exception)` does not catch.
 - Loading drops sizes that cannot be drawn, such as a font size over 1000 sp or a relative line height over 10, and a later export does not have them. Keep the original when such a value matters.
 - Roman list numbers over 3999 are written as decimals, as in browsers.
 - After a list function, Enter or Backspace changes an item, the items below have the numbers that `toHtml` writes, also in Markdown and JSON. An item loaded with its own number keeps it when the item above is turned off.

@@ -19,6 +19,12 @@ internal class MarkdownFence(
         return rest.length >= length && rest.all { it == marker }
     }
 
+    /** Whether [line] is only the start of a line that closes the fence. */
+    fun isClosingStart(line: String): Boolean {
+        val rest = line.withoutFencePrefix().trimEnd()
+        return rest.isNotEmpty() && rest.length < length && rest.all { it == marker }
+    }
+
     fun endsBefore(line: String): Boolean =
         contentColumn > 0 && line.isNotBlank() &&
             line.columnOf(line.indexOfFirst { it != ' ' && it != '\t' }) < contentColumn
@@ -79,6 +85,9 @@ internal fun fenceOpenedBy(line: String): MarkdownFence? {
 
 /** A backtick fence long enough to hold [code]: longer than any run of backticks inside it. */
 internal fun fenceFor(code: String): String = "`".repeat(maxOf(MinFenceLength, longestBacktickRun(code) + 1))
+
+/** A document can have any text as a language, and a line end or a backtick would end the first line or the fence. */
+internal fun String?.asFenceLanguage(): String = orEmpty().takeWhile { it != '\n' && it != '\r' && it != '`' }
 
 /** Writes [code] between more backticks than it has in a row, or it would end at its own ones. */
 internal fun codeSpanFor(code: String): String {

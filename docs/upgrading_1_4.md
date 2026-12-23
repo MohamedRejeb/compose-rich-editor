@@ -85,7 +85,10 @@ Export writes some formatting in another way:
 - A `*`, `_`, `~` or `!` next to text in another color or size is only escaped where it has to be.
 - A `[` or `]` without its other half in formatted text is escaped: `**a \[b**`.
 - Code with backticks in it is written between more of them, and import reads such code without its outer backticks.
-- Below a `<br>` line, a `<` that could start a tag is written as `&lt;`.
+- Below a `<br>` line, a `<` that could start a tag is written as `&lt;`. When a tag other than `<u>` and `<br>` is in code or a label, an empty line
+  goes below the `<br>` instead, or other apps would read it as HTML. Import adds no paragraph for that line,
+  except in rare cases with an empty heading below it.
+- The language of a code block is written only up to a line end or a backtick in it.
 
 In return, a few texts do not load back that did in 1.3: with punctuation at the edge of a style that touches a letter or another
 style, see [Notes](markdown_import_export.md#notes). More texts load back now than before.
@@ -107,9 +110,12 @@ Import reads more of what Markdown can hold:
 - A list item that starts with another list, a quote or code is kept as an empty item. An item with only `<br>` is one empty item.
 - A list item that starts with `[x]` or `[ ]` and no space behind it, such as `- [x](https://example.com)`, is an item. 1.3 read it as a
   paragraph that starts with `-`.
-- The rows of a table have ` | ` between their cells.
+- A table is a table. Without tables in the features, its rows have ` | ` between their cells.
 - Text between two `<br>` lines, and in front of a `<br>` in an HTML block such as `<p>a<br>b</p>`, is kept. 1.3 dropped it.
 - Lines of only spaces, at the start of a text or next to empty lines, count as one empty line.
+- An empty list item or heading next to empty paragraphs loads as it was saved. `toMarkdown` no longer adds a `<br>` for an
+  empty heading, and writes a line of only spaces below an empty paragraph as `<br>`.
+- `toMarkdown` writes a carriage return alone in code as a line end, which it is in Markdown.
 - HTML on lines of its own, such as `<p>a</p>`, no longer adds an empty paragraph above it, and a tag alone, such as `<b>` or `</div>`,
   adds none. `<p></p>` and `<br/>` still do.
 - A custom span in Markdown is not on code, images and mentions inside it.
@@ -128,9 +134,8 @@ document is written as before, except for links around an image, a mention or co
 An image, a mention or code inside a link is written with the link next to it, and loads with it. 1.3 lost the link of
 such content in JSON. It reads the new JSON, but shows code in a link as only a link.
 
-To show the new content, use [`RichTextViewer`](viewer.md). The editor holds tasks, quotes and dividers and has no form for the
-rest yet. `setJson` and `setRichTextDocument` load the rest as plain text, and saving the editor writes that
-text. See [Limitations](rich_text_document.md#limitations).
+To show the new content, use [`RichTextViewer`](viewer.md). The editor holds all of it, except that
+`setJson` and `setRichTextDocument` load an unknown block as a paragraph with its text. See [Limitations](rich_text_document.md#limitations).
 
 The span kind `"math"` now belongs to the library. Registering a custom span style with that kind
 throws an `IllegalArgumentException`. Use a kind with a namespace, such as `"app:math"`. A custom
@@ -164,10 +169,12 @@ state.config.features = RichTextFeature.All - RichTextFeature.TaskList
 ## Quotes in the editor
 
 - A `<blockquote>` in HTML, a `>` quote in Markdown and a quote in JSON or a `RichTextDocument` now load as a quote with
-  a bar. HTML and JSON export write it, `state.toMarkdown()` still writes only its text. In 1.3 its paragraphs loaded without the quote. See [Quotes](quotes.md).
+  a bar, and every export except `toText()` writes it. In 1.3 its paragraphs loaded without the quote. See [Quotes](quotes.md).
 - An alert in HTML, `<div class="markdown-alert markdown-alert-note">`, or in Markdown, `> [!NOTE]`, loads as an alert. Its title is no longer
   text when it is the default one, such as `Note`. `toHtml` writes the title again, so 1.3 shows it as a paragraph.
-  `toMarkdown` and `toText` do not have it any more.
+  `toMarkdown` writes `[!NOTE]`, and `toText` does not have it any more. 1.3 shows `[!NOTE]` in Markdown as text.
+- `toMarkdown` writes an empty line below a quote, or the text there would be a part of it. `setMarkdown` reads the empty lines
+  right above and below a quote as syntax, and an empty paragraph there is written as `<br>`. In 1.3 they were empty paragraphs. Without quotes in the features they still are.
 - `Enter` on an empty line of a quote leaves it, and `Backspace` at its start takes the first paragraph out.
 - An ordered list starts again at the edges of a quote, and goes on around a quote in one of its items. In 1.3 the
   item below such a quote could start at 1 again.
@@ -194,6 +201,73 @@ state.config.features = RichTextFeature.All - RichTextFeature.Quote
 ```kotlin
 state.config.features = RichTextFeature.All - RichTextFeature.Divider
 ```
+
+## Formulas in the editor
+
+- `$x$`, `\(x\)`, `$$` blocks, `\[` blocks and `math` code blocks in Markdown, and formulas in JSON or a `RichTextDocument`, now load as formulas. The editor
+  shows their source in the font of code, and every export writes them as formulas. In 1.3 `setMarkdown` dropped the dollar signs of `$x$` and read
+  the lines of a `$$` block as text. See [Formulas](formulas.md).
+- The text of the editor and `toText()` have the dollar signs: `$x$`, and lines with `$$` around a formula on a line of its own, also when it
+  was written on one line.
+- Text with one `$` in front of a word and one behind a word, such as `$5 or 7$`, is a formula, and formatting in it becomes its source.
+  `$5 and $10` stays text. Write `\$` for a dollar sign that is always text.
+- `$$x$$` with text on the same line is a formula in the text, and `toMarkdown` writes it as `$x$`. 1.3 kept both dollar signs.
+- `setMarkdown` reads the empty lines around a formula on a line of its own as syntax. In 1.3 they were empty paragraphs.
+  `toMarkdown` writes an empty paragraph there as `<br>`.
+- Text that a user typed between two `$$` is written without an escape, as in 1.3, so `setMarkdown` now loads it as a formula. A typed `$x$` is
+  escaped and stays text.
+- A `math` code block in Markdown was a code block in 1.3 and is a formula now, which `toMarkdown` writes with `$$` when it can. In HTML and
+  JSON such a code block stays one. A `codeBlockAction` still gets it with the language `math`, and also gets
+  the `$$` blocks. A `codeBlockTokenizer` gets the lines with `$$` as well.
+- An element with a `data-latex` attribute in HTML loads as a formula, and the text in it is ignored, except on an `<img>`. In 1.3 that text was loaded. Without the
+  feature the LaTeX source is loaded as text.
+- JSON with a formula has version 3, which 1.3 rejects. When apps on 1.3 read the same JSON, remove formulas from the
+  features until all of them are on 1.4. `setMarkdown` then reads them as 1.3 did:
+
+```kotlin
+state.config.features = RichTextFeature.All - RichTextFeature.Math
+```
+
+## Tables in the editor
+
+- A table in HTML, Markdown, JSON or a `RichTextDocument` now loads as a table. The editor shows its Markdown source in the font of code, and
+  every export writes a table. In 1.3 the cells of a row were one paragraph of text in Markdown, and the text of all cells in HTML. See [Tables](tables.md).
+- The text of the editor and `toText()` have the Markdown of the table, with its bars and the line of dashes.
+- `setMarkdown` reads the empty lines around a table as syntax. In 1.3 they were empty paragraphs. `toMarkdown` writes an empty paragraph
+  there as `<br>`.
+- A table in HTML that only places content, as in many emails, loads as its content, as in 1.3. See [HTML](tables.md#html) for how it is told apart.
+- `RichText` shows the source of a table too. To show cells and lines, use [`RichTextViewer`](viewer.md). To show the text of the rows, remove tables from the features.
+- A `codeBlockAction` and a `codeBlockTokenizer` also get tables, with the language `markdown`.
+- JSON with a table has version 3, which 1.3 rejects. Loading or pasting HTML with one and saving JSON is enough to get one. When apps on 1.3 read
+  the same JSON, remove tables from the features until all of them are on 1.4:
+
+```kotlin
+state.config.features = RichTextFeature.All - RichTextFeature.Table
+```
+
+## Blocks inside list items
+
+- A second paragraph, a heading below the text of the item, text below an empty `<br>` line, a code block, a quote or a divider inside an `<li>`, indented below an item or behind a `<br>` in it in Markdown, or with a `listDepth` in JSON
+  or a `RichTextDocument`, now stays in its item. It is drawn under the text of the item, and the numbers go on below it. In 1.3
+  such a block left the list. See [Lists](ordered_unordered_lists.md#more-than-one-block-in-an-item).
+- `toHtml` writes these blocks inside the `<li>`, and `toMarkdown` indents them below the item.
+- A line right below an item in Markdown stays a paragraph below the list, as in 1.3, when it is not indented as far as the text of
+  the item. 1.3 did not indent such a line, but it did write spaces that a paragraph
+  started with. So a paragraph right below a list that 1.3 saved with at least as many spaces in front as the marker takes, two
+  after `- ` and two or three after `1. `, now loads into the item, also with an empty
+  line in between.
+- JSON with a block in an item has version 3, which 1.3 rejects. Loading HTML or Markdown with one and saving JSON is enough to get one. The exports of a range also write a line below a `<br>` of an item as such a block.
+  Editing the lines below a `<br>` of an item can also make one, for example with `Enter`, by emptying a line, by pasting several paragraphs, or
+  with a new level or kind for the item.
+  No feature turns this off, so update every app that reads the JSON first.
+- `setOrderedListStyleType` and `setUnorderedListStyleType` also change the items below a `<br>` line or a block in an item, because these are one list.
+  In 1.3 they stopped there.
+- A line below a `<br>` of a nested item that is turned into a list item gets the level of that item. In 1.3 it went to the first level.
+- `RichTextState.copy()` keeps a line below a `<br>` of an item in that item. In 1.3 the line was a paragraph below the list in the copy.
+- An `<li>` with only code in it is an empty item with the code below it. 1.3 dropped the item.
+- `Enter` in a line below a `<br>` of an item, and a new level or kind for that item, keep the lines below the `<br>` in the item,
+  so the numbers go on. In 1.3 those lines left the list and the numbers started again.
+- List items in HTML, JSON or a `RichTextDocument` are nested 100 deep at most, as in Markdown.
 
 ## HTML
 
@@ -230,6 +304,8 @@ text. In 1.3 it threw a `SerializationException`.
 
 - `toHtml` writes image sizes as whole pixels, leaves out an unknown size, and writes `alt`. `setHtml` also
   reads sizes such as `600.0` and `600px`.
+- HTML that ends inside a closing tag, such as `text</b `, loads without the tag and what follows it. In 1.3 it threw an exception.
+  A few other broken texts that threw, such as `<script></script></1 x`, load as their source.
 - `setHtml` nests inline tags 100 deep. Deeper text and images are kept, deeper formatting is dropped. See
   [Notes](html_import_export.md#notes).
 
@@ -252,14 +328,15 @@ characters.
   by typing `1. ` or `- ` still leaves the numbers below as they are.
 - When a numbered item is turned off or its marker is deleted, an item below that was loaded with its own
   number, such as `5.`, keeps it. Leaving the list with Enter still starts the items below at `1.`.
-- Text typed again in an emptied `<br>` line of an item gives the items below their numbers back. Before, they stayed at `1.`.
+- `Enter` above a nested list that was loaded with its own start number keeps that number. Before, the nested list started at 1.
+- Emptying a `<br>` line of an item does not change the numbers below. Before, they started again at `1.`.
 
 ## Undo
 
 `insertHtml`, `insertMarkdown` and their `AfterSelection` forms are one undo step per call. In 1.3
 they recorded nothing, and the next undo also discarded what they inserted. An app that inserts a
 streamed answer chunk by chunk now fills the undo stack. Create a state that only displays content
-with `historyLimit = 0`. A state restored by `rememberRichTextState` keeps its `historyLimit`.
+with `historyLimit = 0`, or show the answer with [`RichTextViewer`](viewer.md#ai-answers). A state restored by `rememberRichTextState` keeps its `historyLimit`.
 See [Limits](rich_text_state.md#limits).
 
 ## Editor
@@ -270,8 +347,13 @@ See [Limits](rich_text_state.md#limits).
   times for one query, so start the loading outside it. A `key(results) { ... }` around the call is
   no longer needed.
 - A trigger no longer opens inside a code block.
+- `addLink` with the caret behind an image or a mention puts the link in the same paragraph, and deleting text next to code in a link keeps the link.
 - When `config.codeBlockTokenizer` throws an exception, it is printed and the library colours the
   block. In 1.3 the exception reached the caller and left the state half updated.
+- The background of inline code that wraps in a list item or a quote starts at the text and no longer covers the
+  indent. The boxes of `getBoundingBoxes` leave the indent out too, except the one box around several whole paragraphs
+  (`flattenForFullParagraphs`). Right to left paragraphs are as before. Remove code in a custom span that corrects for the
+  indent.
 - Editors on one state use the text layout of the focused one. See
   [One state in several places](rich_text_state.md#one-state-in-several-places).
 - Text typed with a style switched off, inside a part of a link that has the style, stays in the link. In 1.3 the

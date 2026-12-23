@@ -7,9 +7,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -17,11 +23,17 @@ import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.document.fromMarkdown
+import com.mohamedrejeb.richeditor.model.RichTextStreamState
 import com.mohamedrejeb.richeditor.sample.common.components.SampleColumn
 import com.mohamedrejeb.richeditor.sample.common.components.SampleIntro
 import com.mohamedrejeb.richeditor.sample.common.components.SamplePanel
 import com.mohamedrejeb.richeditor.sample.common.components.SampleScaffold
 import com.mohamedrejeb.richeditor.ui.material3.RichTextViewer
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 
 // What an AI model could answer.
 private val answerMarkdown = """
@@ -73,11 +85,13 @@ fun ViewerSampleScreen(navigateBack: () -> Unit) {
         navigateBack = navigateBack,
     ) { paddingValues ->
         SampleColumn(paddingValues) {
-            SampleIntro("The document is read from Markdown. Each block is a composable. The second panel replaces the code blocks, with a diagram for one language, and the formula and the citation in the text.")
+            SampleIntro("The document is read from Markdown. Each block is a composable. The second panel gets the text in pieces, as from an AI model. The last one replaces the code blocks, with a diagram for one language, and the formula and the citation in the text.")
 
             SamplePanel(title = "RichTextViewer") {
                 SelectionContainer { RichTextViewer(document = answer) }
             }
+
+            SamplePanel(title = "While an answer streams in") { StreamedAnswer() }
 
             SamplePanel(title = "With its own blocks") {
                 RichTextViewer(document = answer) {
@@ -103,6 +117,41 @@ fun ViewerSampleScreen(navigateBack: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalRichTextApi::class)
+@Composable
+private fun StreamedAnswer() {
+    val state = remember { RichTextStreamState() }
+    val scope = rememberCoroutineScope()
+    var job by remember { mutableStateOf<Job?>(null) }
+
+    Column {
+        Button(
+            onClick = {
+                if (state.isStreaming) job?.cancel()
+                else job = scope.launch {
+                    state.setMarkdown("")
+                    state.appendAll(answerChunks())
+                }
+            },
+        ) {
+            Text(if (state.isStreaming) "Stop" else "Ask")
+        }
+        RichTextViewer(state = state) {
+            codeBlock("flow") { block ->
+                // Half a diagram makes no sense, so its source is shown until it is whole.
+                if (block.isComplete) FlowDiagram(steps = block.code.split(" -> ")) else DefaultContent()
+            }
+        }
+    }
+}
+
+private fun answerChunks(): Flow<String> = flow {
+    answerMarkdown.chunked(4).forEach { chunk ->
+        delay(25)
+        emit(chunk)
     }
 }
 

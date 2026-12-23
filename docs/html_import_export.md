@@ -70,6 +70,8 @@ The following HTML tags are supported:
 - `<li>` - List items. In an ordered list, `value="N"` renumbers the list from that item on (a later item cannot restart at 1). A `list-style-type` on the item applies to that item alone
 - `<blockquote>`, `<div class="markdown-alert markdown-alert-note">` - [Quotes and alerts](quotes.md#html)
 - `<hr>` - [Dividers](dividers.md)
+- `<div data-type="block-math" data-latex="...">`, `<span data-type="inline-math" data-latex="...">` - [Formulas](formulas.md#html)
+- `<table>` - [Tables](tables.md#html)
 - `<li><input type="checkbox">` - [Tasks](task_lists.md#html), checked when the input has the `checked` attribute
 
 A `list-style-type` is kept per list and written back on the tag that opens the list; an item whose type differs from its list's gets it on the `<li>`. Other keywords are ignored and the list follows the editor config. See [Per-List Style Types](ordered_unordered_lists.md#per-list-style-types).
@@ -97,7 +99,7 @@ HTML saved by earlier versions of the library, which wrote empty paragraphs as b
 ## Notes
 
 - Unsupported HTML tags will be ignored during import
-- Nested lists are supported
+- Nested lists are supported, up to 100 deep, and an `<li>` can hold [more than its first line](ordered_unordered_lists.md#more-than-one-block-in-an-item)
 - Inline tags can be nested 100 deep. Past that, the text and images are kept, and further formatting, links, mentions and custom spans are dropped, so content from other people cannot overflow the stack
 - Inline `style` attributes are read for these properties: `color`, `background` / `background-color`, `font-size`, `font-weight`, `font-style`, `letter-spacing`, `text-decoration`, `text-shadow`, `baseline-shift`, `text-align`, `direction`, `line-height`, `text-indent` and, on lists, `list-style-type`. `<style>` blocks and class selectors are not supported
 - A value that cannot be drawn is ignored, as if it was not there: a negative `line-height`, a relative one over 10, or an absolute one over 1000 sp, a negative `font-size` or one over 1000 sp (also when nested relative sizes multiply to it), a `letter-spacing` or `text-indent` over 1000 sp, a `text-shadow` over 1000 pixels, and a `baseline-shift` over 1000%. A very large image keeps its size in the document and is [drawn smaller](images.md#very-large-images). A character reference that is no Unicode character, such as `&#xFFFFFFF;`, becomes the replacement character `U+FFFD`

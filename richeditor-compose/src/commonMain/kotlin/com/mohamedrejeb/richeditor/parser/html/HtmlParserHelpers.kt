@@ -87,6 +87,8 @@ internal val skippedHtmlElements = setOf(
 
 internal const val BrElement = "br"
 
+internal const val TableTagName = "table"
+
 /** The classes GitHub gives the list and the item of a task list. */
 internal const val TaskListClass = "contains-task-list"
 internal const val TaskListItemClass = "task-list-item"
@@ -109,6 +111,11 @@ internal fun decodeHtmlEntities(text: String): String {
 }
 
 private const val MaxUnicodeCode = 0x10FFFF
+
+/** What Tiptap writes for a formula: its source in [LatexAttr], in an element with one of these as its `data-type`. */
+internal const val LatexAttr = "data-latex"
+internal const val InlineMathType = "inline-math"
+internal const val BlockMathType = "block-math"
 
 /** The CSS property that carries a list's marker style on `<ol>`, `<ul>` and `<li>`. */
 internal const val ListStyleTypeCssProperty = "list-style-type"

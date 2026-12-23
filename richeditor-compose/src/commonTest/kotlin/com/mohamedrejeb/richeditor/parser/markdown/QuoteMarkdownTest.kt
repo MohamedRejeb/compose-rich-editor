@@ -6,7 +6,7 @@ import com.mohamedrejeb.richeditor.model.RichTextState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** The editor loads the quotes of Markdown. Export does not write them yet. */
+/** The editor loads the quotes of Markdown. [QuoteMarkdownRoundTripTest] writes them too. */
 @OptIn(ExperimentalRichTextApi::class)
 class QuoteMarkdownTest {
 
@@ -23,8 +23,10 @@ class QuoteMarkdownTest {
     @Test
     fun `setMarkdown loads quotes and alerts`() {
         listOf(
-            "> a\n> b\n\nend" to listOf("1 a", "1 b", "- ", "- end"),
-            "a\n\n> q\n\nb" to listOf("- a", "- ", "1 q", "- ", "- b"),
+            "> a\n> b\n\nend" to listOf("1 a", "1 b", "- end"),
+            "a\n\n> q\n\nb" to listOf("- a", "1 q", "- b"),
+            "a\n\n<br>\n\n> q\n\n<br>\nb" to listOf("- a", "- ", "- ", "1 q", "- ", "- b"),
+            "> a\n\n> b" to listOf("1 a", "1^ b"),
             "> a\n>\n> b" to listOf("1 a", "1 ", "1 b"),
             "> a\n> > b" to listOf("1 a", "2 b"),
             "> [!NOTE]\n> x" to listOf("1note x"),
@@ -36,7 +38,7 @@ class QuoteMarkdownTest {
 
     @Test
     fun `lists and tasks in a quote of Markdown keep their markers`() {
-        assertEquals("1. x 2. y  3. z", RichTextState().setMarkdown("> 1. x\n> 2. y\n\n3. z").annotatedString.text)
+        assertEquals("1. x 2. y 3. z", RichTextState().setMarkdown("> 1. x\n> 2. y\n\n3. z").annotatedString.text)
         val tasks = RichTextState().setMarkdown("> - [ ] t\n> - [ ] u")
         assertEquals("\u2610 t \u2610 u", tasks.annotatedString.text)
     }
@@ -63,10 +65,5 @@ class QuoteMarkdownTest {
         state.config.features = RichTextFeature.All - RichTextFeature.Quote
 
         assertEquals(listOf("- x", "- ", "- y"), quotesOf("> [!NOTE]\n> x\n\ny", state))
-    }
-
-    @Test
-    fun `toMarkdown writes the text of a quote`() {
-        assertEquals("a\n\nend", RichTextState().setMarkdown("> a\n\nend").toMarkdown())
     }
 }

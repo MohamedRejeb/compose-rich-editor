@@ -85,4 +85,25 @@ class MarkRichSpanStyleTest {
         assertEquals(2, state.richParagraphList.size, html)
         assertEquals(2, html.split(exportedMark).size - 1, html)
     }
+
+    @Test
+    fun `Enter inside a mark in a link keeps the link and the mark color on both lines`() {
+        assertSplitKeepsStyles(inLink, "<a ")
+    }
+
+    @Test
+    fun `Enter inside a mark in code keeps the code span and the mark color on both lines`() {
+        assertSplitKeepsStyles(inCode, "<code")
+    }
+
+    private fun assertSplitKeepsStyles(source: String, outerTag: String) {
+        val state = stateOf(source, caret = 2)
+
+        state.addTextAfterSelection("\n")
+
+        val html = state.toHtml()
+        assertEquals(2, state.richParagraphList.size, html)
+        assertEquals(2, html.split(outerTag).size - 1, html)
+        assertEquals(2, html.split(exportedMark).size - 1, html)
+    }
 }

@@ -167,20 +167,7 @@ private fun RichTextBlock.withoutImages(): RichTextBlock? {
 
     val kept = BooleanArray(text.length) { true }
     images.forEach { image -> image.range.forEach { kept[it] = false } }
-    val newText = text.filterIndexed { index, _ -> kept[index] }
-    if (newText.isEmpty()) return null
-
-    // keptBefore[i] is the number of kept characters before index i, i.e. the new index of
-    // the first kept character at or after i.
-    val keptBefore = IntArray(text.length + 1)
-    for (i in text.indices) keptBefore[i + 1] = keptBefore[i] + if (kept[i]) 1 else 0
-
-    val shifted = spans.filter { it !is RichTextSpanMark.Image }.mapNotNull { mark ->
-        val first = keptBefore[mark.range.first]
-        val lastExclusive = keptBefore[mark.range.last + 1]
-        if (lastExclusive <= first) null else mark.withRange(first until lastExclusive)
-    }
-    return copy(text = newText, spans = shifted)
+    return copy(spans = spans - images.toSet()).withCharacters(kept).takeIf { it.text.isNotEmpty() }
 }
 
 @OptIn(ExperimentalRichTextApi::class)

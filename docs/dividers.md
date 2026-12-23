@@ -56,7 +56,7 @@ richTextState.config.features = RichTextFeature.All - RichTextFeature.Divider
 
 - Typing `---` does not make a divider.
 - `ExpandableBasicRichText` shows a divider as a gap, because it puts the text in one paragraph.
-- A divider inside a list item moves out of the list.
+- A divider put into the first line of a list item leaves the list. One in a line below that, also one below a `<br>`, stays in the item.
 
 ## Related
 

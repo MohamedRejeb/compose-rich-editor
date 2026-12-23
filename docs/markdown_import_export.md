@@ -49,7 +49,7 @@ println(markdown) // Outputs formatted Markdown string
 ## Documents
 
 `RichTextDocument.fromMarkdown` and `toMarkdown` are new in 1.4 and marked `@ExperimentalRichTextApi`. They read and write a [document](rich_text_document.md)
-without an editor, with content that the editor has no form for yet:
+without an editor:
 
 ```kotlin
 val document = RichTextDocument.fromMarkdown(answer)
@@ -58,7 +58,7 @@ val markdown = document.toMarkdown()
 
 | Markdown | In the document |
 |---|---|
-| `\| a \| b \|` with `\|---\|---\|` below it | A table, with the alignment of its columns |
+| Rows of cells between bars, with a line of dashes below the first row | A table, with the alignment of its columns |
 | `> text`, `> [!NOTE]` | A quote, an alert |
 | `- [ ] text`, `- [x] text` | A task |
 | `---` | A divider |
@@ -70,7 +70,7 @@ Prices such as `$5 and $10` stay text. A formula in the text is written with dol
 `\(x\)` where those would not be read again, and one on its own line with `$$` or as a `math` code block. A line
 end in a paragraph stays a line end, and an empty line starts a new paragraph.
 
-To show a document, use [`RichTextViewer`](viewer.md). To edit Markdown, use `setMarkdown`.
+To show a document, use [`RichTextViewer`](viewer.md). It also takes Markdown, and an [AI answer](viewer.md#ai-answers) that is still being written. To edit Markdown, use `setMarkdown`.
 
 ## Supported Markdown Syntax
 
@@ -85,12 +85,12 @@ The following Markdown syntax elements are supported:
 - Fenced code with a language after the opening fence - Code blocks (see [Code Blocks](code_blocks.md))
 
 ### Escapes and entities
-- `\*`, `\_`, `\#` and so on - The character itself, not formatting
+- `\*`, `\_`, `\#` and so on - The character itself, not formatting. `\(x\)`, and `\[x\]` on lines of its own, are [formulas](formulas.md#markdown)
 - `&amp;`, `&lt;`, `&#42;` and other HTML entities - The character they stand for
 
 Export escapes text that Markdown could read as formatting: the text `*a*` is written as `\*a\*`, and `2*3` as `2\*3`, while
 `2 * 3` and `snake_case` stay as they are. At the end of bold, italic or struck text, `*` and `~` are written as entities, such as `**5&#42;**`. So Markdown that a user types into the editor as text comes back as text.
-Not covered is a pair of `$` in two different paragraphs.
+Not covered is text between two `$$`, which is a [formula](formulas.md#markdown) when it is loaded again. In an editor without `RichTextFeature.Math`, a pair of `$` in two different paragraphs is not covered either.
 
 To turn typed Markdown into formatting, pass `toText()` to `setMarkdown`. That replaces the whole content, so it is for an editor
 that only holds plain text. Turn off `config.listTypingShortcutsEnabled` in such an editor: with it, a typed `- ` starts a list, and
@@ -111,8 +111,8 @@ an earlier version saved can load differently for that reason: the text `C:\_tmp
 - Nested lists with proper indentation
 
 ### Quotes
-- `> text` - [Quotes](quotes.md), from 1.4. `state.toMarkdown()` does not write them yet, `RichTextDocument.toMarkdown()` does
-- `> [!NOTE]` - Alerts, the same
+- `> text` - [Quotes](quotes.md), from 1.4. The empty lines around a quote only separate it from the text, and an empty paragraph there is written as `<br>`
+- `> [!NOTE]` - Alerts, from 1.4. Markdown has the kinds note, tip, important, warning and caution. An alert of another kind is written as a plain quote
 
 ### Links
 - `[text](url)` - Hyperlinks
@@ -123,8 +123,6 @@ an earlier version saved can load differently for that reason: the text `C:\_tmp
 - `---`, `***` or `___` on a line of its own - A [divider](dividers.md), from 1.4. Export writes `***` right below a line of text, where `---` would make that line a heading
 - `![alt](url)` - Inline images (see [Images](images.md))
 - `[label](trigger:<triggerId>:<tokenId>)` - Mention/hashtag/command tokens (see [Mentions & Triggers](mentions_and_triggers.md))
-
-The editor does not keep [quotes](quotes.md#limitations) in Markdown yet.
 
 ## Notes
 
@@ -140,4 +138,4 @@ The editor does not keep [quotes](quotes.md#limitations) in Markdown yet.
 - The Markdown output is clean and properly formatted
 - Markdown has no native width/height syntax for images, so explicit dimensions are lost in a Markdown round-trip. Use [JSON](json_import_export.md), or HTML from 1.4, if you need to preserve them
 - HTML inside Markdown is partly supported: inline formatting tags such as `<b>`, `<i>`, `<u>`, `<br>` and `<span>` are applied, and block-level HTML is passed to the HTML parser. Inline `<a>` and `<img>` tags are not converted to links or images
-- The editor shows the rows of a table as text
+- The editor shows a [table](tables.md) as its Markdown source

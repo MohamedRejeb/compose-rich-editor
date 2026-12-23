@@ -9,6 +9,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.isSpecified
+import com.mohamedrejeb.richeditor.paragraph.nesting
+import com.mohamedrejeb.richeditor.paragraph.openListDepth
 import com.mohamedrejeb.richeditor.paragraph.isOnlyDivider
 import com.mohamedrejeb.richeditor.paragraph.isQuoteEdge
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
@@ -18,6 +20,10 @@ import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
+import com.mohamedrejeb.richeditor.model.FormulaSource
+import com.mohamedrejeb.richeditor.model.withFormulas
+import com.mohamedrejeb.richeditor.paragraph.codeBlockGroups
+import com.mohamedrejeb.richeditor.paragraph.readSource
 import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
 import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import com.mohamedrejeb.richeditor.paragraph.type.ListStyleTypeKeywords
@@ -39,19 +45,43 @@ internal object RichTextDocumentEncoder {
      */
     fun encode(paragraphs: List<RichParagraph>, keepLinksOfCustomStyles: Boolean = false): RichTextDocument {
         val quoteCounters = QuoteCounters()
+        // How many items are around the start of the open quote. The viewer counts an item of the quote on one of
+        // these levels with the deeper ones, so the first such item says its number.
+        var itemsAroundQuote = 0
+        val hasSources = paragraphs.any { (it.type as? CodeBlock)?.source != null }
+        val sources = if (hasSources) paragraphs.codeBlockGroups().associateBy { it.first } else emptyMap()
+        var sourceEnd = -1
         return RichTextDocument(
             blocks = paragraphs
-                .mapIndexed { index, paragraph ->
+                .flatMapIndexed { index, paragraph ->
+                    if (index <= sourceEnd) return@flatMapIndexed emptyList()
                     val previous = paragraphs.getOrNull(index - 1)
                     if (paragraph.quote != null && previous == null || paragraphs.isQuoteEdge(index)) {
                         quoteCounters.crossEdge(
                             previous = previous?.quote,
                             quote = paragraph.quote,
-                            openItems = (previous?.type as? ConfigurableListLevel)?.level ?: 0,
-                            nesting = (paragraph.type as? ConfigurableListLevel)?.let { it.level - 1 } ?: 0,
+                            openItems = previous?.openListDepth ?: 0,
+                            nesting = paragraph.nesting,
                         )
+                        itemsAroundQuote =
+                            if (paragraph.quote == null) 0 else minOf(previous?.openListDepth ?: 0, paragraph.nesting)
                     }
-                    encodeParagraph(paragraph, quoteCounters.counters, keepLinksOfCustomStyles)
+                    val source = (paragraph.type as? CodeBlock)?.source
+                    val group = sources[index]
+                    if (source != null && group != null) {
+                        sourceEnd = group.last
+                        quoteCounters.counters.endAt(paragraph.listDepth)
+                        return@flatMapIndexed paragraphs.readSource(group, source)
+                    }
+                    val block = encodeParagraph(paragraph, quoteCounters.counters, keepLinksOfCustomStyles)
+                    val item = block.type as? RichTextBlockType.ListItem
+                    val type = paragraph.type
+                    if (item != null && type is OrderedList && type.level <= itemsAroundQuote) {
+                        itemsAroundQuote = 0
+                        listOf(block.copy(type = item.copy(startNumber = type.number)))
+                    } else {
+                        listOf(block)
+                    }
                 }
                 .ifEmpty { listOf(RichTextBlock(text = "")) },
         )
@@ -63,8 +93,13 @@ internal object RichTextDocumentEncoder {
         keepLinksOfCustomStyles: Boolean,
     ): RichTextBlock {
         if (paragraph.isOnlyDivider) {
-            orderedCounters.clear()
-            return RichTextBlock(text = "", type = RichTextBlockType.Divider, quote = paragraph.quote)
+            orderedCounters.endAt(paragraph.listDepth)
+            return RichTextBlock(
+                text = "",
+                type = RichTextBlockType.Divider,
+                quote = paragraph.quote,
+                listDepth = paragraph.listDepth,
+            )
         }
         val text = StringBuilder()
         val leaves = mutableListOf<StyledText>()
@@ -96,11 +131,11 @@ internal object RichTextDocumentEncoder {
                 )
             }
             is CodeBlock -> {
-                orderedCounters.clear()
+                orderedCounters.endAt(paragraph.listDepth)
                 RichTextBlockType.CodeBlock(language = paragraphType.language, isBlockStart = paragraphType.isBlockStart)
             }
             else -> {
-                orderedCounters.clear()
+                orderedCounters.endAt(paragraph.listDepth)
                 RichTextBlockType.Paragraph
             }
         }
@@ -128,7 +163,13 @@ internal object RichTextDocumentEncoder {
             textIndent = style.textIndent.takeIf { type is RichTextBlockType.Paragraph },
             isLineBreak = paragraph.isFromLineBreak,
             quote = paragraph.quote,
-        )
+            listDepth = paragraph.listDepth,
+        ).withFormulas().let { block -> if (block.spans.any { it is RichTextSpanMark.Math }) block.copy(spans = block.spans.inOrder()) else block }
+    }
+
+    /** A block ends the lists it is not in. */
+    private fun MutableMap<Int, Int>.endAt(listDepth: Int) {
+        keys.retainAll { it <= listDepth }
     }
 
     private fun collectLeaves(
@@ -160,7 +201,8 @@ internal object RichTextDocumentEncoder {
 
     private fun RichSpanStyle.isCustom(): Boolean =
         this !is RichSpanStyle.Default && this !is RichSpanStyle.Link && this !is RichSpanStyle.Code &&
-            this !is RichSpanStyle.Image && this !is RichSpanStyle.Token && this !is MarkRichSpanStyle
+            this !is RichSpanStyle.Image && this !is RichSpanStyle.Token && this !is FormulaSource &&
+            this !is MarkRichSpanStyle
 
     private fun RichSpan.linkUrl(): String? {
         var span: RichSpan? = this
@@ -226,7 +268,7 @@ internal object RichTextDocumentEncoder {
                 )
             }
         marks += valueRuns(runsSource) { leaf ->
-            leaf.richSpanStyle.takeIf { it.isCustom() }
+            leaf.richSpanStyle.takeIf { it.isCustom() || it is FormulaSource }
         }.map { (range, style) -> RichTextSpanMark.Custom(range, style) }
         runsSource.forEach { leaf ->
             if (leaf.isMath) marks += RichTextSpanMark.Math(leaf.start..leaf.endExclusive - 1)
@@ -251,8 +293,12 @@ internal object RichTextDocumentEncoder {
                 else -> Unit
             }
         }
-        return marks.sortedWith(compareBy({ it.range.first }, { kindOrder(it) }, { it.range.last }))
+        return marks.inOrder()
     }
+
+    /** These marks in the order every document has them in. */
+    fun List<RichTextSpanMark>.inOrder(): List<RichTextSpanMark> =
+        sortedWith(compareBy({ it.range.first }, { kindOrder(it) }, { it.range.last }))
 
     private fun booleanRuns(leaves: List<StyledText>, predicate: (StyledText) -> Boolean): List<IntRange> =
         valueRuns(leaves) { leaf -> true.takeIf { predicate(leaf) } }.map { it.first }

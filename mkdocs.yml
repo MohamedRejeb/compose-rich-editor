@@ -72,6 +72,8 @@ nav:
     - 'Task lists': task_lists.md
     - 'Quotes': quotes.md
     - 'Dividers': dividers.md
+    - 'Formulas': formulas.md
+    - 'Tables': tables.md
     - 'Images': images.md
     - 'Mentions & Triggers': mentions_and_triggers.md
   - 'Read-only views':

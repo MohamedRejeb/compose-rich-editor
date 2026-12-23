@@ -33,7 +33,7 @@ class MarkdownDocumentRoundTripFuzzTest {
     }
 
     /** @param hasSymbols the text has characters that mean something in Markdown. */
-    private class RandomDocument(private val random: Random, private val hasSymbols: Boolean) {
+    internal class RandomDocument(private val random: Random, private val hasSymbols: Boolean) {
         private val blocks = mutableListOf<RichTextBlock>()
 
         /** @property number the number that an item in this place gets when it says no other one. */
@@ -165,8 +165,8 @@ class MarkdownDocumentRoundTripFuzzTest {
                     5 -> marks += RichTextSpanMark.Underline(range)
                     6 -> marks += RichTextSpanMark.CodeSpan(range)
                     7 -> marks += RichTextSpanMark.Link(range, "https://x.y/${random.nextInt(9)}")
-                    // LaTeX has no `\)` in a formula, and a tag, a backtick or a `\|` in one can be written in another way.
-                    8 -> if ("\\)" !in word && "\\|" !in word && '`' !in word && !TagStart.containsMatchIn(word)) marks += RichTextSpanMark.Math(range)
+                    // LaTeX has no `\)` in a formula, and a tag, an image, a link, a backtick or a `\|` in one can be written in another way.
+                    8 -> if ("\\)" !in word && "\\|" !in word && '`' !in word && "![" !in word && "](" !in word && !TagStart.containsMatchIn(word)) marks += RichTextSpanMark.Math(range)
                     9 -> if (headingLevel == 0) {
                         marks += RichTextSpanMark.Bold(range)
                         marks += RichTextSpanMark.Italic(range)

@@ -10,6 +10,7 @@ import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 import com.mohamedrejeb.richeditor.document.RichTextTable
 import com.mohamedrejeb.richeditor.document.RichTextTableCell
+import com.mohamedrejeb.richeditor.document.writtenRows
 import com.mohamedrejeb.richeditor.model.withRange
 import com.mohamedrejeb.richeditor.parser.markdown.MarkdownDocumentWriter.trimmed
 import com.mohamedrejeb.richeditor.parser.markdown.MarkdownDocumentWriter.withoutCarriageReturns
@@ -36,6 +37,36 @@ private fun String.isEmptyLine(): Boolean = all { it.isInvisible() }
 
 private fun String.isNotEmptyLine(): Boolean = !isEmptyLine()
 
+// Every other reader shows the title of another one as text.
+private val KnownAlerts =
+    setOf(RichTextAlert.Note, RichTextAlert.Tip, RichTextAlert.Important, RichTextAlert.Warning, RichTextAlert.Caution)
+private val AlertTitle = Regex("\\[![A-Za-z]+\\](?!\\().*")
+
+/** The line that makes a quote an alert of this kind, or null when Markdown has none for it. */
+@OptIn(ExperimentalRichTextApi::class)
+internal fun RichTextAlert.markdownTitle(): String? = if (this in KnownAlerts) "[!${toString().uppercase()}]" else null
+
+/** Text such as `[!NOTE]` at the start of a quote would make it an alert. */
+internal fun escapeAlertTitle(firstLine: String): String = if (AlertTitle.matches(firstLine)) "\\" + firstLine else firstLine
+
+/** What stands for a column with this [alignment] below the header of a table. */
+internal fun columnMarkdown(alignment: TextAlign): String = when (alignment) {
+    TextAlign.Start, TextAlign.Left -> ":---"
+    TextAlign.Center -> ":---:"
+    TextAlign.End, TextAlign.Right -> "---:"
+    else -> "---"
+}
+
+internal fun columnAlignmentOf(markdown: String): TextAlign {
+    val column = markdown.trim()
+    return when {
+        column.length > 1 && column.startsWith(':') && column.endsWith(':') -> TextAlign.Center
+        column.startsWith(':') -> TextAlign.Start
+        column.endsWith(':') -> TextAlign.End
+        else -> TextAlign.Unspecified
+    }
+}
+
 /** Writes a document as Markdown that [MarkdownDocumentReader] reads as the same document. */
 @OptIn(ExperimentalRichTextApi::class)
 internal object MarkdownDocumentWriter {
@@ -47,19 +78,12 @@ internal object MarkdownDocumentWriter {
         table: RichTextTable,
         repeats: RepeatedAddresses = RepeatedAddresses((table.header + table.rows.flatten()).sumOf { it.text.length }),
     ): List<String> {
-        val alignments = table.columnAlignments.map { alignment ->
-            when (alignment) {
-                TextAlign.Start, TextAlign.Left -> ":---"
-                TextAlign.Center -> ":---:"
-                TextAlign.End, TextAlign.Right -> "---:"
-                else -> "---"
-            }
-        }
+        val alignments = table.columnAlignments.map(::columnMarkdown)
         val cells = table.header + table.rows.flatten()
         // A reader without tables takes all of it for one paragraph.
         val hasCode = cells.any { cell -> cell.spans.any { it is RichTextSpanMark.CodeSpan } }
         fun cell(cell: RichTextTableCell) = cell(cell, hasCode, repeats)
-        return (listOf(table.header.map(::cell), alignments) + table.rows.map { it.map(::cell) })
+        return (listOf(table.header.map(::cell), alignments) + table.writtenRows().map { it.map(::cell) })
             .map { cells -> cells.joinToString(separator = " | ", prefix = "| ", postfix = " |") }
     }
 
@@ -98,7 +122,7 @@ internal object MarkdownDocumentWriter {
      * An image or a mention over several lines is only in the first of them. The text of a link has no link on
      * the lines for which there are no [repeats] left.
      */
-    private fun marksByLine(
+    fun marksByLine(
         lines: List<String>,
         marks: List<RichTextSpanMark>,
         repeats: RepeatedAddresses,
@@ -145,9 +169,9 @@ internal object MarkdownDocumentWriter {
     /** The lines of the formula [latex] on lines of its own. */
     fun formulaLines(latex: String): List<String> {
         val lines = latex.lines()
-        // An empty line or the delimiter would end it. A reader without formulas would read a tag, or take a fence in it
+        // An empty line or the delimiter would end it. A reader without formulas would read a tag, an image, a link or the address of one, or take a fence in it
         // for the start of code, and the code below would be text.
-        val hasSyntax = TagStart.containsMatchIn(latex) || "```" in latex || "~~~" in latex
+        val hasSyntax = TagStart.containsMatchIn(latex) || ImageStart in latex || LinkMiddle in latex || "]:" in latex || "```" in latex || "~~~" in latex
         if (!hasSyntax && lines.none { it.isBlank() || "$$" in it }) return listOf("$$") + lines + "$$"
         val fence = fenceFor(latex)
         return listOf(fence + "math") + lines + fence
@@ -288,9 +312,8 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
         }
 
         var lines = linesOf(group, next = blocks.getOrNull(end))
-        // Text such as `[!NOTE]` at the start of a quote would make it an alert.
         val startsQuote = (containers.lastOrNull() as? Quote)?.alert !in KnownAlerts && containers.size > kept
-        if (startsQuote && item == null && block.isText && AlertTitle.matches(lines.first())) lines = listOf("\\" + lines.first()) + lines.drop(1)
+        if (startsQuote && item == null && block.isText) lines = listOf(escapeAlertTitle(lines.first())) + lines.drop(1)
         lines.forEachIndexed { index, line ->
             if (index > 0) result.append('\n')
             val prefix = if (index == 0) firstPrefix else prefix()
@@ -331,7 +354,8 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
         for (level in open + 1..depth) {
             val alert = if (level == depth) quote.alert else alertOfQuote(level, index)
             containers += Quote(alert)
-            if (alert != null && alert in KnownAlerts) result.append(prefix()).append("[!").append(alert.toString().uppercase()).append("]\n")
+            val title = alert?.markdownTitle()
+            if (title != null) result.append(prefix()).append(title).append('\n')
         }
     }
 
@@ -370,9 +394,7 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
             is RichTextBlockType.CodeBlock -> {
                 val lines = group.flatMap { it.text.lines() }
                 val fence = fenceFor(lines.joinToString("\n"))
-                // A document can have any text here, and a line end or a backtick would end the first line or the fence.
-                val language = type.language.orEmpty().takeWhile { it != '\n' && it != '\r' && it != '`' }
-                listOf(fence + language) + lines + fence
+                listOf(fence + type.language.asFenceLanguage()) + lines + fence
             }
             else -> textLines(group, next)
         }
@@ -420,10 +442,6 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
     }
 
     private companion object {
-        // Every other reader shows the title of another one as text.
-        val KnownAlerts = setOf(RichTextAlert.Note, RichTextAlert.Tip, RichTextAlert.Important, RichTextAlert.Warning, RichTextAlert.Caution)
-        val AlertTitle = Regex("\\[![A-Za-z]+\\](?!\\().*")
-
         // CommonMark nests below `- ` from two spaces and below `1. ` from three.
         const val ListIndent = 4
 

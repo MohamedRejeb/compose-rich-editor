@@ -17,7 +17,7 @@ internal fun List<RichParagraph>.codeBlockGroups(): List<IntRange> {
     var start = -1
     forEachIndexed { index, paragraph ->
         val type = paragraph.type as? CodeBlock
-        if (start != -1 && (type == null || type.isBlockStart || isQuoteEdge(index))) {
+        if (start != -1 && (type == null || type.isBlockStart || isQuoteEdge(index) || paragraph.listDepth != this[index - 1].listDepth)) {
             groups += start until index
             start = -1
         }
@@ -40,9 +40,9 @@ private fun StringBuilder.appendPlainText(span: RichSpan) {
 
 /** The paragraphs of a code block holding [lines]. A block always has at least one line. */
 @OptIn(ExperimentalRichTextApi::class)
-internal fun codeBlockOf(language: String?, lines: List<String>): List<RichParagraph> =
+internal fun codeBlockOf(language: String?, lines: List<String>, source: BlockSource? = null): List<RichParagraph> =
     lines.ifEmpty { listOf("") }.mapIndexed { index, line ->
-        RichParagraph(type = CodeBlock(language = language, isBlockStart = index == 0)).also { paragraph ->
+        RichParagraph(type = CodeBlock(language = language, isBlockStart = index == 0, source = source)).also { paragraph ->
             paragraph.children.add(RichSpan(paragraph = paragraph, text = line))
         }
     }
@@ -51,7 +51,7 @@ internal fun codeBlockOf(language: String?, lines: List<String>): List<RichParag
 @OptIn(ExperimentalRichTextApi::class)
 internal fun List<RichParagraph>.asCodeLinesOf(type: CodeBlock): List<RichParagraph> =
     map { source ->
-        RichParagraph(type = CodeBlock(language = type.language, isBlockStart = false)).also { paragraph ->
+        RichParagraph(type = type.getNextParagraphType()).also { paragraph ->
             paragraph.children.add(RichSpan(paragraph = paragraph, text = source.plainText()))
         }
     }
@@ -74,9 +74,11 @@ internal fun RichParagraph.baseSpanStyle(config: RichTextConfig): SpanStyle =
  */
 internal fun List<RichParagraph>.codeBlockEdgeStyle(index: Int): ParagraphStyle? {
     val type = getOrNull(index)?.type as? CodeBlock ?: return null
-    val isFirst = type.isBlockStart || getOrNull(index - 1)?.type !is CodeBlock || isQuoteEdge(index)
+    val isFirst = type.isBlockStart || getOrNull(index - 1)?.type !is CodeBlock || isQuoteEdge(index) ||
+        this[index - 1].listDepth != this[index].listDepth
     val next = getOrNull(index + 1)?.type as? CodeBlock
-    val isLast = next == null || next.isBlockStart || isQuoteEdge(index + 1)
+    val isLast = next == null || next.isBlockStart || isQuoteEdge(index + 1) ||
+        this[index + 1].listDepth != this[index].listDepth
     return when {
         isFirst && isLast -> CodeBlockOnlyLineStyle
         isFirst -> CodeBlockFirstLineStyle

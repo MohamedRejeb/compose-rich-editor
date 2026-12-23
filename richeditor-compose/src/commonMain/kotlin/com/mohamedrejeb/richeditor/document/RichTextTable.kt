@@ -6,6 +6,7 @@ import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 
 /** Keeps a short piece of untrusted input with one wide row from taking a lot of memory. */
 private const val MaxFilledUpCells = 10_000L
+private const val MaxWrittenEmptyCells = 1_000
 
 /**
  * A table: one [header] row and the [rows] below it. Every row has the same number of cells. A
@@ -82,7 +83,24 @@ public class RichTextTableCell(
 
 private fun <T> List<T>.filledUp(size: Int, value: T): List<T> = List(size) { getOrElse(it) { value } }
 
+/**
+ * The rows as they are written. Rows can be filled up with thousands of cells from a few characters, so when there are many
+ * empty ones at their ends, those are left out, as many as a reader can fill up again:
+ * [maxLeftOut] at most.
+ */
+@OptIn(ExperimentalRichTextApi::class)
+internal fun RichTextTable.writtenRows(maxLeftOut: Int = MaxFilledUpCells.toInt()): List<List<RichTextTableCell>> {
+    val trimmed = rows.map { row -> maxOf(row.indexOfLast { it.text.isNotEmpty() } + 1, 1) }
+    if (trimmed.sumOf { columnCount - it } <= MaxWrittenEmptyCells) return rows
+    var left = maxLeftOut
+    return rows.mapIndexed { index, row ->
+        val dropped = minOf(columnCount - trimmed[index], left)
+        left -= dropped
+        row.take(columnCount - dropped)
+    }
+}
+
 /** Whether a table of [columnCount] columns can fill up [rows] with empty cells. */
 @OptIn(ExperimentalRichTextApi::class)
-internal fun fitsRichTextTable(columnCount: Int, rows: List<List<RichTextTableCell>>): Boolean =
+internal fun fitsRichTextTable(columnCount: Int, rows: List<List<*>>): Boolean =
     rows.sumOf { (columnCount - it.size).toLong() } <= MaxFilledUpCells

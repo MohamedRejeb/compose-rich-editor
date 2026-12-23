@@ -157,6 +157,11 @@ class MarkdownDocumentWriterTest {
         assertEquals("| $\\lq$ | `$tag` |", MarkdownDocumentWriter.tableLines(codeTable).first())
         assertEquals("\\(`\\)", written("`", latex = "`"))
 
+        assertEquals("\\(! [a] (https://b.c)\\)", written("![a](https://b.c)", latex = "![a](https://b.c)"))
+        assertTrue(written("![a](https://b.c)", latex = "![a").startsWith("\\(! [a\\)"))
+        assertEquals("```math\n[a](https://b.c)\n```", written(RichTextBlock(type = RichTextBlockType.Math("[a](https://b.c)"))))
+        assertEquals("```math\n![a](https://b.c)\n```", written(RichTextBlock(type = RichTextBlockType.Math("![a](https://b.c)"))))
+
         // LaTeX draws the same with the space, and a reader of documents gets the lines of a block as they are.
         assertEquals("\\(0< x \\le 1\\)", written("0<x \\le 1", latex = "0<x \\le 1"))
         assertEquals("\\(0<1\\)", written("0<1", latex = "0<1"))

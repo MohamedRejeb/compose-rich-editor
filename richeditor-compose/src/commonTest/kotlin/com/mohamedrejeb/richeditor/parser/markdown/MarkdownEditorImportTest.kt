@@ -6,6 +6,7 @@ import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.FontRunStyle
 import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
+import com.mohamedrejeb.richeditor.model.RichTextFeature
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.richSpanStyleDescriptor
 import com.mohamedrejeb.richeditor.paragraph.plainText
@@ -185,10 +186,14 @@ class MarkdownEditorImportTest {
 
     @Test
     fun `what is between two dollar signs keeps its formatting`() {
-        val state = imported("\$5, `\$HOME` at https://a.b or \\\$6 or 7\$")
+        val withoutFormulas = RichTextState()
+        withoutFormulas.config.features = RichTextFeature.All - RichTextFeature.Math
+        withoutFormulas.setMarkdown("\$5, `\$HOME` at https://a.b or \\\$6 or 7\$")
 
-        assertEquals(listOf("\$HOME"), state.styled { it.fullStyle is RichSpanStyle.Code })
-        assertEquals(listOf("https://a.b"), state.styled { it.fullStyle is RichSpanStyle.Link })
+        listOf(withoutFormulas, imported("\$5, `\$HOME` at https://a.b or \\\$6 or 7 \$")).forEach { state ->
+            assertEquals(listOf("\$HOME"), state.styled { it.fullStyle is RichSpanStyle.Code })
+            assertEquals(listOf("https://a.b"), state.styled { it.fullStyle is RichSpanStyle.Link })
+        }
     }
 
     @Test

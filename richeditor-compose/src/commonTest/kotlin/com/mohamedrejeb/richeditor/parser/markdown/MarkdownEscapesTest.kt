@@ -7,6 +7,9 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.document.RichTextBlock
+import com.mohamedrejeb.richeditor.document.RichTextBlockType
+import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.model.HeadingStyle
 import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
@@ -73,15 +76,16 @@ class MarkdownEscapesTest {
 
     @Test
     fun `a formula keeps its backslashes`() {
-        assertEquals("a \\{x\\}\\_1 b", textOf("a $\\{x\\}\\_1$ b"))
-        assertEquals("${'$'}${'$'}x\\_1$$", textOf("${'$'}${'$'}x\\_1$$"))
+        assertEquals("a $\\{x\\}\\_1$ b", textOf("a $\\{x\\}\\_1$ b"))
+        assertEquals("$$ x\\_1 $$", textOf("${'$'}${'$'}x\\_1$$").trim())
     }
 
     @Test
     fun `a formula is exported as it was read`() {
-        listOf("${'$'}${'$'}x\\_1$$", "a ${'$'}${'$'}x^2 * y_1$$ b", "$$\nx\\_1 * y\n$$", "${'$'}${'$'}a<b * c_1$$").forEach { math ->
+        listOf("a ${'$'}x^2 * y_1$ b", "$$\nx\\_1 * y\n$$", "```math\na<b * c_1\n```").forEach { math ->
             assertEquals(math, imported(math).toMarkdown())
         }
+        assertEquals("$$\nx\\_1\n$$", imported("${'$'}${'$'}x\\_1$$").toMarkdown())
     }
 
     @Test
@@ -577,6 +581,9 @@ class MarkdownEscapesTest {
             "*", "**", "_", "__", "~", "~~", "`", "\\", "&", "&amp;", "&#42;", ";", "[", "]", "(", ")", "<", ">", "<b>",
             "</b>", "#", "-", "+", "=", "1.", "2)", "!", ":", "|", " ", " ", " ", "a", "b2", "É", " https://x.y/a_b ", "$", "$$", "https://x.y", "www.x.y", "file://x/", "@", "/", "?", ".", "\"",
         )
+        // What is typed between two pairs of dollar signs is a formula when it is loaded, with another number of them.
+        fun String.comparable() =
+            if ("$$" in this) replace(" ", "").replace(Regex("\\$+"), "\\$") else replace(Regex(" +"), " ")
         val random = Random(1)
         repeat(3_000) {
             val text = buildString { repeat(random.nextInt(1, 10)) { append(parts.random(random)) } }.trim()
@@ -585,11 +592,59 @@ class MarkdownEscapesTest {
             val state = imported(markdown)
 
             assertEquals(
-                text.replace(Regex(" +"), " "),
-                state.annotatedString.text.replace(Regex(" +"), " "),
+                text.comparable(),
+                state.annotatedString.text.let { if ("$$" in text && "$$" !in it) "$$$it" else it }.comparable(),
                 "exported as $markdown",
             )
-            assertTrue(state.annotatedString.spanStyles.all { it.item == SpanStyle() || listOf("http", "www", "file:").any { start -> start in text } }, "styled: $markdown")
+            assertTrue("$$" in text || state.annotatedString.spanStyles.all { it.item == SpanStyle() || listOf("http", "www", "file:").any { start -> start in text } }, "styled: $markdown")
+        }
+    }
+
+    @Test
+    fun `a tag in code or a label below a line break is not in an HTML block`() {
+        fun exported(vararg html: String, loadsBack: Boolean = true): String {
+            val state = RichTextState()
+            state.setHtml(html.joinToString("") { "<p>$it</p>" })
+            val markdown = state.toMarkdown()
+            if (loadsBack) assertEquals(state.toHtml(), RichTextState().also { it.setMarkdown(markdown) }.toHtml(), markdown)
+            return markdown
+        }
+
+        val code = "<code>&lt;img></code>"
+        assertEquals("a\n\n<br>\n\n`<img>`", exported("a", "", "", code))
+        assertEquals("a\n\n<br>\n<br>\n\nb\n`<img>`\n`<img>`", exported("a", "", "", "", "b", code, code))
+        assertEquals("a\n\n<br>\n\nb\n`<img>`\n\n<br>\n\n`<img>`", exported("a", "", "", "b", code, "", "", code))
+        assertEquals("a\n\n<br>\n<u>b</u> `a < b`", exported("a", "", "", "<u>b</u> <code>a &lt; b</code>"))
+        assertEquals("a\n\n`<img>`", exported("a", "", code))
+        val image = "<img src=\"u\" alt=\"&lt;img>\">"
+        val mention = "<span data-trigger=\"t\" data-id=\"x\">&lt;img></span>"
+        listOf(image, mention).forEach { label ->
+            val markdown = exported("a", "", "", label, loadsBack = false)
+            assertTrue(markdown.startsWith("a\n\n<br>\n\n") && "](" in markdown, markdown)
+        }
+        // In an item, right behind its marker and below it.
+        val item = RichTextState().also { it.setHtml("<ul><li><p></p><p>$code</p><p></p><p></p><p>$code</p></li></ul>") }
+        val markdown = item.toMarkdown()
+        assertEquals("- <br>\n\n    `<img>`\n\n    <br>\n\n    `<img>`", markdown)
+        assertEquals(item.toHtml(), RichTextState().also { it.setMarkdown(markdown) }.toHtml())
+        // Text below an empty heading is still in the block, and the empty line for a divider is none in the content.
+        assertEquals("a\n\n<br>\n\nb\n## \n`<img>`", exported("a", "", "", "b</p><h2></h2><p>$code"))
+        // Import drops an empty heading right above a code block and reads the space of another kind as none, also without the <br>.
+        val fence = "```\n<img>\n```"
+        assertEquals("a\n\n<br>\n\nb\n## \n$fence", exported("a", "", "", "b</p><h2></h2><pre><code>&lt;img></code></pre><p>", loadsBack = false).trimEnd())
+        assertEquals("a\n\n<br>\n\nb\n\u00A0\n`<img>`", exported("a", "", "", "b", "\u00A0", code, loadsBack = false))
+        val items = exported("a", "", "", "b</p><h2></h2><ul><li>x</li><li></li></ul><p>$code", loadsBack = false)
+        assertTrue("<br>\n\nb\n" in items, items)
+        assertEquals("a\n\n<br>\n\nb\n***\nc", exported("a", "", "", "b</p><hr><p>c"))
+    }
+
+    @OptIn(ExperimentalRichTextApi::class)
+    @Test
+    fun `the language of a code block cannot end its fence`() {
+        val state = RichTextState()
+        listOf("kt\n<img>", "kt\r<img>", "kt```<img>").forEach { language ->
+            state.setRichTextDocument(RichTextDocument(listOf(RichTextBlock("a", type = RichTextBlockType.CodeBlock(language)))))
+            assertEquals("```kt\na\n```", state.toMarkdown())
         }
     }
 }

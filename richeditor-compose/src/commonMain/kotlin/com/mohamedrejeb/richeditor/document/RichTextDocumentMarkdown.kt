@@ -25,7 +25,7 @@ public fun RichTextDocument.Companion.fromMarkdown(markdown: String): RichTextDo
  * Markdown has no form for colors, sizes, subscript and superscript, letter and line spacing, alignment, text direction,
  * the indent of a paragraph, list styles, the size of an image, and custom, unknown or shadow marks. The text of such
  * content is written without them. An alert that is not one of those in [RichTextAlert.Companion] is written as a quote.
- * A `<` in a formula in the text that could start an HTML tag gets a space behind it. Some formatting that touches other
+ * In a formula in the text, a `<` that could start an HTML tag gets a space behind it, and so do the `!` of a `![` and the `]` of a `](`. Some formatting that touches other
  * text does not load back, such as bold `a:` right in front of a letter. To store a document, use JSON.
  */
 @ExperimentalRichTextApi

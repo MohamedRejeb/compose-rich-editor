@@ -19,6 +19,7 @@ import com.mohamedrejeb.richeditor.highlight.CodeHighlighter
 import com.mohamedrejeb.richeditor.highlight.CodeLanguage
 import com.mohamedrejeb.richeditor.highlight.CodeToken
 import com.mohamedrejeb.richeditor.highlight.CodeTokenizer
+import com.mohamedrejeb.richeditor.paragraph.BlockSource
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.paragraph.codeBlockGroups
 import com.mohamedrejeb.richeditor.paragraph.plainText
@@ -37,6 +38,7 @@ internal data class RenderedCodeBlock(
     val code: String,
     val language: String?,
     val indent: TextUnit = 0.sp,
+    val source: BlockSource? = null,
 )
 
 /**
@@ -125,6 +127,7 @@ internal fun renderCodeBlocks(
     cache: CodeBlockTokenCache,
     tokenizer: CodeTokenizer? = null,
     quoteStyle: QuoteStyle = QuoteStyle(),
+    listIndent: (RichParagraph) -> TextUnit = { 0.sp },
 ): List<RenderedCodeBlock> {
     val ranges = annotated.paragraphStyles
     val groups = if (ranges.size == paragraphs.size) paragraphs.codeBlockGroups() else emptyList()
@@ -137,7 +140,8 @@ internal fun renderCodeBlocks(
             val separator = ranges[index].end - 1 - start
             if (separator in chars.indices && chars[separator] == ' ') chars[separator] = '\n'
         }
-        val language = (paragraphs[group.first].type as? CodeBlock)?.language
+        val type = paragraphs[group.first].type as? CodeBlock
+        val language = type?.source?.language ?: type?.language
         val lastLine = ranges[group.last]
         RenderedCodeBlock(
             range = TextRange(start, end),
@@ -147,7 +151,8 @@ internal fun renderCodeBlocks(
             },
             code = group.joinToString("\n") { paragraphs[it].plainText() },
             language = language,
-            indent = paragraphs[group.first].quoteIndent(quoteStyle),
+            source = type?.source,
+            indent = (paragraphs[group.first].quoteIndent(quoteStyle).value + listIndent(paragraphs[group.first]).value).sp,
         )
     }
     cache.keepOnlyUsed()

@@ -1,6 +1,5 @@
 package com.mohamedrejeb.richeditor.parser.markdown
 
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.util.fastForEach
@@ -63,36 +62,42 @@ internal object MarkdownDocumentReader {
     ) {
         val (text, formulas) = MarkdownFormulas.takeOut(markdown, options.readMath)
         val document = parseLenientMarkdown(text)
-        MarkdownBlockReader(document, blocks, options, formulas, registry, htmlDepth, referencesAround).read(document.tree.children, context)
+        val references = MarkdownReferences.read(document, formulas, referencesAround)
+        MarkdownBlockReader(document, blocks, options, formulas, registry, htmlDepth, references).read(document.tree.children, context)
     }
 }
 
+/** Reads the [document] into [blocks]. */
 @OptIn(ExperimentalRichTextApi::class)
-private class MarkdownBlockReader(
+internal class MarkdownBlockReader(
     private val document: MarkdownDocument,
     private val blocks: MarkdownBlocks,
     private val options: MarkdownReaderOptions,
     private val formulas: MarkdownFormulas,
     private val registry: RichSpanStyleRegistry,
     private val htmlDepth: Int,
-    referencesAround: MarkdownReferences?,
+    private val references: MarkdownReferences,
 ) {
-    private val references = MarkdownReferences.read(document, formulas, referencesAround)
     private val inline = MarkdownInlineReader(document, options, references, formulas, registry)
     private val cellInline = MarkdownInlineReader(document, options, references, formulas, registry, isInCell = true)
 
-    /** What is left to read: a [node], or the end of the list item [item] when the node is null. */
+    /** What is left to read: a [node], or the end of the list item [item] or of a quote when the node is null. */
     private class Step(val node: ASTNode?, val context: BlockContext, val item: ItemScope? = null)
 
     // Not recursive: quotes and lists can nest as deep as the text is long.
     private val steps = mutableListOf<Step>()
 
+    /** The item around the HTML block that the Markdown is in. */
+    private var itemAround: ItemScope? = null
+
     fun read(nodes: List<ASTNode>, context: BlockContext) {
+        itemAround = context.item
         readLater(nodes, context)
         while (steps.isNotEmpty()) {
             val step = steps.removeAt(steps.lastIndex)
             if (step.node != null) readNode(step.node, step.context)
             else if (step.item != null) blocks.writeEmptyItem(step.item)
+            else blocks.endQuote(step.context)
         }
     }
 
@@ -154,6 +159,7 @@ private class MarkdownBlockReader(
             hasFormulaLines = headingLevel == 0,
         )
         lines.forEachIndexed { index, line ->
+            val context = if (options.keepBlankLines && line.column != null) context.ofLineAt(line.column, itemAround) else context
             when {
                 index == 0 -> Unit
                 line.above == LineEnd.Break && options.keepBlankLines -> blocks.addEmptyParagraph(context)
@@ -168,9 +174,16 @@ private class MarkdownBlockReader(
                     isLineBreak = index > 0 && !options.keepBlankLines && !line.isBelowFormula,
                 )
             // The editor made the paragraph already.
-            if (options.keepBlankLines && index > 0 && line.text.isEmpty()) return@forEachIndexed
+            if (options.keepBlankLines && index > 0 && line.text.isEmpty() && line.formula == null) return@forEachIndexed
             blocks.add(block, context)
         }
+    }
+
+    private fun textColumnOf(item: ASTNode, markerLength: Int): Int {
+        var start = item.startOffset
+        while (document.text.getOrNull(start).let { it == ' ' || it == '\t' }) start++
+        val lineStart = document.text.lastIndexOf('\n', startIndex = start) + 1
+        return document.text.columnOf(lineStart, start) + markerLength + 1
     }
 
     private fun readHeading(node: ASTNode, level: Int, context: BlockContext) {
@@ -212,6 +225,7 @@ private class MarkdownBlockReader(
             ),
             number = if (isFirst || options.keepNumbers) number?.toIntOrNull() else null,
             context = context,
+            textColumn = textColumnOf(node, markerLength = if (number != null) number.length + 1 else 1),
         )
         steps += Step(node = null, context, item)
         readLater(node.children, BlockContext(context.quote, item, context.listDepth + 1))
@@ -227,6 +241,8 @@ private class MarkdownBlockReader(
             ?.source()?.trim()?.removePrefix("[!")?.removeSuffix("]")?.takeIf { it.isNotBlank() }
             ?.let(::RichTextAlert)
         val inQuote = BlockContext(QuoteScope(parent, alert), context.item, context.listDepth)
+        blocks.startQuote(context)
+        steps += Step(node = null, context)
         val isEmpty = node.children.all { it.type in markerTokens || it.type == MarkdownTokenTypes.EOL }
         if (isEmpty && alert != null) blocks.add(RichTextBlock(), inQuote)
         // The title of an alert is a line of its own, and not an empty one.
@@ -282,8 +298,19 @@ private class MarkdownBlockReader(
         val html = buildString {
             node.children.fastForEach { if (it.type != MarkdownTokenTypes.BLOCK_QUOTE) append(it.source()) }
         }
-        if (html.lineBreakEnd() > 0 && htmlDepth < MaxSpanDepth) readLineBreaks(html, context)
-        else readHtml(html, context)
+        if (html.lineBreakEnd() > 0 && htmlDepth < MaxSpanDepth) {
+            readLineBreaks(if (context.item != null) withoutIndentation(html) else html, context)
+        } else {
+            readHtml(html, context)
+        }
+    }
+
+    /** [html] without the indentation of the lines below its first one, which would make code of them. */
+    private fun withoutIndentation(html: String): String {
+        val lines = html.split('\n')
+        val indent = lines.drop(1).filter { it.isNotBlank() }.minOfOrNull { line -> line.indexOfFirst { it != ' ' && it != '\t' } }
+        if (indent == null || indent == 0) return html
+        return lines.mapIndexed { index, line -> if (index == 0) line else line.drop(indent) }.joinToString("\n")
     }
 
     /**
@@ -327,7 +354,7 @@ private class MarkdownBlockReader(
     }
 
     private fun readHtml(html: String, context: BlockContext) {
-        val paragraphs = RichTextStateHtmlParser.encode(html, registry, options.keepAlertTitles).richParagraphList
+        val paragraphs = RichTextStateHtmlParser.encode(html, registry, options.keepAlertTitles, readTables = options.keepsTables).richParagraphList
         paragraphs.fastForEach { paragraph ->
             // The size of a heading is not one of its text.
             val headingSize = paragraph.headingStyle.defaultSpanStyle.fontSize
@@ -394,15 +421,7 @@ private class MarkdownBlockReader(
         val rows = node.children.filter { it.type == GFMElementTypes.ROW }.map { it.cells().take(header.size) }
         val alignments = node.children.firstOrNull { it.type == GFMTokenTypes.TABLE_SEPARATOR }?.source().orEmpty()
             .trim().trim('|').split('|').take(header.size)
-            .map { column ->
-                val line = column.trim()
-                when {
-                    line.length > 1 && line.startsWith(':') && line.endsWith(':') -> TextAlign.Center
-                    line.startsWith(':') -> TextAlign.Start
-                    line.endsWith(':') -> TextAlign.End
-                    else -> TextAlign.Unspecified
-                }
-            }
+            .map(::columnAlignmentOf)
         if (header.isNotEmpty() && fitsRichTextTable(header.size, rows)) {
             blocks.add(RichTextBlock(type = RichTextBlockType.Table(RichTextTable(header, rows, alignments))), context)
             return

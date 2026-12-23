@@ -37,7 +37,11 @@ has no agent of that name, use a general-purpose one, but never when `untrusted_
 - Check each `blocking` finding yourself, with a failing test where you can. Fix the real ones. For a wrong
   one, note in one line why it is wrong.
 - After a fix, run step 1 again and rerun the reviewers whose area the fix touched.
-- After three rounds with blocking findings left, stop and ask Mohamed.
+- How often to repeat this depends on whether Mohamed approved the change itself:
+  - **Not approved yet:** after three rounds with blocking findings left, stop and ask Mohamed.
+  - **Approved:** repeat until every review passes, without asking each round. Ask when the fixes stop making progress:
+    a finding that was fixed comes back, or two rounds in a row leave as many blocking findings as before. Also ask when
+    a fix changes what they approved, see section 4.
 - Save the top of each report, from "Reviewed commit" to "Verdict", as `/tmp/pr-NUMBER/reports/NAME.md`, where NAME is
   the name in `reviewers`. Copy it, and never write a line that the reviewer did not. You may add only
   `Kept finding: <reason>`, for a blocking finding that is wrong, and `Kept at <full head commit>: <reason>`, for a
@@ -110,7 +114,10 @@ Never merge with a check that is red, missing or still running, never use admin 
 change a check, a test or these rules to make something pass.
 
 **When it needs Mohamed**, ask once with a decision card: what changes for users of the library, why it needs
-them, and what you recommend. Approval covers the change they saw. Ask again if it grows afterwards.
+them, and what you recommend. Approval covers the change they saw, and later fixes for review findings that leave it
+as it was. Ask again before you merge when a fix adds or changes public API, changes behaviour in a way they have not
+seen, breaks something, or makes the change bigger. A release always needs its own approval. When you are not sure
+whether a fix is covered, ask.
 
 ## 5. When CI is red
 

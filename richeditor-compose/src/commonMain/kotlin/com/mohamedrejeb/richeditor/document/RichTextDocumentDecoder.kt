@@ -10,6 +10,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.fastForEach
+import androidx.compose.ui.util.fastForEachIndexed
+import com.mohamedrejeb.richeditor.model.FormulaSource
+import com.mohamedrejeb.richeditor.model.withFormulaSources
+import com.mohamedrejeb.richeditor.paragraph.BlockSource
+import com.mohamedrejeb.richeditor.paragraph.codeBlockOf
 import com.mohamedrejeb.richeditor.paragraph.dividerParagraph
 import com.mohamedrejeb.richeditor.paragraph.isQuoteEdge
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
@@ -23,6 +29,8 @@ import com.mohamedrejeb.richeditor.paragraph.type.ListStyleTypeKeywords
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedList
 import com.mohamedrejeb.richeditor.parser.markdown.FormulaStyle
+import com.mohamedrejeb.richeditor.parser.markdown.RepeatedAddresses
+import com.mohamedrejeb.richeditor.parser.utils.MaxSpanDepth
 import com.mohamedrejeb.richeditor.parser.utils.takeIfUsable
 import com.mohamedrejeb.richeditor.parser.utils.usableLineHeightOrUnspecified
 import com.mohamedrejeb.richeditor.parser.utils.withUsableValues
@@ -35,13 +43,46 @@ internal object RichTextDocumentDecoder {
     /**
      * @param nestSpans the marks that cover less of the text are in the spans of those that cover more, so bold text
      * with a word in italics is one bold span with a span in it, as Markdown writes it. Otherwise the spans are in a row.
+     * @param repeats for all the tables of the document together.
      */
-    fun decode(document: RichTextDocument, nestSpans: Boolean = false): List<RichParagraph> {
-        // The editor has no paragraph for a table or a formula: it shows their text.
-        val blocks = document.blocks.flatMap { if (it.type is RichTextBlockType.Divider) listOf(it) else it.toTextBlocks() }
-        val paragraphs = blocks.map { decodeBlock(it, nestSpans) }
+    fun decode(
+        document: RichTextDocument,
+        nestSpans: Boolean = false,
+        repeats: RepeatedAddresses = RepeatedAddresses(document.blocks.sumOf { it.text.length }),
+    ): List<RichParagraph> {
+        val blocks = mutableListOf<RichTextBlock>()
+        val paragraphs = mutableListOf<RichParagraph>()
+        document.blocks.fastForEach { block ->
+            val source = BlockSource.of(block, repeats)
+            if (source != null) {
+                val lines = codeBlockOf(language = null, lines = source.lines, source = source)
+                lines.fastForEachIndexed { index, line ->
+                    line.quote = if (index == 0) block.quote else block.quote?.withStart(false)
+                    line.listDepth = minOf(block.listDepth, MaxSpanDepth)
+                    blocks += block
+                }
+                paragraphs += lines
+                return@fastForEach
+            }
+            val textBlocks = if (block.type is RichTextBlockType.Divider) listOf(block) else block.toTextBlocks()
+            textBlocks.fastForEach {
+                val usable = it.withUsableLevel().withFormulaSources()
+                blocks += usable
+                paragraphs += decodeBlock(usable, nestSpans)
+            }
+        }
         applyOrderedNumbers(paragraphs, blocks)
         return paragraphs
+    }
+
+    /** Nested as deep as in Markdown at most. A larger level could overflow in the width of its indent. */
+    private fun RichTextBlock.withUsableLevel(): RichTextBlock {
+        val item = type as? RichTextBlockType.ListItem
+        if (listDepth <= MaxSpanDepth && (item == null || item.indent < MaxSpanDepth)) return this
+        return copy(
+            type = item?.copy(indent = minOf(item.indent, MaxSpanDepth - 1)) ?: type,
+            listDepth = minOf(listDepth, MaxSpanDepth),
+        )
     }
 
     /** The spans of a [text] with [marks], nested as Markdown writes them. */
@@ -53,7 +94,7 @@ internal object RichTextDocumentDecoder {
             .filter { it.start < it.end }
 
     private fun decodeBlock(block: RichTextBlock, nestSpans: Boolean): RichParagraph {
-        if (block.type is RichTextBlockType.Divider) return dividerParagraph(block.quote)
+        if (block.type is RichTextBlockType.Divider) return dividerParagraph(block.quote, block.listDepth)
 
         val paragraph = RichParagraph()
         paragraph.paragraphStyle = ParagraphStyle(
@@ -64,6 +105,7 @@ internal object RichTextDocumentDecoder {
         )
         paragraph.isFromLineBreak = block.isLineBreak
         paragraph.quote = block.quote
+        paragraph.listDepth = block.listDepth
         val type = block.type
         if (type is RichTextBlockType.ListItem) {
             // Constructed like RichTextStateHtmlParser does for <li>; the real number is
@@ -149,11 +191,19 @@ internal object RichTextDocumentDecoder {
                 add(it.end)
             }
         }.sorted()
+        // The marks over the text from a cut on, in their order. All of them at each cut would be too slow for many marks.
+        val open = mutableListOf<IndexedValue<SpanMark>>()
+        val sorted = marks.withIndex().sortedBy { it.value.start }
+        var next = 0
         return cuts.zipWithNext { start, end ->
-            val all = marks.filter { it.start <= start && end <= it.end }
-            // A link wins over a custom style.
+            open.removeAll { it.value.end <= start }
+            val isAdded = next < sorted.size && sorted[next].value.start <= start
+            while (next < sorted.size && sorted[next].value.start <= start) open += sorted[next++]
+            if (isAdded) open.sortBy { it.index }
+            val all = open.map { it.value }
+            // A link wins over a custom style, but a formula can be in one.
             val hasLink = all.any { it.mark is RichTextSpanMark.Link }
-            val covering = if (hasLink) all.filter { it.mark !is RichTextSpanMark.Custom } else all
+            val covering = if (hasLink) all.filter { it.mark !is RichTextSpanMark.Custom || it.mark.style is FormulaSource } else all
             spanOf(text, start, end, outer = covering, inner = emptyList(), paragraph, parent = null)
         }
     }
@@ -255,7 +305,7 @@ internal object RichTextDocumentDecoder {
 
     /** Whether the text is written as it is, so that no other mark can be in it. */
     private fun RichTextSpanMark.isCode(): Boolean =
-        this is RichTextSpanMark.CodeSpan || (this is RichTextSpanMark.Custom && style === FormulaStyle)
+        this is RichTextSpanMark.CodeSpan || (this is RichTextSpanMark.Custom && (style === FormulaStyle || style is FormulaSource))
 
     private fun RichTextSpanMark.isInLink(): Boolean =
         this is RichTextSpanMark.CodeSpan || this is RichTextSpanMark.Image ||
@@ -320,8 +370,8 @@ internal object RichTextDocumentDecoder {
         // Mirrors RichTextStateHtmlParser's ordered list counter semantics.
         val quoteCounters = QuoteCounters()
         val counters = quoteCounters.counters
-        // The editor starts every list again after a paragraph that is not a list item. The next
-        // item of a list that goes on carries its number as the start of that new run.
+        // The editor starts every list again at the edges of a quote. The next item of a list that goes on carries
+        // its number as the start of that new run.
         val interruptedLevels = mutableSetOf<Int>()
         // The smallest depth since the last list item, so a run of blocks does not go through the levels each time.
         var interruptedDepth: Int? = null
@@ -358,8 +408,7 @@ internal object RichTextDocumentDecoder {
                     val previousDepth = interruptedDepth
                     if (previousDepth == null || depth < previousDepth) {
                         counters.keys.filter { it > depth }.forEach(counters::remove)
-                        interruptedLevels.clear()
-                        interruptedLevels += counters.keys
+                        interruptedLevels.retainAll(counters.keys)
                         interruptedDepth = depth
                     }
                 }

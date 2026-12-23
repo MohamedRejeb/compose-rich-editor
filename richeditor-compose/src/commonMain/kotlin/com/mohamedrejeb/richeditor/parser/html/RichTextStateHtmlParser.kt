@@ -6,6 +6,8 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
+import com.mohamedrejeb.richeditor.paragraph.updateListItemBlocks
+import com.mohamedrejeb.richeditor.paragraph.nesting
 import com.mohamedrejeb.richeditor.paragraph.quoteGroups
 import com.mohamedrejeb.richeditor.paragraph.QuoteGroup
 import com.mohamedrejeb.richeditor.paragraph.MaxWrittenQuoteDepth
@@ -36,6 +38,24 @@ import com.mohamedrejeb.richeditor.utils.InlineContentPlaceholder
 import com.mohamedrejeb.richeditor.utils.customMerge
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.fastForEachIndexed
+import com.mohamedrejeb.richeditor.paragraph.isLineBreakLine
+import com.mohamedrejeb.richeditor.document.RichTextBlock
+import com.mohamedrejeb.richeditor.document.RichTextBlockType
+import com.mohamedrejeb.richeditor.document.RichTextDocument
+import com.mohamedrejeb.richeditor.document.RichTextDocumentDecoder
+import com.mohamedrejeb.richeditor.document.RichTextDocumentEncoder
+import com.mohamedrejeb.richeditor.document.RichTextSpanMark
+import com.mohamedrejeb.richeditor.document.RichTextTable
+import com.mohamedrejeb.richeditor.document.RichTextTableCell
+import com.mohamedrejeb.richeditor.parser.markdown.MarkdownDocumentWriter
+import com.mohamedrejeb.richeditor.parser.markdown.MarkdownDocumentWriter.withoutCarriageReturns
+import com.mohamedrejeb.richeditor.parser.markdown.RepeatedAddresses
+import com.mohamedrejeb.richeditor.model.FormulaDelimiter
+import com.mohamedrejeb.richeditor.model.FormulaSource
+import com.mohamedrejeb.richeditor.model.latexOfSource
+import com.mohamedrejeb.richeditor.model.sourceText
+import com.mohamedrejeb.richeditor.paragraph.BlockSource
+import com.mohamedrejeb.richeditor.paragraph.withReadSources
 import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import com.mohamedrejeb.richeditor.utils.diff
 import kotlin.math.roundToInt
@@ -50,14 +70,39 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
      * Parses [input] resolving custom spans (`data-richeditor-kind`) through [registry],
      * which should be the target state's [RichTextState.spanStyleRegistry].
      *
-     * The title of an alert is left out when it only repeats the kind, unless [keepAlertTitles].
+     * The title of an alert is left out when it only repeats the kind, unless [keepAlertTitles]. Without [readTables]
+     * the content of a table is read as if its tags were not there.
      */
     @OptIn(ExperimentalRichTextApi::class)
     fun encode(
         input: String,
         registry: RichSpanStyleRegistry,
         keepAlertTitles: Boolean = false,
-    ): RichTextState {
+        readTables: Boolean = true,
+    ): RichTextState =
+        try {
+            RichTextState(
+                initialRichParagraphList = readParagraphs(registry, keepAlertTitles, readTables) { handler ->
+                    val parser = KsoupHtmlParser(handler = handler)
+                    parser.write(input.withoutCutClosingTag())
+                    parser.end()
+                },
+            )
+        } catch (exception: Exception) {
+            // Ksoup throws for a few broken texts, such as `<script></script></1 x`. Then the source is shown, which has no
+            // tags any more and so cannot come here again.
+            if ('<' !in input) throw exception
+            encode(escapeCodeText(input), registry, keepAlertTitles)
+        }
+
+    /** The paragraphs of what [send] sends to the handler. */
+    @OptIn(ExperimentalRichTextApi::class)
+    private fun readParagraphs(
+        registry: RichSpanStyleRegistry,
+        keepAlertTitles: Boolean,
+        readTables: Boolean,
+        send: (KsoupHtmlHandler) -> Unit,
+    ): List<RichParagraph> {
         val openedTags = mutableListOf<OpenedTag>()
         val stringBuilder = StringBuilder()
         val richParagraphList = mutableListOf(RichParagraph())
@@ -79,6 +124,9 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         val openedTagsWithSpan = mutableListOf<OpenedTag>()
         // The open lists and list items, so that a checkbox does not walk every open tag.
         val openedListTags = mutableListOf<OpenedTag>()
+        // The levels of the open items, and that of the innermost one when each paragraph began.
+        val openItems = mutableListOf<Int>()
+        val listDepths = mutableMapOf<RichParagraph, Int>()
         var currentListLevel = 0
         // Tracks the next item number per list nesting level for ordered lists.
         // Key = list level (1-based), Value = next number to assign.
@@ -99,13 +147,72 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         // The titles of alerts, with the alert each belongs to.
         val alertTitles = mutableMapOf<RichParagraph, RichTextAlert>()
 
+        // How many tags are open in the formula being read, itself included. What is in it repeats its attribute.
+        var formulaDepth = 0
+
         fun RichParagraph.setQuote(quote: HtmlQuote?) {
             if (quote == null) quotes.remove(this) else quotes[this] = quote
+            listDepths[this] = openItems.lastOrNull() ?: 0
         }
 
-        val handler = KsoupHtmlHandler
+        /** Adds the lines of a code block or a formula, with a spare line below them. */
+        fun addBlock(lines: List<RichParagraph>) {
+            val last = richParagraphList.lastOrNull()
+            if (last != null && last.isBlank() && last !in preservedBlankParagraphs && last.type is DefaultParagraph) {
+                toKeepEmptyParagraphIndexSet.remove(richParagraphList.lastIndex)
+                richParagraphList.removeAt(richParagraphList.lastIndex)
+            }
+            // Code as the first content of an item leaves the text of the item empty.
+            if (last != null && last.isBlank() && last.type is ConfigurableListLevel) preservedBlankParagraphs += last
+            lines.fastForEach { it.setQuote(currentQuote) }
+            richParagraphList.addAll(lines)
+            // An empty code line is content: keep it through the blank paragraph sweep.
+            preservedBlankParagraphs.addAll(lines)
+            stringBuilder.append(' ')
+            richParagraphList.add(RichParagraph().also { it.setQuote(currentQuote) })
+            toKeepEmptyParagraphIndexSet.add(richParagraphList.lastIndex)
+            currentRichSpan = null
+        }
+
+        fun addInlineFormula(latex: String, css: String?) {
+            val spanStyle = css?.let { CssEncoder.parseCssStyleMapToSpanStyle(CssEncoder.parseCssStyle(it)) } ?: SpanStyle()
+            val source = "$FormulaDelimiter$latex$FormulaDelimiter"
+            val paragraph = richParagraphList.last()
+            val parent = currentRichSpan
+            (parent?.children ?: paragraph.children) +=
+                RichSpan(
+                    paragraph = paragraph,
+                    parent = parent,
+                    text = source,
+                    spanStyle = spanStyle.withUsableValues(parent = parent),
+                    richSpanStyle = FormulaSource(),
+                )
+            stringBuilder.append(source)
+        }
+
+        // The table being read. Only at its end is it known whether it is one.
+        var openTable: OpenHtmlTable? = null
+        lateinit var handler: KsoupHtmlHandler
+
+        var isSendingAgain = false
+        // For all tables together.
+        val repeats = RepeatedAddresses(textLength = 0)
+
+        fun sendAgain(table: OpenHtmlTable) {
+            isSendingAgain = true
+            table.open.sendTo(handler)
+            isSendingAgain = false
+            table.events.fastForEach { it.sendTo(handler) }
+        }
+
+        handler = KsoupHtmlHandler
             .Builder()
             .onText {
+                openTable?.let { table ->
+                    table.events += HtmlEvent.Text(it)
+                    return@onText
+                }
+                if (formulaDepth > 0) return@onText
                 preText?.let { buffer ->
                     buffer.append(decodeHtmlEntities(it))
                     return@onText
@@ -156,12 +263,41 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 }
             }
             .onOpenTag { name, attributes, isImplied ->
+                openTable?.let { table ->
+                    if (name != TableTagName) {
+                        table.events += HtmlEvent.Open(name, attributes.toMap(), isImplied)
+                        return@onOpenTag
+                    }
+                    // A table with one in it only places its content.
+                    openTable = null
+                    sendAgain(table)
+                }
+                if (formulaDepth > 0) {
+                    formulaDepth++
+                    return@onOpenTag
+                }
+                val isBlockFormula = attributes["data-type"] == BlockMathType || name in htmlBlockElements
+                // Without a formula in the attribute, the content is all there is. An image of a formula stays an image.
+                val latex = if (preText == null && name != "img") attributes[LatexAttr]?.takeIf { it.isNotBlank() || attributes["data-type"] == BlockMathType } else null
+                if (latex != null) {
+                    formulaDepth = 1
+                    if (isBlockFormula)
+                        addBlock(paragraphsOf(RichTextBlockType.Math(latex), repeats))
+                    else
+                        addInlineFormula(latex.replace(LineEndRegex, " "), attributes["style"])
+                    return@onOpenTag
+                }
+                if (name == TableTagName && readTables && preText == null && !isSendingAgain) {
+                    openTable = OpenHtmlTable(HtmlEvent.Open(name, attributes.toMap(), isImplied))
+                    return@onOpenTag
+                }
                 val lastOpenedTag = openedTags.lastOrNull()?.name
 
                 val openedTag = OpenedTag(name, attributes)
                 openedTags.add(openedTag)
                 openedTagsWithSpan.add(openedTag)
                 if (name in ListElements) openedListTags.add(openedTag)
+                if (name == "li") openItems += currentListLevel
 
                 // Pair paragraph-like opens with their closes so an explicitly empty
                 // element can be told apart from Ksoup's browser-style normalization
@@ -322,6 +458,9 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                     if (tagParagraphStyle != null) {
                         newRichParagraph.paragraphStyle = newRichParagraph.paragraphStyle.merge(tagParagraphStyle)
                     }
+                    // A heading or a line that takes the place of an item is not in that item.
+                    if (isCurrentRichParagraphBlank && newRichParagraph.type is ConfigurableListLevel && paragraphType is DefaultParagraph)
+                        listDepths[newRichParagraph] = openItems.getOrNull(openItems.lastIndex - 1) ?: 0
                     newRichParagraph.type = paragraphType
                     // Record heading level as a first-class field so we don't need to fingerprint
                     // the span style on decode.
@@ -359,6 +498,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
                     if (name == DividerTagName) {
                         val divider = dividerParagraph()
+                        if (newRichParagraph.type is ConfigurableListLevel) listDepths[newRichParagraph] = openItems.getOrNull(openItems.lastIndex - 1) ?: 0
                         newRichParagraph.type = DefaultParagraph()
                         newRichParagraph.paragraphStyle = divider.paragraphStyle
                         newRichParagraph.children.clear()
@@ -453,12 +593,37 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 }
             }
             .onCloseTag { name, isImplied ->
+                openTable?.let { table ->
+                    if (name != TableTagName) {
+                        table.events += HtmlEvent.Close(name, isImplied)
+                        return@onCloseTag
+                    }
+                    openTable = null
+                    val html = HtmlTableReader(table) { cell ->
+                        readParagraphs(registry, keepAlertTitles = true, readTables = false) { handler -> cell.fastForEach { it.sendTo(handler) } }
+                    }.read()
+                    if (html != null) {
+                        if (html.above.isNotEmpty()) {
+                            handler.onOpenTag("p", emptyMap(), false)
+                            html.above.fastForEach { it.sendTo(handler) }
+                            handler.onCloseTag("p", false)
+                        }
+                        addBlock(paragraphsOf(RichTextBlockType.Table(html.table), repeats))
+                        return@onCloseTag
+                    }
+                    sendAgain(table)
+                }
+                if (formulaDepth > 0) {
+                    formulaDepth--
+                    return@onCloseTag
+                }
                 val closedTag = openedTags.removeLastOrNull()
                 val hasSpan = closedTag == null || openedTagsWithSpan.lastOrNull() === closedTag
                 if (closedTag != null) {
                     if (hasSpan) openedTagsWithSpan.removeLastOrNull()
                     if (openedFormattingTags.lastOrNull() === closedTag) openedFormattingTags.removeLastOrNull()
                     if (openedListTags.lastOrNull() === closedTag) openedListTags.removeLastOrNull()
+                    if (closedTag.name == "li") openItems.removeLastOrNull()
                 }
 
                 val isExplicitParagraphPair =
@@ -476,25 +641,12 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 if (closingPre != null) {
                     if (name != PreTagName) return@onCloseTag
 
-                    val last = richParagraphList.lastOrNull()
-                    if (last != null && last.isBlank() && last !in preservedBlankParagraphs && last.type is DefaultParagraph) {
-                        toKeepEmptyParagraphIndexSet.remove(richParagraphList.lastIndex)
-                        richParagraphList.removeAt(richParagraphList.lastIndex)
-                    }
                     val lines = closingPre.toString()
                         .replace("\r\n", "\n")
                         .removePrefix("\n")
                         .removeSuffix("\n")
                         .split('\n')
-                    val block = codeBlockOf(preLanguage, lines)
-                    block.forEach { it.setQuote(currentQuote) }
-                    richParagraphList.addAll(block)
-                    // An empty code line is content: keep it through the blank paragraph sweep.
-                    preservedBlankParagraphs.addAll(block)
-                    stringBuilder.append(' ')
-                    richParagraphList.add(RichParagraph().also { it.setQuote(currentQuote) })
-                    toKeepEmptyParagraphIndexSet.add(richParagraphList.lastIndex)
-                    currentRichSpan = null
+                    addBlock(codeBlockOf(preLanguage, lines))
                     preText = null
                     preLanguage = null
                     return@onCloseTag
@@ -534,6 +686,9 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
                 // The spare line a block in the quote left behind is below the quote.
                 if (closedTag?.quote != null && isCurrentRichParagraphBlank) lastRichParagraph?.setQuote(currentQuote)
+                // And the one in a list item is below the item.
+                if (name == "li" && isCurrentRichParagraphBlank && lastRichParagraph?.type is DefaultParagraph)
+                    listDepths[lastRichParagraph] = openItems.lastOrNull() ?: 0
 
                 if (isCurrentTagBlockElement && !isCurrentRichParagraphBlank) {
                     stringBuilder.append(' ')
@@ -596,12 +751,12 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             }
             .build()
 
-        val parser = KsoupHtmlParser(
-            handler = handler
-        )
-
-        parser.write(input)
-        parser.end()
+        send(handler)
+        // Text that is cut off can leave a table open.
+        openTable?.let {
+            openTable = null
+            sendAgain(it)
+        }
 
         for (i in richParagraphList.lastIndex downTo 0) {
             val titledAlert = alertTitles[richParagraphList[i]]
@@ -628,15 +783,18 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         richParagraphList.forEach { richParagraph ->
             val quote = quotes[richParagraph]
             richParagraph.quote = quote?.toQuote(previousQuote)
+            // Every level costs an indent and a number, so content from other people has a limit.
+            val type = richParagraph.type
+            if (type is ConfigurableListLevel) type.level = minOf(type.level, MaxSpanDepth)
+            else richParagraph.listDepth = minOf(listDepths[richParagraph] ?: 0, MaxSpanDepth)
             previousQuote = quote
             if (!richParagraph.isEmpty())
                 richParagraph.removeEmptyChildren()
         }
+        richParagraphList.updateListItemBlocks()
         richParagraphList.keepNumbersAcrossQuotes()
 
-        return RichTextState(
-            initialRichParagraphList = richParagraphList,
-        )
+        return richParagraphList
     }
 
     @OptIn(ExperimentalRichTextApi::class)
@@ -663,7 +821,11 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
         // Open list elements, outermost first. `hasHostItem` records that the list was
         // opened inside a withheld parent <li>, so closing it also closes that item (#736).
-        class OpenList(val tag: String, val hasHostItem: Boolean, val listStyleKeyword: String?)
+        class OpenList(val tag: String, val hasHostItem: Boolean, val listStyleKeyword: String?) {
+            /** The number a reader gives the last item. */
+            var number = 0
+            var isBelowQuote = false
+        }
 
         val openLists = mutableListOf<OpenList>()
 
@@ -674,51 +836,97 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         // nest inside it. 0 when no item is withheld.
         var hostItemLevel = 0
 
-        val paragraphs = richTextState.richParagraphList
+        val paragraphs = richTextState.richParagraphList.withReadSources()
 
-        fun closeListsDownTo(level: Int) {
-            while (openLists.size > level) {
+        // How many of the open lists are around the innermost open quote, and stay open until it ends.
+        var listsAroundQuote = 0
+
+        /** Closes the lists deeper than [level]. With [staysInItem] the item at [level] stays open, if it still is. */
+        fun closeListsDownTo(level: Int, staysInItem: Boolean = false) {
+            val kept = maxOf(level, listsAroundQuote)
+            if (hostItemLevel > listsAroundQuote && hostItemLevel == openLists.size && (openLists.size > kept || !staysInItem && openLists.size == kept)) {
+                builder.append("</li>")
+                hostItemLevel = 0
+            }
+            while (openLists.size > kept) {
                 val closed = openLists.removeAt(openLists.lastIndex)
                 builder.append("</${closed.tag}>")
-                if (closed.hasHostItem)
-                    builder.append("</li>")
+                if (closed.hasHostItem) {
+                    if (staysInItem && openLists.size == kept) hostItemLevel = kept else builder.append("</li>")
+                }
             }
         }
 
-        val codeGroups = paragraphs.toList().codeBlockGroups()
+        // For all tables together.
+        val repeats = RepeatedAddresses(richTextState.annotatedString.text.length)
+        val codeGroups = paragraphs.toList().codeBlockGroups().associateBy { it.first }
         val quoteGroups = paragraphs.toList().quoteGroups(MaxWrittenQuoteDepth)
         var openQuotes = emptyList<QuoteGroup>()
+        // For each open quote, how many lists are around it.
+        val listsAroundQuotes = mutableListOf<Int>()
+        // A quote can only be in the items that all of its paragraphs are in.
+        val quoteNesting = mutableMapOf<QuoteGroup, Int>()
+        paragraphs.fastForEachIndexed { index, paragraph ->
+            // A `<br>` line goes with the paragraph above it.
+            if (!paragraph.isLineBreakLine || index == 0) quoteGroups[index].fastForEach { quoteNesting[it] = minOf(quoteNesting[it] ?: Int.MAX_VALUE, paragraph.nesting) }
+        }
 
         fun closeQuotesDownTo(depth: Int) {
-            for (i in openQuotes.lastIndex downTo depth)
+            for (i in openQuotes.lastIndex downTo depth) {
+                closeListsDownTo(0)
                 builder.append(if (openQuotes[i].alert == null) "</$BlockquoteTagName>" else "</div>")
+                // The item around the quote is open again.
+                hostItemLevel = listsAroundQuotes.removeAt(listsAroundQuotes.lastIndex)
+                openLists.fastForEach { it.isBelowQuote = true }
+                listsAroundQuote = listsAroundQuotes.lastOrNull() ?: 0
+            }
+        }
+
+        /** Whether the paragraph below [index] is in the item of [level], also when it is in a quote there. */
+        fun isItemOpenBelow(index: Int, level: Int): Boolean {
+            val next = paragraphs.getOrNull(index + 1) ?: return false
+            val quotes = quoteGroups[index]
+            val nextQuotes = quoteGroups[index + 1]
+            if (quotes === nextQuotes) return next.nesting >= level
+            val entersQuote = nextQuotes.size > quotes.size && quotes.indices.all { quotes[it] === nextQuotes[it] }
+            return entersQuote && (quoteNesting[nextQuotes[quotes.size]] ?: 0) >= level
         }
 
         paragraphs.fastForEachIndexed { index, richParagraph ->
             val quotes = quoteGroups[index]
             if (quotes !== openQuotes) {
-                closeListsDownTo(0)
-                hostItemLevel = 0
                 var shared = 0
                 while (shared < quotes.size && quotes[shared] === openQuotes.getOrNull(shared)) shared++
                 closeQuotesDownTo(shared)
-                for (i in shared..quotes.lastIndex) builder.appendQuoteStart(quotes[i].alert)
+                if (shared < quotes.size) {
+                    // A quote in a list item starts in that item.
+                    closeListsDownTo(quoteNesting[quotes[shared]] ?: 0, staysInItem = true)
+                    // Where a level has no item, it starts in the next item around it, or right in the quote around it.
+                    while (openLists.size > listsAroundQuote && hostItemLevel != openLists.size) closeListsDownTo(openLists.lastIndex, staysInItem = true)
+                    listsAroundQuote = openLists.size
+                    for (i in shared..quotes.lastIndex) {
+                        builder.appendQuoteStart(quotes[i].alert)
+                        listsAroundQuotes += openLists.size
+                    }
+                }
                 openQuotes = quotes
             }
 
             if (richParagraph.isOnlyDivider) {
-                closeListsDownTo(0)
-                hostItemLevel = 0
+                closeListsDownTo(richParagraph.listDepth, staysInItem = true)
                 builder.append("<$DividerTagName>")
                 return@fastForEachIndexed
             }
 
             val codeBlock = richParagraph.type as? CodeBlock
             if (codeBlock != null) {
-                val group = codeGroups.first { index in it }
-                if (index == group.first) {
-                    closeListsDownTo(0)
-                    hostItemLevel = 0
+                val group = codeGroups[index]
+                if (group != null) {
+                    closeListsDownTo(richParagraph.listDepth, staysInItem = true)
+                    if (codeBlock.source != null) {
+                        builder.appendSource(codeBlock.source, registry, repeats)
+                        return@fastForEachIndexed
+                    }
                     builder.append("<$PreTagName><$CodeSpanTagName")
                     codeBlock.language?.let {
                         builder.append(" class=\"$CodeLanguageClassPrefix${escapeHtmlAttribute(it)}\"")
@@ -779,11 +987,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 if (!nextIsLineBreakContinuation) {
                     // A following deeper list nests inside this item: withhold </li>
                     // like the main path instead of closing it (#736).
-                    val nextTag = nextParagraph?.let { decodeHtmlElementFromRichParagraph(it) }
-                    val nextLevel = (nextParagraph?.type as? ConfigurableListLevel)?.level ?: 0
-                    val nextNestsInThisItem = openItemTag == "li" &&
-                        (nextTag == "ol" || nextTag == "ul") &&
-                        nextLevel > openLists.size
+                    val nextNestsInThisItem = openItemTag == "li" && isItemOpenBelow(index, level = openLists.size)
                     if (nextNestsInThisItem) {
                         hostItemLevel = openLists.size
                     } else {
@@ -821,7 +1025,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 // host item would reimport as a ghost list item.
                 while (openLists.size < paragraphLevel) {
                     val hasHost = inheritedHost
-                        ?: (hostItemLevel > 0 && openLists.size == hostItemLevel)
+                        ?: (hostItemLevel > listsAroundQuote && openLists.size == hostItemLevel)
                     inheritedHost = null
                     val opensParagraphList = openLists.size + 1 == paragraphLevel
                     val listStyleKeyword =
@@ -839,8 +1043,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 }
                 hostItemLevel = 0
             } else {
-                closeListsDownTo(0)
-                hostItemLevel = 0
+                closeListsDownTo(richParagraph.listDepth, staysInItem = true)
             }
 
             // Create paragraph tag name
@@ -869,8 +1072,16 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
             // Append paragraph opening tag
             builder.append("<$paragraphTagName")
-            if (richParagraphType is OrderedList && richParagraphType.startFrom != 1 && !startWrittenOnList)
-                builder.append(" value=\"${richParagraphType.startFrom}\"")
+            if (richParagraphType is OrderedList) {
+                val list = openLists.last()
+                // The editor starts a list again below a quote. In HTML the list around the quote goes on.
+                val writtenNumber =
+                    if (list.isBelowQuote) richParagraphType.number.takeIf { it != list.number + 1 }
+                    else richParagraphType.startFrom.takeIf { it != 1 && !startWrittenOnList }
+                if (writtenNumber != null) builder.append(" value=\"$writtenNumber\"")
+                list.number = richParagraphType.number
+                list.isBelowQuote = false
+            }
             val checked = (richParagraphType as? ConfigurableListLevel)?.checked
             if (checked != null) builder.append(" class=\"$TaskListItemClass\"")
             if (paragraphCss.isNotBlank()) builder.append(" style=\"$paragraphCss\"")
@@ -896,20 +1107,16 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             if (isParagraphEmpty && !nextIsLineBreakContinuation)
                 builder.append("<$BrElement>")
 
-            val nextParagraphTag = nextParagraph?.let { decodeHtmlElementFromRichParagraph(it) }
-            val nextLevel = (nextParagraph?.type as? ConfigurableListLevel)?.level ?: 0
-            val nextIsDeeperListItem = isParagraphList &&
-                (nextParagraphTag == "ol" || nextParagraphTag == "ul") &&
-                nextLevel > paragraphLevel
+            val nextIsInThisItem = isParagraphList && isItemOpenBelow(index, level = paragraphLevel)
 
             when {
                 // The next paragraph continues this one after a <br>
                 nextIsLineBreakContinuation ->
                     openItemTag = paragraphTagName
 
-                // The next paragraph is a deeper list item: withhold </li> so the
-                // nested list becomes a child of this item
-                nextIsDeeperListItem ->
+                // The next paragraph is in this item, as a deeper item or as a block:
+                // withhold </li> so it becomes a child of this item
+                nextIsInThisItem ->
                     hostItemLevel = paragraphLevel
 
                 else ->
@@ -918,11 +1125,70 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         }
 
         // Close the remaining list tags (and any withheld host items)
-        closeListsDownTo(0)
         closeQuotesDownTo(0)
+        closeListsDownTo(0)
 
         return builder.toString()
     }
+
+    /** The form Tiptap reads. The text in it is for others. */
+    private fun StringBuilder.appendSource(source: BlockSource, registry: RichSpanStyleRegistry, repeats: RepeatedAddresses) {
+        (source.block.type as? RichTextBlockType.Table)?.let {
+            appendTable(it.table, registry, repeats)
+            return
+        }
+        val latex = (source.block.type as? RichTextBlockType.Math)?.latex ?: return
+        append("<div data-type=\"$BlockMathType\" $LatexAttr=\"${escapeHtmlAttribute(latex)}\">")
+        append(encodeHtmlText("$$" + latex.replace(LineEndRegex, " ") + "$$")).append("</div>")
+    }
+
+    @OptIn(ExperimentalRichTextApi::class)
+    private fun StringBuilder.appendTable(table: RichTextTable, registry: RichSpanStyleRegistry, repeats: RepeatedAddresses) {
+        fun appendRow(cells: List<RichTextTableCell>, tag: String) {
+            append("<tr>")
+            cells.fastForEachIndexed { column, cell ->
+                append("<").append(tag)
+                alignAttribute(table.columnAlignments[column])?.let { append(" align=\"").append(it).append("\"") }
+                append(">")
+                val lines = cell.text.withoutCarriageReturns().split('\n')
+                val marks = MarkdownDocumentWriter.marksByLine(lines, if (lines.size > 1) mergedMarks(cell) else cell.spans, repeats)
+                lines.fastForEachIndexed { index, line ->
+                    if (index > 0) append("<$BrElement>")
+                    val textContext = HtmlTextEmitContext(afterCollapsibleSpace = true)
+                    paragraphOf(line, marks[index]).children.fastForEach { append(decodeRichSpanToHtml(richSpan = it, textContext = textContext, registry = registry)) }
+                }
+                // The last line break of a cell shows nothing.
+                if (lines.size > 1 && lines.last().isEmpty()) append("<$BrElement>")
+                append("</").append(tag).append(">")
+            }
+            append("</tr>")
+        }
+
+        append("<$TableTagName><thead>")
+        appendRow(table.header, tag = "th")
+        append("</thead>")
+        if (table.rows.isNotEmpty()) {
+            append("<tbody>")
+            table.writtenHtmlRows().fastForEach { appendRow(it, tag = "td") }
+            append("</tbody>")
+        }
+        append("</$TableTagName>")
+    }
+
+    @OptIn(ExperimentalRichTextApi::class)
+    private fun paragraphOf(text: String, marks: List<RichTextSpanMark>): RichParagraph =
+        RichTextDocumentDecoder.decode(RichTextDocument(listOf(RichTextBlock(text = text, spans = marks)))).single()
+
+    /** The marks of [cell] with equal ones as one, or many over the same lines would be too many once they are split by line. */
+    @OptIn(ExperimentalRichTextApi::class)
+    private fun mergedMarks(cell: RichTextTableCell): List<RichTextSpanMark> =
+        RichTextDocumentEncoder.encode(listOf(paragraphOf(cell.text, cell.spans))).blocks.single().spans
+
+    @OptIn(ExperimentalRichTextApi::class)
+    private fun paragraphsOf(type: RichTextBlockType, repeats: RepeatedAddresses): List<RichParagraph> =
+        RichTextDocumentDecoder.decode(RichTextDocument(listOf(RichTextBlock(type = type))), repeats = repeats)
+
+    private val LineEndRegex = Regex("\r\n|\r|\n")
 
     private fun StringBuilder.appendQuoteStart(alert: RichTextAlert?) {
         if (alert == null) {
@@ -988,8 +1254,14 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         // Check if span is empty
         if (richSpan.isEmpty()) return ""
 
+        // A formula is its attribute, so the tags of its style go around it.
+        val source = if (richSpan.richSpanStyle is FormulaSource) richSpan.sourceText() else ""
+        val latex = source.latexOfSource()
+
         // Get HTML element and attributes
-        val spanHtml = decodeHtmlElementFromRichSpanStyle(richSpan.richSpanStyle, registry)
+        val spanHtml =
+            if (latex != null) "span" to mapOf("data-type" to InlineMathType, LatexAttr to latex)
+            else decodeHtmlElementFromRichSpanStyle(richSpan.richSpanStyle, registry)
         // A mark with its own color exports as its own <mark> element (#885).
         val markColor = richSpan.spanStyle.background.takeIf {
             richSpan.richSpanStyle is MarkRichSpanStyle && it.isSpecified && it != MarkBackgroundColor
@@ -1035,6 +1307,8 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         // leak into the serialized HTML.
         val isVoidElement = richSpan.richSpanStyle is RichSpanStyle.Image
 
+        if (latex != null) htmlTags.forEach { stringBuilder.append("<$it>") }
+
         if (isRequireOpeningTag) {
             // Append HTML element with attributes and style
             stringBuilder.append("<$tagName$tagAttributesStringBuilder")
@@ -1046,12 +1320,12 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             return stringBuilder.toString()
         }
 
-        htmlTags.forEach {
+        if (latex == null) htmlTags.forEach {
             stringBuilder.append("<$it>")
         }
 
         // Append text, entity-encoding a leading space that follows a collapsible one.
-        val rawText = richSpan.text
+        val rawText = if (latex != null) source else richSpan.text
         val encodedText = encodeHtmlText(rawText).let {
             if (textContext.afterCollapsibleSpace && it.startsWith(' '))
                 "&#32;" + it.substring(1)
@@ -1065,7 +1339,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
         // Append children, threading the heading style down so nested spans also strip
         // their base heading visuals from inline CSS, and the whitespace context.
-        richSpan.children.fastForEach { child ->
+        if (latex == null) richSpan.children.fastForEach { child ->
             stringBuilder.append(
                 decodeRichSpanToHtml(
                     richSpan = child,
@@ -1077,7 +1351,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             )
         }
 
-        htmlTags.reversed().forEach {
+        if (latex == null) htmlTags.reversed().forEach {
             stringBuilder.append("</$it>")
         }
 
@@ -1085,6 +1359,8 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             // Append closing HTML element
             stringBuilder.append("</$tagName>")
         }
+
+        if (latex != null) htmlTags.reversed().forEach { stringBuilder.append("</$it>") }
 
         return stringBuilder.toString()
     }
@@ -1447,3 +1723,17 @@ internal const val PreTagName = "pre"
 internal const val BlockquoteTagName = "blockquote"
 internal const val DividerTagName = "hr"
 internal const val CodeLanguageClassPrefix = "language-"
+
+/** The HTML without a closing tag that has a space behind its name and no end, as in `a</b `, and what follows it. Ksoup throws for it. */
+private fun String.withoutCutClosingTag(): String {
+    var start = indexOf("</", lastIndexOf('>') + 1)
+    while (start >= 0) {
+        var nameStart = start + 2
+        while (nameStart < length && this[nameStart].isWhitespace()) nameStart++
+        if (nameStart < length && this[nameStart].isLetter()) {
+            return if ((nameStart until length).any { this[it].isWhitespace() }) substring(0, start) else this
+        }
+        start = indexOf("</", nameStart)
+    }
+    return this
+}

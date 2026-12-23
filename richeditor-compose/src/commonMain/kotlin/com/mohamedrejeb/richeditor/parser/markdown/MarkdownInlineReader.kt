@@ -39,6 +39,7 @@ internal enum class LineEnd { None, NewLine, Break }
  *
  * @property above what ended the line above.
  * @property isBelowFormula the line above is a formula.
+ * @property column where the text starts on its line, or null when the line is not the start of one in the Markdown.
  */
 @OptIn(ExperimentalRichTextApi::class)
 internal class InlineLine(
@@ -47,6 +48,7 @@ internal class InlineLine(
     val above: LineEnd,
     val formula: String? = null,
     val isBelowFormula: Boolean = false,
+    val column: Int? = null,
 )
 
 /**
@@ -97,6 +99,7 @@ internal class MarkdownInlineReader(
     private val leaves = mutableListOf<StyledText>()
     private var above = LineEnd.None
     private var hasFormulaLines = false
+    private var column: Int? = null
 
     private var quoteDepth = 0
 
@@ -116,6 +119,7 @@ internal class MarkdownInlineReader(
         open.clear()
         tooDeepTags.clear()
         above = LineEnd.None
+        column = null
         readNodes(nodes, depth)
         endLine(LineEnd.None)
         return lines.toList()
@@ -170,6 +174,7 @@ internal class MarkdownInlineReader(
             MarkdownTokenTypes.EOL -> {
                 endLine(LineEnd.NewLine)
                 quoteMarkersLeft = quoteDepth
+                column = markdown.textColumn(lineStart = node.endOffset, quoteDepth)
             }
             // The line end after it breaks the line.
             MarkdownTokenTypes.HARD_LINE_BREAK -> Unit
@@ -243,7 +248,8 @@ internal class MarkdownInlineReader(
     }
 
     private fun endLine(end: LineEnd) {
-        if (!options.keepBlankLines && end != LineEnd.Break && text.isBlank() && lines.isNotEmpty()) {
+        val isBelowFormula = lines.lastOrNull()?.formula != null
+        if ((!options.keepBlankLines || isBelowFormula) && end != LineEnd.Break && text.isBlank() && lines.isNotEmpty()) {
             // `a<br>` at the end of a line breaks it once, and nothing is left of the line of a formula.
             text.clear()
             leaves.clear()
@@ -268,14 +274,17 @@ internal class MarkdownInlineReader(
         )
         text.clear()
         leaves.clear()
-        return InlineLine(trimmed, spans, above, isBelowFormula = lines.lastOrNull()?.formula != null)
+        return InlineLine(trimmed, spans, above, isBelowFormula = lines.lastOrNull()?.formula != null, column = column)
+            .also { column = null }
     }
 
     private fun addFormula(latex: String) {
+        val column = column
         if (text.isNotBlank()) endLine(LineEnd.NewLine)
         text.clear()
         leaves.clear()
-        lines += InlineLine(text = "", spans = emptyList(), above = LineEnd.NewLine, formula = latex)
+        lines += InlineLine(text = "", spans = emptyList(), above = LineEnd.NewLine, formula = latex, column = column)
+        this.column = null
         above = LineEnd.NewLine
     }
 
@@ -375,6 +384,11 @@ internal class MarkdownInlineReader(
             return
         }
         val source = node.sourceInQuote()
+        if (options.keepBlankLines && node.type == GFMElementTypes.INLINE_MATH && '\n' in source) {
+            // Each line is a paragraph in the editor, and a formula in a text is in one paragraph.
+            readNodes(node.children, depth + 1)
+            return
+        }
         val content = node.children.drop(1).dropLast(1)
         if (content.any { it.type == GFMTokenTypes.DOLLAR }) {
             // `$5 and $6 or $7$`: the parser takes the first one, and none of them is for sure a formula.

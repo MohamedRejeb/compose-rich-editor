@@ -124,7 +124,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -136,12 +139,16 @@ import kotlinx.coroutines.flow.first
 fun Conversation(viewModel: ChatViewModel, modifier: Modifier = Modifier) {
     val turns = viewModel.turns
     val listState = rememberLazyListState()
+    // Saved, so that the list stays where the user left it when the screen comes back.
+    var scrolledTurns by rememberSaveable { mutableIntStateOf(0) }
 
     // A new question goes to the top, and its answer grows below it.
     LaunchedEffect(turns.size) {
+        if (scrolledTurns == turns.size) return@LaunchedEffect
+        scrolledTurns = turns.size
         // The list may not have measured the new item yet, and then there is nothing to scroll to.
         snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it == turns.size }
-        if (turns.isNotEmpty()) listState.animateScrollToItem(turns.lastIndex)
+        listState.animateScrollToItem(turns.lastIndex)
     }
 
     BoxWithConstraints(modifier) {
@@ -196,22 +203,27 @@ A `TextField` is enough for plain text. With a `RichTextEditor`, the user can al
 
 ```kotlin
 val prompt = rememberRichTextState()
+val canSend by remember(prompt) { derivedStateOf { prompt.annotatedString.text.isNotBlank() } }
 
 RichTextEditor(state = prompt)
-Button(
-    enabled = prompt.annotatedString.text.isNotBlank(),
-    onClick = {
-        viewModel.send(prompt.toMarkdown())
-        prompt.clear()
-    },
-) {
-    Text("Send")
+if (viewModel.turns.lastOrNull()?.isAnswering == true) {
+    Button(onClick = viewModel::stop) { Text("Stop") }
+} else {
+    Button(
+        enabled = canSend,
+        onClick = {
+            viewModel.send(prompt.toMarkdown())
+            prompt.clear()
+        },
+    ) {
+        Text("Send")
+    }
 }
 ```
 
 Show such a question with `RichTextViewer(markdown = turn.prompt)`. `toMarkdown()` [escapes](markdown_import_export.md#escapes-and-entities) characters that the user typed as text, such as `*`, so a `Text` would show backslashes.
 
-Set `prompt.config.inlineTypingShortcutsEnabled = true` to format `**bold**` while it is typed. See [Editor features](features.md).
+Set `prompt.config.inlineTypingShortcutsEnabled = true` (experimental, needs `@OptIn(ExperimentalRichTextApi::class)`) to format `**bold**` while it is typed. See [Editor features](features.md).
 
 ## 5. Citations, formulas and diagrams
 
@@ -233,7 +245,7 @@ RichTextViewer(state = turn.answer) {
 
 `CitationChip`, `Latex` and `Diagram` are your own composables or come from another library.
 
-- **Citations.** Tell the model to write a source as `[1](cite:some-id)`, with the ids of the sources that you gave it. The app looks the id up, so the model cannot send the user to a page that it made up.
+- **Citations.** Tell the model to write a source as `[1](cite:some-id)`, with the ids of the sources that you gave it. The app looks the id up, so a citation only opens a source that you gave it. The model can still write ordinary links, see [Before you ship](#before-you-ship).
 - **Formulas.** `\(...\)`, `\[...\]`, `$...$` and `$$...$$` are read as formulas, see [Formulas](formulas.md). Without an entry their source is shown.
 - **Diagrams.** `isComplete` is false while the block is still being written. It is also true when the user stopped the answer in the middle of the block, so the diagram has to accept code that is cut off.
 
@@ -251,6 +263,6 @@ More about these entries is in [Replacing a block](viewer.md#replacing-a-block) 
 
 An answer is text from outside of your app, and it can repeat what a web page or a document told the model.
 
-- **Links** open with `LocalUriHandler`. `javascript:`, `vbscript:` and `data:` links are shown as text, but every other scheme opens. Provide a `UriHandler` that only opens `https:`.
+- **Links** open with `LocalUriHandler`. `javascript:`, `vbscript:` and `data:` links are shown as text, but every other scheme opens. Provide a `UriHandler` that only opens `https:`, and that checks the host or shows the address first, because a model can be led to write a link to any site.
 - **Images** are not loaded until you provide an [image loader](images.md). An image address can carry data from the chat to somebody else's server without a tap, so load images only from hosts that you know.
 - **Length** is not limited. Limit the answer on your server, because a layout that gets too high makes Compose throw.

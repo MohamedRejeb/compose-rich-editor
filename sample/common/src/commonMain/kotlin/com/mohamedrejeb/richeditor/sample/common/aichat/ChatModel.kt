@@ -31,7 +31,7 @@ object FakeChatModel : ChatModel {
 
 private const val LOSE_CONNECTION = "Lose the connection halfway"
 
-/** The pages an answer can cite. The model only sends their id, so it can't make a link to another page. */
+/** The pages an answer can cite. The model only sends their id, so a citation can't open another page. */
 val chatSources = mapOf(
     "sorted-by" to "https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/sorted-by.html",
     "sort-by" to "https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/sort-by.html",

@@ -31,7 +31,12 @@ import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,9 +99,13 @@ private fun Conversation(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
+    // Saved, so that the list stays where the user left it when the screen comes back.
+    var scrolledTurns by rememberSaveable { mutableIntStateOf(0) }
 
     // A new question goes to the top and its answer grows below it, so the text does not move while it is read.
     LaunchedEffect(turns.size) {
+        if (scrolledTurns == turns.size) return@LaunchedEffect
+        scrolledTurns = turns.size
         // The list may not have measured the new item yet, and then there is nothing to scroll to.
         snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it == turns.size }
         listState.animateScrollToItem(turns.lastIndex)
@@ -159,6 +168,8 @@ private fun Composer(
     modifier: Modifier = Modifier,
 ) {
     val prompt = rememberRichTextState()
+    // Without derivedStateOf, every typed character would compose the composer again.
+    val canSend by remember(prompt) { derivedStateOf { prompt.annotatedString.text.isNotBlank() } }
 
     LaunchedEffect(prompt) {
         // Typing `**bold**` or `code` between backticks formats it.
@@ -189,7 +200,7 @@ private fun Composer(
             }
         } else {
             FilledIconButton(
-                enabled = prompt.annotatedString.text.isNotBlank(),
+                enabled = canSend,
                 onClick = {
                     onSend(prompt.toMarkdown())
                     prompt.clear()

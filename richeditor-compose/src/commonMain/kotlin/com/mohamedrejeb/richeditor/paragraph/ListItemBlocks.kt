@@ -1,0 +1,71 @@
+package com.mohamedrejeb.richeditor.paragraph
+
+import androidx.compose.ui.text.ParagraphStyle
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.fastForEach
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.model.RichTextConfig
+import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
+
+/** How many list items a paragraph below this one can be in. */
+internal val RichParagraph.openListDepth: Int
+    get() = (type as? ConfigurableListLevel)?.level ?: listDepth
+
+/** How many list items this paragraph is in. An item is in those around it and not in itself. */
+internal val RichParagraph.nesting: Int
+    get() = (type as? ConfigurableListLevel)?.let { it.level - 1 } ?: listDepth
+
+/** A line that a `<br>` put below another one. It belongs to the paragraph above, also when that is a list item. */
+internal val RichParagraph.isLineBreakLine: Boolean
+    get() = isFromLineBreak && type !is ConfigurableListLevel && isNotEmpty()
+
+/**
+ * Takes the blocks out of the list items that are not above them any more, and tells each block which item it is
+ * in. Every edit can remove or move an item, so this runs before the text is built.
+ */
+internal fun List<RichParagraph>.updateListItemBlocks() {
+    // The items around the current paragraph, outermost first.
+    val items = mutableListOf<RichParagraph>()
+    var hasBlocks = false
+    fastForEach { if (it.listDepth > 0) hasBlocks = true }
+    if (!hasBlocks) return
+
+    var openDepth = 0
+    var isItemAbove = false
+    fastForEach { paragraph ->
+        val type = paragraph.type
+        if (type is ConfigurableListLevel) {
+            paragraph.listDepth = 0
+            paragraph.listItem = null
+            while (items.isNotEmpty() && items.last().openListDepth >= type.level) items.removeAt(items.lastIndex)
+            items += paragraph
+            openDepth = type.level
+            isItemAbove = true
+            return@fastForEach
+        }
+        if (paragraph.isLineBreakLine && isItemAbove) {
+            paragraph.listDepth = 0
+            paragraph.listItem = null
+            return@fastForEach
+        }
+        isItemAbove = false
+        openDepth = if (paragraph.isLineBreakLine) openDepth else minOf(paragraph.listDepth, openDepth)
+        paragraph.listDepth = openDepth
+        while (items.isNotEmpty() && items.last().openListDepth > openDepth) items.removeAt(items.lastIndex)
+        paragraph.listItem = items.lastOrNull()
+    }
+}
+
+/** The room the list items around this paragraph take at the start of its lines, so it is below the text of its item. */
+internal fun RichParagraph.listIndent(config: RichTextConfig): TextUnit {
+    if (listDepth == 0) return 0.sp
+    val style: ParagraphStyle = listItem?.type?.getStyle(config) ?: return 0.sp
+    return style.textIndent?.restLine?.takeIf { it.isSpecified && it.isSp } ?: 0.sp
+}
+
+/** The item this block is in, or null when that is outside of the quote around the block. */
+@OptIn(ExperimentalRichTextApi::class)
+internal fun RichParagraph.itemInSameQuote(): RichParagraph? =
+    listItem?.takeIf { listDepth > 0 && it.quote?.depth == quote?.depth }

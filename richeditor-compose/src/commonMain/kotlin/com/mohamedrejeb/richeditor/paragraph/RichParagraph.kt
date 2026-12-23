@@ -36,7 +36,12 @@ internal class RichParagraph(
     headingStyle: HeadingStyle = HeadingStyle.Normal,
     /** The quote this paragraph sits in, or null outside of one. Its [type] says nothing about it. */
     var quote: RichTextQuote? = null,
+    /** How many list items this paragraph sits in. It is 0 for a list item, which has a level. */
+    var listDepth: Int = 0,
 ) {
+
+    /** The innermost item this paragraph sits in, see [updateListItemBlocks]. */
+    var listItem: RichParagraph? = null
 
     /**
      * Heading level applied to this paragraph (Normal | H1..H6).
@@ -441,6 +446,7 @@ internal class RichParagraph(
             type = type.copy(),
             headingStyle = headingStyle,
             quote = quote,
+            listDepth = listDepth,
         )
         children.fastForEach { childRichSpan ->
             val newRichSpan = childRichSpan.copy(newParagraph)

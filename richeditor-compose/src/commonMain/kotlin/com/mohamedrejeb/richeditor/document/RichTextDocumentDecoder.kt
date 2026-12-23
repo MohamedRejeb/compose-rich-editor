@@ -44,7 +44,7 @@ internal object RichTextDocumentDecoder {
     }
 
     private fun decodeBlock(block: RichTextBlock, nestSpans: Boolean): RichParagraph {
-        if (block.type is RichTextBlockType.Divider) return dividerParagraph(block.quote)
+        if (block.type is RichTextBlockType.Divider) return dividerParagraph(block.quote, block.listDepth)
 
         val paragraph = RichParagraph()
         paragraph.paragraphStyle = ParagraphStyle(
@@ -55,6 +55,7 @@ internal object RichTextDocumentDecoder {
         )
         paragraph.isFromLineBreak = block.isLineBreak
         paragraph.quote = block.quote
+        paragraph.listDepth = block.listDepth
         val type = block.type
         if (type is RichTextBlockType.ListItem) {
             // Constructed like RichTextStateHtmlParser does for <li>; the real number is
@@ -300,8 +301,8 @@ internal object RichTextDocumentDecoder {
         // Mirrors RichTextStateHtmlParser's ordered list counter semantics.
         val quoteCounters = QuoteCounters()
         val counters = quoteCounters.counters
-        // The editor starts every list again after a paragraph that is not a list item. The next
-        // item of a list that goes on carries its number as the start of that new run.
+        // The editor starts every list again at the edges of a quote. The next item of a list that goes on carries
+        // its number as the start of that new run.
         val interruptedLevels = mutableSetOf<Int>()
         // The smallest depth since the last list item, so a run of blocks does not go through the levels each time.
         var interruptedDepth: Int? = null
@@ -338,8 +339,7 @@ internal object RichTextDocumentDecoder {
                     val previousDepth = interruptedDepth
                     if (previousDepth == null || depth < previousDepth) {
                         counters.keys.filter { it > depth }.forEach(counters::remove)
-                        interruptedLevels.clear()
-                        interruptedLevels += counters.keys
+                        interruptedLevels.retainAll(counters.keys)
                         interruptedDepth = depth
                     }
                 }

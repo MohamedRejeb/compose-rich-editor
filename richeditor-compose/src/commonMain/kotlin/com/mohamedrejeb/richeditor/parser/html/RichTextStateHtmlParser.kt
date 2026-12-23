@@ -4,6 +4,8 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
+import com.mohamedrejeb.richeditor.paragraph.updateListItemBlocks
+import com.mohamedrejeb.richeditor.paragraph.nesting
 import com.mohamedrejeb.richeditor.paragraph.quoteGroups
 import com.mohamedrejeb.richeditor.paragraph.QuoteGroup
 import com.mohamedrejeb.richeditor.paragraph.MaxWrittenQuoteDepth
@@ -77,6 +79,9 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         val openedTagsWithSpan = mutableListOf<OpenedTag>()
         // The open lists and list items, so that a checkbox does not walk every open tag.
         val openedListTags = mutableListOf<OpenedTag>()
+        // How many items are open, and how many were when each paragraph began.
+        var openItems = 0
+        val listDepths = mutableMapOf<RichParagraph, Int>()
         var currentListLevel = 0
         // Tracks the next item number per list nesting level for ordered lists.
         // Key = list level (1-based), Value = next number to assign.
@@ -99,6 +104,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
         fun RichParagraph.setQuote(quote: HtmlQuote?) {
             if (quote == null) quotes.remove(this) else quotes[this] = quote
+            listDepths[this] = openItems
         }
 
         val handler = KsoupHtmlHandler
@@ -160,6 +166,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 openedTags.add(openedTag)
                 openedTagsWithSpan.add(openedTag)
                 if (name in ListElements) openedListTags.add(openedTag)
+                if (name == "li") openItems++
 
                 // Pair paragraph-like opens with their closes so an explicitly empty
                 // element can be told apart from Ksoup's browser-style normalization
@@ -318,6 +325,9 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                     if (tagParagraphStyle != null) {
                         newRichParagraph.paragraphStyle = newRichParagraph.paragraphStyle.merge(tagParagraphStyle)
                     }
+                    // A heading or a line that takes the place of an item is not in that item.
+                    if (isCurrentRichParagraphBlank && newRichParagraph.type is ConfigurableListLevel && paragraphType is DefaultParagraph)
+                        listDepths[newRichParagraph] = openItems - 1
                     newRichParagraph.type = paragraphType
                     // Record heading level as a first-class field so we don't need to fingerprint
                     // the span style on decode.
@@ -355,6 +365,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
                     if (name == DividerTagName) {
                         val divider = dividerParagraph()
+                        if (newRichParagraph.type is ConfigurableListLevel) listDepths[newRichParagraph] = openItems - 1
                         newRichParagraph.type = DefaultParagraph()
                         newRichParagraph.paragraphStyle = divider.paragraphStyle
                         newRichParagraph.children.clear()
@@ -455,6 +466,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                     if (hasSpan) openedTagsWithSpan.removeLastOrNull()
                     if (openedFormattingTags.lastOrNull() === closedTag) openedFormattingTags.removeLastOrNull()
                     if (openedListTags.lastOrNull() === closedTag) openedListTags.removeLastOrNull()
+                    if (closedTag.name == "li") openItems--
                 }
 
                 val isExplicitParagraphPair =
@@ -530,6 +542,9 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
                 // The spare line a block in the quote left behind is below the quote.
                 if (closedTag?.quote != null && isCurrentRichParagraphBlank) lastRichParagraph?.setQuote(currentQuote)
+                // And the one in a list item is below the item.
+                if (name == "li" && isCurrentRichParagraphBlank && lastRichParagraph?.type is DefaultParagraph)
+                    listDepths[lastRichParagraph] = openItems
 
                 if (isCurrentTagBlockElement && !isCurrentRichParagraphBlank) {
                     stringBuilder.append(' ')
@@ -624,10 +639,12 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         richParagraphList.forEach { richParagraph ->
             val quote = quotes[richParagraph]
             richParagraph.quote = quote?.toQuote(previousQuote)
+            if (richParagraph.type !is ConfigurableListLevel) richParagraph.listDepth = maxOf(listDepths[richParagraph] ?: 0, 0)
             previousQuote = quote
             if (!richParagraph.isEmpty())
                 richParagraph.removeEmptyChildren()
         }
+        richParagraphList.updateListItemBlocks()
         richParagraphList.keepNumbersAcrossQuotes()
 
         return RichTextState(
@@ -659,7 +676,11 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
         // Open list elements, outermost first. `hasHostItem` records that the list was
         // opened inside a withheld parent <li>, so closing it also closes that item (#736).
-        class OpenList(val tag: String, val hasHostItem: Boolean, val listStyleKeyword: String?)
+        class OpenList(val tag: String, val hasHostItem: Boolean, val listStyleKeyword: String?) {
+            /** The number a reader gives the last item. */
+            var number = 0
+            var isBelowQuote = false
+        }
 
         val openLists = mutableListOf<OpenList>()
 
@@ -672,39 +693,78 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
         val paragraphs = richTextState.richParagraphList
 
-        fun closeListsDownTo(level: Int) {
-            while (openLists.size > level) {
+        // How many of the open lists are around the innermost open quote, and stay open until it ends.
+        var listsAroundQuote = 0
+
+        /** Closes the lists deeper than [level]. With [staysInItem] the item at [level] stays open, if it still is. */
+        fun closeListsDownTo(level: Int, staysInItem: Boolean = false) {
+            val kept = maxOf(level, listsAroundQuote)
+            if (hostItemLevel > listsAroundQuote && hostItemLevel == openLists.size && (openLists.size > kept || !staysInItem && openLists.size == kept)) {
+                builder.append("</li>")
+                hostItemLevel = 0
+            }
+            while (openLists.size > kept) {
                 val closed = openLists.removeAt(openLists.lastIndex)
                 builder.append("</${closed.tag}>")
-                if (closed.hasHostItem)
-                    builder.append("</li>")
+                if (closed.hasHostItem) {
+                    if (staysInItem && openLists.size == kept) hostItemLevel = kept else builder.append("</li>")
+                }
             }
         }
 
         val codeGroups = paragraphs.toList().codeBlockGroups()
         val quoteGroups = paragraphs.toList().quoteGroups(MaxWrittenQuoteDepth)
         var openQuotes = emptyList<QuoteGroup>()
+        // For each open quote, how many lists are around it.
+        val listsAroundQuotes = mutableListOf<Int>()
+        // A quote can only be in the items that all of its paragraphs are in.
+        val quoteNesting = mutableMapOf<QuoteGroup, Int>()
+        paragraphs.fastForEachIndexed { index, paragraph ->
+            quoteGroups[index].fastForEach { quoteNesting[it] = minOf(quoteNesting[it] ?: Int.MAX_VALUE, paragraph.nesting) }
+        }
 
         fun closeQuotesDownTo(depth: Int) {
-            for (i in openQuotes.lastIndex downTo depth)
+            for (i in openQuotes.lastIndex downTo depth) {
+                closeListsDownTo(0)
                 builder.append(if (openQuotes[i].alert == null) "</$BlockquoteTagName>" else "</div>")
+                // The item around the quote is open again.
+                hostItemLevel = listsAroundQuotes.removeAt(listsAroundQuotes.lastIndex)
+                openLists.fastForEach { it.isBelowQuote = true }
+                listsAroundQuote = listsAroundQuotes.lastOrNull() ?: 0
+            }
+        }
+
+        /** Whether the paragraph below [index] is in the item of [level], also when it is in a quote there. */
+        fun isItemOpenBelow(index: Int, level: Int): Boolean {
+            val next = paragraphs.getOrNull(index + 1) ?: return false
+            val quotes = quoteGroups[index]
+            val nextQuotes = quoteGroups[index + 1]
+            if (quotes === nextQuotes) return next.nesting >= level
+            val entersQuote = nextQuotes.size > quotes.size && quotes.indices.all { quotes[it] === nextQuotes[it] }
+            return entersQuote && quoteNesting.getValue(nextQuotes[quotes.size]) >= level
         }
 
         paragraphs.fastForEachIndexed { index, richParagraph ->
             val quotes = quoteGroups[index]
             if (quotes !== openQuotes) {
-                closeListsDownTo(0)
-                hostItemLevel = 0
                 var shared = 0
                 while (shared < quotes.size && quotes[shared] === openQuotes.getOrNull(shared)) shared++
                 closeQuotesDownTo(shared)
-                for (i in shared..quotes.lastIndex) builder.appendQuoteStart(quotes[i].alert)
+                if (shared < quotes.size) {
+                    // A quote in a list item starts in that item.
+                    closeListsDownTo(quoteNesting.getValue(quotes[shared]), staysInItem = true)
+                    if (hostItemLevel != openLists.size) closeListsDownTo(0)
+                    listsAroundQuote = openLists.size
+                    for (i in shared..quotes.lastIndex) {
+                        builder.appendQuoteStart(quotes[i].alert)
+                        listsAroundQuotes += openLists.size
+                    }
+                }
                 openQuotes = quotes
             }
 
             if (richParagraph.isOnlyDivider) {
-                closeListsDownTo(0)
-                hostItemLevel = 0
+                closeListsDownTo(richParagraph.listDepth, staysInItem = true)
                 builder.append("<$DividerTagName>")
                 return@fastForEachIndexed
             }
@@ -713,8 +773,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             if (codeBlock != null) {
                 val group = codeGroups.first { index in it }
                 if (index == group.first) {
-                    closeListsDownTo(0)
-                    hostItemLevel = 0
+                    closeListsDownTo(richParagraph.listDepth, staysInItem = true)
                     builder.append("<$PreTagName><$CodeSpanTagName")
                     codeBlock.language?.let {
                         builder.append(" class=\"$CodeLanguageClassPrefix${escapeHtmlAttribute(it)}\"")
@@ -775,11 +834,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 if (!nextIsLineBreakContinuation) {
                     // A following deeper list nests inside this item: withhold </li>
                     // like the main path instead of closing it (#736).
-                    val nextTag = nextParagraph?.let { decodeHtmlElementFromRichParagraph(it) }
-                    val nextLevel = (nextParagraph?.type as? ConfigurableListLevel)?.level ?: 0
-                    val nextNestsInThisItem = openItemTag == "li" &&
-                        (nextTag == "ol" || nextTag == "ul") &&
-                        nextLevel > openLists.size
+                    val nextNestsInThisItem = openItemTag == "li" && isItemOpenBelow(index, level = openLists.size)
                     if (nextNestsInThisItem) {
                         hostItemLevel = openLists.size
                     } else {
@@ -817,7 +872,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 // host item would reimport as a ghost list item.
                 while (openLists.size < paragraphLevel) {
                     val hasHost = inheritedHost
-                        ?: (hostItemLevel > 0 && openLists.size == hostItemLevel)
+                        ?: (hostItemLevel > listsAroundQuote && openLists.size == hostItemLevel)
                     inheritedHost = null
                     val opensParagraphList = openLists.size + 1 == paragraphLevel
                     val listStyleKeyword =
@@ -835,8 +890,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 }
                 hostItemLevel = 0
             } else {
-                closeListsDownTo(0)
-                hostItemLevel = 0
+                closeListsDownTo(richParagraph.listDepth, staysInItem = true)
             }
 
             // Create paragraph tag name
@@ -865,8 +919,16 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
             // Append paragraph opening tag
             builder.append("<$paragraphTagName")
-            if (richParagraphType is OrderedList && richParagraphType.startFrom != 1 && !startWrittenOnList)
-                builder.append(" value=\"${richParagraphType.startFrom}\"")
+            if (richParagraphType is OrderedList) {
+                val list = openLists.last()
+                // The editor starts a list again below a quote. In HTML the list around the quote goes on.
+                val writtenNumber =
+                    if (list.isBelowQuote) richParagraphType.number.takeIf { it != list.number + 1 }
+                    else richParagraphType.startFrom.takeIf { it != 1 && !startWrittenOnList }
+                if (writtenNumber != null) builder.append(" value=\"$writtenNumber\"")
+                list.number = richParagraphType.number
+                list.isBelowQuote = false
+            }
             val checked = (richParagraphType as? ConfigurableListLevel)?.checked
             if (checked != null) builder.append(" class=\"$TaskListItemClass\"")
             if (paragraphCss.isNotBlank()) builder.append(" style=\"$paragraphCss\"")
@@ -892,20 +954,16 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             if (isParagraphEmpty && !nextIsLineBreakContinuation)
                 builder.append("<$BrElement>")
 
-            val nextParagraphTag = nextParagraph?.let { decodeHtmlElementFromRichParagraph(it) }
-            val nextLevel = (nextParagraph?.type as? ConfigurableListLevel)?.level ?: 0
-            val nextIsDeeperListItem = isParagraphList &&
-                (nextParagraphTag == "ol" || nextParagraphTag == "ul") &&
-                nextLevel > paragraphLevel
+            val nextIsInThisItem = isParagraphList && isItemOpenBelow(index, level = paragraphLevel)
 
             when {
                 // The next paragraph continues this one after a <br>
                 nextIsLineBreakContinuation ->
                     openItemTag = paragraphTagName
 
-                // The next paragraph is a deeper list item: withhold </li> so the
-                // nested list becomes a child of this item
-                nextIsDeeperListItem ->
+                // The next paragraph is in this item, as a deeper item or as a block:
+                // withhold </li> so it becomes a child of this item
+                nextIsInThisItem ->
                     hostItemLevel = paragraphLevel
 
                 else ->
@@ -914,8 +972,8 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         }
 
         // Close the remaining list tags (and any withheld host items)
-        closeListsDownTo(0)
         closeQuotesDownTo(0)
+        closeListsDownTo(0)
 
         return builder.toString()
     }

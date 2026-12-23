@@ -9,6 +9,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.isSpecified
+import com.mohamedrejeb.richeditor.paragraph.nesting
+import com.mohamedrejeb.richeditor.paragraph.openListDepth
 import com.mohamedrejeb.richeditor.paragraph.isOnlyDivider
 import com.mohamedrejeb.richeditor.paragraph.isQuoteEdge
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
@@ -46,8 +48,8 @@ internal object RichTextDocumentEncoder {
                         quoteCounters.crossEdge(
                             previous = previous?.quote,
                             quote = paragraph.quote,
-                            openItems = (previous?.type as? ConfigurableListLevel)?.level ?: 0,
-                            nesting = (paragraph.type as? ConfigurableListLevel)?.let { it.level - 1 } ?: 0,
+                            openItems = previous?.openListDepth ?: 0,
+                            nesting = paragraph.nesting,
                         )
                     }
                     encodeParagraph(paragraph, quoteCounters.counters, keepLinksOfCustomStyles)
@@ -62,8 +64,13 @@ internal object RichTextDocumentEncoder {
         keepLinksOfCustomStyles: Boolean,
     ): RichTextBlock {
         if (paragraph.isOnlyDivider) {
-            orderedCounters.clear()
-            return RichTextBlock(text = "", type = RichTextBlockType.Divider, quote = paragraph.quote)
+            orderedCounters.endAt(paragraph.listDepth)
+            return RichTextBlock(
+                text = "",
+                type = RichTextBlockType.Divider,
+                quote = paragraph.quote,
+                listDepth = paragraph.listDepth,
+            )
         }
         val text = StringBuilder()
         val leaves = mutableListOf<StyledText>()
@@ -95,11 +102,11 @@ internal object RichTextDocumentEncoder {
                 )
             }
             is CodeBlock -> {
-                orderedCounters.clear()
+                orderedCounters.endAt(paragraph.listDepth)
                 RichTextBlockType.CodeBlock(language = paragraphType.language, isBlockStart = paragraphType.isBlockStart)
             }
             else -> {
-                orderedCounters.clear()
+                orderedCounters.endAt(paragraph.listDepth)
                 RichTextBlockType.Paragraph
             }
         }
@@ -127,7 +134,13 @@ internal object RichTextDocumentEncoder {
             textIndent = style.textIndent.takeIf { type is RichTextBlockType.Paragraph },
             isLineBreak = paragraph.isFromLineBreak,
             quote = paragraph.quote,
+            listDepth = paragraph.listDepth,
         )
+    }
+
+    /** A block ends the lists it is not in. */
+    private fun MutableMap<Int, Int>.endAt(listDepth: Int) {
+        keys.retainAll { it <= listDepth }
     }
 
     private fun collectLeaves(

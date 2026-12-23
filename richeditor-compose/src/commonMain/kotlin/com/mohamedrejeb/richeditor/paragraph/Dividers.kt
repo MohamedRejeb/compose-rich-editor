@@ -16,8 +16,8 @@ internal const val DividerText = "---"
 
 /** A divider is a paragraph with one unit of text and nothing else, see [separateDividers]. */
 @OptIn(ExperimentalRichTextApi::class)
-internal fun dividerParagraph(quote: RichTextQuote? = null): RichParagraph {
-    val paragraph = RichParagraph(quote = quote)
+internal fun dividerParagraph(quote: RichTextQuote? = null, listDepth: Int = 0): RichParagraph {
+    val paragraph = RichParagraph(quote = quote, listDepth = listDepth)
     paragraph.children += RichSpan(paragraph = paragraph, text = DividerText, richSpanStyle = DividerSpanStyle)
     return paragraph
 }
@@ -76,6 +76,7 @@ internal fun MutableList<RichParagraph>.separateDividers(): List<SeparatorEdit> 
                     edits += SeparatorEdit(offset, 1 + startLength)
                     piece.quote = paragraph.quote?.next()
                     piece.isFromLineBreak = false
+                    piece.listDepth = paragraph.openListDepth
                 }
                 separated += piece
             }
@@ -85,7 +86,7 @@ internal fun MutableList<RichParagraph>.separateDividers(): List<SeparatorEdit> 
                 val length = child.textLength()
                 if (child.isDivider) {
                     if (pieces == 0 && startLength > 0) edits += SeparatorEdit(offset, -startLength)
-                    add(dividerParagraph(paragraph.quote), startLength = 0)
+                    add(dividerParagraph(paragraph.quote, listDepth = paragraph.listDepth), startLength = 0)
                     textRun = null
                 } else if (length > 0) {
                     val run = textRun ?: run {

@@ -8,7 +8,7 @@
 | `richeditor-compose-json`, `RichTextDocument`, `history.group`, `spanStyleRegistry`, `richClipboardEnabled` | 1.1.0 |
 | `config.features`, code blocks, `highlights`, `setAnnotatedString`, `rememberRichTextState { }`, automatic links, Markdown shortcuts for headings and inline text, `headingTextStyles`, `listMarkerStyle`, `preserveSelectionOnFocusLoss` | 1.3.0 |
 | Task lists: `toggleTaskList()`, `isTaskList`, `toggleTaskListItemChecked()` | 1.4.0 |
-| Quotes: `toggleQuote()`, `isQuote`, `config.quoteStyle`. `setMarkdown` loads them, `toMarkdown()` does not write them yet | 1.4.0 |
+| Quotes: `toggleQuote()`, `isQuote`, `config.quoteStyle`. `setMarkdown` loads them, `state.toMarkdown()` does not write them yet, `RichTextDocument.toMarkdown()` does | 1.4.0 |
 | Dividers: `insertDivider()`, `config.dividerColor`. HTML and Markdown keep them | 1.4.0 |
 | Tables and formulas in `RichTextDocument`. The editor and HTML do not keep them yet | 1.4.0 |
 | `RichTextDocument.fromMarkdown` and `toMarkdown`, and `fromJson` and `toJson` in `richeditor-compose-json` | 1.4.0 |
@@ -38,7 +38,7 @@ When the project cannot move to the version that has an API, say so. Do not imit
 - A single `*` behind a space no longer closes italics when text follows it directly: `*args and *more` stays text. `toMarkdown()` writes nested or adjacent spans with the same style as one, `**abc**`, and code with backticks in it between more of them. Code with bold text in it is code all over, normal weight inside bold is not bold, and bold around a link is outside of its brackets, or inside of them where a letter touches the link: `a[**x**](u)`. An underline does the same.
 - `setMarkdown` and the `insertMarkdown` functions read underlined headings (`===` or `---` below the text), links by reference and `<https://...>`, and carry bold, italic and struck text over a line end. JSON keeps the link around an image, a mention or code.
 - `setMarkdown` and the `insertMarkdown` functions drop formatting, links and list levels past 100 levels of nesting, and keep the text.
-- `setJson` throws `MalformedRichTextJsonException` for JSON nested more than 120 deep, or 100 in an unknown block or mark. Before 1.4 very deep JSON overflows the stack, which `catch (e: Exception)` does not catch.
+- `setJson` throws `MalformedRichTextJsonException` for a size too large for a `Float`, such as `1e39`, and for JSON nested more than 120 deep, or 100 in an unknown block or mark. Before 1.4 very deep JSON overflows the stack, which `catch (e: Exception)` does not catch.
 - Loading drops sizes that cannot be drawn, such as a font size over 1000 sp or a relative line height over 10, and a later export does not have them. Keep the original when such a value matters.
 - Roman list numbers over 3999 are written as decimals, as in browsers.
 - After a list function, Enter or Backspace changes an item, the items below have the numbers that `toHtml` writes, also in Markdown and JSON. An item loaded with its own number keeps it when the item above is turned off.

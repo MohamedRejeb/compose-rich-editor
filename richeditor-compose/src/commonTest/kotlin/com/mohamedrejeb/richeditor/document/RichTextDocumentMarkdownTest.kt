@@ -45,4 +45,9 @@ class RichTextDocumentMarkdownTest {
         listOf("", "\n\n", "  ").forEach { assertEquals(RichTextDocument.empty(), RichTextDocument.fromMarkdown(it), "\"$it\"") }
         assertEquals("", RichTextDocument.fromMarkdown(RichTextDocument.empty().toMarkdown()).blocks.single().text)
     }
+
+    @Test
+    fun `a byte order mark at the start is left out`() {
+        assertEquals(RichTextDocument.fromMarkdown("# a"), RichTextDocument.fromMarkdown("\uFEFF# a"))
+    }
 }

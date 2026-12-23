@@ -66,7 +66,8 @@ val markdown = document.toMarkdown()
 | `$$` or `\[` on lines of their own, a `math` code block | A formula on its own line |
 | Four spaces in front of a line | Code |
 
-Prices such as `$5 and $10` stay text. Formulas are written with dollar signs, or as `\(x\)` where those would not be read again. A line
+Prices such as `$5 and $10` stay text. A formula in the text is written with dollar signs, or as
+`\(x\)` where those would not be read again, and one on its own line with `$$` or as a `math` code block. A line
 end in a paragraph stays a line end, and an empty line starts a new paragraph.
 
 To show a document, use [`RichTextViewer`](viewer.md). To edit Markdown, use `setMarkdown`.
@@ -110,8 +111,8 @@ an earlier version saved can load differently for that reason: the text `C:\_tmp
 - Nested lists with proper indentation
 
 ### Quotes
-- `> text` - [Quotes](quotes.md), from 1.4. Export does not write them yet
-- `> [!NOTE]` - Alerts, also not written by export yet
+- `> text` - [Quotes](quotes.md), from 1.4. `state.toMarkdown()` does not write them yet, `RichTextDocument.toMarkdown()` does
+- `> [!NOTE]` - Alerts, the same
 
 ### Links
 - `[text](url)` - Hyperlinks
@@ -123,7 +124,7 @@ an earlier version saved can load differently for that reason: the text `C:\_tmp
 - `![alt](url)` - Inline images (see [Images](images.md))
 - `[label](trigger:<triggerId>:<tokenId>)` - Mention/hashtag/command tokens (see [Mentions & Triggers](mentions_and_triggers.md))
 
-[Quotes](quotes.md#limitations) are not kept in Markdown yet.
+The editor does not keep [quotes](quotes.md#limitations) in Markdown yet.
 
 ## Notes
 

@@ -1,6 +1,9 @@
 package com.mohamedrejeb.richeditor.json
 
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextBlock
 import com.mohamedrejeb.richeditor.document.RichTextDocument
@@ -45,6 +48,53 @@ class RichTextDocumentJsonTest {
         assertIs<RichTextSpanMark.Unknown>(unknown.blocks.single().spans.single())
         assertEquals(document, RichTextDocument.fromJson(unknown.toJson(), registry))
         assertEquals(emptyList(), RichTextDocument.fromJson(document.toJson()).blocks.single().spans)
+    }
+
+    @Test
+    fun `a size too large for a TextUnit is malformed`() {
+        val size = """{"value":1e39,"unit":"sp"}"""
+        listOf(
+            """"spans":[{"k":"font-size","r":[0,0],"value":1e39,"unit":"sp"}]""",
+            """"spans":[{"k":"letter-spacing","r":[0,0],"value":-1e39,"unit":"em"}]""",
+            """"spans":[{"k":"image","r":[0,0],"url":"u","width":$size}]""",
+            """"spans":[{"k":"image","r":[0,0],"url":"u","height":$size}]""",
+            """"lineHeight":$size""",
+            """"textIndent":{"firstLine":$size}""",
+            """"textIndent":{"restLine":$size}""",
+        ).forEach { field ->
+            assertFailsWith<MalformedRichTextJsonException>(field) {
+                RichTextDocument.fromJson("""{"v":1,"blocks":[{"type":"paragraph","text":"a",$field}]}""")
+            }
+        }
+    }
+
+    @Test
+    fun `numbers that JSON cannot hold are left out`() {
+        val infinite = Float.POSITIVE_INFINITY.sp
+        val marks = listOf(
+            RichTextSpanMark.FontSize(0..0, TextUnit.Unspecified),
+            RichTextSpanMark.FontSize(0..0, infinite),
+            RichTextSpanMark.LetterSpacing(0..0, infinite),
+            RichTextSpanMark.FontWeight(0..0, 0),
+            RichTextSpanMark.BaselineShift(0..0, Float.NaN),
+            RichTextSpanMark.Shadow(0..0, argb = 0, offsetX = 0f, offsetY = Float.NEGATIVE_INFINITY, blurRadius = 0f),
+        )
+        val image = RichTextSpanMark.Image(0..0, url = "u", width = infinite, height = 2.sp, description = null)
+        val unknown = RichTextSpanMark.Unknown(0..0, kind = "x", rawJson = """{"n":1e999}""")
+        val document = RichTextDocument(
+            listOf(
+                RichTextBlock("a", spans = marks + image + unknown, lineHeight = infinite, textIndent = TextIndent(infinite, 1.sp)),
+            ),
+        )
+
+        assertEquals(
+            RichTextBlock(
+                "a",
+                spans = listOf(image.copy(width = TextUnit.Unspecified), unknown.copy(rawJson = """{"k":"x","r":[0,0]}""")),
+                textIndent = TextIndent(TextUnit.Unspecified, 1.sp),
+            ),
+            RichTextDocument.fromJson(document.toJson()).blocks.single(),
+        )
     }
 
     private data class NoteStyle(val id: String) : RichSpanStyle {

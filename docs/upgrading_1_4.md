@@ -13,10 +13,6 @@ experimental, and these changes can need a change in your code:
 - `RichTextBlock` and `RichTextBlockType.ListItem` have new properties at the end, all with a
   default. A library that was compiled against 1.3 and uses them has to be compiled again.
 
-`RichTextDocument.fromMarkdown` and `toMarkdown` read and write a document as Markdown, and `fromJson` and `toJson` of
-`richeditor-compose-json` as JSON. They work without an editor and keep tables, quotes, tasks, formulas and dividers. Markdown has no form
-for colors, sizes and alignment.
-
 ```kotlin
 // 1.3
 when (block.type) {
@@ -35,6 +31,10 @@ when (val type = block.type) {
     else -> paragraph(block)
 }
 ```
+
+`RichTextDocument.fromMarkdown` and `toMarkdown` read and write a document as Markdown, and `fromJson` and `toJson` of
+`richeditor-compose-json` as JSON. They work without an editor and keep tables, quotes, tasks, formulas and dividers. Markdown has no form
+for colors, sizes and alignment.
 
 ## Markdown
 
@@ -140,7 +140,8 @@ and `data-richeditor-kind="math"` in HTML.
 
 `setJson` throws `MalformedRichTextJsonException` for JSON nested more than 120 deep, or with an unknown block or mark
 more than 100 deep. Before, such JSON loaded up to about a thousand levels and overflowed the stack past that. See
-[JSON](json_import_export.md#stability-guarantees).
+[JSON](json_import_export.md#stability-guarantees). It also throws for a size too large for a `Float`, such as `1e39`,
+which it left out before.
 
 ## Tasks in the editor
 
@@ -164,7 +165,7 @@ state.config.features = RichTextFeature.All - RichTextFeature.TaskList
 ## Quotes in the editor
 
 - A `<blockquote>` in HTML, a `>` quote in Markdown and a quote in JSON or a `RichTextDocument` now load as a quote with
-  a bar. HTML and JSON export write it, `toMarkdown` still writes only its text. In 1.3 its paragraphs loaded without the quote. See [Quotes](quotes.md).
+  a bar. HTML and JSON export write it, `state.toMarkdown()` still writes only its text. In 1.3 its paragraphs loaded without the quote. See [Quotes](quotes.md).
 - An alert in HTML, `<div class="markdown-alert markdown-alert-note">`, or in Markdown, `> [!NOTE]`, loads as an alert. Its title is no longer
   text when it is the default one, such as `Note`. `toHtml` writes the title again, so 1.3 shows it as a paragraph.
   `toMarkdown` and `toText` do not have it any more.

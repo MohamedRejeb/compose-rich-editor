@@ -11,7 +11,8 @@ import com.mohamedrejeb.richeditor.model.RichSpanStyleRegistry
  *
  * @param spanStyleRegistry the custom span styles to read, by default none. A custom mark without a descriptor in it is
  * read as [RichTextSpanMark.Unknown].
- * @throws MalformedRichTextJsonException on structurally invalid input
+ * @throws MalformedRichTextJsonException on structurally invalid input, and on JSON nested more
+ * than 120 deep, or 100 in an unknown block or mark
  * @throws UnsupportedRichTextJsonVersionException when the document is from a newer schema
  */
 @ExperimentalRichTextApi
@@ -22,6 +23,8 @@ public fun RichTextDocument.Companion.fromJson(
 
 /**
  * Writes the document as versioned rich text JSON. Equal documents give equal strings.
+ *
+ * A size that is not finite, and a mark with such a number or with a font weight outside of 1 to 1000, is left out.
  *
  * @param spanStyleRegistry the custom span styles to write, by default none. A custom mark without a descriptor in it
  * that supports JSON is left out, and its text stays.

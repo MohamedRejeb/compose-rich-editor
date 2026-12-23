@@ -193,7 +193,7 @@ LaunchedEffect(state) {
 - Inline images whose `model` is not a `String` cannot be represented and are dropped from the snapshot.
 - The editor has no form of its own yet for blocks inside a list item, tables and formulas. `setRichTextDocument` loads them as plain text: a table becomes one paragraph per row, a formula its source and an unknown block its text. `toRichTextDocument()` then returns that text, so keep the original document if you need it. To show such a document, use [`RichTextViewer`](viewer.md).
 - `Unknown` marks are not applied to a `RichTextState` when a document is loaded, so loading and re-saving JSON through the editor drops them (see the JSON docs).
-- `Custom` marks serialize only when a descriptor is registered on the state's `spanStyleRegistry`; without one the JSON and HTML codecs skip them. See [Custom span styles](custom_span_styles.md).
+- `Custom` marks serialize only when a descriptor is registered on the state's `spanStyleRegistry`, or on the registry passed to `toJson`; without one the JSON and HTML codecs skip them. See [Custom span styles](custom_span_styles.md).
 - A range snapshot (`toRichTextDocument(range)`) preserves the visible numbering of ordered list items via `startNumber`; clipboard copies intentionally restart numbering at 1.
 
 ## Related

@@ -73,6 +73,7 @@ import com.mohamedrejeb.richeditor.document.RichTextTableCell
 import com.mohamedrejeb.richeditor.model.ImageData
 import com.mohamedrejeb.richeditor.model.ImageLoader
 import com.mohamedrejeb.richeditor.ui.viewer.inlineSlotsOf
+import com.mohamedrejeb.richeditor.ui.viewer.isNumberInRightToLeft
 import com.mohamedrejeb.richeditor.ui.viewer.viewerTextContent
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.Transferable
@@ -285,6 +286,7 @@ class ViewerInlineSlotTest {
             Triple("one $aleph\u05B8[1](cite:1) \u05D2\u05D3[22](cite:2) $aleph two", LayoutDirection.Ltr, false),
             Triple("one $aleph [1](cite:1) \u05D2\u05D35[22](cite:2) two", LayoutDirection.Ltr, true),
             Triple("$aleph cafe\u0301[1](cite:1) $aleph [22](cite:2) \u05D2\u05D3", LayoutDirection.Rtl, false),
+            Triple("$aleph [1](cite:1)\u200F[22](cite:2)\u200F[3](cite:3) $aleph", LayoutDirection.Rtl, false),
             Triple("$aleph one [1](cite:1) cafe\u0301[22](cite:2) $aleph", LayoutDirection.Rtl, false),
             Triple("$aleph one [1](cite:1) cafe\u0301[22](cite:2) two $aleph", LayoutDirection.Rtl, true),
         )
@@ -304,6 +306,16 @@ class ViewerInlineSlotTest {
                 link { Box(Modifier.testTag(it.text).size(24.dp, 16.dp)) }
             }
             assertTrue(bounds("1").right <= bounds("3").left + 1.dp && bounds("3").right <= bounds("2").left, "${bounds("1")} ${bounds("3")} ${bounds("2")}")
+        }
+    }
+
+    @Test
+    fun `a long run of accents or digits before content is not searched one by one`() {
+        for ((repeated, limit) in listOf("\u0301" to 1, "\u200D" to 1, "7" to 100, "." to 100)) {
+            val text = "\u05D0 5" + repeated.repeat(20_000)
+            var asked = 0
+            isNumberInRightToLeft(text, offset = text.lastIndex, lineStart = 0) { asked++; false }
+            assertTrue(asked <= limit, "$asked for ${repeated.first().code}")
         }
     }
 

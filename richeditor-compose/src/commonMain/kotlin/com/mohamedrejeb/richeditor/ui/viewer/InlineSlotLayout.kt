@@ -123,6 +123,31 @@ private const val MaxCharactersInOne = 32
 private val AttachedCategories =
     setOf(CharCategory.NON_SPACING_MARK, CharCategory.COMBINING_SPACING_MARK, CharCategory.ENCLOSING_MARK, CharCategory.FORMAT)
 
+/** A longer number is not looked at, because the text says how far the search goes. */
+private const val MaxCharactersInNumber = 64
+
+private const val InlineContentCharacter = '\uFFFC'
+
+/** Whether the character at [offset] is drawn as one with the one before it. */
+private fun CharSequence.isInsideOne(offset: Int): Boolean =
+    this[offset].isLowSurrogate() || this[offset].category in AttachedCategories || this[offset - 1] == '\u200D'
+
+/**
+ * Whether the character at [offset] ends a number in right to left text. A number goes from left to
+ * right there too, but it is on the left of the text before it and not on the right.
+ *
+ * [isRightToLeft] asks the text engine, which is slow in the middle of a long run of accents. So it is not
+ * asked about those.
+ */
+internal fun isNumberInRightToLeft(text: CharSequence, offset: Int, lineStart: Int, isRightToLeft: (Int) -> Boolean): Boolean {
+    for (index in offset downTo maxOf(lineStart, offset - MaxCharactersInNumber + 1)) {
+        if (index > lineStart && text.isInsideOne(index)) continue
+        if (isRightToLeft(index)) return true
+        if (text[index].isLetter() || text[index] == InlineContentCharacter) return false
+    }
+    return false
+}
+
 private fun Density.placeholderOf(size: IntSize): Placeholder = Placeholder(
     width = size.width.coerceAtMost(MaxContentWidth).toSp(),
     height = size.height.coerceAtMost(MaxSlotHeight).toSp(),
@@ -237,9 +262,9 @@ private class InlineSlotMeasurePolicy(
         val inline = layout.layoutInput.placeholders
         // The closest characters around each one that are text themselves.
         val before = HashMap<Int, Int>()
-        inline.forEach { before[it.start] = before[it.start - 1] ?: (it.start - 1) }
+        inline.forEach { before[it.start] = before[visibleFrom(it.start, step = -1)] ?: (it.start - 1) }
         val after = HashMap<Int, Int>()
-        inline.asReversed().forEach { after[it.start] = after[it.start + 1] ?: (it.start + 1) }
+        inline.asReversed().forEach { after[it.start] = after[visibleFrom(it.start, step = 1)] ?: (it.start + 1) }
 
         // Read from the layout, so nothing is swapped once a text engine gets the places right.
         val rects = inline.indices.associate { inline[it].tag to layout.placeholderRects.getOrNull(it) }
@@ -336,16 +361,14 @@ private class InlineSlotMeasurePolicy(
         }
     }
 
-    /**
-     * Whether the character at [offset] ends a number in right to left text. A number goes from left to
-     * right there too, but it is on the left of the text before it and not on the right.
-     */
-    private fun TextLayoutResult.isNumberInRightToLeft(offset: Int, lineStart: Int): Boolean {
-        for (index in offset downTo lineStart) {
-            if (getBidiRunDirection(index) == ResolvedTextDirection.Rtl) return true
-            if (content.text[index].isLetter() || content.text[index] == '\uFFFC') return false
-        }
-        return false
+    private fun TextLayoutResult.isNumberInRightToLeft(offset: Int, lineStart: Int): Boolean =
+        isNumberInRightToLeft(content.text, offset, lineStart) { getBidiRunDirection(it) == ResolvedTextDirection.Rtl }
+
+    /** The closest offset from the one at [start], in the direction of [step], that is not an invisible character. */
+    private fun visibleFrom(start: Int, step: Int): Int {
+        var offset = start + step
+        while (content.text.getOrNull(offset)?.category == CharCategory.FORMAT) offset += step
+        return offset
     }
 
     /**
@@ -355,14 +378,8 @@ private class InlineSlotMeasurePolicy(
     private fun TextLayoutResult.visibleStart(offset: Int, lineStart: Int): Int {
         val next = getBoundingBox(offset + 1)
         var start = offset
-        while (start > lineStart && offset - start < MaxCharactersInOne && (isInsideOne(start) || getBoundingBox(start) == next)) start--
+        while (start > lineStart && offset - start < MaxCharactersInOne && content.text[start - 1] != InlineContentCharacter && (content.text.isInsideOne(start) || getBoundingBox(start) == next)) start--
         return start
-    }
-
-    /** Whether the character at [offset] is drawn as one with the one before it. */
-    private fun isInsideOne(offset: Int): Boolean {
-        val text = content.text
-        return text[offset].isLowSurrogate() || text[offset].category in AttachedCategories || text[offset - 1] == '\u200D'
     }
 
     private fun Density.ownSpacing(): Float = if (textStyle.letterSpacing.isSp) textStyle.letterSpacing.toPx() else 0f

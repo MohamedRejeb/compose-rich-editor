@@ -158,7 +158,7 @@ class OutputTransformationIdentityTest {
         changesStyles: Boolean = true,
         mutate: () -> Unit,
     ) {
-        val before = state.outputTransformation
+        val before = state.textLayoutOwner?.outputTransformation
         val stylesBefore = state.annotatedString
 
         mutate()
@@ -170,7 +170,7 @@ class OutputTransformationIdentityTest {
         assertStylesReachedLayout(state)
         assertSame(
             before,
-            state.outputTransformation,
+            state.textLayoutOwner?.outputTransformation,
             "A style mutation must not replace the OutputTransformation instance",
         )
     }

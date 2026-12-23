@@ -467,15 +467,6 @@ public class RichTextState internal constructor(
         }
 
     /**
-     * Must stay the same instance for the lifetime of the state: BTF2 keys its transformed
-     * state on it, and a new instance restarts the input session. Style-only changes reach
-     * BTF2 through the transformation's read of [annotatedString] and [highlights], which are
-     * snapshot state.
-     */
-    internal val outputTransformation: OutputTransformation =
-        OutputTransformation { this@RichTextState.applyRichTextStyles(this) }
-
-    /**
      * The selection of the rich text.
      */
     public var selection: TextRange
@@ -6306,7 +6297,8 @@ public class RichTextState internal constructor(
     private val textLayoutSources = mutableListOf<TextLayoutSource>()
 
     /** The one [textLayoutResult] comes from. */
-    private var textLayoutOwner: TextLayoutSource? = null
+    internal var textLayoutOwner: TextLayoutSource? = null
+        private set
 
     /**
      * Takes the layout of a composable that shows this state. A [source] must be passed to
@@ -6325,6 +6317,10 @@ public class RichTextState internal constructor(
                 this.textLayoutResult = textLayoutResult
             } else {
                 source.layoutResult = textLayoutResult
+                if (textLayoutResult.isForModelText(annotatedString.length)) {
+                    val codeLines = renderedCodeBlocks.flatMap { it.edgeLines }
+                    source.onCodeLinesLaidOut(annotatedString.text, codeLines, textLayoutResult.wrapsOf(codeLines))
+                }
                 if (source !in textLayoutSources) textLayoutSources += source
                 if (source.takesOverFrom(textLayoutOwner)) textLayoutOwner = source
                 if (source === textLayoutOwner) this.textLayoutResult = textLayoutResult

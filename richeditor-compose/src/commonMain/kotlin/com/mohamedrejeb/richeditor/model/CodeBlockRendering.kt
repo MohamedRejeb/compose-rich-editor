@@ -22,6 +22,7 @@ import com.mohamedrejeb.richeditor.highlight.CodeTokenizer
 import com.mohamedrejeb.richeditor.paragraph.BlockSource
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.paragraph.codeBlockGroups
+import com.mohamedrejeb.richeditor.paragraph.forWrappedCodeLine
 import com.mohamedrejeb.richeditor.paragraph.plainText
 import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
 
@@ -29,7 +30,8 @@ import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
  * A code block as it sits in the rendered text: where it is and the token styles drawn over it.
  * [lastLineOffset] is an offset on the last line of the block, which [range] cannot give: its
  * end is the start of whatever follows, and an empty last line has no character of its own.
- * [indent] is the room the quotes around the block take before it.
+ * [indent] is the room the quotes around the block take before it. [edgeLines] are the first and the
+ * last line of the block, or its only line.
  */
 internal data class RenderedCodeBlock(
     val range: TextRange,
@@ -39,6 +41,7 @@ internal data class RenderedCodeBlock(
     val language: String?,
     val indent: TextUnit = 0.sp,
     val source: BlockSource? = null,
+    val edgeLines: List<TextRange> = emptyList(),
 )
 
 /**
@@ -152,6 +155,7 @@ internal fun renderCodeBlocks(
             code = group.joinToString("\n") { paragraphs[it].plainText() },
             language = language,
             source = type?.source,
+            edgeLines = listOf(group.first, group.last).distinct().map { TextRange(ranges[it].start, ranges[it].end) },
             indent = (paragraphs[group.first].quoteIndent(quoteStyle).value + listIndent(paragraphs[group.first]).value).sp,
         )
     }
@@ -220,6 +224,28 @@ internal fun AnnotatedString.withCodeBlockPlaceholders(blocks: List<RenderedCode
         // An empty last line of a block that ends the text is part of its placeholder.
         val endsInBlock = blocks.last().let { !it.range.collapsed && it.lastLineOffset == source.length }
         if (!endsInBlock) append(source.subSequence(from, source.length))
+    }
+}
+
+/** Whether each of [lines] takes more than one row. One that maxLines cut off counts as far as it was laid out. */
+internal fun TextLayoutResult.wrapsOf(lines: List<TextRange>): List<Boolean> {
+    if (lineCount == 0) return lines.map { false }
+    val laidOutEnd = getLineEnd(lineCount - 1)
+    return lines.map { line ->
+        line.end - line.start > 1 && line.start < laidOutEnd &&
+            getLineForOffset(line.start) != getLineForOffset(minOf(line.end, laidOutEnd) - 1)
+    }
+}
+
+/** This text with less height for the lines that begin at one of [starts], see [forWrappedCodeLine]. */
+internal fun AnnotatedString.withWrappedCodeLines(starts: Set<Int>): AnnotatedString {
+    if (starts.isEmpty()) return this
+    return mapAnnotations { range ->
+        val style = range.item
+        if (style is ParagraphStyle && range.start in starts && range.start != range.end)
+            AnnotatedString.Range(style.forWrappedCodeLine(), range.start, range.end, range.tag)
+        else
+            range
     }
 }
 

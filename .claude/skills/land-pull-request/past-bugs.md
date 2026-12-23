@@ -118,6 +118,8 @@ Read when a composable, a modifier, drawing, a gesture or the clipboard changes.
   uses the edge of a line work on a wrapped line of a list item, and was it drawn with Android's text engine? On
   Android only, use `getHorizontalPosition` at the start of the line: elsewhere it is wrong for a line that starts with
   right to left text. (#965)
+- **U15. A paragraph style on a paragraph that wraps.** A line height or indent meant for the edge of a paragraph counts
+  for every row of it. Was it tried with a paragraph that wraps, in a narrow view and inside a list item? (#974)
 
 ## Cost and hostile input (C)
 

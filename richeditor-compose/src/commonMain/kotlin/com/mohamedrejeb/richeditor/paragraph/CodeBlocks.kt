@@ -87,6 +87,14 @@ internal fun List<RichParagraph>.codeBlockEdgeStyle(index: Int): ParagraphStyle?
     }
 }
 
+/**
+ * This style of a first or last line for one that wraps. A line height counts for every row of the
+ * line, so the room for the edge of the block would also open between the rows.
+ */
+internal fun ParagraphStyle.forWrappedCodeLine(): ParagraphStyle =
+    copy(lineHeight = CodeBlockWrappedLineHeight)
+
+private val CodeBlockWrappedLineHeight = 1.5.em
 private val CodeBlockEdgeLineHeight = 1.75.em
 private val CodeBlockOnlyLineHeight = 2.1.em
 

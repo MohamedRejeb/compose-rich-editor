@@ -2,6 +2,7 @@ package com.mohamedrejeb.richeditor.sample.common.notion
 
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontStyle
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.HeadingStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
 
@@ -99,6 +100,7 @@ private const val DIVIDER_TEXT = "───────────────�
  * caret. Assumes any trigger query text (e.g. "/head") has already been removed
  * by the caller; see [NotionSlashMenu] for that orchestration.
  */
+@OptIn(ExperimentalRichTextApi::class)
 internal fun applyNotionBlockCommand(
     state: RichTextState,
     command: NotionBlockCommand,
@@ -108,20 +110,24 @@ internal fun applyNotionBlockCommand(
             state.setHeadingStyle(HeadingStyle.Normal)
             state.removeUnorderedList()
             state.removeOrderedList()
+            state.removeTaskList()
         }
         NotionBlockCommand.Heading1 -> {
             state.removeUnorderedList()
             state.removeOrderedList()
+            state.removeTaskList()
             state.setHeadingStyle(HeadingStyle.H1)
         }
         NotionBlockCommand.Heading2 -> {
             state.removeUnorderedList()
             state.removeOrderedList()
+            state.removeTaskList()
             state.setHeadingStyle(HeadingStyle.H2)
         }
         NotionBlockCommand.Heading3 -> {
             state.removeUnorderedList()
             state.removeOrderedList()
+            state.removeTaskList()
             state.setHeadingStyle(HeadingStyle.H3)
         }
         NotionBlockCommand.BulletedList -> {
@@ -136,6 +142,7 @@ internal fun applyNotionBlockCommand(
             state.setHeadingStyle(HeadingStyle.Normal)
             state.removeUnorderedList()
             state.removeOrderedList()
+            state.removeTaskList()
             state.toggleSpanStyle(
                 SpanStyle(
                     fontStyle = FontStyle.Italic,

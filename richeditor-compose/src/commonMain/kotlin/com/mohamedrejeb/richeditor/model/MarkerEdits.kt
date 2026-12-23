@@ -7,7 +7,10 @@ import androidx.compose.ui.text.input.TextFieldValue
  * Replaces list markers in [value], and copies the text once for all of them when they come in the order of the text.
  * Offsets are those of the text with the replacements made so far.
  */
-internal class MarkerEdits(private val value: TextFieldValue) {
+internal class MarkerEdits(
+    private val value: TextFieldValue,
+    private val changeStart: Int = value.selection.min,
+) {
 
     private var source = value.text
     private var copied = 0
@@ -21,7 +24,19 @@ internal class MarkerEdits(private val value: TextFieldValue) {
     /** How much longer the edited text is than the part of [source] it replaces. */
     private val growth get() = edited.length - copied
 
+    /** The length of the text before the replacements. */
+    val originalLength = value.text.length
+
     val textLength get() = source.length + growth
+
+    /**
+     * Where [offset] of the text before [value] is now. [value] is that text with one change at [changeStart], or the
+     * same text. The markers replaced so far have to be above [offset].
+     */
+    fun currentOffset(offset: Int, textLengthBefore: Int): Int {
+        val changedLength = if (offset >= changeStart) value.text.length - textLengthBefore else 0
+        return offset + changedLength + (textLength - value.text.length)
+    }
 
     /** Replaces the marker of [oldLength] that ends at [contentStart], and moves the selection with its text. */
     fun replaceMarker(contentStart: Int, oldLength: Int, newMarker: String) {

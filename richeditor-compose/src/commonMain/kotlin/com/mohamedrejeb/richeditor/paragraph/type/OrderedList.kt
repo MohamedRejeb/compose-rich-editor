@@ -30,6 +30,8 @@ internal class OrderedList private constructor(
      * or null to follow [RichTextConfig.orderedListStyleType].
      */
     val styleTypeOverride: OrderedListStyleType? = null,
+    /** A numbered task shows its checkbox after the number. */
+    override val checked: Boolean? = null,
 ) : ParagraphType, ConfigurableStartTextWidth, ConfigurableListLevel {
 
     constructor(
@@ -37,12 +39,14 @@ internal class OrderedList private constructor(
         initialLevel: Int = 1,
         startFrom: Int = 1,
         styleTypeOverride: OrderedListStyleType? = null,
+        checked: Boolean? = null,
     ) : this(
         number = number,
         initialIndent = DefaultListIndent,
         initialLevel = initialLevel,
         startFrom = startFrom,
         styleTypeOverride = styleTypeOverride,
+        checked = checked,
     )
 
     constructor(
@@ -52,6 +56,7 @@ internal class OrderedList private constructor(
         initialLevel: Int = 1,
         startFrom: Int = 1,
         styleTypeOverride: OrderedListStyleType? = null,
+        checked: Boolean? = null,
     ) : this(
         number = number,
         initialIndent = config.orderedListIndent,
@@ -61,6 +66,7 @@ internal class OrderedList private constructor(
         initialPrefixAlignment = config.listPrefixAlignment,
         startFrom = startFrom,
         styleTypeOverride = styleTypeOverride,
+        checked = checked,
     )
 
     var number = number
@@ -141,7 +147,7 @@ internal class OrderedList private constructor(
     @OptIn(ExperimentalRichTextApi::class)
     private fun getNewStartRichSpan(textRange: TextRange = TextRange(0)): RichSpan {
         val effectiveStyleType = styleTypeOverride ?: styleType
-        val text = effectiveStyleType.format(number, level) + effectiveStyleType.getSuffix(level)
+        val text = effectiveStyleType.format(number, level) + effectiveStyleType.getSuffix(level) + taskBox(checked)
 
         return RichSpan(
             paragraph = RichParagraph(type = this),
@@ -170,10 +176,17 @@ internal class OrderedList private constructor(
             initialStyleType = styleType,
             initialPrefixAlignment = prefixAlignment,
             styleTypeOverride = styleTypeOverride,
+            checked = checked?.let { false },
         )
 
     override fun copy(): ParagraphType =
         copy(startFrom = startFrom)
+
+    override fun withChecked(checked: Boolean?): OrderedList =
+        copy(
+            checked = checked,
+            startTextWidth = if ((checked == null) == (this.checked == null)) startTextWidth else 0.sp,
+        )
 
     /**
      * Full-fidelity copy with a different [startFrom]. Used by range extraction to pin the
@@ -183,6 +196,8 @@ internal class OrderedList private constructor(
     fun copy(
         startFrom: Int = this.startFrom,
         styleTypeOverride: OrderedListStyleType? = this.styleTypeOverride,
+        checked: Boolean? = this.checked,
+        startTextWidth: TextUnit = this.startTextWidth,
     ): OrderedList =
         OrderedList(
             number = number,
@@ -193,6 +208,7 @@ internal class OrderedList private constructor(
             initialPrefixAlignment = prefixAlignment,
             startFrom = startFrom,
             styleTypeOverride = styleTypeOverride,
+            checked = checked,
         )
 
     override fun equals(other: Any?): Boolean {
@@ -206,6 +222,7 @@ internal class OrderedList private constructor(
         if (styleType != other.styleType) return false
         if (styleTypeOverride != other.styleTypeOverride) return false
         if (prefixAlignment != other.prefixAlignment) return false
+        if (checked != other.checked) return false
 
         return true
     }
@@ -219,6 +236,7 @@ internal class OrderedList private constructor(
         result = 31 * result + styleType.hashCode()
         result = 31 * result + styleTypeOverride.hashCode()
         result = 31 * result + prefixAlignment.hashCode()
+        result = 31 * result + checked.hashCode()
         return result
     }
 }

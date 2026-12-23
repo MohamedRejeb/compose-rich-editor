@@ -61,11 +61,13 @@ internal object RichTextDocumentDecoder {
                         initialLevel = type.indent + 1,
                         startFrom = type.startNumber ?: 1,
                         styleTypeOverride = ListStyleTypeKeywords.orderedFromKeyword(type.listStyleType),
+                        checked = type.checked,
                     )
                 } else {
                     UnorderedList(
                         initialLevel = type.indent + 1,
                         styleTypeOverride = ListStyleTypeKeywords.unorderedFromKeyword(type.listStyleType),
+                        checked = type.checked,
                     )
                 }
         }

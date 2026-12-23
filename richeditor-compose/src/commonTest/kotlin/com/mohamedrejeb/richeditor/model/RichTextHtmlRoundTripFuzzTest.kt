@@ -125,7 +125,7 @@ class RichTextHtmlRoundTripFuzzTest {
                         }
 
                         8 -> {
-                            when (random.nextInt(4)) {
+                            when (random.nextInt(6)) {
                                 0 -> {
                                     opLog += "toggleUnorderedList"
                                     state.toggleUnorderedList()
@@ -133,6 +133,14 @@ class RichTextHtmlRoundTripFuzzTest {
                                 1 -> {
                                     opLog += "toggleOrderedList"
                                     state.toggleOrderedList()
+                                }
+                                4 -> {
+                                    opLog += "toggleTaskList"
+                                    state.toggleTaskList()
+                                }
+                                5 -> {
+                                    opLog += "toggleTaskListItemChecked"
+                                    state.toggleTaskListItemChecked()
                                 }
                                 2 -> {
                                     opLog += "increaseListLevel"

@@ -1,6 +1,7 @@
 package com.mohamedrejeb.richeditor.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -22,6 +23,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -35,6 +37,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
@@ -311,6 +315,8 @@ public fun BasicRichTextEditor(
         }
     }
 
+    val canToggleTasks by rememberUpdatedState(enabled && !readOnly)
+
     val editorCoordinates = remember { Ref<LayoutCoordinates>() }
     val innerTextFieldCoordinates = remember { Ref<LayoutCoordinates>() }
 
@@ -400,8 +406,15 @@ public fun BasicRichTextEditor(
                             .onPlaced { coords -> editorCoordinates.value = coords }
                             // Passive pointer observer feeding the selection corrections,
                             // in the coordinates of the text layout; never consumes events.
-                            .pointerInput(state, singleLine) {
+                            .pointerInput(state, singleLine, layoutDirection) {
                                 awaitPointerEventScope {
+                                    // A secondary mouse button opens the context menu.
+                                    var isPrimaryPress = false
+                                    var stopsScroll = false
+                                    // A parent that scrolls moves the editor along with the finger,
+                                    // so only the position on the screen tells a swipe from a tap.
+                                    var pressInRoot = Offset.Unspecified
+                                    var leftPress = false
                                     while (true) {
                                         val event = awaitPointerEvent(PointerEventPass.Initial)
                                         val change = event.changes
@@ -411,10 +424,24 @@ public fun BasicRichTextEditor(
                                             position = change.position,
                                             editor = editorCoordinates.value,
                                             innerTextField = innerTextFieldCoordinates.value,
-                                            verticalScroll = if (singleLine) 0 else state.scrollState.value,
+                                            scroll = state.scrollState.asTextLayoutOffset(
+                                                horizontal = singleLine,
+                                                layoutDirection = layoutDirection,
+                                            ),
                                         )?.let(state::onSelectionGesturePointerMove)
 
+                                        val positionInRoot = editorCoordinates.value
+                                            ?.takeIf { it.isAttached }
+                                            ?.localToRoot(change.position)
+                                            ?: Offset.Unspecified
                                         if (change.changedToDown()) {
+                                            pressInRoot = positionInRoot
+                                            leftPress = false
+                                            isPrimaryPress =
+                                                change.type != PointerType.Mouse || event.buttons.isPrimaryPressed
+                                            // A press that stops a moving scroll is not a tap. The scroll
+                                            // of a parent has consumed it, the one of the editor still runs.
+                                            stopsScroll = change.isConsumed || state.scrollState.isScrollInProgress
                                             state.onSelectionGesturePointerDown(
                                                 position = change.position,
                                                 uptimeMillis = change.uptimeMillis,
@@ -423,10 +450,21 @@ public fun BasicRichTextEditor(
                                                 shiftPressed = event.keyboardModifiers.isShiftPressed,
                                             )
                                         }
+                                        if (pressInRoot.isSpecified && positionInRoot.isSpecified &&
+                                            (positionInRoot - pressInRoot).getDistance() >= viewConfiguration.touchSlop
+                                        )
+                                            leftPress = true
                                         if (event.changes.none { it.pressed }) {
                                             // Every caret placement the press causes is made by
                                             // the time its release has been dispatched.
                                             awaitPointerEvent(PointerEventPass.Final)
+                                            if (canToggleTasks && isPrimaryPress && !stopsScroll && !leftPress) {
+                                                state.toggleTaskOnTap(
+                                                    releasePosition = change.position,
+                                                    uptimeMillis = change.uptimeMillis,
+                                                    longPressTimeoutMillis = viewConfiguration.longPressTimeoutMillis,
+                                                )
+                                            }
                                             state.onSelectionGesturePointerUp(releasePosition = change.position)
                                         }
                                     }
@@ -550,20 +588,30 @@ internal expect fun Modifier.adjustTextIndicatorOffset(
 
 /**
  * Maps a pointer [position] on the editor to the text layout: the decoration places the text
- * somewhere inside the editor, and a scrolled editor shows a lower part of the layout.
+ * somewhere inside the editor, and a scrolled editor shows the part of the layout at [scroll].
  */
 private fun textLayoutPositionOf(
     position: Offset,
     editor: LayoutCoordinates?,
     innerTextField: LayoutCoordinates?,
-    verticalScroll: Int,
+    scroll: Offset,
 ): Offset? {
     if (editor == null || innerTextField == null) return null
     if (!editor.isAttached || !innerTextField.isAttached) return null
 
-    val inTextField = innerTextField.localPositionOf(editor, position)
-    return Offset(x = inTextField.x, y = inTextField.y + verticalScroll)
+    return innerTextField.localPositionOf(editor, position) + scroll
 }
+
+/**
+ * The corner of the text layout that is at the corner of the text field. A single line editor
+ * scrolls sideways, from the right end of the line when the layout direction is right to left.
+ */
+private fun ScrollState.asTextLayoutOffset(horizontal: Boolean, layoutDirection: LayoutDirection): Offset =
+    when {
+        !horizontal -> Offset(x = 0f, y = value.toFloat())
+        layoutDirection == LayoutDirection.Ltr -> Offset(x = value.toFloat(), y = 0f)
+        else -> Offset(x = (maxValue - value).toFloat(), y = 0f)
+    }
 
 /**
  * Alpha of the inner text field when the editor is disabled. Matches the `ContentAlpha.disabled`

@@ -67,6 +67,7 @@ class MarkdownDocumentRoundTripFuzzTest {
 
         private fun addText(quote: RichTextQuote?, listDepth: Int) {
             repeat(random.nextInt(1, 4)) { index ->
+                if (index > 0 && chance(10)) addBlock(RichTextBlock(isLineBreak = true), quote, listDepth)
                 addBlock(RichTextBlock(text = line(), isLineBreak = index > 0), quote, listDepth)
             }
         }
@@ -164,8 +165,8 @@ class MarkdownDocumentRoundTripFuzzTest {
                     5 -> marks += RichTextSpanMark.Underline(range)
                     6 -> marks += RichTextSpanMark.CodeSpan(range)
                     7 -> marks += RichTextSpanMark.Link(range, "https://x.y/${random.nextInt(9)}")
-                    // LaTeX has no `\)` in a formula, and a tag in one gets a space.
-                    8 -> if ("\\)" !in word && !TagStart.containsMatchIn(word)) marks += RichTextSpanMark.Math(range)
+                    // LaTeX has no `\)` in a formula, and a tag or a backtick in one can be written in another way.
+                    8 -> if ("\\)" !in word && '`' !in word && !TagStart.containsMatchIn(word)) marks += RichTextSpanMark.Math(range)
                     9 -> if (headingLevel == 0) {
                         marks += RichTextSpanMark.Bold(range)
                         marks += RichTextSpanMark.Italic(range)

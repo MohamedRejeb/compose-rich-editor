@@ -1,6 +1,7 @@
 package com.mohamedrejeb.richeditor.parser.markdown
 
 import com.mohamedrejeb.ksoup.entities.KsoupEntities
+import com.mohamedrejeb.richeditor.document.InlineImagePlaceholder
 
 /** The characters a backslash can escape in Markdown. */
 private const val Punctuation = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
@@ -105,6 +106,7 @@ private fun hasPairedParentheses(text: String): Boolean {
  * @param hasMathBelow a `$` or a formula in the paragraph could end a formula that starts here.
  * @param isBelowBreak a `<br>` is directly in front of the text, where a marker could close.
  * @param isAboveBreak a `<br>` directly follows the text, where a marker could open.
+ * @property hasCodeAround code is in this paragraph, and a backtick in a formula could pair up with its first one.
  * @param hasTagEndBelow a `>` in the lines below could end a tag that starts in this paragraph.
  */
 internal class MarkdownTextEscaper(
@@ -113,6 +115,7 @@ internal class MarkdownTextEscaper(
     isListItem: Boolean = false,
     private val isMath: Boolean = false,
     private val hasTagEndBelow: Boolean = false,
+    val hasCodeAround: Boolean = false,
     private val isInHtmlBlock: Boolean = false,
     isOneSpan: Boolean = true,
     private val readsMath: Boolean = false,
@@ -252,7 +255,7 @@ internal class MarkdownTextEscaper(
                     '*', '_', '~' -> (char == '~' && index == blockMarker) || isFormatting(index, runEnd, start, end, markerStart, markerEnd)
                     '\\' -> index + 1 >= end || text[index + 1] in Punctuation || index + 1 >= markerEnd
                     '&' -> text.entityAt(index) != null
-                    '<' -> text.getOrNull(index + 1)?.let { it.isAsciiLetterOrDigit() || it in "/!?" } == true
+                    '<' -> text.getOrNull(index + 1)?.let { it.isAsciiLetterOrDigit() || it in "/!?" || it == InlineImagePlaceholder } == true
                     // A link can follow this piece, and `![` starts an image.
                     '!' -> index + 1 < text.length && (index + 1 == end || text[index + 1] == '[')
                     '$' -> if (readsMath) index < lastMathEnd || hasMathBelow else index < lastMathEnd && (text[index + 1] != ' ' || index + 1 >= markerEnd)

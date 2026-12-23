@@ -26,6 +26,42 @@ internal class TableSource(
             .take(minOf(lines.size, originalLines.size) - sameAbove)
             .takeWhile { (line, original) -> line == original }.size
 
+    /** For each line the original one it is, or -1 for a new one. */
+    private val originalIndexes: IntArray by lazy {
+        val indexes = IntArray(lines.size) { -1 }
+        for (index in 0 until sameAbove) indexes[index] = index
+        for (index in lines.size - sameBelow until lines.size) indexes[index] = index - lines.size + originalLines.size
+        val changed = sameAbove until lines.size - sameBelow
+        val left = (sameAbove until originalLines.size - sameBelow).toMutableSet()
+        fun match(index: Int, original: Int) {
+            indexes[index] = original
+            left -= original
+        }
+        // A line that is still the same can be in another place, because one above it is new or gone. When some of several equal
+        // ones are gone, it is only known for those in their old place.
+        val originalsByText = left.groupBy { originalLines[it] }
+        changed.groupBy { lines[it] }.forEach { (text, same) ->
+            val originals = originalsByText[text].orEmpty()
+            if (same.size == originals.size) same.forEachIndexed { at, index -> match(index, originals[at]) }
+        }
+        if (lines.size == originalLines.size)
+            for (index in changed)
+                if (indexes[index] < 0 && index in left && lines[index] == originalLines[index]) match(index, index)
+        // As many lines as there were between two that are still there were edited in their place.
+        var above = sameAbove - 1
+        for (index in sameAbove..changed.last + 1) {
+            val isEnd = index == changed.last + 1
+            if (!isEnd && indexes[index] < 0) continue
+            val originalAbove = if (above < 0) -1 else indexes[above]
+            val original = if (isEnd) originalLines.size - sameBelow else indexes[index]
+            val between = originalAbove + 1 until original
+            if (index - above == original - originalAbove && between.all { it in left })
+                for (line in above + 1 until index) match(line, line - above + originalAbove)
+            above = index
+        }
+        indexes
+    }
+
     /** The tables in the lines, and each line around them as it was typed. */
     fun read(): List<RichTextBlock> {
         val blocks = mutableListOf<RichTextBlock>()
@@ -79,14 +115,10 @@ internal class TableSource(
 
     /** The Markdown and the cells of the row of the original table that the line at [index] was, or null for a new row. */
     private fun originalRowOf(index: Int): Pair<List<String>, List<RichTextTableCell>>? {
-        val originalIndex = when {
-            index < sameAbove -> index
-            index >= lines.size - sameBelow -> index - lines.size + originalLines.size
-            lines.size == originalLines.size -> index
-            else -> return null
-        }
+        val originalIndex = originalIndexes[index]
         // Below the header is the line with the dashes.
         val cells = when (originalIndex) {
+            -1 -> return null
             0 -> original.header
             1 -> return null
             else -> original.rows[originalIndex - 2]

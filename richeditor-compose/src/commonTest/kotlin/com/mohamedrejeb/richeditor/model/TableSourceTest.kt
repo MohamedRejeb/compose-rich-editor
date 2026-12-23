@@ -208,6 +208,51 @@ class TableSourceTest {
     }
 
     @Test
+    fun aRowKeepsItsOwnColorsWhenOthersAreAddedAndRemoved() {
+        fun row(name: String, status: String, color: Long) = listOf(cell(name), cell(status, RichTextSpanMark.TextColor(status.indices, color)))
+        val header = cells("n", "s")
+        val red = 0xFFFF0000
+        val green = 0xFF00FF00
+        val state = RichTextState().setRichTextDocument(document(table(header, row("x", "Done", green), row("y", "Done", red), row("z", "Open", green))))
+        state.type("", at = state.textFieldValue.text.indexOf("| x"), replacing = "| x | Done | ".length)
+        state.type("\n| w | Done |", at = state.textFieldValue.text.length)
+        val rows = state.tables.single().rows
+        assertEquals(listOf(row("y", "Done", red), row("z", "Open", green), cells("w", "Done")), rows)
+        state.type("k", at = state.textFieldValue.text.indexOf("y"))
+        // It is not known which row this one was, so it has no color rather than the one of another row.
+        assertEquals(listOf(cells("ky", "Done"), row("z", "Open", green), cells("w", "Done")), state.tables.single().rows)
+    }
+
+    @Test
+    fun rowsWithTheSameTextKeepTheirOwnColors() {
+        fun row(text: String, color: Long) = listOf(cell(text, RichTextSpanMark.TextColor(text.indices, color)), cell("x", RichTextSpanMark.TextColor(0..0, color)))
+        val colors = listOf(0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFF123456)
+        val rows = listOf("Done", "Open", "Done", "Late").zip(colors) { text, color -> row(text, color) }
+        fun state() = RichTextState().setRichTextDocument(document(table(cells("h", "i"), *rows.toTypedArray())))
+        fun RichTextState.colors() = tables.single().rows.map { row -> (row[1].spans.singleOrNull() as? RichTextSpanMark.TextColor)?.argb }
+
+        val edited = state()
+        edited.type("!", at = edited.textFieldValue.text.indexOf("Done"))
+        edited.type("!", at = edited.textFieldValue.text.indexOf("Late"))
+        assertEquals<List<Long?>>(colors, edited.colors())
+
+        val removed = state()
+        removed.type("", at = removed.textFieldValue.text.indexOf("| Done"), replacing = "| Done | x | ".length)
+        removed.type("!", at = removed.textFieldValue.text.indexOf("Late"))
+        assertEquals<List<Long?>>(colors.drop(1), removed.colors())
+
+        val added = state()
+        added.type("| n | x |\n", at = added.textFieldValue.text.indexOf("| Done"))
+        added.type("!", at = added.textFieldValue.text.indexOf("Late"))
+        assertEquals(listOf(null) + colors, added.colors())
+
+        val moved = RichTextState().setRichTextDocument(document(table(cells("h", "i"), rows[1], rows[0], rows[2])))
+        moved.type("", at = moved.textFieldValue.text.indexOf("| Open"), replacing = "| Open | x | ".length)
+        moved.type("\n| n | x |", at = moved.textFieldValue.text.length)
+        assertEquals(listOf(colors[0], colors[2], null), moved.colors())
+    }
+
+    @Test
     fun aTableStaysWhenTheFeatureIsTurnedOff() {
         val state = RichTextState().setMarkdown("| a | b |\n| --- | --- |")
         state.config.features = RichTextFeature.All - RichTextFeature.Table

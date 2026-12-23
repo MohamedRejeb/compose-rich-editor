@@ -77,6 +77,7 @@ private fun String.isOnlyStart(): Boolean {
 }
 
 private const val MaxNumberLength = 9
+private val bareAddressStarts = listOf("https://", "http://", "www.")
 private val checkBoxStarts = setOf("[", "[x", "[X", "[]", "[ ]", "[x]", "[X]")
 
 private fun String.isListNumberStart(): Boolean {
@@ -88,8 +89,14 @@ private fun String.isListNumberStart(): Boolean {
 private fun String.isAlertTitle(isWhole: Boolean): Boolean =
     startsWith("[!") && (!isWhole || endsWith(']')) && substring(2).removeSuffix("]").all { it.isLetter() }
 
-/** Whether this is the start of `[name]: https://example.com`. */
-private fun String.isAddressStart(): Boolean = startsWith('[') && indexOf(']').let { it > 1 && startsWith(':', it + 1) }
+/** Whether this is the start of `[name]: https://example.com "Title"`, and not a footnote or text such as `[Name]: Hello, you`. */
+private fun String.isAddressStart(): Boolean {
+    val nameEnd = indexOf(']')
+    if (!startsWith('[') || startsWith("[^") || nameEnd <= 1 || !startsWith(':', nameEnd + 1)) return false
+    val address = substring(nameEnd + 2).trimStart()
+    val behindAddress = address.dropWhile { !it.isWhitespace() }.trimStart()
+    return address.startsWith('<') || behindAddress.isEmpty() || behindAddress[0] in "\"'("
+}
 
 /** What is open at the end of a text. */
 private class MarkdownEnding(
@@ -311,7 +318,18 @@ internal class InlineCompletion(private val text: CharSequence) {
             }
         }
         ']' -> readBracketEnd(index, end)
+        'h', 'w' -> bareAddressEnd(index)
         else -> index + 1
+    }
+
+    /** Where the address of a web page ends that starts at [index], or the next offset. A `_` inside of it is no marker. */
+    private fun bareAddressEnd(index: Int): Int {
+        val isAddress = text.getOrNull(index - 1)?.isLetterOrDigit() != true && bareAddressStarts.any { text.startsWith(it, index) }
+        if (!isAddress) return index + 1
+        var end = index
+        while (end < text.length && !text[end].isWhitespace() && text[end] !in "<>[]()*`~\"\\") end++
+        while (text[end - 1] == '_') end--
+        return end
     }
 
     private fun readBackslash(index: Int, end: Int): Int {

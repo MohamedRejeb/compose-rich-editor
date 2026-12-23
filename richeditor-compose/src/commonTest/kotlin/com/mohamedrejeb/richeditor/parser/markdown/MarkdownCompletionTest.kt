@@ -40,11 +40,15 @@ class MarkdownCompletionTest {
         assertShown("## A *b*", "## A *b")
         assertShown("- a\n- **b**", "- a\n- **b")
         assertShown("**a**\n**b**", "**a\nb")
+        assertShown("**[https://a.com/_b](https://a.com/_b)**", "**https://a.com/_b")
+        assertShown("**[https://a.com](https://a.com)** b", "**https://a.com** b")
+        assertShown("*[https://a.com](https://a.com)* b", "_https://a.com_ b")
     }
 
     @Test
     fun `text that is no formatting stays`() {
-        for (text in listOf("2 * 3 is 6", "snake_case and x_y", "cp ~/a", "It costs $5", "a < b", "f(x) = y", "Stop!", "**a** b")) {
+        for (text in listOf("2 * 3 is 6", "snake_case and x_y", "cp ~/a", "It costs $5", "a < b", "f(x) = y", "Stop!", "**a** b",
+            "See https://pytorch.org/docs/_modules/torch.html for more", "At www.a.com/_b", "[^1]: Smith, J. A foot", "[Alice]: Hello, you")) {
             assertEquals(MarkdownDocumentReader.read(text), read(text).document, text)
         }
     }
@@ -64,6 +68,7 @@ class MarkdownCompletionTest {
             assertShown("a", "a\n\n$start")
         assertShown("a", "a\n-")
         assertShown("a", "a\n=")
+        for (start in listOf("[b]:", "[b]: https://e", "[b]: https://e.com ", "[b]: https://e.com \"T", "[b]: <c d")) assertShown("a", "a\n\n$start")
     }
 
     @Test
@@ -206,7 +211,7 @@ class MarkdownCompletionTest {
     fun `long texts of markers are completed without repeating the work`() {
         val parts = listOf(
             "[", "](", "*a _b ", "_a ", "`a``", "<a ", "<a\n", "$ a", "\$a\$ ", "![", "\\(", "\\(a\\) ", "[a](b", "~~a", "a* ", "[a]( (",
-            "[a](b (", "[a](b (c", "[a](b \"", "[a](b '", "[a](<", "[a](b(", "[a]((b)", "[a][", "[a](", "<b> ", "`", "a`", "\\",
+            "[a](b (", "[a](b (c", "[a](b \"", "[a](b '", "[a](<", "[a](b(", "[a]((b)", "[a][", "[a](", "<b> ", "`", "a`", "\\", "http://", "https://a_ ", "[b]: ",
         )
         val texts = parts.map { it.repeat(20_000 / it.length) } + ("_a ".repeat(4_000) + "b* ".repeat(4_000)) +
             ("[a](b".repeat(2_000) + " ".repeat(10_000) + "x") +

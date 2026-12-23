@@ -118,7 +118,7 @@ class MarkdownStreamReaderTest {
     }
 
     @Test
-    fun `a block below a list, a quote or code ends the part above it`() {
+    fun `a block below a list or a quote or code ends the part above it`() {
         val sections = listOf("## A\n- one\n- two", "## B\n1. one\n2. two", "Run:\n```\nrun\n```", "**C**\n> quote", "| a |\n|---|\n| b |", "D\n- a\n\n  b")
         val markdown = (sections + sections).joinToString("\n\n") + "\n\nEnd"
         val reader = MarkdownStreamReader()

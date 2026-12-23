@@ -45,17 +45,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextState
+import com.mohamedrejeb.richeditor.model.RichTextStreamState
 import com.mohamedrejeb.richeditor.model.rememberRichTextState
 import com.mohamedrejeb.richeditor.model.trigger.Trigger
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-private data class ClaudeChatMessage(
-    val id: Long,
-    val isUser: Boolean,
-    val body: RichTextState,
-    val streaming: androidx.compose.runtime.MutableState<Boolean>,
-)
+private sealed interface ClaudeChatMessage {
+    val id: Long
+
+    class User(override val id: Long, val body: RichTextState) : ClaudeChatMessage
+
+    @OptIn(ExperimentalRichTextApi::class)
+    class Reply(override val id: Long) : ClaudeChatMessage {
+        val body = RichTextStreamState()
+        var isStreaming by mutableStateOf(true)
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalRichTextApi::class)
 @Composable
@@ -101,12 +107,12 @@ fun ClaudeDemoScreen(
     }
 
     // While the current Claude reply is streaming, its body grows but `messages.size`
-    // doesn't change, so the effect above never re-fires. Observe the last message's
-    // length and keep the list pinned to the bottom-pad item on every chunk.
+    // doesn't change, so the effect above never re-fires. Observe the reply's
+    // document and keep the list pinned to the bottom-pad item on every chunk.
     LaunchedEffect(isStreaming, messages.size) {
-        if (!isStreaming || messages.isEmpty()) return@LaunchedEffect
-        val lastMessage = messages.last()
-        snapshotFlow { lastMessage.body.annotatedString.text.length }
+        val reply = messages.lastOrNull() as? ClaudeChatMessage.Reply
+        if (!isStreaming || reply == null) return@LaunchedEffect
+        snapshotFlow { reply.body.document }
             .collect {
                 listState.scrollToItem(messages.size + 1)
             }
@@ -116,42 +122,21 @@ fun ClaudeDemoScreen(
         if (composerState.annotatedString.text.isBlank()) return@send
         if (isStreaming) return@send
 
-        val userBody = composerState.copy()
-        messages.add(
-            ClaudeChatMessage(
-                id = nextMessageId++,
-                isUser = true,
-                body = userBody,
-                streaming = mutableStateOf(false),
-            )
-        )
+        messages.add(ClaudeChatMessage.User(id = nextMessageId++, body = composerState.copy()))
         composerState.clear()
 
         val replyMarkdown = claudeCannedReplies[replyIndex.mod(claudeCannedReplies.size)]
         replyIndex++
 
-        val replyBody = RichTextState().apply {
-            this.config.linkColor = ClaudeColors.LinkAccent
-            this.config.codeSpanColor = ClaudeColors.CodeText
-            this.config.codeSpanBackgroundColor = ClaudeColors.CodeBackground
-            this.config.codeSpanStrokeColor = ClaudeColors.CodeStroke
-        }
-        val streamingState = mutableStateOf(true)
-        messages.add(
-            ClaudeChatMessage(
-                id = nextMessageId++,
-                isUser = false,
-                body = replyBody,
-                streaming = streamingState,
-            )
-        )
+        val reply = ClaudeChatMessage.Reply(id = nextMessageId++)
+        messages.add(reply)
 
         isStreaming = true
         streamingJob = scope.launch {
             try {
-                streamMarkdownInto(replyBody, replyMarkdown)
+                reply.body.appendAll(streamReply(replyMarkdown))
             } finally {
-                streamingState.value = false
+                reply.isStreaming = false
                 isStreaming = false
             }
         }
@@ -211,14 +196,11 @@ fun ClaudeDemoScreen(
                     count = messages.size,
                     key = { messages[it].id },
                 ) { index ->
-                    val message = messages[index]
-                    if (message.isUser) {
-                        UserMessageRow(body = message.body)
-                    } else {
-                        ClaudeMessageRow(
+                    when (val message = messages[index]) {
+                        is ClaudeChatMessage.User -> UserMessageRow(body = message.body)
+                        is ClaudeChatMessage.Reply -> ClaudeMessageRow(
                             body = message.body,
-                            isStreaming = message.streaming.value,
-                            isEmpty = message.body.annotatedString.text.isEmpty(),
+                            isStreaming = message.isStreaming,
                         )
                     }
                 }

@@ -1,5 +1,6 @@
 package com.mohamedrejeb.richeditor.sample.common.claude
 
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.Color
 
 /**
@@ -41,3 +42,17 @@ internal object ClaudeColors {
 
     val StreamingDot = Color(0xFFC96442)
 }
+
+internal val ClaudeColorScheme = darkColorScheme(
+    primary = ClaudeColors.LinkAccent,
+    background = ClaudeColors.Background,
+    onBackground = ClaudeColors.TextPrimary,
+    surface = ClaudeColors.Background,
+    onSurface = ClaudeColors.TextPrimary,
+    onSurfaceVariant = ClaudeColors.TextSecondary,
+    surfaceContainer = ClaudeColors.CodeBackground,
+    surfaceContainerHigh = ClaudeColors.CodeBackground,
+    surfaceContainerHighest = ClaudeColors.CodeBackground,
+    outline = ClaudeColors.BorderStrong,
+    outlineVariant = ClaudeColors.Border,
+)

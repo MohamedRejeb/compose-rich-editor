@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Article
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Notes
@@ -102,10 +103,11 @@ private val groups = listOfNotNull(
     DemoGroup(
         "Examples",
         listOf(
+            Demo("AI chat", "Answers that stream in, with stop and retry", Icons.AutoMirrored.Outlined.Chat, Route.AI_CHAT),
             Demo("Slack", "Channel messages and a composer", Icons.Outlined.Tag, Route.SLACK),
             Demo("GitHub", "Issue comments in Markdown", Icons.Outlined.Commit, Route.GITHUB),
             Demo("Notion", "Blocks with a slash menu", Icons.AutoMirrored.Outlined.Article, Route.NOTION),
-            Demo("Claude", "Chat with streamed replies", Icons.Outlined.AutoAwesome, Route.CLAUDE),
+            Demo("Claude", "A composer with mentions and commands", Icons.Outlined.AutoAwesome, Route.CLAUDE),
         ),
     ),
     DemoGroup(

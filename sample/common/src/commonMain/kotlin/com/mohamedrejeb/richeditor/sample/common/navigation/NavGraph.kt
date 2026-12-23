@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.mohamedrejeb.richeditor.sample.common.aichat.AiChatScreen
 import com.mohamedrejeb.richeditor.sample.common.claude.ClaudeDemoScreen
 import com.mohamedrejeb.richeditor.sample.common.codeblocks.CodeBlocksSampleScreen
 import com.mohamedrejeb.richeditor.sample.common.expandable.ExpandableTextSampleScreen
@@ -44,6 +45,7 @@ internal object Route {
     const val NOTION = "notion"
     const val HEADINGS = "headings"
     const val CLAUDE = "claude"
+    const val AI_CHAT = "aiChat"
     const val EXPANDABLE = "expandable"
     const val EDITOR_LAB = "editorLab"
     const val CODE_BLOCKS = "codeBlocks"
@@ -110,6 +112,12 @@ fun NavGraph() {
 
         composable(Route.LISTS) {
             ListsConfigSampleScreen(
+                navigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(Route.AI_CHAT) {
+            AiChatScreen(
                 navigateBack = { navController.popBackStack() }
             )
         }

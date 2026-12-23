@@ -28,8 +28,9 @@ import kotlinx.coroutines.withContext
  *
  * fun send(prompt: String) {
  *     val previous = job
+ *     previous?.cancel()
  *     job = viewModelScope.launch {
- *         previous?.cancelAndJoin()
+ *         previous?.join()
  *         answer.setMarkdown("")
  *         answer.appendAll(api.stream(prompt))
  *     }

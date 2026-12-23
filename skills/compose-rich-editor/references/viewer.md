@@ -75,7 +75,6 @@ import com.mohamedrejeb.richeditor.model.RichTextStreamState
 import com.mohamedrejeb.richeditor.ui.material3.RichTextViewer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
@@ -86,8 +85,9 @@ class AnswerModel(private val scope: CoroutineScope, private val ask: (String) -
 
     fun send(prompt: String) {
         val previous = job
+        previous?.cancel()
         job = scope.launch {
-            previous?.cancelAndJoin()
+            previous?.join()
             answer.setMarkdown("")
             answer.appendAll(ask(prompt))
         }
@@ -115,3 +115,15 @@ fun AnswerView(model: AnswerModel) {
 - Do not repair unfinished Markdown yourself. While `isStreaming` is true, open formatting is closed, and links, images, tables and markers that are cut off are handled.
 - A `math` entry only gets whole formulas. A `codeBlock` entry gets code that still grows, with `isComplete = false`. It is true once the answer is finished or stopped, also in the middle of a block, so accept code that is cut off.
 - Do not capture a value that changes with every piece in the trailing lambda, or every block is composed again.
+
+### A chat screen
+
+- Keep a question and its own `RichTextStreamState` together in one item of a `LazyColumn`, with a stable `key`. Do not share one state between answers.
+- Do not scroll to the end with every piece, which moves the text while the user reads. Scroll once, when the question is sent, so that it is at the top, and give the last item `heightIn(min = <height of the list>)` so that it can get there. The answer grows below it. Before the scroll, wait until `listState.layoutInfo.totalItemsCount` has the new item, or `animateScrollToItem` can return without scrolling.
+- Read `state.markdown` in a composable only through `remember(state) { derivedStateOf { state.markdown.isEmpty() } }` or in a callback. A direct read composes again for every piece.
+- For a copy button, use `state.markdown`. Formulas and links with an entry of their own cannot be selected.
+- To save a finished answer, store `state.markdown`. Show a stored one with `RichTextViewer(markdown = text)`, or a very long one with a `RichTextStreamState` kept outside the list and filled with `setMarkdown`.
+- For citations, let the model write `[1](cite:some-id)` and look the id up in the sources your app sent. Do not open an address that the model wrote without a check.
+- Write the question in a `RichTextEditor` and send `editorState.toMarkdown()`, which escapes typed characters such as `*`. For plain text use a `TextField`.
+
+A complete screen with stop, retry, errors, citations, formulas and diagrams is in the [AI chat sample](https://github.com/MohamedRejeb/compose-rich-editor/tree/main/sample/common/src/commonMain/kotlin/com/mohamedrejeb/richeditor/sample/common/aichat).

@@ -55,6 +55,8 @@ val document = RichTextDocument(
 
 ## AI answers
 
+For a whole chat screen, see [Build an AI chat](ai_chat.md).
+
 When the app keeps the whole answer as a string, pass it with each new piece, and say when it is done:
 
 ```kotlin
@@ -75,8 +77,9 @@ class ChatViewModel(private val api: ChatApi) : ViewModel() {
 
     fun send(prompt: String) {
         val previous = job
+        previous?.cancel()
         job = viewModelScope.launch {
-            previous?.cancelAndJoin()
+            previous?.join()
             answer.setMarkdown("")
             answer.appendAll(api.stream(prompt))
         }

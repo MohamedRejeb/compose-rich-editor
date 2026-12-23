@@ -70,13 +70,35 @@ class CodeSpanInListTest {
     }
 
     @Test
+    fun `a line that starts with right to left text is covered`() {
+        val hebrew = "\u05D0".repeat(14)
+        val code = "${"b".repeat(14)} $hebrew ${"c".repeat(14)}"
+        layoutsOf("<ul><li>Text <code>$code</code> end</li></ul>") { state, layout ->
+            val start = state.annotatedString.text.indexOf(code)
+            val offset = start + code.indexOf(hebrew)
+            val line = layout.getLineForOffset(offset)
+            assertEquals(offset, layout.getLineStart(line))
+
+            val box = layout.getBoundingBoxes(start, start + code.length).single { it.top == layout.getLineTop(line) }
+            assertEquals(layout.getBoundingBox(offset + hebrew.lastIndex).left, box.left, 0.5f)
+        }
+    }
+
+    @Test
+    fun `the box of several whole items goes over the full width`() =
+        layoutsOf("<ul><li>$code</li><li>$code</li></ul>") { state, layout ->
+            val box = layout.getBoundingBoxes(0, state.annotatedString.length, flattenForFullParagraphs = true).single()
+            assertEquals(0f to layout.size.width.toFloat(), box.left to box.right)
+        }
+
+    @Test
     fun `one background for whole lines starts at the indent`() =
         listOf("ul", "ol", "blockquote").forEach { tag ->
             val item = if (tag == "blockquote") "p" else "li"
             // Only one of the words fits on a line, so the code has the second and the third.
             val words = listOf("a", "b", "c").map { it.repeat(14) }
             val code = "${words[1]} ${words[2]}"
-            layoutsOf("<$tag><$item>${words[0]} <code>$code</code></$item></$tag>") { state, layout ->
+            layoutsOf("<p>Above</p><$tag><$item>Above</$item><$item>${words[0]} <code>$code</code></$item></$tag><p>Below</p>") { state, layout ->
                 val start = state.annotatedString.text.indexOf(code)
                 assertEquals(start, layout.getLineStart(layout.getLineForOffset(start)), tag)
 

@@ -7,6 +7,7 @@ import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.TextUnit
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.annotation.InternalRichTextApi
+import com.mohamedrejeb.richeditor.platform.currentPlatform
 import kotlin.math.max
 import kotlin.math.min
 
@@ -18,7 +19,9 @@ import kotlin.math.min
  * entire paragraphs is returned instead of separate lines if [startOffset]
  * and [endOffset] represent the extreme ends of those paragraph.
  *
- * The indent of a paragraph, such as the space in front of a list item, is not part of the bounds.
+ * The indent of a left to right paragraph, such as the space in front of a list item, is not part of the bounds.
+ * Bounds of whole lines within one paragraph leave out the smallest indent of its lines, in both directions.
+ * Bounds of several entire paragraphs include their indents.
  *
  * @param startOffset the start offset of the range to read bounds for.
  * @param endOffset the end offset of the range to read bounds for.
@@ -91,8 +94,9 @@ public fun TextLayoutResult.getBoundingBoxes(
                     offset = start,
                     usePrimaryDirection = isLtr
                 )
-            else if (isLtr)
-                // Not getLineLeft: on Android it leaves out the text indent.
+            else if (isLtr && currentPlatform.isAndroid)
+                // On Android getLineLeft leaves out the text indent. Elsewhere it is right, and this position is not
+                // the left edge of a line that starts with right to left text.
                 getHorizontalPosition(
                     offset = getLineStart(lineNum),
                     usePrimaryDirection = true
@@ -122,12 +126,15 @@ public fun TextLayoutResult.getBoundingBoxes(
     }
 }
 
-/** The smallest indent, in pixels, of the lines between [start] and [end]. Only the first line of a paragraph has its own. */
+/** The smallest indent, in pixels, of the lines between [start] and [end], or 0 when they are not in one paragraph. */
 private fun TextLayoutResult.getIndent(start: Int, end: Int): Float {
     val textStyle = layoutInput.style
-    val paragraphStyle = layoutInput.text.paragraphStyles.lastOrNull {
-        it.item.textIndent != null && it.start <= start && end <= it.end
-    }
+    val paragraphStyles = layoutInput.text.paragraphStyles
+    // This runs on each draw and a document has a style for every paragraph, in order. So don't go through them all.
+    val index = paragraphStyles.binarySearch { if (it.start <= start) -1 else 1 }.inv() - 1
+    val paragraphStyle = paragraphStyles.getOrNull(index)?.takeIf { end <= it.end }
+    if (paragraphStyle == null && paragraphStyles.isNotEmpty()) return 0f
+
     val textIndent = paragraphStyle?.item?.textIndent ?: textStyle.textIndent ?: return 0f
     val paragraphStart = paragraphStyle?.start ?: 0
 

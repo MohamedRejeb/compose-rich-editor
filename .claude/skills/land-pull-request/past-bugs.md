@@ -115,8 +115,9 @@ Read when a composable, a modifier, drawing, a gesture or the clipboard changes.
   the words around it, not with the box of the thing itself. (#950)
 - **U13. A line measured without its indent.** On Android `getLineLeft` leaves out the text indent of a line, and other
   platforms include it, so a desktop test passes. Drawing also assumes 0 as the left edge of a paragraph. Does code that
-  uses the edge of a line work on a wrapped line of a list item, and was it drawn with Android's text engine? Use
-  `getHorizontalPosition` at the start of the line. (`getBoundingBoxes`)
+  uses the edge of a line work on a wrapped line of a list item, and was it drawn with Android's text engine? On
+  Android only, use `getHorizontalPosition` at the start of the line: elsewhere it is wrong for a line that starts with
+  right to left text. (#965)
 
 ## Cost and hostile input (C)
 

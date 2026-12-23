@@ -67,7 +67,7 @@ internal class MarkdownBlocks(private val options: MarkdownReaderOptions) {
      * @property number the number the list item is written with.
      * @property isOpen the paragraph is empty because a line ended, so the next block takes its place.
      * @property isFromBreak a `<br>` made the paragraph.
-     * @property isBelowBlock the paragraph is only there when something else than an empty line is written below code or a quote.
+     * @property isBelowBlock the paragraph is only there when something else than an empty line is written below code, a formula or a quote.
      */
     private class Entry(
         val block: RichTextBlock,
@@ -104,6 +104,13 @@ internal class MarkdownBlocks(private val options: MarkdownReaderOptions) {
             }
             writeEmptyItem(item)
         }
+        // The editor shows its source, a block that needs the empty lines around it.
+        if (options.keepBlankLines && block.type is RichTextBlockType.Math) {
+            startBlock(context)
+            entries += Entry(block.inList(context.listDepth), context.quote)
+            removeEmptyLinesBelowBlock(context)
+            return
+        }
         // Items from HTML come with their number.
         val number = (block.type as? RichTextBlockType.ListItem)?.startNumber
         put(Entry(block.inList(context.listDepth), context.quote, number))
@@ -139,12 +146,15 @@ internal class MarkdownBlocks(private val options: MarkdownReaderOptions) {
 
     /** A quote starts. The empty lines around it are needed to end what is above it and the quote. */
     fun startQuote(context: BlockContext) {
-        if (!options.keepsQuotes) return
+        if (options.keepsQuotes) startBlock(context)
+    }
+
+    private fun startBlock(context: BlockContext) {
         context.item?.let(::writeEmptyItem)
         removeEmptyLinesAboveBlock()
         val last = entries.lastOrNull() ?: return
         val aboveLast = entries.getOrNull(entries.lastIndex - 1)
-        // A `<br>` right below a text is that empty paragraph and the line below it, which is the quote here.
+        // A `<br>` right below a text is that empty paragraph and the line below it, which is the block here.
         if (
             last.isFromBreak && last.isOpen && aboveLast?.isEmpty == true && aboveLast.quote === last.quote &&
             !aboveLast.isOpen && !aboveLast.isFromBreak
@@ -152,7 +162,7 @@ internal class MarkdownBlocks(private val options: MarkdownReaderOptions) {
             entries.removeAt(entries.lastIndex)
             aboveLast.isFromBreak = true
         }
-        // What is above the quote is not replaced by its first block.
+        // What is above the block is not replaced by it.
         last.isOpen = false
     }
 
@@ -198,7 +208,7 @@ internal class MarkdownBlocks(private val options: MarkdownReaderOptions) {
         if (last != null && last.isOpen && !last.isFromBreak && entries.getOrNull(entries.lastIndex - 1)?.isBlankText == true) {
             // More than one empty line above it. They can be in an item or a quote that has ended.
             entries.removeAt(entries.lastIndex)
-            entries += Entry(RichTextBlock(quote = last.block.quote, listDepth = context.listDepth), context.quote, isOpen = true, isFromBreak = true)
+            entries += Entry(RichTextBlock(quote = quote, listDepth = context.listDepth), context.quote, isOpen = true, isFromBreak = true)
             return
         }
         last?.isOpen = false

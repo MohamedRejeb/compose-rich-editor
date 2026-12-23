@@ -3886,9 +3886,9 @@ public class RichTextState internal constructor(
         val text = textFieldValue.text
 
         // Guard against detection inside an existing atomic Token span - tokens
-        // are atomic units and can't host a nested active trigger.
+        // are atomic units and can't host a nested active trigger - or a formula, where `@` is LaTeX.
         val spanAtCaret = getRichSpanByTextIndex(caret - 1)
-        if (spanAtCaret?.richSpanStyle is RichSpanStyle.Token) {
+        if (spanAtCaret?.richSpanStyle is RichSpanStyle.Token || spanAtCaret?.richSpanStyle is FormulaSource) {
             _activeTriggerQuery = null
             return
         }
@@ -6927,10 +6927,9 @@ public class RichTextState internal constructor(
             .encode(html, spanStyleRegistry, keepAlertTitles = RichTextFeature.Quote !in config.features)
             .richParagraphList
 
-    /** See [paragraphsOfHtml], for the HTML in [markdown]. */
     private fun paragraphsOfMarkdown(markdown: String): List<RichParagraph> =
         RichTextStateMarkdownParser
-            .encode(markdown, spanStyleRegistry, keepAlertTitles = RichTextFeature.Quote !in config.features)
+            .encode(markdown, spanStyleRegistry, config.features)
             .richParagraphList
 
     /**
@@ -7657,7 +7656,7 @@ public class RichTextState internal constructor(
     /**
      * Replaces the editor content with [document]. Undo history is cleared, matching [setHtml].
      *
-     * The editor has no form for tables, formulas and unknown blocks yet and loads
+     * A formula is shown as its source. The editor has no form for tables and unknown blocks yet and loads
      * them as plain paragraphs, so [toRichTextDocument] does not give them back. Keep [document] when it has such content.
      *
      * @param document The [RichTextDocument] to load.

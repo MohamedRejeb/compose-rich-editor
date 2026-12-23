@@ -49,7 +49,7 @@ println(markdown) // Outputs formatted Markdown string
 ## Documents
 
 `RichTextDocument.fromMarkdown` and `toMarkdown` are new in 1.4 and marked `@ExperimentalRichTextApi`. They read and write a [document](rich_text_document.md)
-without an editor, with content that the editor has no form for yet:
+without an editor, also with tables, which the editor has no form for yet:
 
 ```kotlin
 val document = RichTextDocument.fromMarkdown(answer)

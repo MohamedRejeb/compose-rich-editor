@@ -1,5 +1,6 @@
 package com.mohamedrejeb.richeditor.parser.markdown
 
+import com.mohamedrejeb.richeditor.model.RichTextFeature
 import com.mohamedrejeb.richeditor.parser.html.RichTextStateHtmlParser
 
 /**
@@ -38,15 +39,18 @@ internal class MarkdownReaderOptions private constructor(
             keepUnusedReferences = false,
         )
 
-        /** The editor has no form for formulas yet. */
-        val Editor = editor(keepAlertTitles = false)
+        val Editor = editor(keepAlertTitles = false, readMath = true)
 
-        val EditorWithoutQuotes = editor(keepAlertTitles = true)
+        /** For an editor with these [features]. */
+        fun forEditor(features: Set<RichTextFeature>): MarkdownReaderOptions = editor(
+            keepAlertTitles = RichTextFeature.Quote !in features,
+            readMath = RichTextFeature.Math in features,
+        )
 
-        private fun editor(keepAlertTitles: Boolean) = MarkdownReaderOptions(
+        private fun editor(keepAlertTitles: Boolean, readMath: Boolean) = MarkdownReaderOptions(
             keepBlankLines = true,
             keepNumbers = true,
-            readMath = false,
+            readMath = readMath,
             readIndentedCode = false,
             readDividers = true,
             keepUnusedReferences = true,

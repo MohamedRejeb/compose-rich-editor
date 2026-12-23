@@ -263,7 +263,7 @@ internal class MarkdownTextEscaper(
                     '<' -> text.getOrNull(index + 1)?.let { it.isAsciiLetterOrDigit() || it in "/!?" || it == InlineContentPlaceholder[0] } == true
                     // A link can follow this piece, and `![` starts an image.
                     '!' -> index + 1 < text.length && (index + 1 == end || text[index + 1] == '[')
-                    '$' -> if (readsMath) index < lastMathEnd || hasMathBelow else index < lastMathEnd && (text[index + 1] != ' ' || index + 1 >= markerEnd)
+                    '$' -> if (readsMath) index < lastMathEnd || hasMathBelow else hasMathBelow || index < lastMathEnd && (text[index + 1] != ' ' || index + 1 >= markerEnd)
                     '[' -> escapeBrackets || index in looseBrackets
                     ']' -> escapeBrackets || index in looseBrackets || text.getOrNull(index + 1) == '('
                     else -> false

@@ -185,7 +185,7 @@ class MarkdownEditorImportTest {
 
     @Test
     fun `what is between two dollar signs keeps its formatting`() {
-        val state = imported("\$5, `\$HOME` at https://a.b or \\\$6 or 7\$")
+        val state = imported("\$5, `\$HOME` at https://a.b or \\\$6 or 7 \$")
 
         assertEquals(listOf("\$HOME"), state.styled { it.fullStyle is RichSpanStyle.Code })
         assertEquals(listOf("https://a.b"), state.styled { it.fullStyle is RichSpanStyle.Link })

@@ -10,6 +10,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.fastForEach
+import androidx.compose.ui.util.fastForEachIndexed
+import com.mohamedrejeb.richeditor.model.FormulaSource
+import com.mohamedrejeb.richeditor.model.withFormulaSources
+import com.mohamedrejeb.richeditor.paragraph.BlockSource
+import com.mohamedrejeb.richeditor.paragraph.codeBlockOf
 import com.mohamedrejeb.richeditor.paragraph.dividerParagraph
 import com.mohamedrejeb.richeditor.paragraph.isQuoteEdge
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
@@ -38,9 +44,28 @@ internal object RichTextDocumentDecoder {
      * with a word in italics is one bold span with a span in it, as Markdown writes it. Otherwise the spans are in a row.
      */
     fun decode(document: RichTextDocument, nestSpans: Boolean = false): List<RichParagraph> {
-        // The editor has no paragraph for a table or a formula: it shows their text.
-        val blocks = document.blocks.flatMap { if (it.type is RichTextBlockType.Divider) listOf(it) else it.toTextBlocks() }.map { it.withUsableLevel() }
-        val paragraphs = blocks.map { decodeBlock(it, nestSpans) }
+        val blocks = mutableListOf<RichTextBlock>()
+        val paragraphs = mutableListOf<RichParagraph>()
+        document.blocks.fastForEach { block ->
+            val source = BlockSource.of(block)
+            if (source != null) {
+                val lines = codeBlockOf(language = null, lines = source.lines, source = source)
+                lines.fastForEachIndexed { index, line ->
+                    line.quote = if (index == 0) block.quote else block.quote?.withStart(false)
+                    line.listDepth = minOf(block.listDepth, MaxSpanDepth)
+                    blocks += block
+                }
+                paragraphs += lines
+                return@fastForEach
+            }
+            // The editor has no paragraph for a table: it shows its text.
+            val textBlocks = if (block.type is RichTextBlockType.Divider) listOf(block) else block.toTextBlocks()
+            textBlocks.fastForEach {
+                val usable = it.withUsableLevel().withFormulaSources()
+                blocks += usable
+                paragraphs += decodeBlock(usable, nestSpans)
+            }
+        }
         applyOrderedNumbers(paragraphs, blocks)
         return paragraphs
     }
@@ -163,9 +188,9 @@ internal object RichTextDocumentDecoder {
         }.sorted()
         return cuts.zipWithNext { start, end ->
             val all = marks.filter { it.start <= start && end <= it.end }
-            // A link wins over a custom style.
+            // A link wins over a custom style, but a formula can be in one.
             val hasLink = all.any { it.mark is RichTextSpanMark.Link }
-            val covering = if (hasLink) all.filter { it.mark !is RichTextSpanMark.Custom } else all
+            val covering = if (hasLink) all.filter { it.mark !is RichTextSpanMark.Custom || it.mark.style is FormulaSource } else all
             spanOf(text, start, end, outer = covering, inner = emptyList(), paragraph, parent = null)
         }
     }
@@ -267,7 +292,7 @@ internal object RichTextDocumentDecoder {
 
     /** Whether the text is written as it is, so that no other mark can be in it. */
     private fun RichTextSpanMark.isCode(): Boolean =
-        this is RichTextSpanMark.CodeSpan || (this is RichTextSpanMark.Custom && style === FormulaStyle)
+        this is RichTextSpanMark.CodeSpan || (this is RichTextSpanMark.Custom && (style === FormulaStyle || style is FormulaSource))
 
     private fun RichTextSpanMark.isInLink(): Boolean =
         this is RichTextSpanMark.CodeSpan || this is RichTextSpanMark.Image ||

@@ -1,0 +1,48 @@
+package com.mohamedrejeb.richeditor.parser.markdown
+
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.document.RichTextBlock
+import com.mohamedrejeb.richeditor.document.RichTextBlockType
+import com.mohamedrejeb.richeditor.document.RichTextQuote
+import com.mohamedrejeb.richeditor.document.RichTextSpanMark
+import kotlin.test.Test
+
+@OptIn(ExperimentalRichTextApi::class)
+class FormulaMarkdownRoundTripTest {
+
+    @Test
+    fun `every short mix of formulas with other blocks is kept`() {
+        val quote = RichTextQuote()
+        val ordered = RichTextBlockType.ListItem(ordered = true)
+        fun math(latex: String) = RichTextBlockType.Math(latex)
+        checkMixes(
+            kinds = listOf(
+                RichTextBlock(type = math("x")),
+                RichTextBlock(type = math("a\n\nb")),
+                RichTextBlock(type = math("y"), listDepth = 1),
+                RichTextBlock(type = math("z"), quote = quote),
+                RichTextBlock(type = math("w"), quote = quote, listDepth = 1),
+                RichTextBlock("f g", spans = listOf(RichTextSpanMark.Math(0..0))),
+                RichTextBlock("$ 5 or $6"),
+                RichTextBlock("q $7", quote = quote),
+                RichTextBlock("h m", spans = listOf(RichTextSpanMark.Math(2..2)), headingLevel = 2),
+                RichTextBlock("i", type = ordered),
+                RichTextBlock("n", type = ordered.copy(indent = 1)),
+                RichTextBlock(type = ordered),
+                RichTextBlock("b", listDepth = 1),
+                RichTextBlock("c", type = RichTextBlockType.CodeBlock(language = "kt", isBlockStart = true)),
+                RichTextBlock(type = RichTextBlockType.Divider),
+                RichTextBlock(),
+                RichTextBlock(quote = quote),
+            ),
+            length = 3,
+            accepts = { blocks ->
+                blocks.first() != RichTextBlock() && blocks.indices.all { index ->
+                    val above = blocks.getOrNull(index - 1)
+                    (blocks[index].type as? RichTextBlockType.ListItem)?.indent != 1 || above != null &&
+                        above.quote?.depth == blocks[index].quote?.depth && (above.type is RichTextBlockType.ListItem || above.listDepth > 0)
+                }
+            },
+        ) { it.text.isNotEmpty() || it.type is RichTextBlockType.Divider || it.type is RichTextBlockType.Math }
+    }
+}

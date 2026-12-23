@@ -206,6 +206,6 @@ class ContentTypesJsonTest {
             """{"v":3,"blocks":[{"type":"poll","text":"Lunch?"},{"type":"math","latex":"x"}]}""",
         )
 
-        assertEquals("Lunch?\nx", state.toText())
+        assertEquals("Lunch?\n$$\nx\n$$", state.toText())
     }
 }

@@ -248,7 +248,8 @@ internal class MarkdownInlineReader(
     }
 
     private fun endLine(end: LineEnd) {
-        if (!options.keepBlankLines && end != LineEnd.Break && text.isBlank() && lines.isNotEmpty()) {
+        val isBelowFormula = lines.lastOrNull()?.formula != null
+        if ((!options.keepBlankLines || isBelowFormula) && end != LineEnd.Break && text.isBlank() && lines.isNotEmpty()) {
             // `a<br>` at the end of a line breaks it once, and nothing is left of the line of a formula.
             text.clear()
             leaves.clear()

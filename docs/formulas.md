@@ -1,0 +1,66 @@
+# Formulas
+
+The editor shows a formula as its LaTeX source in the font of [code](code_blocks.md), and you edit it like any other text. It is part of the content: it is saved in HTML, Markdown, the document model and JSON.
+
+!!! note
+
+    Formulas in the editor need version 1.4. To show them drawn as formulas, use the [document viewer](viewer.md#replacing-formulas-and-links-in-text) with a formula renderer of your choice.
+
+## Basic Usage
+
+```kotlin
+richTextState.setMarkdown(
+    """
+    The area is ${'$'}\pi r^2${'$'}.
+
+    ${'$'}${'$'}
+    E = mc^2
+    ${'$'}${'$'}
+    """.trimIndent()
+)
+```
+
+A formula inside a text is shown between dollar signs, `$\pi r^2$`. One on a line of its own is shown with a line of `$$` above and below it, or as a `math` code block when its source has an empty line, `$$` or something that looks like a tag in it.
+
+## Editing
+
+- The text between the dollar signs is the formula. A formula that loses one of them is saved as the text that is left, and typing the dollar sign again brings it back.
+- Several lines of `$$` formula work like a [code block](code_blocks.md): `Enter` adds a line, and pasted text becomes plain lines. Text added below the closing `$$` in the same block is saved as a paragraph below the formula.
+- Bold, a color or a link on a part of a formula in a text is saved on all of it. A formula on a line of its own has no formatting.
+- There is no function to insert a formula yet. Insert it as Markdown or HTML:
+
+```kotlin
+richTextState.insertMarkdownAfterSelection("${'$'}x^2${'$'}")
+```
+
+## HTML
+
+`toHtml` writes the elements that Tiptap uses, with the source as text for other readers:
+
+```html
+<p>The area is <span data-type="inline-math" data-latex="\pi r^2">$\pi r^2$</span>.</p>
+<div data-type="block-math" data-latex="E = mc^2">$$E = mc^2$$</div>
+```
+
+`setHtml` reads an element with a `data-latex` attribute as a formula. It is on a line of its own when `data-type` is `block-math` or the element is a block, such as a `<div>`. The text in the element is ignored.
+
+## Markdown
+
+`setMarkdown` reads `$x$`, `\(x\)`, `$$x$$`, `\[x\]` and a code block with the language `math`. Prices such as `$5 and $10` stay text. `toMarkdown` writes a formula in a text as `$x$`, or as `\(x\)` where dollar signs would not be read again, and one on a line of its own with `$$` or as a `math` code block. The empty lines around it are syntax, not paragraphs.
+
+A `$x$` that a user types is text, and is written as `\$x$`. Two `$$` around a text are written as they are typed, so they are a formula when the Markdown is loaded again.
+
+## Restricting the Feature
+
+Without `RichTextFeature.Math`, `setHtml`, `setJson` and `setRichTextDocument` load the source of a formula as plain text. `setMarkdown` drops the dollar signs of `$x$` and keeps a `$$` formula as it is written.
+
+```kotlin
+richTextState.config.features = RichTextFeature.All - RichTextFeature.Math
+```
+
+## Related
+
+- [Document viewer](viewer.md)
+- [Markdown Import and Export](markdown_import_export.md)
+- [HTML Import and Export](html_import_export.md)
+- [Editor features](features.md)

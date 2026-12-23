@@ -2,7 +2,7 @@
 
 Since 1.4.0. Everything on this page is experimental and needs `@OptIn(ExperimentalRichTextApi::class)`.
 
-`RichTextViewer` draws a `RichTextDocument`, each block as its own composable. Use it when the content has tables or formulas, which a `RichTextState` cannot hold. For the content of a `RichTextState`, or for `maxLines`, use `RichText`.
+`RichTextViewer` draws a `RichTextDocument`, each block as its own composable. Use it when the content has tables, which a `RichTextState` cannot hold, or formulas, which it shows as their source. For the content of a `RichTextState`, or for `maxLines`, use `RichText`.
 
 ```kotlin
 import androidx.compose.foundation.clickable

@@ -309,7 +309,7 @@ class RichTextStateMarkdownParserEncodeTest {
     @Test
     fun testEncodeMarkdownWithInlineMath() {
         val markdown = "Hello World \$100$!"
-        val expectedText = "Hello World 100!"
+        val expectedText = "Hello World \$100$!"
         val state = RichTextStateMarkdownParser.encode(markdown)
         val actualText = state.annotatedString.text
 

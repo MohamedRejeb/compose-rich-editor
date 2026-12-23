@@ -100,6 +100,8 @@ class MarkdownCompletionTest {
     @Test
     fun `an image without its end is left out`() {
         assertShown("a", "a ![cha")
+        assertShown("a", "a ![the `fo")
+        assertShown("", "![the `fo")
         assertShown("a", "a ![chart](https://exa")
         assertShown("", "![chart](https://exa")
         assertShown("", "[![chart](https://exa")

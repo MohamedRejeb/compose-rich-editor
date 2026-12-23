@@ -5,6 +5,7 @@ import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 import com.mohamedrejeb.richeditor.document.fromMarkdown
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -38,6 +39,17 @@ class RichTextStreamStateTest {
         val state = RichTextStreamState("A **whole* text")
         assertEquals(RichTextDocument.fromMarkdown("A **whole* text"), state.document)
         assertFalse(state.isStreaming)
+    }
+
+    @Test
+    fun `a text that is replaced is read when the caller is cancelled`() = runTest {
+        val state = RichTextStreamState("Old")
+
+        val job = launch(start = CoroutineStart.UNDISPATCHED) { state.setMarkdown("New **text**") }
+        job.cancelAndJoin()
+
+        assertEquals("New **text**", state.markdown)
+        assertEquals(RichTextDocument.fromMarkdown("New **text**"), state.document)
     }
 
     @Test

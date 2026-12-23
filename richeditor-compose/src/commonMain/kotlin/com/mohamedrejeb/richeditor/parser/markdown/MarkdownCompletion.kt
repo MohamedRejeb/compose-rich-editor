@@ -253,7 +253,13 @@ internal class InlineCompletion(private val text: CharSequence) {
 
         brackets.forEach { bracket ->
             if (bracket.index < lastLineStart || end - bracket.index > MaxLabelLength) return@forEach
-            if (bracket.isImage) remove(bracket.index, end) else removeBracket(bracket.index)
+            if (bracket.isImage) {
+                remove(bracket.index, end)
+                // Code without an end goes on up to the end of the text, so it is in the image.
+                codeEnd = ""
+            } else {
+                removeBracket(bracket.index)
+            }
         }
 
         var last = lastVisible(end)

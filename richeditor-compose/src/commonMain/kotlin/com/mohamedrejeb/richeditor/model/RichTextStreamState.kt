@@ -118,7 +118,8 @@ public class RichTextStreamState internal constructor(initialMarkdown: String, i
      * answer again. Cancel a running [appendAll] first, or it goes on behind the new text.
      */
     public suspend fun setMarkdown(markdown: String) {
-        show(markdown, isStreaming = false)
+        // Also when the caller is cancelled, so that the document is never the one of the text before.
+        withContext(NonCancellable) { show(markdown, isStreaming = false) }
     }
 
     /** Says that the text is whole, and returns when [document] shows it without the rules for unfinished text. */

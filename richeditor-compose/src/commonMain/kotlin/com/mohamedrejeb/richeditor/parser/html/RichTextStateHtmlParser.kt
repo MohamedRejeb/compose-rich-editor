@@ -41,6 +41,8 @@ import com.mohamedrejeb.richeditor.document.RichTextBlock
 import com.mohamedrejeb.richeditor.document.RichTextBlockType
 import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.document.RichTextDocumentDecoder
+import com.mohamedrejeb.richeditor.document.RichTextDocumentEncoder
+import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 import com.mohamedrejeb.richeditor.document.RichTextTable
 import com.mohamedrejeb.richeditor.document.RichTextTableCell
 import com.mohamedrejeb.richeditor.parser.markdown.MarkdownDocumentWriter
@@ -1142,12 +1144,11 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 alignAttribute(table.columnAlignments[column])?.let { append(" align=\"").append(it).append("\"") }
                 append(">")
                 val lines = cell.text.withoutCarriageReturns().split('\n')
-                val marks = MarkdownDocumentWriter.marksByLine(lines, cell.spans, repeats)
+                val marks = MarkdownDocumentWriter.marksByLine(lines, if (lines.size > 1) mergedMarks(cell) else cell.spans, repeats)
                 lines.fastForEachIndexed { index, line ->
                     if (index > 0) append("<$BrElement>")
                     val textContext = HtmlTextEmitContext(afterCollapsibleSpace = true)
-                    val paragraph = RichTextDocumentDecoder.decode(RichTextDocument(listOf(RichTextBlock(text = line, spans = marks[index])))).single()
-                    paragraph.children.fastForEach { append(decodeRichSpanToHtml(richSpan = it, textContext = textContext, registry = registry)) }
+                    paragraphOf(line, marks[index]).children.fastForEach { append(decodeRichSpanToHtml(richSpan = it, textContext = textContext, registry = registry)) }
                 }
                 // The last line break of a cell shows nothing.
                 if (lines.size > 1 && lines.last().isEmpty()) append("<$BrElement>")
@@ -1166,6 +1167,15 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         }
         append("</$TableTagName>")
     }
+
+    @OptIn(ExperimentalRichTextApi::class)
+    private fun paragraphOf(text: String, marks: List<RichTextSpanMark>): RichParagraph =
+        RichTextDocumentDecoder.decode(RichTextDocument(listOf(RichTextBlock(text = text, spans = marks)))).single()
+
+    /** The marks of [cell] with equal ones as one, or many over the same lines would be too many once they are split by line. */
+    @OptIn(ExperimentalRichTextApi::class)
+    private fun mergedMarks(cell: RichTextTableCell): List<RichTextSpanMark> =
+        RichTextDocumentEncoder.encode(listOf(paragraphOf(cell.text, cell.spans))).blocks.single().spans
 
     @OptIn(ExperimentalRichTextApi::class)
     private fun paragraphsOf(type: RichTextBlockType): List<RichParagraph> =

@@ -1295,8 +1295,12 @@ public class RichTextState internal constructor(
     @ExperimentalRichTextApi
     public val spanStyleRegistry: RichSpanStyleRegistry = RichSpanStyleRegistry()
 
+    /** A copy of a part or all of a state is built before it has the features of that state, so until then its sources stay theirs. */
+    private var isBuilt = false
+
     init {
         updateRichParagraphList(initialRichParagraphList)
+        isBuilt = true
     }
 
     /**
@@ -3948,7 +3952,7 @@ public class RichTextState internal constructor(
         // / paste path renders one frame at `firstLine = base` before the layout pass
         // measures the prefix and corrects it.
         richParagraphList.updateListItemBlocks()
-        richParagraphList.readSourcesWith(config.features, spanStyleRegistry)
+        if (isBuilt) richParagraphList.readSourcesWith(config.features, spanStyleRegistry)
         applyCachedStartTextWidths()
 
         annotatedString = buildAnnotatedString {
@@ -6927,6 +6931,7 @@ public class RichTextState internal constructor(
             }
         }
         val richTextState = RichTextState(richParagraphList)
+        richTextState.config.features = config.features
         richTextState.updateTextFieldValue(textFieldValue)
         richTextState.config.linkColor = config.linkColor
         richTextState.config.linkTextDecoration = config.linkTextDecoration
@@ -6950,7 +6955,6 @@ public class RichTextState internal constructor(
         richTextState.config.listMarkerStyle = config.listMarkerStyle
         richTextState.config.headingTextStyles = config.headingTextStyles
         richTextState.config.preserveSelectionOnFocusLoss = config.preserveSelectionOnFocusLoss
-        richTextState.config.features = config.features
         richTextState.config.codeBlockBackgroundColor = config.codeBlockBackgroundColor
         richTextState.config.codeBlockShape = config.codeBlockShape
         richTextState.config.codeBlockTextStyle = config.codeBlockTextStyle
@@ -7395,7 +7399,7 @@ public class RichTextState internal constructor(
             richParagraphList.add(RichParagraph())
         if (singleParagraphMode) richParagraphList.removeDividers() else richParagraphList.separateDividers()
         richParagraphList.updateListItemBlocks()
-        richParagraphList.readSourcesWith(config.features, spanStyleRegistry)
+        if (isBuilt) richParagraphList.readSourcesWith(config.features, spanStyleRegistry)
 
         val beforeTextLength = annotatedString.text.length
         // Read before the rebuild below replaces `annotatedString`: after it, the computed

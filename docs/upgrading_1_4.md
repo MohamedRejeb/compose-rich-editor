@@ -236,6 +236,7 @@ state.config.features = RichTextFeature.All - RichTextFeature.Math
 - `setMarkdown` reads the empty lines around a table as syntax. In 1.3 they were empty paragraphs. `toMarkdown` writes an empty paragraph
   there as `<br>`.
 - A table in HTML that only places content, as in many emails, loads as its content, as in 1.3. See [HTML](tables.md#html) for how it is told apart.
+- `RichText` shows the source of a table too. To show cells and lines, use [`RichTextViewer`](viewer.md). To show the text of the rows, remove tables from the features.
 - A `codeBlockAction` and a `codeBlockTokenizer` also get tables, with the language `markdown`.
 - JSON with a table has version 3, which 1.3 rejects. Loading or pasting HTML with one and saving JSON is enough to get one. When apps on 1.3 read
   the same JSON, remove tables from the features until all of them are on 1.4:

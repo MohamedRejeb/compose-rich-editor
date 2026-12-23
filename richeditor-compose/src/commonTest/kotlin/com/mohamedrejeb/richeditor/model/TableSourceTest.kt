@@ -182,6 +182,31 @@ class TableSourceTest {
     }
 
     @Test
+    fun aCopyOrAnExportOfARangeLeavesTheFeaturesOfAChangedTable() {
+        val state = RichTextState().also { it.config.features = RichTextFeature.All - RichTextFeature.Bold }
+        state.setMarkdown("| a | b |\n| --- | --- |")
+        state.type("**c** ", at = 2)
+        val expected = document(table(cells("c a", "b")))
+        val range = TextRange(0, state.textFieldValue.text.length)
+        assertEquals(expected, state.toRichTextDocument(range))
+        assertTrue("<b>" !in state.toHtml(range))
+        val copy = state.copy()
+        assertEquals(expected, copy.toRichTextDocument())
+        copy.config.features = RichTextFeature.All
+        copy.type("d", at = 2)
+        assertEquals(expected, state.toRichTextDocument())
+        assertTrue("<b>" !in state.toHtml())
+    }
+
+    @Test
+    fun manyMarksOverManyLinesOfACellAreWrittenOnce() {
+        val text = "a\n".repeat(3000)
+        val marks = List(3000) { RichTextSpanMark.Bold(text.indices) }
+        val state = RichTextState().setRichTextDocument(document(table(listOf(RichTextTableCell(text, marks)))))
+        assertEquals(3000, state.toHtml().split("<b>").size - 1)
+    }
+
+    @Test
     fun randomEditsAreSaved() {
         repeat(500) { seed ->
             val random = Random(seed)

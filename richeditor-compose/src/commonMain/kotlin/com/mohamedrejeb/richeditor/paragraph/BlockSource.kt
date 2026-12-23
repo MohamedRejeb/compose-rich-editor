@@ -29,11 +29,13 @@ import com.mohamedrejeb.richeditor.parser.markdown.trimFormula
  * lines that were loaded, the paragraphs are the [block] with all that Markdown cannot say. Changed lines are read again.
  */
 @OptIn(ExperimentalRichTextApi::class)
-internal class BlockSource private constructor(val block: RichTextBlock, val lines: List<String>) {
-
-    /** What changed lines can be read as. */
-    private var features: Set<RichTextFeature> = RichTextFeature.All
-    private var registry: RichSpanStyleRegistry = RichSpanStyleRegistry()
+internal class BlockSource private constructor(
+    val block: RichTextBlock,
+    val lines: List<String>,
+    /** What changed lines can be read as. The copies of a state share a source, so another state gets one of its own. */
+    private val features: Set<RichTextFeature> = RichTextFeature.All,
+    private val registry: RichSpanStyleRegistry = RichSpanStyleRegistry(),
+) {
 
     // Every export reads the changed lines, so what the last ones were is kept.
     private var lastRead: Pair<List<String>, List<RichTextBlock>> = lines to listOf(block)
@@ -57,15 +59,13 @@ internal class BlockSource private constructor(val block: RichTextBlock, val lin
         }.read()
     }
 
-    /** Changed lines are read as an editor with these [features] reads Markdown. */
-    fun readWith(features: Set<RichTextFeature>, registry: RichSpanStyleRegistry) {
-        if (this.features != features) lastRead = lines to listOf(block)
-        this.features = features
-        this.registry = registry
-    }
+    /** The source whose changed lines are read as an editor with these [features] reads Markdown. */
+    fun readWith(features: Set<RichTextFeature>, registry: RichSpanStyleRegistry): BlockSource =
+        if (block.type !is RichTextBlockType.Table || this.features == features && this.registry === registry) this
+        else BlockSource(block, lines, features, registry)
 
     /** The formula in [code], the lines of this source joined by a line feed. */
-    fun latexIn(code: String): String? = read(code.split('\n')).firstNotNullOfOrNull { (it.type as? RichTextBlockType.Math)?.latex }
+    fun latexIn(code: String): String? = if (block.type !is RichTextBlockType.Math) null else read(code.split('\n')).firstNotNullOfOrNull { (it.type as? RichTextBlockType.Math)?.latex }
 
     /** The [block] in Markdown for any reader, where some formulas need other delimiters than the ones shown. */
     fun markdownLines(): List<String> = when (val type = block.type) {
@@ -90,7 +90,17 @@ private fun formulaLines(latex: String): List<String> =
     else listOf(BlockFormulaDelimiter) + latex.lines() + BlockFormulaDelimiter
 
 internal fun List<RichParagraph>.readSourcesWith(features: Set<RichTextFeature>, registry: RichSpanStyleRegistry) {
-    fastForEach { (it.type as? CodeBlock)?.source?.readWith(features, registry) }
+    var last: BlockSource? = null
+    var lastRead: BlockSource? = null
+    fastForEach { paragraph ->
+        val type = paragraph.type as? CodeBlock ?: return@fastForEach
+        val source = type.source ?: return@fastForEach
+        // The lines of one block keep the same source.
+        val read = if (source === last) lastRead else source.readWith(features, registry)
+        last = source
+        lastRead = read
+        if (read !== source) paragraph.type = CodeBlock(type.language, type.isBlockStart, read)
+    }
 }
 
 /** What the paragraphs of [group], a code block with a source, are in a document. */

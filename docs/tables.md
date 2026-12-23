@@ -27,6 +27,7 @@ The editor shows these three lines. The first row is the header, and the line of
 - A table that was not edited is saved exactly as it was loaded. In an edited one, a cell keeps what Markdown has no form for, such as a color, as long as its own text stays the same. With rows added or removed in several places in the table, or columns added in front of it, a cell can lose that and keeps what its Markdown says.
 - A table whose line of dashes is deleted is saved as the text of its lines. A line without a bar ends the table, and is saved as it was typed, in a paragraph above or below it. Typing the missing characters again brings the table back.
 - Bold, a link or another style cannot be set on the lines of a table with the toolbar, as in a code block. Type its Markdown.
+- `rememberRichTextState` saves the content as HTML. When it is restored while a table is edited, the caret can be a few characters off, because the spaces and missing cells of the edited rows are filled in.
 - There is no function to insert a table yet. Insert it as Markdown or HTML:
 
 ```kotlin
@@ -55,11 +56,11 @@ It writes no spaces or lines between the elements. `setHtml` reads a `<table>` l
 - A cell has only text. Paragraphs become lines, the items of a list become lines with a marker, and code becomes a code span.
 - The alignment of a column comes from `align` or `text-align` in its first two rows.
 - A `<caption>` becomes a paragraph above the table.
-- A table that only places content, as in many emails, is read as the content in it. That is one with another table in it or with `role="presentation"`, and one without a `<th>` that has only one column, or a heading, a list, a quote, a code block or a divider in a cell.
+- A table that only places content, as in many emails, is read as the content in it. That is one with another table in it or with the `role` `presentation` or `none`, and one without a `<th>` that has only one column, or an image, a heading, a list, a quote, a code block or a divider in a cell. Any other table loads as one, so give one that only places text the `role`.
 
 ## Markdown
 
-`setMarkdown` reads tables as [GitHub](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/organizing-information-with-tables) does, with or without bars at the edges. `toMarkdown` writes the lines that the editor shows. The empty lines around a table are syntax, not paragraphs. Spaces at the edges of a cell are not kept.
+`setMarkdown` reads tables as [GitHub](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/organizing-information-with-tables) does, with or without bars at the edges. `toMarkdown` writes a table that was not edited as the lines that the editor shows. An edited one is written again, so its spaces, its bars and the number of cells in a row can differ from what was typed. The empty lines around a table are syntax, not paragraphs. Spaces at the edges of a cell are not kept.
 
 ## Restricting the Feature
 

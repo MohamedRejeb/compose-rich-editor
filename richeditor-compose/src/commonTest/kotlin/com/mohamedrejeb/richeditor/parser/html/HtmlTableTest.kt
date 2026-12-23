@@ -80,6 +80,7 @@ class HtmlTableTest {
         assertText("<table><tr><td><p>a</p></td></tr><tr><td><p>b</p></td></tr></table>", "a", "b")
         assertText("<table role=presentation><tr><td><p>a</p></td><td><p>b</p></td></tr></table>", "a", "b")
         assertText("<table><tr><td><h1>a</h1></td><td><p>b</p></td></tr></table>", "a", "b")
+        assertText("<table><tr><td><img src='a.png'></td><td>a</td></tr></table>", "\uFFFCa")
         assertText("<table></table><p>a</p>", "a")
         assertTrue(read("<table><tr><td>a</td></tr></table><table><tr><th>b</th></tr></table>").last().type is RichTextBlockType.Table)
         val nested = read("<table><tr><td><p>a</p><table><tr><th>b</th><th>c</th></tr></table><p>d</p></td><td><p>e</p></td></tr></table>")
@@ -88,9 +89,23 @@ class HtmlTableTest {
     }
 
     @Test
+    fun anElementThatIsLeftOpenEndsWithItsCell() {
+        assertEquals(
+            listOf(listOf("h", "i"), listOf("code", "y")),
+            texts("<table><tr><th>h</th><th>i</th></tr><tr><td><pre>code<td>y</table>"),
+        )
+        val blocks = read("<blockquote><table><caption>c</caption><tr><td><p>x<td><p>y</table>z</blockquote>")
+        assertEquals(listOf("c", "", "z"), blocks.map { it.text })
+        assertTrue(blocks.all { it.quote?.depth == 1 }, "$blocks")
+    }
+
+    @Test
     fun manyMergedCellsAndNestedTablesTakeLittle() {
         assertTrue(read("<table>" + "<tr><td colspan=1000 rowspan=60000>a</td></tr>".repeat(500) + "</table>").size <= 501)
         assertTrue(read("<table><tr><td>".repeat(3000) + "a").any { it.text == "a" })
+        // Rows below a cell of a very wide table, each with one that goes on.
+        val wide = "<tr>" + "<td>".repeat(20_000) + "<td rowspan=2></tr><tr>" + "<td>".repeat(20_001) + "</tr>"
+        assertTrue(read("<table>$wide" + "<tr><td rowspan=2></td></tr><tr></tr>".repeat(5000) + "</table>").size <= 1)
         assertEquals(2, read("<table><tr><th colspan=9999>a</th></tr></table><p>b</p>").size)
     }
 

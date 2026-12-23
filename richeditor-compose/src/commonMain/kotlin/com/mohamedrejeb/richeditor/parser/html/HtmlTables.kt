@@ -59,12 +59,32 @@ internal class HtmlTableReader(
     private val source: OpenHtmlTable,
     private val readCell: (List<HtmlEvent>) -> List<RichParagraph>,
 ) {
+    /** Events in which every element that is opened is closed, also when a cell ends inside of it as in `<td><b>a<td>`. */
+    private class Events {
+        val all = mutableListOf<HtmlEvent>()
+        private val open = mutableListOf<String>()
+
+        fun add(event: HtmlEvent) {
+            if (event is HtmlEvent.Open) open += event.name
+            if (event is HtmlEvent.Close) {
+                val index = open.lastIndexOf(event.name)
+                if (index < 0) return
+                open.removeAt(index)
+            }
+            all += event
+        }
+
+        fun end() {
+            while (open.isNotEmpty()) all += HtmlEvent.Close(open.removeAt(open.lastIndex), isImplied = true)
+        }
+    }
+
     private class Cell(val open: HtmlEvent.Open) {
-        val events = mutableListOf<HtmlEvent>()
+        val events = Events()
     }
 
     private val rows = mutableListOf<MutableList<Cell>>()
-    private val above = mutableListOf<HtmlEvent>()
+    private val above = Events()
     private var hasHeader = false
     private var hasBlocks = false
 
@@ -81,7 +101,7 @@ internal class HtmlTableReader(
 
         val cells = grid.map { row -> row.map { cell -> if (cell == null) RichTextTableCell.Empty to TextAlign.Unspecified else read(cell) } }
         return HtmlTable(
-            above = above.takeIf { events -> events.any { it is HtmlEvent.Text && it.text.isNotBlank() || it is HtmlEvent.Open && it.name == "img" } }.orEmpty(),
+            above = above.all.takeIf { events -> events.any { it is HtmlEvent.Text && it.text.isNotBlank() || it is HtmlEvent.Open && it.name == "img" } }.orEmpty(),
             table = RichTextTable(
                 header = cells.first().map { it.first },
                 rows = cells.drop(1).map { row -> row.map { it.first } },
@@ -95,11 +115,15 @@ internal class HtmlTableReader(
 
     private fun collectCells() {
         var cell: Cell? = null
+        fun endCell() {
+            cell?.events?.end()
+            cell = null
+        }
         source.events.fastForEach { event ->
             val name = (event as? HtmlEvent.Open)?.name ?: (event as? HtmlEvent.Close)?.name
             when {
                 name == "td" || name == "th" -> {
-                    cell = null
+                    endCell()
                     if (event is HtmlEvent.Open) {
                         if (rows.isEmpty()) rows += mutableListOf<Cell>()
                         rows.last() += Cell(event).also { cell = it }
@@ -107,16 +131,18 @@ internal class HtmlTableReader(
                     }
                 }
                 name == "tr" -> {
-                    cell = null
+                    endCell()
                     if (event is HtmlEvent.Open) rows += mutableListOf<Cell>()
                 }
-                name in TableParts -> cell = null
+                name in TableParts -> endCell()
                 else -> {
-                    if (event is HtmlEvent.Open && name in TextBlocks) hasBlocks = true
-                    (cell?.events ?: above) += event
+                    if (event is HtmlEvent.Open && name in LayoutElements) hasBlocks = true
+                    (cell?.events ?: above).add(event)
                 }
             }
         }
+        endCell()
+        above.end()
     }
 
     /**
@@ -127,12 +153,13 @@ internal class HtmlTableReader(
         var room = MaxSpannedCells
         // For each column, in how many rows from here on a cell from above goes on.
         var rowsLeft = IntArray(0)
-        var open = 0
+        // No column behind this one has any.
+        var lastOpen = -1
         return rows.map { cells ->
             val row = mutableListOf<Cell?>()
             fun skipOpenColumns() {
                 while (row.size < rowsLeft.size && rowsLeft[row.size] > 0) {
-                    if (--rowsLeft[row.size] == 0) open--
+                    rowsLeft[row.size]--
                     row += null
                     room--
                 }
@@ -145,11 +172,10 @@ internal class HtmlTableReader(
                 if (room < 0) return null
                 repeat(columns) { index ->
                     // Two cells can be in the same place, and then the one from above is over.
-                    if (row.size < rowsLeft.size && rowsLeft[row.size] > 0) open--
                     if (rowsBelow > 0) {
                         if (row.size >= rowsLeft.size) rowsLeft = rowsLeft.copyOf(maxOf(row.size + 1, rowsLeft.size * 2))
                         rowsLeft[row.size] = rowsBelow
-                        open++
+                        lastOpen = maxOf(lastOpen, row.size)
                     } else if (row.size < rowsLeft.size) {
                         rowsLeft[row.size] = 0
                     }
@@ -157,9 +183,9 @@ internal class HtmlTableReader(
                 }
             }
             // Those behind the last cell of the row, with the gaps between them.
-            val lastOpen = if (open > 0) rowsLeft.indexOfLast { it > 0 } else -1
+            while (lastOpen >= 0 && rowsLeft[lastOpen] == 0) lastOpen--
             while (row.size <= lastOpen && room >= 0) {
-                if (rowsLeft[row.size] > 0 && --rowsLeft[row.size] == 0) open--
+                if (rowsLeft[row.size] > 0) rowsLeft[row.size]--
                 row += null
                 room--
             }
@@ -174,7 +200,7 @@ internal class HtmlTableReader(
     private fun read(cell: Cell): Pair<RichTextTableCell, TextAlign> {
         val css = cell.open.attributes["style"]?.let { CssEncoder.parseCssStyle(it) } ?: emptyMap()
         val style = CssEncoder.parseCssStyleMapToSpanStyle(css).let { if (it.fontWeight == FontWeight.Normal) it.copy(fontWeight = null) else it }
-        val paragraphs = readCell(cell.events)
+        val paragraphs = readCell(cell.events.all)
         if (style != SpanStyle()) paragraphs.fastForEach { it.wrapIn(style) }
         val blocks = RichTextDocumentEncoder.encode(paragraphs).blocks
 
@@ -239,7 +265,8 @@ internal class HtmlTableReader(
         const val MaxSpannedCells = 10_000
         val LayoutRoles = setOf("presentation", "none")
         val TableParts = setOf("thead", "tbody", "tfoot", "colgroup", "col", "caption")
-        val TextBlocks = setOf("h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "pre", "blockquote", "hr")
+        /** Without a header cell, a table with one of these in it is a layout, such as an email signature with a logo. */
+        val LayoutElements = setOf("img", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "pre", "blockquote", "hr")
     }
 }
 

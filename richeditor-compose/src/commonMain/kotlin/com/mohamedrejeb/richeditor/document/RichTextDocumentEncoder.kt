@@ -64,6 +64,7 @@ internal object RichTextDocumentEncoder {
                     indent = paragraphType.level - 1,
                     startNumber = paragraphType.number.takeIf { it != derivedNumber },
                     listStyleType = ListStyleTypeKeywords.keywordOf(paragraphType),
+                    checked = paragraphType.checked,
                 )
             }
             is UnorderedList -> {
@@ -72,6 +73,7 @@ internal object RichTextDocumentEncoder {
                     ordered = false,
                     indent = paragraphType.level - 1,
                     listStyleType = ListStyleTypeKeywords.keywordOf(paragraphType),
+                    checked = paragraphType.checked,
                 )
             }
             is CodeBlock -> {

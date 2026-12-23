@@ -306,6 +306,11 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             else ->
                 Unit
         }
+        when ((paragraph.type as? ConfigurableListLevel)?.checked) {
+            true -> append("[x] ")
+            false -> append("[ ] ")
+            null -> Unit
+        }
     }
 
     /**

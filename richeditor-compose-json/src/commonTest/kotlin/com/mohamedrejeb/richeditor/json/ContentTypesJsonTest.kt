@@ -183,6 +183,18 @@ class ContentTypesJsonTest {
     }
 
     @Test
+    fun `the editor keeps tasks`() {
+        val json = """{"v":3,"blocks":[""" +
+            """{"id":"b0","type":"list-item","ordered":false,"indent":0,"checked":true,"text":"a","spans":[]},""" +
+            """{"id":"b1","type":"list-item","ordered":true,"indent":1,"start":4,"checked":false,"text":"b","spans":[]}]}"""
+
+        val state = RichTextState().setJson(json)
+
+        assertEquals(codecDecode(json), state.toRichTextDocument())
+        assertEquals(json, state.toJson())
+    }
+
+    @Test
     fun `the editor loads the text of the new content`() {
         val state = RichTextState().setJson(
             """{"v":3,"blocks":[{"type":"poll","text":"Lunch?"},{"type":"math","latex":"x"}]}""",

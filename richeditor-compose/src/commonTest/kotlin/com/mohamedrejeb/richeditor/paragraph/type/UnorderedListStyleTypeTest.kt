@@ -12,6 +12,7 @@ class UnorderedListStyleTypeTest {
     // emoji font, so a marker made of one ignores the text colour (black on a dark theme).
     private val emojiShapes = setOf(
         0x25AA, 0x25AB, 0x25B6, 0x25C0, 0x25FB, 0x25FC, 0x25FD, 0x25FE, 0x2B1B, 0x2B1C, 0x2B50, 0x2B55,
+        0x2611, 0x2705, 0x2714,
     )
 
     @Test
@@ -21,7 +22,9 @@ class UnorderedListStyleTypeTest {
         val markers = DefaultUnorderedListStyleType.prefixes +
             UnorderedListStyleType.Disc.prefixes +
             UnorderedListStyleType.Circle.prefixes +
-            UnorderedListStyleType.Square.prefixes
+            UnorderedListStyleType.Square.prefixes +
+            taskBox(checked = false) +
+            taskBox(checked = true)
 
         markers.forEach { marker ->
             assertTrue(

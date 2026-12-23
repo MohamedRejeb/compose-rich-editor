@@ -84,6 +84,10 @@ internal val skippedHtmlElements = setOf(
 
 internal const val BrElement = "br"
 
+/** The classes GitHub gives the list and the item of a task list. */
+internal const val TaskListClass = "contains-task-list"
+internal const val TaskListItemClass = "task-list-item"
+
 private val NumericReferenceRegex = Regex("&#(?:[xX]([0-9a-fA-F]+)|([0-9]+));?")
 
 /**

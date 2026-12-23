@@ -31,7 +31,7 @@ class QuoteMarkdownRoundTripTest {
             is RichTextBlockType.Divider -> append("---")
             else -> append("#".repeat(headingLevel))
         }
-        append(text.ifEmpty { "_" })
+        append(text.ifBlank { "_" })
         if (spans.isNotEmpty()) append('*')
     }
 
@@ -90,10 +90,16 @@ class QuoteMarkdownRoundTripTest {
                 RichTextBlock("a", quote = RichTextQuote(alert = RichTextAlert.Tip)),
                 RichTextBlock("h", headingLevel = 2),
                 RichTextBlock("t", headingLevel = 3, quote = quote),
+                RichTextBlock(headingLevel = 2),
+                RichTextBlock(headingLevel = 1, quote = quote),
+                RichTextBlock("     "),
+                RichTextBlock("     ", quote = quote),
+                RichTextBlock("f", quote = RichTextQuote(depth = 2, alert = RichTextAlert.Note)),
+                RichTextBlock(quote = RichTextQuote(alert = RichTextAlert.Tip)),
             ),
             length = 3,
             // Without a quote, an empty paragraph at the start or below a heading is lost too.
-            accepts = { blocks -> blocks.first().let { it.quote != null || it.text.isNotEmpty() } },
+            accepts = { blocks -> blocks.first().let { it.quote != null || it.text.isNotBlank() } },
         )
     }
 
@@ -147,6 +153,7 @@ class QuoteMarkdownRoundTripTest {
             "<blockquote><p>x <b>y</b> <a href=\"https://a.b\">l</a></p></blockquote><p>z</p>" to "> x **y** [l](https://a.b)\n\nz",
             "<blockquote><p>- a</p><p># b</p><p>1. c</p><p>---</p></blockquote>" to null,
             "<blockquote><p>$$</p><p>x</p><p>$$</p></blockquote>" to null,
+            "<blockquote><p>$$</p><p>x &lt;y</p><p>z</p><p>$$</p></blockquote>" to null,
             "<blockquote><p>&lt;img src=x&gt;</p><p><br></p><p><br></p><p>&lt;b&gt;c&lt;/b&gt;</p></blockquote>" to null,
             "<ul><li>a<blockquote><p>b</p><ul><li>c</li></ul></blockquote><p>d</p></li><li>e</li></ul>" to
                 "- a\n\n    > b\n    >\n    > - c\n\n    d\n- e",

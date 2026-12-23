@@ -77,7 +77,7 @@ internal class MarkdownBlocks(private val options: MarkdownReaderOptions) {
         var isFromBreak: Boolean = false,
         val isBelowBlock: Boolean = false,
     ) {
-        val isEmpty get() = block.type is RichTextBlockType.Paragraph && block.text.isEmpty()
+        val isEmpty get() = block.type is RichTextBlockType.Paragraph && block.text.isEmpty() && block.headingLevel == 0
         val isBlankText get() = !isCode && block.text.isEmpty() && block.headingLevel == 0 && !holdsContent
         val isCode get() = block.type is RichTextBlockType.CodeBlock
         private val holdsContent

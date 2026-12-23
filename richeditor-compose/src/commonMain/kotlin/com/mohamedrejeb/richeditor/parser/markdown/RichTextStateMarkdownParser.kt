@@ -137,7 +137,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         var htmlBlockIndent = 0
 
         val codeGroups = paragraphs.codeBlockGroups()
-        val tagEndsBelow = tagEndsBelow(paragraphs)
+        val tagEndsBelow = tagEndsBelow(paragraphs, isInQuote)
         val mathParagraphs = mathParagraphs(paragraphs, tagEndsBelow)
         val listIndents = listIndentation(paragraphs)
 
@@ -215,14 +215,15 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             // as its marker, and what is nested in it would have to be indented further.
             val keepsIndent = !richParagraph.type.isList() && (isBlank || content.length - text.length < (if (index == 0) 4 else 2) &&
                 '\t' !in content.take(content.length - text.length))
-            builder.append(if (keepsIndent) content else text)
-
-            // Append line break if needed
             // The empty lines around a quote are syntax, and so are those at its start.
             val isBesideQuote = !richParagraph.type.isList() && (isInQuote && index == 0 ||
                 paragraphs.getOrNull(index - 1)?.type is QuoteLines || paragraphs.getOrNull(index + 1)?.type is QuoteLines)
-            val isLineBreak = isBlank && (useLineBreak || isBesideQuote)
+            val isEmptyLine = isBlank && !isHeading
+            val isLineBreak = isEmptyLine && (useLineBreak || isBesideQuote)
+            // Behind four spaces a `<br>` would be code.
+            if (!isLineBreak) builder.append(if (keepsIndent) content else text)
 
+            // Append line break if needed
             if (isLineBreak) {
                 htmlBlockIndent = if (richParagraph.listDepth > 0) listIndents[index] else 0
                 builder.append(" ".repeat(htmlBlockIndent)).append("<br>")
@@ -238,8 +239,8 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 if (!isLineBreak) builder.append("<br>")
             }
 
-            useLineBreak = isBlank
-            isInHtmlBlock = isLineBreak || isEmptyItem || (isInHtmlBlock && !isBlank)
+            useLineBreak = isEmptyLine
+            isInHtmlBlock = isLineBreak || isEmptyItem || (isInHtmlBlock && !isEmptyLine)
 
             if (index < paragraphs.lastIndex) {
                 // Append new line
@@ -403,13 +404,16 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
     // At the start of a line the Markdown parser hands it over itself.
     private val HtmlBlockTag = Regex("<(${(htmlBlockElements + skippedHtmlElements).joinToString("|")})[\\s/>]", RegexOption.IGNORE_CASE)
 
-    /** For each paragraph, whether a `>` follows in the lines below it that belong to the same Markdown paragraph. */
-    private fun tagEndsBelow(paragraphs: List<RichParagraph>): List<Boolean> {
+    /**
+     * For each paragraph, whether a `>` follows in the lines below it that belong to the same Markdown paragraph. In a
+     * quote each line starts with one.
+     */
+    private fun tagEndsBelow(paragraphs: List<RichParagraph>, isInQuote: Boolean): List<Boolean> {
         var isBelow = false
         return paragraphs.asReversed().map { paragraph ->
             val text = paragraph.plainText()
             if (text.isBlank()) isBelow = false
-            isBelow.also { if ('>' in text) isBelow = true }
+            isBelow.also { if ('>' in text || isInQuote && text.isNotBlank()) isBelow = true }
         }.asReversed()
     }
 

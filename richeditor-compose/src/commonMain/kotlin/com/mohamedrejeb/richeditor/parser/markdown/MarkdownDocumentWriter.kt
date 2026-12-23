@@ -382,7 +382,10 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
         val hasCode = group.any { line -> line.spans.any { it is RichTextSpanMark.CodeSpan } }
         val lines = group.asReversed().map { line ->
             if (line.text.isBlank()) return@map if (isInOneLine) "" else "<br>"
-            val (text, marks) = trimmed(line.text.withoutCarriageReturns().replace('\n', ' '), MarkdownInlineWriter.writableMarks(line.text, line.spans))
+            val (text, marks) = trimmed(
+                text = line.text.withoutCarriageReturns().replace('\n', ' '),
+                marks = MarkdownInlineWriter.writableMarks(line.text, line.spans, isHeading = line.headingLevel > 0),
+            )
             MarkdownInlineWriter.write(
                 text = text,
                 marks = marks,

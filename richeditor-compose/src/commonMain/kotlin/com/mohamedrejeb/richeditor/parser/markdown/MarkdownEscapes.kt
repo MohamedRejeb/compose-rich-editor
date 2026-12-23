@@ -181,6 +181,12 @@ internal class MarkdownTextEscaper(
     fun isWord(start: Int, end: Int): Boolean =
         text.getOrNull(start - 1)?.isWhitespace() != false && text.getOrNull(end)?.let { it.isWhitespace() || it in ".,;:!?" } != false
 
+    /** Whether a letter, or another character that is no space and no punctuation, touches the text from [start] to [end]. */
+    fun touchesLetter(start: Int, end: Int): Boolean {
+        fun isLetter(char: Char?) = char != null && !char.isWhitespace() && char !in Punctuation
+        return isLetter(text.getOrNull(start - 1)) || isLetter(text.getOrNull(end))
+    }
+
     /** Passes over text that is written in another way. */
     fun skip(length: Int) {
         position += length

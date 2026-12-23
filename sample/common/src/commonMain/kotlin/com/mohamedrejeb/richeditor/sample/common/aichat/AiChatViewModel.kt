@@ -9,8 +9,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextStreamState
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /** A question and its answer. */
@@ -62,10 +62,9 @@ class AiChatViewModel(private val model: ChatModel = FakeChatModel) : ViewModel(
             try {
                 turn.answer.setMarkdown("")
                 turn.answer.appendAll(model.stream(turn.prompt))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                // Not only Exception: on web, a failed request can be an Error.
+            } catch (e: Throwable) { // Not only Exception: on web, a failed request can be an Error.
+                // Stopped or asked again, which is not a failure. A timeout in the flow is one.
+                ensureActive()
                 turn.hasFailed = true
             } finally {
                 turn.isAnswering = false

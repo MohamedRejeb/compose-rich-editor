@@ -33,8 +33,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextStreamState
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
@@ -88,10 +88,9 @@ class ChatViewModel(private val model: ChatModel) : ViewModel() {
             try {
                 turn.answer.setMarkdown("")
                 turn.answer.appendAll(model.stream(turn.prompt))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                // Not only Exception: on web, a failed request can be an Error.
+            } catch (e: Throwable) { // Not only Exception: on web, a failed request can be an Error.
+                // Stopped or asked again, which is not a failure. A timeout in the flow is one.
+                ensureActive()
                 turn.hasFailed = true
             } finally {
                 turn.isAnswering = false
@@ -102,7 +101,7 @@ class ChatViewModel(private val model: ChatModel) : ViewModel() {
 ```
 
 - **Stop** cancels the job. The text that arrived stays, and is then read as it is, so a `**` without its end shows as text.
-- **Errors** of the flow are thrown by `appendAll`, after it finished the answer. Catch `CancellationException` first and throw it again, or stopping looks like an error.
+- **Errors** of the flow are thrown by `appendAll`, after it finished the answer. Call `ensureActive()` first in the `catch`, or stopping looks like an error.
 - **Retry** empties the answer with `setMarkdown("")` and collects a new flow.
 
 ## 3. Show the conversation
@@ -258,7 +257,7 @@ More about these entries is in [Replacing a block](viewer.md#replacing-a-block) 
 `answer.markdown` is the text exactly as it was received.
 
 - **Copy.** Offer a button that copies `answer.markdown`. A selection has no formulas or links that your own entries draw.
-- **Save.** Store `answer.markdown`, and show it later with `RichTextViewer(markdown = savedText)`. Read it when `appendAll` or `finish` has returned. This reads the text during composition, again each time the item scrolls back into view. For very long answers, keep a `RichTextStreamState` for each one in the view model and fill it with `setMarkdown`, which reads in the background.
+- **Save.** Store `answer.markdown` when `appendAll` or `finish` has returned, and show it later with `RichTextViewer(markdown = savedText)`. The viewer reads the text during composition, again each time the item scrolls back into view. For very long answers, keep a `RichTextStreamState` for each one in the view model and fill it with `setMarkdown`, which reads in the background.
 - **Edit.** `editorState.setRichTextDocument(answer.document)` opens the answer in an editor.
 
 ## Before you ship

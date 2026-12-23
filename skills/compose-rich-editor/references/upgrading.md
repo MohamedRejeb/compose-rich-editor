@@ -8,7 +8,7 @@
 | `richeditor-compose-json`, `RichTextDocument`, `history.group`, `spanStyleRegistry`, `richClipboardEnabled` | 1.1.0 |
 | `config.features`, code blocks, `highlights`, `setAnnotatedString`, `rememberRichTextState { }`, automatic links, Markdown shortcuts for headings and inline text, `headingTextStyles`, `listMarkerStyle`, `preserveSelectionOnFocusLoss` | 1.3.0 |
 | Task lists: `toggleTaskList()`, `isTaskList`, `toggleTaskListItemChecked()` | 1.4.0 |
-| Quotes: `toggleQuote()`, `isQuote`, `config.quoteStyle`. `setMarkdown` loads them, `state.toMarkdown()` does not write them yet, `RichTextDocument.toMarkdown()` does | 1.4.0 |
+| Quotes: `toggleQuote()`, `isQuote`, `config.quoteStyle`. HTML, Markdown and JSON keep them | 1.4.0 |
 | Dividers: `insertDivider()`, `config.dividerColor`. HTML and Markdown keep them | 1.4.0 |
 | Paragraphs, code blocks, quotes and dividers inside a list item stay in it, in HTML, Markdown and JSON | 1.4.0 |
 | Tables and formulas in `RichTextDocument`. The editor and HTML do not keep them yet | 1.4.0 |

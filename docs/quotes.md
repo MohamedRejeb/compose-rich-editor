@@ -64,6 +64,17 @@ A quote exports as a `<blockquote>`, and quotes inside quotes nest. An alert exp
 
 Import reads both forms. The title of an alert is not read as content when it is the default title of one of GitHub's kinds, such as `Note`. Another title stays as a paragraph in the alert, and without the feature every title stays as text. Export writes the default title of the kind above it, and none for a kind that GitHub does not have. Spaces in the name of a kind of your own become hyphens. A numbered list goes on after a quote in one of its items. A quote more than 100 deep is written and read at that depth.
 
+## Markdown
+
+`setMarkdown` and `toMarkdown` keep quotes, the lists and code in them, and alerts:
+
+```kotlin
+richTextState.setMarkdown("> [!TIP]\n> Save often.\n\nMore text")
+richTextState.toMarkdown() // the same
+```
+
+The empty lines around a quote are syntax, not paragraphs. An alert of a kind that Markdown does not know is written as a plain quote.
+
 ## Document Model and JSON
 
 In the [document model](rich_text_document.md) every block of a quote has a `RichTextQuote`. This is also the way to make an alert or a nested quote from code:
@@ -103,10 +114,9 @@ richTextState.config.features = RichTextFeature.All - RichTextFeature.Quote
 
 ## Limitations
 
-- `setMarkdown` loads `>` lines and alerts such as `> [!NOTE]` as quotes, but `state.toMarkdown()` does not write them yet: it writes only the text of a quote, and a numbered list right below a quoted one goes on with its numbers. Save HTML or JSON to keep quotes. `RichTextDocument.toMarkdown()` writes them.
 - There is no function that makes an alert or adds a level to a quote. Load them from HTML or a document.
 - When a quote is the first thing in the editor, `Backspace` leaves it only if the keyboard sends a key event at the start of the text. Some on-screen keyboards may not. A toolbar button with `toggleQuote()` always works.
-- `toText()` and `toMarkdown()` of the editor have the text of a quote without a marker, and neither the kind nor the default title of an alert.
+- `toText()` has the text of a quote without a marker, and neither the kind nor the default title of an alert.
 - `ExpandableRichText` and `ExpandableBasicRichText` show the text of a quote without its bar and indent.
 - The room for the bar is measured like text, so it grows with the font size that the user sets for the device. The bar keeps its width.
 

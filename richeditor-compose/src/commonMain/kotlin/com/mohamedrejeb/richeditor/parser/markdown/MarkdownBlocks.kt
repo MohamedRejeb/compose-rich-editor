@@ -67,6 +67,7 @@ internal class MarkdownBlocks(private val options: MarkdownReaderOptions) {
      * @property number the number the list item is written with.
      * @property isOpen the paragraph is empty because a line ended, so the next block takes its place.
      * @property isFromBreak a `<br>` made the paragraph.
+     * @property isBelowBlock the paragraph is only there when something else than an empty line is written below code or a quote.
      */
     private class Entry(
         val block: RichTextBlock,
@@ -74,7 +75,7 @@ internal class MarkdownBlocks(private val options: MarkdownReaderOptions) {
         val number: Int? = null,
         var isOpen: Boolean = false,
         var isFromBreak: Boolean = false,
-        val isBelowCode: Boolean = false,
+        val isBelowBlock: Boolean = false,
     ) {
         val isEmpty get() = block.type is RichTextBlockType.Paragraph && block.text.isEmpty()
         val isBlankText get() = !isCode && block.text.isEmpty() && block.headingLevel == 0 && !holdsContent
@@ -108,10 +109,7 @@ internal class MarkdownBlocks(private val options: MarkdownReaderOptions) {
     /** Writes [lines] of code as one block. */
     fun addCode(language: String?, lines: List<String>, context: BlockContext) {
         context.item?.let(::writeEmptyItem)
-        if (options.keepBlankLines) {
-            // The empty lines above a fence are syntax. A `<br>` is content the author asked for.
-            while (entries.lastOrNull()?.let { it.isEmpty && !it.isFromBreak } == true) entries.removeAt(entries.lastIndex)
-        }
+        removeEmptyLinesAboveBlock()
         val isBelowCode = entries.lastOrNull()?.isCode == true
         lines.ifEmpty { listOf("") }.forEachIndexed { index, line ->
             val type = RichTextBlockType.CodeBlock(
@@ -120,8 +118,43 @@ internal class MarkdownBlocks(private val options: MarkdownReaderOptions) {
             )
             entries += Entry(RichTextBlock(text = line, type = type, listDepth = context.listDepth), context.quote)
         }
-        // And so are the ones below it.
-        if (options.keepBlankLines) entries += Entry(RichTextBlock(), isOpen = true, isBelowCode = true)
+        removeEmptyLinesBelowBlock(context)
+    }
+
+    /** The empty lines above a fence are syntax. A `<br>` is content the author asked for. */
+    private fun removeEmptyLinesAboveBlock() {
+        if (!options.keepBlankLines) return
+        // Those at the end of a quote above are lines of it.
+        val quote = entries.lastOrNull()?.quote
+        while (entries.lastOrNull()?.let { it.isEmpty && !it.isFromBreak && it.quote === quote } == true) entries.removeAt(entries.lastIndex)
+    }
+
+    /** And so are the ones below it. */
+    private fun removeEmptyLinesBelowBlock(context: BlockContext) {
+        if (options.keepBlankLines) entries += Entry(RichTextBlock(listDepth = context.listDepth), context.quote, isOpen = true, isBelowBlock = true)
+    }
+
+    /** A quote starts. The empty lines around it are needed to end what is above it and the quote. */
+    fun startQuote(context: BlockContext) {
+        if (!options.keepsQuotes) return
+        context.item?.let(::writeEmptyItem)
+        removeEmptyLinesAboveBlock()
+        val last = entries.lastOrNull() ?: return
+        val aboveLast = entries.getOrNull(entries.lastIndex - 1)
+        // A `<br>` right below a text is that empty paragraph and the line below it, which is the quote here.
+        if (
+            last.isFromBreak && last.isOpen && aboveLast?.isBlankText == true && aboveLast.quote === last.quote &&
+            !aboveLast.isOpen && !aboveLast.isFromBreak
+        ) {
+            entries.removeAt(entries.lastIndex)
+            aboveLast.isFromBreak = true
+        }
+        // What is above the quote is not replaced by its first block.
+        last.isOpen = false
+    }
+
+    fun endQuote(context: BlockContext) {
+        if (options.keepsQuotes) removeEmptyLinesBelowBlock(context)
     }
 
     /** Writes the item, and those around it, when nothing in them was written yet. */
@@ -222,11 +255,12 @@ internal class MarkdownBlocks(private val options: MarkdownReaderOptions) {
         var lastBreak = -1
         entries.forEachIndexed { index, entry ->
             if (entry.isFromBreak && lastText < lastBreak) unused += lastBreak + 1 until index
-            if (!entry.isBlankText) lastText = index
+            // An empty item has a marker, and a quote its bar.
+            if (!entry.isBlankText || entry.block.type is RichTextBlockType.ListItem || entry.quote != null) lastText = index
             if (entry.isFromBreak) lastBreak = index
         }
         var index = 0
-        entries.removeAll { entry -> index++ in unused || (entry.isBelowCode && entry.isBlankText) }
+        entries.removeAll { entry -> index++ in unused || (entry.isBelowBlock && entry.isBlankText && !entry.isFromBreak) }
     }
 
     /** Which number a list item has when nothing says another one. */

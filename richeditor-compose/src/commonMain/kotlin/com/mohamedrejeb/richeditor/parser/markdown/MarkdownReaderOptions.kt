@@ -25,6 +25,9 @@ internal class MarkdownReaderOptions private constructor(
     val keepUnusedReferences: Boolean,
     val keepAlertTitles: Boolean = false,
 ) {
+    /** Whether the empty lines around a quote are only syntax. Without quotes they are between two paragraphs. */
+    val keepsQuotes: Boolean get() = !keepAlertTitles
+
     companion object {
         val Document = MarkdownReaderOptions(
             keepBlankLines = false,

@@ -81,7 +81,7 @@ private class MarkdownBlockReader(
     private val inline = MarkdownInlineReader(document, options, references, formulas, registry)
     private val cellInline = MarkdownInlineReader(document, options, references, formulas, registry, isInCell = true)
 
-    /** What is left to read: a [node], or the end of the list item [item] when the node is null. */
+    /** What is left to read: a [node], or the end of the list item [item] or of a quote when the node is null. */
     private class Step(val node: ASTNode?, val context: BlockContext, val item: ItemScope? = null)
 
     // Not recursive: quotes and lists can nest as deep as the text is long.
@@ -97,6 +97,7 @@ private class MarkdownBlockReader(
             val step = steps.removeAt(steps.lastIndex)
             if (step.node != null) readNode(step.node, step.context)
             else if (step.item != null) blocks.writeEmptyItem(step.item)
+            else blocks.endQuote(step.context)
         }
     }
 
@@ -240,6 +241,8 @@ private class MarkdownBlockReader(
             ?.source()?.trim()?.removePrefix("[!")?.removeSuffix("]")?.takeIf { it.isNotBlank() }
             ?.let(::RichTextAlert)
         val inQuote = BlockContext(QuoteScope(parent, alert), context.item, context.listDepth)
+        blocks.startQuote(context)
+        steps += Step(node = null, context)
         val isEmpty = node.children.all { it.type in markerTokens || it.type == MarkdownTokenTypes.EOL }
         if (isEmpty && alert != null) blocks.add(RichTextBlock(), inQuote)
         // The title of an alert is a line of its own, and not an empty one.

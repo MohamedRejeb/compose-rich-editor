@@ -120,6 +120,9 @@ private const val MaxSlotHeight = 8_000
 /** More characters than this do not make up one that is drawn, such as an emoji of a family. */
 private const val MaxCharactersInOne = 32
 
+/** The same for letters, such as those of a Korean syllable. The text engine is asked about each, which is slow. */
+private const val MaxLettersInOne = 4
+
 private val AttachedCategories =
     setOf(CharCategory.NON_SPACING_MARK, CharCategory.COMBINING_SPACING_MARK, CharCategory.ENCLOSING_MARK, CharCategory.FORMAT)
 
@@ -142,7 +145,8 @@ private fun CharSequence.isInsideOne(offset: Int): Boolean =
 internal fun isNumberInRightToLeft(text: CharSequence, offset: Int, lineStart: Int, isRightToLeft: (Int) -> Boolean): Boolean {
     for (index in offset downTo maxOf(lineStart, offset - MaxCharactersInNumber + 1)) {
         if (index > lineStart && text.isInsideOne(index)) continue
-        if (isRightToLeft(index)) return true
+        // Arabic digits count as right to left text wherever they are.
+        if (text[index] in '\u0660'..'\u0669' || isRightToLeft(index)) return true
         if (text[index].isLetter() || text[index] == InlineContentCharacter) return false
     }
     return false
@@ -352,9 +356,11 @@ private class InlineSlotMeasurePolicy(
                 sideOfBefore()
             after in offsets && getBidiRunDirection(after) == direction ->
                 if (isRtl) getBoundingBox(after).right to after - start else getBoundingBox(after).left to start - after
-            // Between two texts of the other direction, such as numbers.
-            before in offsets && (after in offsets || isRtl && isNumberInRightToLeft(visible, offsets.first)) ->
+            // Between two texts of the other direction. A word before it can have other content in it, a number cannot.
+            before in offsets && isRtl && isNumberInRightToLeft(visible, offsets.first) ->
                 sideOfBefore()
+            before in offsets && after in offsets ->
+                if (isRtl) getBoundingBox(after).right to after - start else sideOfBefore()
             // Between text of the other direction and an end of the line, so it is at that end.
             (before in offsets) != isRtl -> getLineRight(line) to if (isRtl) -start else start
             else -> getLineLeft(line) to if (isRtl) -start else start
@@ -378,7 +384,7 @@ private class InlineSlotMeasurePolicy(
     private fun TextLayoutResult.visibleStart(offset: Int, lineStart: Int): Int {
         val next = getBoundingBox(offset + 1)
         var start = offset
-        while (start > lineStart && offset - start < MaxCharactersInOne && content.text[start - 1] != InlineContentCharacter && (content.text.isInsideOne(start) || getBoundingBox(start) == next)) start--
+        while (start > lineStart && offset - start < MaxCharactersInOne && content.text[start - 1] != InlineContentCharacter && (content.text.isInsideOne(start) || offset - start < MaxLettersInOne && getBoundingBox(start) == next)) start--
         return start
     }
 

@@ -108,7 +108,7 @@ RichTextViewer(document = document) {
 | `inlineMath` | An `InlineMathInfo` with the `latex` source and the `textStyle` around it |
 | `link(matches)` | A `LinkInfo` with the `url`, the `text` and the `textStyle` around it. Without `matches` it replaces every link |
 
-- They work in paragraphs, headings, list items, quotes and table cells. `textStyle` is the style of that text, with a size, a color or bold that covers the whole formula or link, so use it to match a heading. In `BasicRichTextViewer`, a color or size that you did not set is unspecified.
+- They work in paragraphs, headings, list items, quotes and table cells. `textStyle` is the style of that text, with a size, a color or bold that covers the whole formula or link, so use it to match a heading. In `BasicRichTextViewer`, a color that you did not set is unspecified, and outside headings so is a size.
 - There is no `DefaultContent()` for them.
 - The content can have any size and can change it later. It sits in the line, centered on the text, and is never wider than the text, or than 240 dp in a table cell. On Android, content that is taller than the lines brings the other lines closer together, as an image does.
 - Do not use `BoxWithConstraints`, a lazy list or another `SubcomposeLayout` in the content. A table, a parent with `IntrinsicSize` and a row that scrolls sideways ask the content for its size, and Compose throws when such a layout is asked.

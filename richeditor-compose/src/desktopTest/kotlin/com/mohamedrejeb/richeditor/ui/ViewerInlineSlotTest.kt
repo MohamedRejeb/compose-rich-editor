@@ -286,6 +286,8 @@ class ViewerInlineSlotTest {
             Triple("one $aleph\u05B8[1](cite:1) \u05D2\u05D3[22](cite:2) $aleph two", LayoutDirection.Ltr, false),
             Triple("one $aleph [1](cite:1) \u05D2\u05D35[22](cite:2) two", LayoutDirection.Ltr, true),
             Triple("$aleph cafe\u0301[1](cite:1) $aleph [22](cite:2) \u05D2\u05D3", LayoutDirection.Rtl, false),
+            Triple("one [1](cite:1)\u0663[22](cite:2) two $aleph", LayoutDirection.Ltr, true),
+            Triple("$aleph one [1](cite:1) two[22](cite:2)\u0663", LayoutDirection.Rtl, false),
             Triple("$aleph [1](cite:1)\u200F[22](cite:2)\u200F[3](cite:3) $aleph", LayoutDirection.Rtl, false),
             Triple("$aleph one [1](cite:1) cafe\u0301[22](cite:2) $aleph", LayoutDirection.Rtl, false),
             Triple("$aleph one [1](cite:1) cafe\u0301[22](cite:2) two $aleph", LayoutDirection.Rtl, true),
@@ -323,7 +325,7 @@ class ViewerInlineSlotTest {
     @Test
     fun `content is in the order of the Unicode rules in mixed text`() {
         val pieces = listOf(
-            "\u05D0\u05D1", "\u05D2\u05D3\u05B8", "\u0643\u062A\u0628\u064C", "one", "cafe\u0301", "5", "\uD83D\uDE00", "x\uD83D\uDE00", ".", "(", " ", " ", " ",
+            "\u05D0\u05D1", "\u05D2\u05D3\u05B8", "\u0643\u062A\u0628\u064C", "one", "cafe\u0301", "5", "\u0663", "\uD83D\uDE00", "x\uD83D\uDE00", ".", "(", " ", " ", " ",
         )
         val random = Random(7)
         val wrong = (0 until 200).mapNotNull { index ->

@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import com.mohamedrejeb.richeditor.paragraph.DividerText
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 
 /**
@@ -63,5 +64,12 @@ internal fun AnnotatedString.withHighlights(highlights: List<RichTextHighlight>)
     if (ranges.isEmpty()) return this
     return AnnotatedString.Builder(this).apply {
         ranges.forEach { addStyle(it.item, it.start, it.end) }
+        dividerTextStyles().forEach { addStyle(it.item, it.start, it.end) }
     }.toAnnotatedString()
 }
+
+/** The styles that hide the text of dividers. They go on again after highlights, which can have a text color. */
+internal fun AnnotatedString.dividerTextStyles(): List<AnnotatedString.Range<SpanStyle>> =
+    spanStyles.filter {
+        it.item.color == Color.Transparent && it.end - it.start == DividerText.length && text.startsWith(DividerText, it.start)
+    }

@@ -35,7 +35,7 @@ internal class MarkdownReaderOptions private constructor(
             keepUnusedReferences = false,
         )
 
-        /** The editor has no form for formulas and dividers yet. */
+        /** The editor has no form for formulas yet. */
         val Editor = editor(keepAlertTitles = false)
 
         val EditorWithoutQuotes = editor(keepAlertTitles = true)
@@ -45,7 +45,7 @@ internal class MarkdownReaderOptions private constructor(
             keepNumbers = true,
             readMath = false,
             readIndentedCode = false,
-            readDividers = false,
+            readDividers = true,
             keepUnusedReferences = true,
             keepAlertTitles = keepAlertTitles,
         )

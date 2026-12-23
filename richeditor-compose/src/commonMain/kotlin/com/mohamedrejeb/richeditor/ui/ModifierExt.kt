@@ -18,6 +18,7 @@ import com.mohamedrejeb.richeditor.paragraph.indent
 import com.mohamedrejeb.richeditor.paragraph.RenderedQuote
 import com.mohamedrejeb.richeditor.paragraph.between
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.model.DividerSpanStyle
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.TextLayoutSource
@@ -41,6 +42,8 @@ internal fun Modifier.drawRichSpanStyle(
             val styledRichSpanList = mutableListOf<Pair<RichSpanStyle, TextRange>>()
 
             richTextState.styledRichSpanList.fastForEach { richSpan ->
+                // Drawn below, inside the text area.
+                if (richSpan.richSpanStyle is DividerSpanStyle) return@fastForEach
                 val lastAddedItem = styledRichSpanList.lastOrNull()
 
                 val end = richSpan.getLastNonEmptyChild()?.textRange?.end ?: richSpan.textRange.end
@@ -78,6 +81,20 @@ internal fun Modifier.drawRichSpanStyle(
                                     width = this@drawBehind.size.width - leftPadding - rightPadding,
                                     visible = scrolledBy - topPadding..scrolledBy + this@drawBehind.size.height,
                                 )
+                            }
+                            val firstLine = textLayoutResult.getLineForVerticalPosition(scrolledBy - topPadding)
+                            val lastLine = textLayoutResult.getLineForVerticalPosition(scrolledBy + size.height)
+                            val visibleText = textLayoutResult.getLineStart(firstLine)..textLayoutResult.getLineEnd(lastLine)
+                            richTextState.styledRichSpanList.fastForEach { richSpan ->
+                                if (richSpan.richSpanStyle is DividerSpanStyle && richSpan.textRange.start in visibleText) with(DividerSpanStyle) {
+                                    drawCustomStyle(
+                                        layoutResult = textLayoutResult,
+                                        textRange = richSpan.textRange,
+                                        config = richTextState.config,
+                                        topPadding = topPadding,
+                                        startPadding = leftPadding,
+                                    )
+                                }
                             }
                             richTextState.renderedCodeBlocks.fastForEach { block ->
                                 val bounds = textLayoutResult.verticalBoundsOf(block) ?: return@fastForEach

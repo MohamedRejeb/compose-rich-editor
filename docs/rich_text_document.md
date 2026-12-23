@@ -122,7 +122,7 @@ The document is canonical: adjacent runs with equal styling merge into a single 
 
 Mark ranges are inclusive character ranges over the owning block's `text`, in the same UTF-16 units as `annotatedString.text`. In a document from `toRichTextDocument()` each block is one paragraph, and `toText()` joins paragraphs with `\n`, so for content without list prefixes the block texts joined with `\n` are exactly `toText()` and a mark's global offset is its block-local offset plus the lengths of the preceding blocks and one separator each. List prefixes ("1. ", "• ") exist only in the rendered text, never in block text or mark ranges.
 
-This does not hold for a document you build with a `Table`, `Math` or `Divider` block: such a block has an empty `text`, and the editor loads it as one or more paragraphs. Load the document and take the offsets from `toRichTextDocument()`.
+A [divider](dividers.md) is the exception: its block has an empty `text`, but it is the three characters `---` in the text of the editor. A document you build with a `Table` or `Math` block is different too: such a block has an empty `text`, and the editor loads it as one or more paragraphs. Load the document and take the offsets from `toRichTextDocument()`.
 
 ## Custom span styles
 
@@ -191,7 +191,7 @@ LaunchedEffect(state) {
 - `RichTextConfig` (link color, list markers, indent widths, and so on) is presentation, not content, and is not part of the document.
 - The config's list marker styles are not captured. A list with a style type of its own is: `listStyleType` holds its CSS `list-style-type` keyword (`lower-alpha`, `square`, ...), or `null` when the list follows the config. Custom style types have no keyword and are not captured either. See [Per-List Style Types](ordered_unordered_lists.md#per-list-style-types).
 - Inline images whose `model` is not a `String` cannot be represented and are dropped from the snapshot.
-- The editor has no form of its own yet for blocks inside a list item, tables, formulas and dividers. `setRichTextDocument` loads them as plain text: a table becomes one paragraph per row, a formula its source, a divider the text `---` and an unknown block its text. `toRichTextDocument()` then returns that text, so keep the original document if you need it. To show such a document, use [`RichTextViewer`](viewer.md).
+- The editor has no form of its own yet for blocks inside a list item, tables and formulas. `setRichTextDocument` loads them as plain text: a table becomes one paragraph per row, a formula its source and an unknown block its text. `toRichTextDocument()` then returns that text, so keep the original document if you need it. To show such a document, use [`RichTextViewer`](viewer.md).
 - `Unknown` marks are not applied to a `RichTextState` when a document is loaded, so loading and re-saving JSON through the editor drops them (see the JSON docs).
 - `Custom` marks serialize only when a descriptor is registered on the state's `spanStyleRegistry`; without one the JSON and HTML codecs skip them. See [Custom span styles](custom_span_styles.md).
 - A range snapshot (`toRichTextDocument(range)`) preserves the visible numbering of ordered list items via `startNumber`; clipboard copies intentionally restart numbering at 1.

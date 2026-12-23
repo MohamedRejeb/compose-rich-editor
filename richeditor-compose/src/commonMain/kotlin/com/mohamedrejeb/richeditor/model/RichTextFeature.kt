@@ -82,7 +82,7 @@ public enum class RichTextFeature {
     /** Quotes and alerts. */
     Quote,
 
-    /** Horizontal dividers. They have no text form, so a disallowed divider is removed. */
+    /** Horizontal dividers. A disallowed divider is removed. */
     Divider,
 
     /** Tables. */

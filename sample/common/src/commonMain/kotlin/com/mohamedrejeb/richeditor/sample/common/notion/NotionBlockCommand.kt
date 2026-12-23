@@ -7,10 +7,8 @@ import com.mohamedrejeb.richeditor.model.RichTextState
 /**
  * The set of block transformations exposed in the Notion-style slash menu.
  *
- * Every command here maps onto public `RichTextState` APIs. A couple of blocks
- * (Divider, Code) are visual approximations because the core library
- * doesn't yet model those as first-class paragraph types - the sample makes
- * the compromise explicit rather than hiding it.
+ * Every command here maps onto public `RichTextState` APIs. Code formats
+ * text inside the line, not a block of its own.
  */
 internal enum class NotionBlockCommand(
     val id: String,
@@ -91,8 +89,6 @@ internal enum class NotionBlockCommand(
     }
 }
 
-private const val DIVIDER_TEXT = "────────────────"
-
 /**
  * Mutates [state] to apply [command] to the paragraph that currently contains the
  * caret. Assumes any trigger query text (e.g. "/head") has already been removed
@@ -145,7 +141,7 @@ internal fun applyNotionBlockCommand(
             state.addQuote()
         }
         NotionBlockCommand.Divider -> {
-            state.addTextAfterSelection("$DIVIDER_TEXT\n")
+            state.insertDivider()
         }
         NotionBlockCommand.Code -> {
             state.toggleCodeSpan()

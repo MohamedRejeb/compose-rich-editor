@@ -584,4 +584,27 @@ class QuoteTest {
         const val alertHtml =
             "<div class=\"markdown-alert markdown-alert-note\"><p class=\"markdown-alert-title\">Note</p><p>a</p></div>"
     }
+
+    @Test
+    fun `a new line that code adds to an empty quoted line removes the bar`() {
+        val state = RichTextState().setHtml("<p>a</p><blockquote><p>b</p><p></p></blockquote>")
+        state.selection = TextRange(0)
+        val lineEnd = state.annotatedString.text.length
+        state.addTextAtIndex(lineEnd, "\n")
+        assertEquals(1, state.richParagraphList.count { it.quote != null })
+        assertEquals(state.copy().renderedQuotes, state.renderedQuotes)
+    }
+
+    @Test
+    fun `items on both sides of a quote edge are not nested together`() {
+        val state = RichTextState().setHtml("<ol><li>a</li><li>b</li></ol><blockquote><ol><li>c</li></ol></blockquote>")
+        val html = state.toHtml()
+        val text = state.annotatedString.text
+        state.selection = TextRange(text.indexOf('b'), text.indexOf('c') + 1)
+        assertFalse(state.canIncreaseListLevel)
+        state.increaseListLevel()
+        assertEquals(html, state.toHtml())
+        state.selection = TextRange(text.indexOf('b'))
+        assertTrue(state.canIncreaseListLevel)
+    }
 }

@@ -692,7 +692,7 @@ class TaskListTest {
     // The marker of the new item is longer than the one that stood below it, and the markers
     // further down grow with their number.
     @Test
-    fun `Enter in a numbered task leaves the caret in the new item`() {
+    fun `new lines in a numbered list leave the caret in the last one`() {
         fun list(first: Int, boxes: String, indent: String = "") =
             boxes.mapIndexed { index, box ->
                 val number = first + index
@@ -700,7 +700,7 @@ class TaskListTest {
             }.joinToString("\n")
 
         // o for an open task, x for a checked one and a space for a plain item.
-        val boxes = listOf("o ", "x ", " o", "oo", "o  ", "o o ", "  o", "o x  ").map { it.replace('o', '_') }
+        val boxes = listOf("o ", "x ", " o", "oo", "  ", "   ", " ", "o  ", "o o ", "  o", "o x  ").map { it.replace('o', '_') }
         val lists = boxes.flatMap { b ->
             listOf(
                 "one to three" to list(first = 1, boxes = b),
@@ -712,18 +712,18 @@ class TaskListTest {
         lists.forEach { (name, markdown) ->
             val count = markdown.lines().size
             repeat(count) { item ->
-                listOf("\n", "a\nb").forEach { typed ->
+                listOf("\n", "a\nb", "a\nb\nc", "a longer line\nb\n\nc\nd").forEach { typed ->
                     val state = RichTextState()
                     state.setMarkdown(markdown)
                     val label = "$name, item $item, typed ${typed.replace('\n', '|')}:\n$markdown"
                     val texts = state.richParagraphList.map { it.contentText() }
                     val typedLines = typed.split("\n")
                     val expected = texts.take(item) + (texts[item] + typedLines[0]) +
-                        (typedLines[1] + "!") + texts.drop(item + 1)
+                        typedLines.drop(1).dropLast(1) + (typedLines.last() + "!") + texts.drop(item + 1)
 
                     state.selection = TextRange(state.richParagraphList[item].contentEnd())
                     state.insert(typed)
-                    assertEquals(state.richParagraphList[item + 1].contentEnd(), state.selection.min, label)
+                    assertEquals(state.richParagraphList[item + typedLines.lastIndex].contentEnd(), state.selection.min, label)
                     state.insert("!")
 
                     assertEquals(expected, state.richParagraphList.map { it.contentText() }, label)

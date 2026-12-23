@@ -104,7 +104,8 @@ and `data-richeditor-kind="math"` in HTML.
 - A tap or a click on the checkbox checks or unchecks the task, unless the editor is read-only or disabled.
 - A task is not a bullet item: `isUnorderedList` is false for it, `removeUnorderedList` leaves it, and
   `toggleUnorderedList` turns it into a bullet item. Use `isTaskList`, `removeTaskList` and `toggleTaskList`.
-- `toText` has the checkbox where it had a bullet: `☐`, or `☑` for a checked item (`☒` on iOS and macOS).
+- `toText` has the checkbox where it had a bullet, and behind the number of a numbered item: `☐`, or `☑` for a checked
+  item (`☒` on iOS and macOS).
 - JSON with a task has version 3, which 1.3 rejects. A user can now make one by typing. When apps on 1.3 read
   the same JSON, remove tasks from the features until all of them are on 1.4.
 - An editor without tasks removes them from the features:

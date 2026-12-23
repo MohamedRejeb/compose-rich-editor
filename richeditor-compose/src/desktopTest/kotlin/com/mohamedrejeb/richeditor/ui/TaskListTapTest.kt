@@ -308,6 +308,27 @@ class TaskListTapTest {
     }
 
     @Test
+    fun `a box typed in a numbered item with a line break keeps the numbers below`() =
+        runEditorTest { state ->
+            state.setHtml("<ol><li>A<br>B</li><li>C</li></ol>")
+            val editor = onNodeWithTag(EDITOR_TAG)
+            editor.requestFocus()
+            waitForIdle()
+            state.selection = TextRange("1. A".length)
+            waitForIdle()
+            editor.performKeyInput { pressKey(Key.Backspace) }
+
+            "[ ] ".forEach {
+                editor.performTextInput(it.toString())
+                waitForIdle()
+            }
+
+            assertEquals("1. ☐  B 2. C", state.annotatedString.text)
+            val reloaded = RichTextState().apply { setHtml(state.toHtml()) }
+            assertEquals("1. ☐  B 2. C", reloaded.annotatedString.text)
+        }
+
+    @Test
     fun `a tap in a single-line editor with tasks below its line`() = forEachInput { input ->
         runEditorTest(markdown = "- [ ] a\n- [ ] b\n- [ ] c", singleLine = true) { state ->
             val textStart = state.richParagraphList[0].type.startRichSpan.textRange.max

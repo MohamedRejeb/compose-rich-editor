@@ -2778,11 +2778,12 @@ public class RichTextState internal constructor(
         paragraph: RichParagraph,
         newType: ParagraphType,
         edits: MarkerEdits,
+        textLengthBefore: Int = this.textFieldValue.text.length,
     ) {
         val paragraphOldStartTextLength = paragraph.type.startText.length
         val paragraphFirstChildStartIndex =
             (paragraph.getFirstNonEmptyChild()?.textRange?.min
-                ?.let { edits.currentOffset(it, textLengthBefore = this.textFieldValue.text.length) }
+                ?.let { edits.currentOffset(it, textLengthBefore) }
                 ?: edits.selectionMin).coerceAtLeast(0)
 
         // Renumbering an ordered item is not a change of its kind, so its <br> lines stay with it
@@ -4298,7 +4299,9 @@ public class RichTextState internal constructor(
 
         richSpan.paragraph.type = newType
         richSpan.text = ""
-        clearLineBreakContinuations(richSpan.paragraph)
+        // A numbered item stays one, so the lines after its line breaks stay with it.
+        if (oldType is OrderedList) richSpan.paragraph.isFromLineBreak = false
+        else clearLineBreakContinuations(richSpan.paragraph)
         return true
     }
 
@@ -4314,31 +4317,25 @@ public class RichTextState internal constructor(
     }
 
     /**
-     * Checks the ordered lists numbers and adjusts them if needed.
-     *
-     * @param startParagraphIndex the start paragraph index to start checking from.
-     * @param startNumber the start number to start from.
-     * @param textFieldValue the text field value to update.
-     * @return the updated text field value.
+     * Numbers the list from the item at [startParagraphIndex], which gets [startNumber], to its end. The offsets of
+     * the paragraphs have to be those of the text that [edits] started with. Returns the index below the list.
      */
     private fun adjustOrderedListsNumbers(
         startParagraphIndex: Int,
         startNumber: Int,
-        textFieldValue: TextFieldValue,
-        changeStart: Int,
-    ): TextFieldValue {
-        val edits = MarkerEdits(textFieldValue, changeStart)
+        edits: MarkerEdits,
+    ): Int {
         // The map to store the list number of each list level, level -> number
         val levelNumberMap = mutableMapOf<Int, Int>()
 
         // Update the paragraph type of the paragraphs after the new paragraph
-        for (i in (startParagraphIndex)..(richParagraphList.lastIndex)) {
+        for (i in startParagraphIndex..richParagraphList.lastIndex) {
             val currentParagraph = richParagraphList[i]
             val currentParagraphType = currentParagraph.type
 
             if (currentParagraphType !is ConfigurableListLevel) {
                 if (isLineBreakLine(currentParagraph)) continue
-                break
+                return i
             }
 
             levelNumberMap.keys.toList().fastForEach { level ->
@@ -4352,7 +4349,7 @@ public class RichTextState internal constructor(
             }
 
             if (currentParagraphType !is OrderedList)
-                break
+                return i
 
             val restartNumber =
                 if (i == startParagraphIndex) null
@@ -4385,10 +4382,11 @@ public class RichTextState internal constructor(
                     checked = currentParagraphType.checked,
                 ),
                 edits = edits,
+                textLengthBefore = edits.originalLength,
             )
         }
 
-        return edits.result()
+        return richParagraphList.size
     }
 
     /**
@@ -4510,6 +4508,7 @@ public class RichTextState internal constructor(
 
     private fun checkForParagraphs() {
         var index = tempTextFieldValue.text.lastIndex
+        val newOrderedItems = mutableListOf<RichParagraph>()
 
         // Every newline still in the text is an unprocessed paragraph break: the model's own
         // text separates paragraphs with a space (updateAnnotatedString builds it with
@@ -4668,14 +4667,7 @@ public class RichTextState internal constructor(
             val newParagraphType = newParagraph.type
 
             if (newParagraphType is OrderedList) {
-                tempTextFieldValue = adjustOrderedListsNumbers(
-                    startParagraphIndex = paragraphIndex + 1,
-                    startNumber = newParagraphType.number,
-                    textFieldValue = tempTextFieldValue,
-                    // Not the caret, which is behind the marker of the new item: that marker can be
-                    // longer than the one that stood there.
-                    changeStart = sliceIndex,
-                )
+                newOrderedItems.add(newParagraph)
             } else if (richSpan.paragraph.isFromLineBreak) {
                 // The new paragraph ends the list that went on below the line break.
                 checkOrderedListsNumbers(paragraphIndex + 1, paragraphIndex + 1)
@@ -4684,6 +4676,31 @@ public class RichTextState internal constructor(
             // Remove one from the index to continue searching for paragraphs
             index--
         }
+
+        numberNewOrderedItems(newOrderedItems)
+    }
+
+    /** Numbers [items], which are in the reverse order of the text, and the items below them. */
+    private fun numberNewOrderedItems(items: List<RichParagraph>) {
+        if (items.isEmpty()) return
+
+        // Gives all spans their offsets in the text as it is now, with every new line and its marker.
+        getRichSpanByTextIndex(Int.MAX_VALUE)
+        val edits = MarkerEdits(tempTextFieldValue)
+        var index = 0
+        var firstUnnumbered = 0
+        items.asReversed().fastForEach { item ->
+            while (index < richParagraphList.size && richParagraphList[index] !== item) index++
+            val type = item.type
+            if (index == richParagraphList.size || index < firstUnnumbered || type !is OrderedList) return@fastForEach
+
+            firstUnnumbered = adjustOrderedListsNumbers(
+                startParagraphIndex = index,
+                startNumber = type.number,
+                edits = edits,
+            )
+        }
+        tempTextFieldValue = edits.result()
     }
 
     /**

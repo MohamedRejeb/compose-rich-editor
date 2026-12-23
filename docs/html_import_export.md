@@ -71,6 +71,7 @@ The following HTML tags are supported:
 - `<blockquote>`, `<div class="markdown-alert markdown-alert-note">` - [Quotes and alerts](quotes.md#html)
 - `<hr>` - [Dividers](dividers.md)
 - `<div data-type="block-math" data-latex="...">`, `<span data-type="inline-math" data-latex="...">` - [Formulas](formulas.md#html)
+- `<table>` - [Tables](tables.md#html)
 - `<li><input type="checkbox">` - [Tasks](task_lists.md#html), checked when the input has the `checked` attribute
 
 A `list-style-type` is kept per list and written back on the tag that opens the list; an item whose type differs from its list's gets it on the `<li>`. Other keywords are ignored and the list follows the editor config. See [Per-List Style Types](ordered_unordered_lists.md#per-list-style-types).

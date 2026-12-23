@@ -22,6 +22,7 @@ private fun RichTextBlock.shape(): String = buildString {
         is RichTextBlockType.CodeBlock -> append("code(").append(type.language).append(type.isBlockStart).append(')')
         is RichTextBlockType.Divider -> append("---")
         is RichTextBlockType.Math -> append("math(").append(type.latex).append(')')
+        is RichTextBlockType.Table -> append("table").append((type.table.rows.flatten() + type.table.header).map { it.text })
         else -> append("#".repeat(headingLevel))
     }
     append(text.ifBlank { "_" })

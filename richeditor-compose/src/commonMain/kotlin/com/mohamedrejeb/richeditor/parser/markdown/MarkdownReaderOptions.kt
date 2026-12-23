@@ -12,6 +12,7 @@ import com.mohamedrejeb.richeditor.parser.html.RichTextStateHtmlParser
  * @property keepNumbers an item has the number it is written with. Otherwise only the first item of a list says where it
  * starts, as in CommonMark.
  * @property readMath formulas are read as formulas. Otherwise they stay in the text as they are written.
+ * @property keepsTables a table is a block. Otherwise it becomes text, and the empty lines around it are content.
  * @property readIndentedCode text behind four spaces is code. Otherwise the spaces are dropped.
  * @property keepUnusedReferences the address of a link that no link uses, such as `[a]: b`, stays as text.
  * @property readDividers horizontal lines are read. Otherwise they are left out.
@@ -21,6 +22,7 @@ internal class MarkdownReaderOptions private constructor(
     val keepBlankLines: Boolean,
     val keepNumbers: Boolean,
     val readMath: Boolean,
+    val keepsTables: Boolean,
     val readIndentedCode: Boolean,
     val readDividers: Boolean,
     val keepUnusedReferences: Boolean,
@@ -34,23 +36,26 @@ internal class MarkdownReaderOptions private constructor(
             keepBlankLines = false,
             keepNumbers = false,
             readMath = true,
+            keepsTables = true,
             readIndentedCode = true,
             readDividers = true,
             keepUnusedReferences = false,
         )
 
-        val Editor = editor(keepAlertTitles = false, readMath = true)
+        val Editor = forEditor(RichTextFeature.All)
 
         /** For an editor with these [features]. */
         fun forEditor(features: Set<RichTextFeature>): MarkdownReaderOptions = editor(
             keepAlertTitles = RichTextFeature.Quote !in features,
             readMath = RichTextFeature.Math in features,
+            keepsTables = RichTextFeature.Table in features,
         )
 
-        private fun editor(keepAlertTitles: Boolean, readMath: Boolean) = MarkdownReaderOptions(
+        private fun editor(keepAlertTitles: Boolean, readMath: Boolean, keepsTables: Boolean) = MarkdownReaderOptions(
             keepBlankLines = true,
             keepNumbers = true,
             readMath = readMath,
+            keepsTables = keepsTables,
             readIndentedCode = false,
             readDividers = true,
             keepUnusedReferences = true,

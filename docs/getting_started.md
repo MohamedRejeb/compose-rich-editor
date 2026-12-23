@@ -107,6 +107,7 @@ The styling formats supported by Compose Rich Editor:
 * Quotes - see [Quotes](quotes.md)
 * Dividers - see [Dividers](dividers.md)
 * Formulas, shown as their LaTeX source - see [Formulas](formulas.md)
+* Tables, shown as their Markdown source - see [Tables](tables.md)
 * Code spans and code blocks with syntax highlighting - see [Code Blocks](code_blocks.md)
 
 ### Links
@@ -115,7 +116,3 @@ The styling formats supported by Compose Rich Editor:
 ### Rich Content
 * Images (with pluggable `ImageLoader`, Coil3 integration) - see [Images](images.md)
 * Mentions, hashtags, slash commands via triggers - see [Mentions & Triggers](mentions_and_triggers.md)
-
-The editor does not support these formats yet. A `RichTextDocument` that holds them can be shown with [`RichTextViewer`](viewer.md):
-
-* Tables

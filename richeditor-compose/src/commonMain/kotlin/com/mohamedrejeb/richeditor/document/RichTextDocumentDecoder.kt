@@ -29,6 +29,7 @@ import com.mohamedrejeb.richeditor.paragraph.type.ListStyleTypeKeywords
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedList
 import com.mohamedrejeb.richeditor.parser.markdown.FormulaStyle
+import com.mohamedrejeb.richeditor.parser.markdown.RepeatedAddresses
 import com.mohamedrejeb.richeditor.parser.utils.MaxSpanDepth
 import com.mohamedrejeb.richeditor.parser.utils.takeIfUsable
 import com.mohamedrejeb.richeditor.parser.utils.usableLineHeightOrUnspecified
@@ -42,12 +43,17 @@ internal object RichTextDocumentDecoder {
     /**
      * @param nestSpans the marks that cover less of the text are in the spans of those that cover more, so bold text
      * with a word in italics is one bold span with a span in it, as Markdown writes it. Otherwise the spans are in a row.
+     * @param repeats for all the tables of the document together.
      */
-    fun decode(document: RichTextDocument, nestSpans: Boolean = false): List<RichParagraph> {
+    fun decode(
+        document: RichTextDocument,
+        nestSpans: Boolean = false,
+        repeats: RepeatedAddresses = RepeatedAddresses(document.blocks.sumOf { it.text.length }),
+    ): List<RichParagraph> {
         val blocks = mutableListOf<RichTextBlock>()
         val paragraphs = mutableListOf<RichParagraph>()
         document.blocks.fastForEach { block ->
-            val source = BlockSource.of(block)
+            val source = BlockSource.of(block, repeats)
             if (source != null) {
                 val lines = codeBlockOf(language = null, lines = source.lines, source = source)
                 lines.fastForEachIndexed { index, line ->
@@ -58,7 +64,6 @@ internal object RichTextDocumentDecoder {
                 paragraphs += lines
                 return@fastForEach
             }
-            // The editor has no paragraph for a table: it shows its text.
             val textBlocks = if (block.type is RichTextBlockType.Divider) listOf(block) else block.toTextBlocks()
             textBlocks.fastForEach {
                 val usable = it.withUsableLevel().withFormulaSources()

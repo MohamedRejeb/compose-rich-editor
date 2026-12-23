@@ -41,6 +41,13 @@ import com.mohamedrejeb.richeditor.document.RichTextBlock
 import com.mohamedrejeb.richeditor.document.RichTextBlockType
 import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.document.RichTextDocumentDecoder
+import com.mohamedrejeb.richeditor.document.RichTextDocumentEncoder
+import com.mohamedrejeb.richeditor.document.RichTextSpanMark
+import com.mohamedrejeb.richeditor.document.RichTextTable
+import com.mohamedrejeb.richeditor.document.RichTextTableCell
+import com.mohamedrejeb.richeditor.parser.markdown.MarkdownDocumentWriter
+import com.mohamedrejeb.richeditor.parser.markdown.MarkdownDocumentWriter.withoutCarriageReturns
+import com.mohamedrejeb.richeditor.parser.markdown.RepeatedAddresses
 import com.mohamedrejeb.richeditor.model.FormulaDelimiter
 import com.mohamedrejeb.richeditor.model.FormulaSource
 import com.mohamedrejeb.richeditor.model.latexOfSource
@@ -61,14 +68,39 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
      * Parses [input] resolving custom spans (`data-richeditor-kind`) through [registry],
      * which should be the target state's [RichTextState.spanStyleRegistry].
      *
-     * The title of an alert is left out when it only repeats the kind, unless [keepAlertTitles].
+     * The title of an alert is left out when it only repeats the kind, unless [keepAlertTitles]. Without [readTables]
+     * the content of a table is read as if its tags were not there.
      */
     @OptIn(ExperimentalRichTextApi::class)
     fun encode(
         input: String,
         registry: RichSpanStyleRegistry,
         keepAlertTitles: Boolean = false,
-    ): RichTextState {
+        readTables: Boolean = true,
+    ): RichTextState =
+        try {
+            RichTextState(
+                initialRichParagraphList = readParagraphs(registry, keepAlertTitles, readTables) { handler ->
+                    val parser = KsoupHtmlParser(handler = handler)
+                    parser.write(input.withoutCutClosingTag())
+                    parser.end()
+                },
+            )
+        } catch (exception: Exception) {
+            // Ksoup throws for a few broken texts, such as `<script></script></1 x`. Then the source is shown, which has no
+            // tags any more and so cannot come here again.
+            if ('<' !in input) throw exception
+            encode(escapeCodeText(input), registry, keepAlertTitles)
+        }
+
+    /** The paragraphs of what [send] sends to the handler. */
+    @OptIn(ExperimentalRichTextApi::class)
+    private fun readParagraphs(
+        registry: RichSpanStyleRegistry,
+        keepAlertTitles: Boolean,
+        readTables: Boolean,
+        send: (KsoupHtmlHandler) -> Unit,
+    ): List<RichParagraph> {
         val openedTags = mutableListOf<OpenedTag>()
         val stringBuilder = StringBuilder()
         val richParagraphList = mutableListOf(RichParagraph())
@@ -156,9 +188,28 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             stringBuilder.append(source)
         }
 
-        val handler = KsoupHtmlHandler
+        // The table being read. Only at its end is it known whether it is one.
+        var openTable: OpenHtmlTable? = null
+        lateinit var handler: KsoupHtmlHandler
+
+        var isSendingAgain = false
+        // For all tables together.
+        val repeats = RepeatedAddresses(textLength = 0)
+
+        fun sendAgain(table: OpenHtmlTable) {
+            isSendingAgain = true
+            table.open.sendTo(handler)
+            isSendingAgain = false
+            table.events.fastForEach { it.sendTo(handler) }
+        }
+
+        handler = KsoupHtmlHandler
             .Builder()
             .onText {
+                openTable?.let { table ->
+                    table.events += HtmlEvent.Text(it)
+                    return@onText
+                }
                 if (formulaDepth > 0) return@onText
                 preText?.let { buffer ->
                     buffer.append(decodeHtmlEntities(it))
@@ -210,6 +261,15 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 }
             }
             .onOpenTag { name, attributes, isImplied ->
+                openTable?.let { table ->
+                    if (name != TableTagName) {
+                        table.events += HtmlEvent.Open(name, attributes.toMap(), isImplied)
+                        return@onOpenTag
+                    }
+                    // A table with one in it only places its content.
+                    openTable = null
+                    sendAgain(table)
+                }
                 if (formulaDepth > 0) {
                     formulaDepth++
                     return@onOpenTag
@@ -220,9 +280,13 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 if (latex != null) {
                     formulaDepth = 1
                     if (isBlockFormula)
-                        addBlock(formulaParagraphs(latex))
+                        addBlock(paragraphsOf(RichTextBlockType.Math(latex), repeats))
                     else
                         addInlineFormula(latex.replace(LineEndRegex, " "), attributes["style"])
+                    return@onOpenTag
+                }
+                if (name == TableTagName && readTables && preText == null && !isSendingAgain) {
+                    openTable = OpenHtmlTable(HtmlEvent.Open(name, attributes.toMap(), isImplied))
                     return@onOpenTag
                 }
                 val lastOpenedTag = openedTags.lastOrNull()?.name
@@ -525,6 +589,26 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 }
             }
             .onCloseTag { name, isImplied ->
+                openTable?.let { table ->
+                    if (name != TableTagName) {
+                        table.events += HtmlEvent.Close(name, isImplied)
+                        return@onCloseTag
+                    }
+                    openTable = null
+                    val html = HtmlTableReader(table) { cell ->
+                        readParagraphs(registry, keepAlertTitles = true, readTables = false) { handler -> cell.fastForEach { it.sendTo(handler) } }
+                    }.read()
+                    if (html != null) {
+                        if (html.above.isNotEmpty()) {
+                            handler.onOpenTag("p", emptyMap(), false)
+                            html.above.fastForEach { it.sendTo(handler) }
+                            handler.onCloseTag("p", false)
+                        }
+                        addBlock(paragraphsOf(RichTextBlockType.Table(html.table), repeats))
+                        return@onCloseTag
+                    }
+                    sendAgain(table)
+                }
                 if (formulaDepth > 0) {
                     formulaDepth--
                     return@onCloseTag
@@ -663,18 +747,11 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             }
             .build()
 
-        val parser = KsoupHtmlParser(
-            handler = handler
-        )
-
-        try {
-            parser.write(input.withoutCutClosingTag())
-            parser.end()
-        } catch (exception: Exception) {
-            // Ksoup throws for a few broken texts, such as `<script></script></1 x`. Then the source is shown, which has no
-            // tags any more and so cannot come here again.
-            if ('<' !in input) throw exception
-            return encode(escapeCodeText(input), registry, keepAlertTitles)
+        send(handler)
+        // Text that is cut off can leave a table open.
+        openTable?.let {
+            openTable = null
+            sendAgain(it)
         }
 
         for (i in richParagraphList.lastIndex downTo 0) {
@@ -713,9 +790,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         richParagraphList.updateListItemBlocks()
         richParagraphList.keepNumbersAcrossQuotes()
 
-        return RichTextState(
-            initialRichParagraphList = richParagraphList,
-        )
+        return richParagraphList
     }
 
     @OptIn(ExperimentalRichTextApi::class)
@@ -778,6 +853,8 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             }
         }
 
+        // For all tables together.
+        val repeats = RepeatedAddresses(richTextState.annotatedString.text.length)
         val codeGroups = paragraphs.toList().codeBlockGroups().associateBy { it.first }
         val quoteGroups = paragraphs.toList().quoteGroups(MaxWrittenQuoteDepth)
         var openQuotes = emptyList<QuoteGroup>()
@@ -843,7 +920,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 if (group != null) {
                     closeListsDownTo(richParagraph.listDepth, staysInItem = true)
                     if (codeBlock.source != null) {
-                        builder.appendSource(codeBlock.source)
+                        builder.appendSource(codeBlock.source, registry, repeats)
                         return@fastForEachIndexed
                     }
                     builder.append("<$PreTagName><$CodeSpanTagName")
@@ -1051,14 +1128,61 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
     }
 
     /** The form Tiptap reads. The text in it is for others. */
-    private fun StringBuilder.appendSource(source: BlockSource) {
+    private fun StringBuilder.appendSource(source: BlockSource, registry: RichSpanStyleRegistry, repeats: RepeatedAddresses) {
+        (source.block.type as? RichTextBlockType.Table)?.let {
+            appendTable(it.table, registry, repeats)
+            return
+        }
         val latex = (source.block.type as? RichTextBlockType.Math)?.latex ?: return
         append("<div data-type=\"$BlockMathType\" $LatexAttr=\"${escapeHtmlAttribute(latex)}\">")
         append(encodeHtmlText("$$" + latex.replace(LineEndRegex, " ") + "$$")).append("</div>")
     }
 
-    private fun formulaParagraphs(latex: String): List<RichParagraph> =
-        RichTextDocumentDecoder.decode(RichTextDocument(listOf(RichTextBlock(type = RichTextBlockType.Math(latex)))))
+    @OptIn(ExperimentalRichTextApi::class)
+    private fun StringBuilder.appendTable(table: RichTextTable, registry: RichSpanStyleRegistry, repeats: RepeatedAddresses) {
+        fun appendRow(cells: List<RichTextTableCell>, tag: String) {
+            append("<tr>")
+            cells.fastForEachIndexed { column, cell ->
+                append("<").append(tag)
+                alignAttribute(table.columnAlignments[column])?.let { append(" align=\"").append(it).append("\"") }
+                append(">")
+                val lines = cell.text.withoutCarriageReturns().split('\n')
+                val marks = MarkdownDocumentWriter.marksByLine(lines, if (lines.size > 1) mergedMarks(cell) else cell.spans, repeats)
+                lines.fastForEachIndexed { index, line ->
+                    if (index > 0) append("<$BrElement>")
+                    val textContext = HtmlTextEmitContext(afterCollapsibleSpace = true)
+                    paragraphOf(line, marks[index]).children.fastForEach { append(decodeRichSpanToHtml(richSpan = it, textContext = textContext, registry = registry)) }
+                }
+                // The last line break of a cell shows nothing.
+                if (lines.size > 1 && lines.last().isEmpty()) append("<$BrElement>")
+                append("</").append(tag).append(">")
+            }
+            append("</tr>")
+        }
+
+        append("<$TableTagName><thead>")
+        appendRow(table.header, tag = "th")
+        append("</thead>")
+        if (table.rows.isNotEmpty()) {
+            append("<tbody>")
+            table.writtenHtmlRows().fastForEach { appendRow(it, tag = "td") }
+            append("</tbody>")
+        }
+        append("</$TableTagName>")
+    }
+
+    @OptIn(ExperimentalRichTextApi::class)
+    private fun paragraphOf(text: String, marks: List<RichTextSpanMark>): RichParagraph =
+        RichTextDocumentDecoder.decode(RichTextDocument(listOf(RichTextBlock(text = text, spans = marks)))).single()
+
+    /** The marks of [cell] with equal ones as one, or many over the same lines would be too many once they are split by line. */
+    @OptIn(ExperimentalRichTextApi::class)
+    private fun mergedMarks(cell: RichTextTableCell): List<RichTextSpanMark> =
+        RichTextDocumentEncoder.encode(listOf(paragraphOf(cell.text, cell.spans))).blocks.single().spans
+
+    @OptIn(ExperimentalRichTextApi::class)
+    private fun paragraphsOf(type: RichTextBlockType, repeats: RepeatedAddresses): List<RichParagraph> =
+        RichTextDocumentDecoder.decode(RichTextDocument(listOf(RichTextBlock(type = type))), repeats = repeats)
 
     private val LineEndRegex = Regex("\r\n|\r|\n")
 

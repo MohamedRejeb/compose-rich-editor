@@ -87,6 +87,8 @@ internal val skippedHtmlElements = setOf(
 
 internal const val BrElement = "br"
 
+internal const val TableTagName = "table"
+
 /** The classes GitHub gives the list and the item of a task list. */
 internal const val TaskListClass = "contains-task-list"
 internal const val TaskListItemClass = "task-list-item"

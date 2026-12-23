@@ -7,7 +7,7 @@ import com.mohamedrejeb.richeditor.model.RichSpanStyleRegistry
 
 /**
  * Reads a document from rich text JSON written by [toJson], with everything in it. Loading the JSON into an editor
- * with [setJson] turns the content that the editor has no form for, such as a table, into text.
+ * with [setJson] turns the content that the editor has no form for, an unknown block, into text.
  *
  * @param spanStyleRegistry the custom span styles to read, by default none. A custom mark without a descriptor in it is
  * read as [RichTextSpanMark.Unknown].

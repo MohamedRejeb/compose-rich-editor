@@ -102,7 +102,7 @@ class ContentTypesDocumentTest {
     }
 
     @Test
-    fun `the editor shows a formula as its source and the text of content it has no paragraph for`() {
+    fun `the editor shows a table and a formula as their source and the text of content it has no paragraph for`() {
         val state = RichTextState()
         state.setRichTextDocument(
             doc(
@@ -114,9 +114,8 @@ class ContentTypesDocumentTest {
             ),
         )
 
-        assertEquals("Plan | Price\nPro | 20 a month\n---\n$$\na\n+ b\n$$\n\$x^2$\nlater kind", state.toText())
-        val row = state.toRichTextDocument().blocks[1]
-        assertEquals(listOf<RichTextSpanMark>(RichTextSpanMark.Bold(6..7)), row.spans)
+        assertEquals("| Plan | Price |\n| --- | ---: |\n| Pro | **20** a month |\n---\n$$\na\n+ b\n$$\n\$x^2$\nlater kind", state.toText())
+        assertEquals(tableBlock(), state.toRichTextDocument().blocks.first())
     }
 
     @Test

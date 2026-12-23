@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.richeditor.paragraph.itemInSameQuote
 import com.mohamedrejeb.richeditor.paragraph.itemTextIndent
+import com.mohamedrejeb.richeditor.paragraph.readSourcesWith
 import com.mohamedrejeb.richeditor.paragraph.updateListItemBlocks
 import com.mohamedrejeb.richeditor.paragraph.listIndent
 import com.mohamedrejeb.richeditor.paragraph.depthInItem
@@ -1294,8 +1295,12 @@ public class RichTextState internal constructor(
     @ExperimentalRichTextApi
     public val spanStyleRegistry: RichSpanStyleRegistry = RichSpanStyleRegistry()
 
+    /** A copy of a part or all of a state is built before it has the features of that state, so until then its sources stay theirs. */
+    private var isBuilt = false
+
     init {
         updateRichParagraphList(initialRichParagraphList)
+        isBuilt = true
     }
 
     /**
@@ -3947,6 +3952,7 @@ public class RichTextState internal constructor(
         // / paste path renders one frame at `firstLine = base` before the layout pass
         // measures the prefix and corrects it.
         richParagraphList.updateListItemBlocks()
+        if (isBuilt) richParagraphList.readSourcesWith(config.features, spanStyleRegistry)
         applyCachedStartTextWidths()
 
         annotatedString = buildAnnotatedString {
@@ -6925,6 +6931,7 @@ public class RichTextState internal constructor(
             }
         }
         val richTextState = RichTextState(richParagraphList)
+        richTextState.config.features = config.features
         richTextState.updateTextFieldValue(textFieldValue)
         richTextState.config.linkColor = config.linkColor
         richTextState.config.linkTextDecoration = config.linkTextDecoration
@@ -6948,7 +6955,6 @@ public class RichTextState internal constructor(
         richTextState.config.listMarkerStyle = config.listMarkerStyle
         richTextState.config.headingTextStyles = config.headingTextStyles
         richTextState.config.preserveSelectionOnFocusLoss = config.preserveSelectionOnFocusLoss
-        richTextState.config.features = config.features
         richTextState.config.codeBlockBackgroundColor = config.codeBlockBackgroundColor
         richTextState.config.codeBlockShape = config.codeBlockShape
         richTextState.config.codeBlockTextStyle = config.codeBlockTextStyle
@@ -7009,7 +7015,12 @@ public class RichTextState internal constructor(
     /** Without quotes the title is all that is left of an alert, so it stays as text. */
     private fun paragraphsOfHtml(html: String): List<RichParagraph> =
         RichTextStateHtmlParser
-            .encode(html, spanStyleRegistry, keepAlertTitles = RichTextFeature.Quote !in config.features)
+            .encode(
+                input = html,
+                registry = spanStyleRegistry,
+                keepAlertTitles = RichTextFeature.Quote !in config.features,
+                readTables = RichTextFeature.Table in config.features,
+            )
             .richParagraphList
 
     private fun paragraphsOfMarkdown(markdown: String): List<RichParagraph> =
@@ -7388,6 +7399,7 @@ public class RichTextState internal constructor(
             richParagraphList.add(RichParagraph())
         if (singleParagraphMode) richParagraphList.removeDividers() else richParagraphList.separateDividers()
         richParagraphList.updateListItemBlocks()
+        if (isBuilt) richParagraphList.readSourcesWith(config.features, spanStyleRegistry)
 
         val beforeTextLength = annotatedString.text.length
         // Read before the rebuild below replaces `annotatedString`: after it, the computed
@@ -7754,7 +7766,7 @@ public class RichTextState internal constructor(
     /**
      * Replaces the editor content with [document]. Undo history is cleared, matching [setHtml].
      *
-     * A formula is shown as its source. The editor has no form for tables and unknown blocks yet and loads
+     * A table and a formula are shown as their source. The editor has no form for unknown blocks yet and loads
      * them as plain paragraphs, so [toRichTextDocument] does not give them back. Keep [document] when it has such content.
      *
      * @param document The [RichTextDocument] to load.

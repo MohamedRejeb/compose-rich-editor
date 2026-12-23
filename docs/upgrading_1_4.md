@@ -85,6 +85,8 @@ Import reads more of what Markdown can hold:
 - Bold, italic and struck text, links, and tags such as `<u>` go on over a line end. 1.3 formatted only the first of the lines.
 - A backtick without a second one stays in the text.
 - A list item that starts with another list, a quote or code is kept as an empty item. An item with only `<br>` is one empty item.
+- A list item that starts with `[x]` or `[ ]` and no space behind it, such as `- [x](https://example.com)`, is an item. 1.3 read it as a
+  paragraph that starts with `-`.
 - The rows of a table have ` | ` between their cells.
 - Text between two `<br>` lines, and in front of a `<br>` in an HTML block such as `<p>a<br>b</p>`, is kept. 1.3 dropped it.
 - Lines of only spaces, at the start of a text or next to empty lines, count as one empty line.

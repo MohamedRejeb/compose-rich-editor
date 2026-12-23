@@ -61,7 +61,7 @@ internal object MarkdownDocumentReader {
         htmlDepth: Int = 0,
         referencesAround: MarkdownReferences? = null,
     ) {
-        val (text, formulas) = if (options.readMath) MarkdownFormulas.takeOut(markdown) else markdown to MarkdownFormulas.None
+        val (text, formulas) = MarkdownFormulas.takeOut(markdown, options.readMath)
         val document = parseLenientMarkdown(text)
         MarkdownBlockReader(document, blocks, options, formulas, registry, htmlDepth, referencesAround).read(document.tree.children, context)
     }

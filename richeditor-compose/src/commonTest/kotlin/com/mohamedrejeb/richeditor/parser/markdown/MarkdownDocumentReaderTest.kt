@@ -48,6 +48,17 @@ class MarkdownDocumentReaderTest {
     }
 
     @Test
+    fun `an item can start with a link named like a box`() {
+        val item = blocks("> 1. - [x](u) and \\(a\\)").last()
+        assertEquals("x and a", item.text)
+        assertEquals(listOf(RichTextSpanMark.Link(0..0, "u"), RichTextSpanMark.Math(6..6)), item.spans)
+
+        // Code and other text with the same characters stay as they are written.
+        assertEquals("- [x](u)", blocks("```\n- [x](u)\n```").single().text)
+        assertEquals("- [x](u)", blocks("a\n\n    - [x](u)").last().text)
+    }
+
+    @Test
     fun `formatting goes on over a line end`() {
         val blocks = blocks("a **b\nc** d")
 

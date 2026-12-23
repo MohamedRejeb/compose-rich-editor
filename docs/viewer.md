@@ -31,7 +31,8 @@ Read it from Markdown, such as the answer of an AI model:
 val document = RichTextDocument.fromMarkdown(answer)
 ```
 
-In a composable, keep the result with `remember(answer) { ... }`. A long text is better read off the main thread. `RichTextDocument.fromJson(json)` reads
+In a composable, keep the result with `remember(answer) { ... }`. A long text is better read off the main thread, and not again
+for every piece of an answer that is still coming in. `RichTextDocument.fromJson(json)` reads
 the JSON of the [`richeditor-compose-json`](json_import_export.md) module. Or build the document in code:
 
 ```kotlin

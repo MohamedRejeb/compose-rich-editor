@@ -370,9 +370,7 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
             is RichTextBlockType.CodeBlock -> {
                 val lines = group.flatMap { it.text.lines() }
                 val fence = fenceFor(lines.joinToString("\n"))
-                // A document can have any text here, and a line end or a backtick would end the first line or the fence.
-                val language = type.language.orEmpty().takeWhile { it != '\n' && it != '\r' && it != '`' }
-                listOf(fence + language) + lines + fence
+                listOf(fence + type.language.asFenceLanguage()) + lines + fence
             }
             else -> textLines(group, next)
         }

@@ -85,7 +85,10 @@ Export writes some formatting in another way:
 - A `*`, `_`, `~` or `!` next to text in another color or size is only escaped where it has to be.
 - A `[` or `]` without its other half in formatted text is escaped: `**a \[b**`.
 - Code with backticks in it is written between more of them, and import reads such code without its outer backticks.
-- Below a `<br>` line, a `<` that could start a tag is written as `&lt;`.
+- Below a `<br>` line, a `<` that could start a tag is written as `&lt;`. When a tag other than `<u>` and `<br>` is in code or a label, an empty line
+  goes below the `<br>` instead, or other apps would read it as HTML. Import adds no paragraph for that line,
+  except in rare cases with an empty heading below it.
+- The language of a code block is written only up to a line end or a backtick in it.
 
 In return, a few texts do not load back that did in 1.3: with punctuation at the edge of a style that touches a letter or another
 style, see [Notes](markdown_import_export.md#notes). More texts load back now than before.

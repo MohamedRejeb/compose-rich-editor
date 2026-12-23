@@ -20,6 +20,7 @@ internal fun RichParagraph.deepCopy(): RichParagraph {
         isFromLineBreak = isFromLineBreak,
         headingStyle = headingStyle,
         quote = quote,
+        listDepth = listDepth,
     )
     children.forEach { child ->
         new.children.add(child.deepCopyInto(newParagraph = new, newParent = null))

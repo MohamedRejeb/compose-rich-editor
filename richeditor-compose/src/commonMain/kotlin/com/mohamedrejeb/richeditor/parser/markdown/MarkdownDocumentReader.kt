@@ -87,7 +87,11 @@ private class MarkdownBlockReader(
     // Not recursive: quotes and lists can nest as deep as the text is long.
     private val steps = mutableListOf<Step>()
 
+    /** The item around the HTML block that the Markdown is in. */
+    private var itemAround: ItemScope? = null
+
     fun read(nodes: List<ASTNode>, context: BlockContext) {
+        itemAround = context.item
         readLater(nodes, context)
         while (steps.isNotEmpty()) {
             val step = steps.removeAt(steps.lastIndex)
@@ -154,6 +158,7 @@ private class MarkdownBlockReader(
             hasFormulaLines = headingLevel == 0,
         )
         lines.forEachIndexed { index, line ->
+            val context = if (options.keepBlankLines && line.column != null) context.ofLineAt(line.column, itemAround) else context
             when {
                 index == 0 -> Unit
                 line.above == LineEnd.Break && options.keepBlankLines -> blocks.addEmptyParagraph(context)
@@ -171,6 +176,13 @@ private class MarkdownBlockReader(
             if (options.keepBlankLines && index > 0 && line.text.isEmpty()) return@forEachIndexed
             blocks.add(block, context)
         }
+    }
+
+    private fun textColumnOf(item: ASTNode, markerLength: Int): Int {
+        var start = item.startOffset
+        while (document.text.getOrNull(start).let { it == ' ' || it == '\t' }) start++
+        val lineStart = document.text.lastIndexOf('\n', startIndex = start) + 1
+        return document.text.columnOf(lineStart, start) + markerLength + 1
     }
 
     private fun readHeading(node: ASTNode, level: Int, context: BlockContext) {
@@ -212,6 +224,7 @@ private class MarkdownBlockReader(
             ),
             number = if (isFirst || options.keepNumbers) number?.toIntOrNull() else null,
             context = context,
+            textColumn = textColumnOf(node, markerLength = if (number != null) number.length + 1 else 1),
         )
         steps += Step(node = null, context, item)
         readLater(node.children, BlockContext(context.quote, item, context.listDepth + 1))
@@ -282,8 +295,19 @@ private class MarkdownBlockReader(
         val html = buildString {
             node.children.fastForEach { if (it.type != MarkdownTokenTypes.BLOCK_QUOTE) append(it.source()) }
         }
-        if (html.lineBreakEnd() > 0 && htmlDepth < MaxSpanDepth) readLineBreaks(html, context)
-        else readHtml(html, context)
+        if (html.lineBreakEnd() > 0 && htmlDepth < MaxSpanDepth) {
+            readLineBreaks(if (context.item != null) withoutIndentation(html) else html, context)
+        } else {
+            readHtml(html, context)
+        }
+    }
+
+    /** [html] without the indentation of the lines below its first one, which would make code of them. */
+    private fun withoutIndentation(html: String): String {
+        val lines = html.split('\n')
+        val indent = lines.drop(1).filter { it.isNotBlank() }.minOfOrNull { line -> line.indexOfFirst { it != ' ' && it != '\t' } }
+        if (indent == null || indent == 0) return html
+        return lines.mapIndexed { index, line -> if (index == 0) line else line.drop(indent) }.joinToString("\n")
     }
 
     /**

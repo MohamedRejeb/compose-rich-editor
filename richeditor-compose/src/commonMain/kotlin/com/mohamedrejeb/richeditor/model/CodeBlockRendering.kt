@@ -125,6 +125,7 @@ internal fun renderCodeBlocks(
     cache: CodeBlockTokenCache,
     tokenizer: CodeTokenizer? = null,
     quoteStyle: QuoteStyle = QuoteStyle(),
+    listIndent: (RichParagraph) -> TextUnit = { 0.sp },
 ): List<RenderedCodeBlock> {
     val ranges = annotated.paragraphStyles
     val groups = if (ranges.size == paragraphs.size) paragraphs.codeBlockGroups() else emptyList()
@@ -147,7 +148,7 @@ internal fun renderCodeBlocks(
             },
             code = group.joinToString("\n") { paragraphs[it].plainText() },
             language = language,
-            indent = paragraphs[group.first].quoteIndent(quoteStyle),
+            indent = (paragraphs[group.first].quoteIndent(quoteStyle).value + listIndent(paragraphs[group.first]).value).sp,
         )
     }
     cache.keepOnlyUsed()

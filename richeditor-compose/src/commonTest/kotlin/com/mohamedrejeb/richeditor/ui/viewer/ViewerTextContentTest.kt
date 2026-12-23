@@ -14,7 +14,7 @@ import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 import com.mohamedrejeb.richeditor.document.RichTextTable
 import com.mohamedrejeb.richeditor.document.RichTextTableCell
-import com.mohamedrejeb.richeditor.document.toMarkdown
+import com.mohamedrejeb.richeditor.parser.markdown.MarkdownDocumentWriter
 import com.mohamedrejeb.richeditor.ui.RichTextStyle
 import androidx.compose.ui.text.style.TextAlign
 import kotlin.test.Test
@@ -170,8 +170,8 @@ class ViewerTextContentTest {
         )
 
         assertEquals(
-            "| Plan | Price | Note |\n| :--- | ---: | :---: |\n| **Pro** | a \\| b c |  |",
-            table.toMarkdown(),
+            "| Plan | Price | Note |\n| :--- | ---: | :---: |\n| **Pro** | a \\| b<br>c |  |",
+            MarkdownDocumentWriter.tableLines(table).joinToString("\n"),
         )
     }
 

@@ -330,7 +330,10 @@ private class MarkdownBlockReader(
         val paragraphs = RichTextStateHtmlParser.encode(html, registry, options.keepAlertTitles).richParagraphList
         paragraphs.fastForEach { paragraph ->
             // The size of a heading is not one of its text.
-            if (paragraph.headingStyle == HeadingStyle.Normal) resolveRelativeSizes(paragraph.children, TextUnit.Unspecified)
+            val headingSize = paragraph.headingStyle.defaultSpanStyle.fontSize
+            val (headings, spans) = paragraph.children.partition { it.spanStyle.fontSize.isSpecified && it.spanStyle.fontSize == headingSize }
+            headings.fastForEach { resolveRelativeSizes(it.children, TextUnit.Unspecified) }
+            resolveRelativeSizes(spans, TextUnit.Unspecified)
         }
         val blocksOfHtml = RichTextDocumentEncoder.encode(paragraphs, keepLinksOfCustomStyles = true).blocks
         // Nothing is left of a tag alone, such as `</div>`.

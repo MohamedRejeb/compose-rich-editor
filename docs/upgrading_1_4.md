@@ -66,9 +66,21 @@ Content that nests thousands of levels crashed before.
 A single `*` behind a space no longer closes italics when text follows it directly: `*args and *more` and `*italic *text` stay text. Spaces next to
 `*` and `~` in code, link addresses and plain text such as `cp ~/a ~/b` stay where they are, where 1.3 moved them.
 
-Export writes the markers of a style once when a span and a span inside it both have it, or two spans in a row: `**abc**`, where 1.3
-wrote `**a**b**c**`. Code with backticks in it is written between more of them, and import reads such code without its outer backticks. Below a `<br>` line,
-a `<` that could start a tag is written as `&lt;`.
+Export writes some formatting in another way:
+
+- The markers of a style are written once when a span and a span inside it both have it, or two spans in a row: `**abc**`, where 1.3
+  wrote `**a**b**c**`.
+- Text of normal weight inside a bold span is not bold, and upright text inside italics is not italic: `**a**b**c**`, where 1.3
+  wrote `**abc**`.
+- Code with bold text in it is code all over, `` `a`**`b`** ``, where 1.3 wrote `` `a`**b** ``.
+- Styles over the same text are written in one order, `**[x](u)**`, also when the bold was inside the link. Where a letter touches the
+  link, they are inside of the brackets: `a[**x**](u)`.
+- Two links in a row with the same address are one.
+- Bold and italic text in front of text that is only italic now loads back.
+- A line end in the description of an image or the label of a mention is written as a space.
+- A `*`, `_`, `~` or `!` next to text in another color or size is only escaped where it has to be.
+- Code with backticks in it is written between more of them, and import reads such code without its outer backticks.
+- Below a `<br>` line, a `<` that could start a tag is written as `&lt;`.
 
 Formatting with a comment or an element without a closing tag in it, such as `<img>` or `<hr>`, now ends at its closing marker. In
 `<u>a <img src="b.png"> c</u> d`, `d` was underlined too. `<br/>` in a line now breaks it, like `<br>`.
@@ -79,7 +91,7 @@ space just inside `<u>` and `</u>`, where 1.3 read one. At the start and end of 
 Import reads more of what Markdown can hold:
 
 - An underlined heading, a text with a line of `===` or `---` below it, is a heading.
-- Links by reference, such as `[text][1]` with `[1]: https://example.com` on a line of its own, are links. The line with the
+- Links and images by reference, such as `[text][1]` and `![text][1]` with `[1]: https://example.com` on a line of its own, are read. The line with the
   address is no longer shown. When no link uses it, it stays as text.
 - `<https://example.com>` and `<me@example.com>` are links. 1.3 dropped the address and showed `<>`.
 - Bold, italic and struck text, links, and tags such as `<u>` go on over a line end. 1.3 formatted only the first of the lines.

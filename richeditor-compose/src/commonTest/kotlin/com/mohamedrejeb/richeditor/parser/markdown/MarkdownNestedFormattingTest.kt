@@ -78,7 +78,7 @@ class MarkdownNestedFormattingTest {
     }
 
     @Test
-    fun `two struck code spans in a row do not join their backticks`() {
+    fun `two struck code spans in a row are written as one`() {
         val paragraph = RichParagraph()
         // Equal spans in a row are joined by the state itself, so they have a color each.
         listOf("a" to Color.Red, "b" to Color.Blue).forEach { (code, color) ->
@@ -92,7 +92,7 @@ class MarkdownNestedFormattingTest {
             )
         }
         val state = RichTextState(initialRichParagraphList = listOf(paragraph))
-        assertEquals("~~`a`~~~~`b`~~", state.toMarkdown())
+        assertEquals("~~`ab`~~", state.toMarkdown())
         assertEquals(state.styles(), imported(state.toMarkdown()).styles())
     }
 
@@ -156,5 +156,22 @@ class MarkdownNestedFormattingTest {
         listOf("<!-- c -->", "<?x y?>", "<area>", "<source src=\"x\">").forEach { tag ->
             assertEquals("a <u>b  d</u> e", imported("a <u>b $tag d</u> e").toMarkdown(), tag)
         }
+    }
+
+    @Test
+    fun `text with two styles in front of text with only the inner one`() {
+        assertExported("***a**b*", "<p><b><i>a</i></b><i>b</i></p>")
+        assertExported("~~**a**b~~", "<p><s><b>a</b></s><s>b</s></p>")
+    }
+
+    @Test
+    fun `styles over the same text are written in one order`() {
+        assertExported("**[x](u)**", "<p><a href=\"u\"><b>x</b></a></p>")
+        assertExported("a[**x**](u)b", "<p>a<a href=\"u\"><b>x</b></a>b</p>")
+        assertExported("a[**x**](u)", "<p>a<b><a href=\"u\">x</a></b></p>")
+        assertExported("a<u>**x**</u>b", "<p>a<u><b>x</b></u>b</p>")
+        assertExported("## `ab`", "<h2><code>a<span style=\"font-weight:600\">b</span></code></h2>")
+        assertExported("**[x](u)**", "<p><b><a href=\"u\">x</a></b></p>")
+        assertExported("[xy](u)", "<p><a href=\"u\">x</a><a href=\"u\">y</a></p>")
     }
 }

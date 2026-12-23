@@ -179,7 +179,7 @@ RichTextViewer(
 
 ## How blocks are drawn
 
-- **Tables** wrap the text of their cells to fit. A table that is still too wide scrolls sideways. The copy button copies it as a Markdown table, with formulas as their source without dollar signs. Images in a cell are at most 240 dp wide.
+- **Tables** wrap the text of their cells to fit. A table that is still too wide scrolls sideways. The copy button copies it as a Markdown table, with formulas between dollar signs, or between `\(` and `\)`, and `<br>` for a line break in a cell. Images in a cell are at most 240 dp wide.
 - **Code** scrolls sideways when a line is too long. Set `CodeBlockOverflow.Wrap` in `CodeBlockStyle` to wrap instead. On web there is no fixed-width font, so load one and set it in `CodeBlockStyle` and `InlineCodeStyle`.
 - **Images** come from the `imageLoader`, as in [`RichText`](images.md). They are never wider than the viewer. An image without data, also while it loads, is shown as its description. On Android, a paragraph with an image that is taller than its lines does not use the line height of your style, so its lines are closer together.
 - **Tasks** show a checkbox that cannot be tapped.

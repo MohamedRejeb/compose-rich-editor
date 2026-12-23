@@ -22,6 +22,7 @@ import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import com.mohamedrejeb.richeditor.paragraph.type.ListStyleTypeKeywords
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedList
+import com.mohamedrejeb.richeditor.parser.markdown.FormulaStyle
 import com.mohamedrejeb.richeditor.parser.utils.takeIfUsable
 import com.mohamedrejeb.richeditor.parser.utils.usableLineHeightOrUnspecified
 import com.mohamedrejeb.richeditor.parser.utils.withUsableValues
@@ -42,6 +43,14 @@ internal object RichTextDocumentDecoder {
         applyOrderedNumbers(paragraphs, blocks)
         return paragraphs
     }
+
+    /** The spans of a [text] with [marks], nested as Markdown writes them. */
+    fun nestedSpans(text: String, marks: List<RichTextSpanMark>): List<RichSpan> =
+        nestedSpans(text, start = 0, end = text.length, marks.toSpanMarks(text), RichParagraph(), parent = null)
+
+    private fun List<RichTextSpanMark>.toSpanMarks(text: String): List<SpanMark> =
+        map { SpanMark(it, start = maxOf(it.range.first, 0), end = minOf(it.range.last + 1, text.length)) }
+            .filter { it.start < it.end }
 
     private fun decodeBlock(block: RichTextBlock, nestSpans: Boolean): RichParagraph {
         if (block.type is RichTextBlockType.Divider) return dividerParagraph(block.quote)
@@ -80,9 +89,7 @@ internal object RichTextDocumentDecoder {
             paragraph.type = CodeBlock(language = type.language, isBlockStart = type.isBlockStart)
         }
 
-        val marks = block.spans
-            .map { SpanMark(it, start = maxOf(it.range.first, 0), end = minOf(it.range.last + 1, block.text.length)) }
-            .filter { it.start < it.end }
+        val marks = block.spans.toSpanMarks(block.text)
         paragraph.children +=
             if (nestSpans) nestedSpans(block.text, start = 0, end = block.text.length, marks, paragraph, parent = null)
             else spansInRow(block.text, marks, paragraph)
@@ -114,9 +121,18 @@ internal object RichTextDocumentDecoder {
                     span.spanStyle = headingStyle.defaultSpanStyle.customMerge(span.spanStyle)
                 }
             }
+            if (nestSpans) paragraph.children.forEach { limitRelativeSizes(it.children) }
             paragraph.paragraphStyle = headingStyle.defaultParagraphStyle.merge(paragraph.paragraphStyle)
         }
         return paragraph
+    }
+
+    /** The size of a heading counts too when sizes multiply to one that cannot be drawn. */
+    private fun limitRelativeSizes(spans: List<RichSpan>) {
+        spans.forEach { span ->
+            if (span.spanStyle.fontSize.isEm) span.spanStyle = span.spanStyle.withUsableValues(parent = span.parent)
+            limitRelativeSizes(span.children)
+        }
     }
 
     /** A [mark] in the part of the text that it is still needed for. */
@@ -171,7 +187,7 @@ internal object RichTextDocumentDecoder {
                 continue
             }
 
-            val code = open.filter { it.mark is RichTextSpanMark.CodeSpan }
+            val code = open.filter { it.mark.isCode() }
             val around = if (code.size == open.size) code else open - code.toSet()
             val openEnd =
                 if (around === code) minOf(code.maxOf { it.end }, sorted.getOrNull(next)?.start ?: end)
@@ -187,7 +203,7 @@ internal object RichTextDocumentDecoder {
                 inner += mark.with(end = minOf(mark.end, spanEnd))
                 if (mark.end > spanEnd) open += mark.with(start = spanEnd)
             }
-            if (inner.all { it.mark is RichTextSpanMark.CodeSpan && it.start == position && it.end == spanEnd }) {
+            if (inner.all { it.mark.isCode() && it.start == position && it.end == spanEnd }) {
                 outer += inner
                 inner.clear()
             }
@@ -236,6 +252,10 @@ internal object RichTextDocumentDecoder {
         span.children += if (isTextFirst) children.drop(1) else children
         return span
     }
+
+    /** Whether the text is written as it is, so that no other mark can be in it. */
+    private fun RichTextSpanMark.isCode(): Boolean =
+        this is RichTextSpanMark.CodeSpan || (this is RichTextSpanMark.Custom && style === FormulaStyle)
 
     private fun RichTextSpanMark.isInLink(): Boolean =
         this is RichTextSpanMark.CodeSpan || this is RichTextSpanMark.Image ||

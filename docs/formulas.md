@@ -24,9 +24,9 @@ A formula inside a text is shown between dollar signs, `$\pi r^2$`. One on a lin
 
 ## Editing
 
-- The text between the dollar signs is the formula. A formula that loses one of them is saved as the text that is left. Text typed at an end without its dollar sign goes on with the formula, and typing the dollar sign again brings it back.
+- The text between the dollar signs is the formula. A formula that loses one of them is saved as the text that is left. Text typed at the end of a formula whose closing dollar sign was deleted goes on with the formula. Typing a deleted dollar sign again in its old place brings the formula back.
 - Several lines of `$$` formula work like a [code block](code_blocks.md): `Enter` adds a line, and pasted text becomes plain lines. Text added above or below the formula in the same block is saved as it was typed, in paragraphs around the formula.
-- A link on a part of a formula in a text is put on all of it. Bold, a color or another style can be on a part. HTML and Markdown have it on the whole formula. A formula on a line of its own has no formatting.
+- A link on a part of a formula in a text is put on all of it, and `addLink` with the caret in a formula puts the link behind it. Bold, a color or another style can be on a part. HTML and Markdown have it on the whole formula. A formula on a line of its own has no formatting.
 - Inline code or a custom span style on a formula takes its place, so the source is saved as text.
 - There is no function to insert a formula yet. Insert it as Markdown or HTML:
 
@@ -45,11 +45,11 @@ In `RichText`, a `codeBlockAction` also gets the formulas on a line of their own
 <div data-type="block-math" data-latex="E = mc^2">$$E = mc^2$$</div>
 ```
 
-`setHtml` reads an element with a `data-latex` attribute as a formula. It is on a line of its own when `data-type` is `block-math` or the element is a block, such as a `<div>`. The text in the element is ignored.
+`setHtml` reads an element with a `data-latex` attribute as a formula. It is on a line of its own when `data-type` is `block-math` or the element is a block, such as a `<div>`. The text in the element is ignored. An `<img>` stays an image.
 
 ## Markdown
 
-`setMarkdown` reads `$x$`, `\(x\)`, `$$x$$`, `\[x\]` and a code block with the language `math`. Prices such as `$5 and $10` stay text. `toMarkdown` writes a formula in a text as `$x$`, or as `\(x\)` where dollar signs would not be read again, and one on a line of its own with `$$` or as a `math` code block. In a formula in a text, a `<` that could start a tag the `!` of a `![` and the `]` of a `](` get a space behind them, and a backtick near inline code becomes `\lq`. LaTeX draws the same. The empty lines around a formula on a line of its own are syntax, not paragraphs. A `$$x$$` with text on the same line is a formula in that text and is written as `$x$`.
+`setMarkdown` reads `$x$`, `\(x\)`, `$$x$$`, `\[x\]` and a code block with the language `math`. Prices such as `$5 and $10` stay text. `toMarkdown` writes a formula in a text as `$x$`, or as `\(x\)` where dollar signs would not be read again, and one on a line of its own with `$$` or as a `math` code block. In a formula in a text, a `<` that could start a tag, the `!` of a `![` and the `]` of a `](` get a space behind them, and a backtick near inline code becomes `\lq`. LaTeX draws the same. The empty lines around a formula on a line of its own are syntax, not paragraphs. A `$$x$$` with text on the same line is a formula in that text and is written as `$x$`.
 
 A `$x$` that a user types is text, and is written as `\$x$`. Two `$$` around a text are written as they are typed, so they are a formula when the Markdown is loaded again.
 

@@ -215,8 +215,8 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                     return@onOpenTag
                 }
                 val isBlockFormula = attributes["data-type"] == BlockMathType || name in htmlBlockElements
-                // Without a formula in the attribute, the content is all there is.
-                val latex = if (preText == null) attributes[LatexAttr]?.takeIf { it.isNotBlank() || attributes["data-type"] == BlockMathType } else null
+                // Without a formula in the attribute, the content is all there is. An image of a formula stays an image.
+                val latex = if (preText == null && name != "img") attributes[LatexAttr]?.takeIf { it.isNotBlank() || attributes["data-type"] == BlockMathType } else null
                 if (latex != null) {
                     formulaDepth = 1
                     if (isBlockFormula)

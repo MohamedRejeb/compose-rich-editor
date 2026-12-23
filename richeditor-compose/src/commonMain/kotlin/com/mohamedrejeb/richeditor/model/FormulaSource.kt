@@ -51,6 +51,11 @@ internal class FormulaSpans(val spans: List<RichSpan>) {
     val isClosed: Boolean get() = text.length > 1 && text.last() == FormulaDelimiter
 }
 
+/** Whether this can be the last span of a formula without its closing dollar sign. */
+@OptIn(ExperimentalRichTextApi::class)
+internal fun RichSpan.isOpenFormula(): Boolean =
+    richSpanStyle is FormulaSource && sourceText().let { it.length < 2 || it.last() != FormulaDelimiter }
+
 /** All of the formula that this span is a part of. */
 @OptIn(ExperimentalRichTextApi::class)
 internal fun RichSpan.formulaSpans(): FormulaSpans? {

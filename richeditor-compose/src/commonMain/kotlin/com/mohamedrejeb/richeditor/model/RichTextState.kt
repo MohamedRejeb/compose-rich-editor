@@ -1779,18 +1779,23 @@ public class RichTextState internal constructor(
             paragraph = paragraph,
         )
 
+        // A formula has no link inside of it, so one added there goes behind it.
+        val formula = getRichSpanByTextIndex(selection.min - 1, ignoreCustomFiltering = true)?.formulaSpans()
+            ?.takeIf { selection.min > it.start }
+        val index = max(selection.min, formula?.let { it.start + it.text.length } ?: 0)
+
         addRichSpanAtPosition(
             linkRichSpan,
-            index = selection.min,
+            index = index,
         )
 
-        val beforeText = textFieldValue.text.substring(0, selection.min)
-        val afterText = textFieldValue.text.substring(selection.min)
+        val beforeText = textFieldValue.text.substring(0, index)
+        val afterText = textFieldValue.text.substring(index)
         val newText = "$beforeText$text$afterText"
         updateTextFieldValue(
             newTextFieldValue = textFieldValue.copy(
                 text = newText,
-                selection = TextRange(selection.min + text.length),
+                selection = TextRange(index + text.length),
             )
         )
     }
@@ -4188,7 +4193,7 @@ public class RichTextState internal constructor(
      * with the formula, so that its end can be corrected.
      */
     private fun spanOfOpenFormula(textIndex: Int): RichSpan? {
-        if (textIndex < 0 || styledRichSpanList.none { it.richSpanStyle is FormulaSource }) return null
+        if (textIndex < 0 || styledRichSpanList.none { it.isOpenFormula() }) return null
         val richSpan = getRichSpanByTextIndex(textIndex, ignoreCustomFiltering = true) ?: return null
         val formula = richSpan.formulaSpans() ?: return null
         return richSpan.takeIf { !formula.isClosed && textIndex == formula.start + formula.text.length - 1 }
@@ -5511,7 +5516,9 @@ public class RichTextState internal constructor(
                 richSpan.text.isEmpty() &&
                 richSpan.children.size == 1 &&
                 // A span has one of these styles, so a link around code stays a span of its own.
-                (richSpan.richSpanStyle is RichSpanStyle.Default || firstRichSpan.richSpanStyle is RichSpanStyle.Default)
+                (richSpan.richSpanStyle is RichSpanStyle.Default ||
+                    firstRichSpan.richSpanStyle is RichSpanStyle.Default ||
+                    richSpan.richSpanStyle == firstRichSpan.richSpanStyle)
             ) {
                 richSpan.text = firstRichSpan.text
                 richSpan.spanStyle = richSpan.spanStyle.customMerge(firstRichSpan.spanStyle)
@@ -7226,11 +7233,11 @@ public class RichTextState internal constructor(
         val newParagraphs = if (targetCodeBlock == null) newParagraphs else newParagraphs.asCodeLinesOf(targetCodeBlock)
         val firstNewParagraph = newParagraphs.first()
 
-        // One paragraph inside a formula becomes a part of its source, as typed text does.
-        val formula = if (newParagraphs.size == 1) richSpan.formulaSpans() else null
-        if (formula != null) {
+        // One paragraph inside a formula becomes a part of its source, as typed text does. An image or a divider can't.
+        val formula = if (newParagraphs.size == 1 && !firstNewParagraph.isDivider) richSpan.formulaSpans() else null
+        val text = if (formula != null) firstNewParagraph.plainText() else ""
+        if (formula != null && InlineContentPlaceholder !in text) {
             val start = formula.start
-            val text = firstNewParagraph.plainText()
             if (position > start && position < start + formula.text.length && text.isNotEmpty()) {
                 val offset = position - richSpan.textRange.min
                 richSpan.text = richSpan.text.substring(0, offset) + text + richSpan.text.substring(offset)

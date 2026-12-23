@@ -269,6 +269,35 @@ class FormulaSourceTest {
     }
 
     @Test
+    fun contentThatIsNoSourceStaysWhatItIs() {
+        fun state() = RichTextState().setMarkdown("a \$xy\$ b")
+        for (at in 3..5) {
+            val state = state().apply { selection = TextRange(at); addLink("LINK", "https://l.k") }
+            assertEquals("a \$xy\$LINK b", state.textFieldValue.text)
+            assertEquals(TextRange(10), state.selection)
+            assertEquals("a \\(xy\\)[LINK](https://l.k) b", state.toMarkdown())
+        }
+        val image = state().apply { insertHtml("<img src=\"https://a.b/c.png\">", 4) }.toRichTextDocument()
+        assertTrue(image.blocks.any { block -> block.spans.any { it is RichTextSpanMark.Image } }, "$image")
+        val divider = state().apply { insertHtml("<hr>", 4) }.toRichTextDocument()
+        assertTrue(divider.blocks.any { it.type == RichTextBlockType.Divider }, "$divider")
+        val picture = RichTextState().setHtml("<p><img src=\"https://a.b/c.png\" data-latex=\"x\"></p>").toRichTextDocument()
+        assertTrue(picture.blocks.single().spans.single() is RichTextSpanMark.Image, "$picture")
+    }
+
+    @Test
+    fun aLinkOrCodeStyledInStepsIsWrittenOnce() {
+        val bold = SpanStyle(fontWeight = FontWeight.Bold)
+        for (html in listOf("<a href=\"https://a.b\">abc</a>", "<code>abc</code>")) {
+            val state = RichTextState().setHtml("<p>$html</p>")
+            state.addSpanStyle(bold, TextRange(2, 3))
+            state.addSpanStyle(bold, TextRange(0, 3))
+            val tag = html.substring(0, 2)
+            assertEquals(1, state.toHtml().split(tag).size - 1, state.toHtml())
+        }
+    }
+
+    @Test
     fun formattingIsRemovedAndTheFormulaStays() {
         val state = RichTextState().setMarkdown("**\$xyz\$**")
         state.removeSpanStyle(SpanStyle(fontWeight = FontWeight.Bold), TextRange(2, 3))
@@ -427,8 +456,10 @@ class FormulaSourceTest {
             val text = state.textFieldValue.text
             state.selection = TextRange(at)
             state.addLink("LINK", "https://l.k")
+            // Behind the formula when the caret is in one.
+            val expected = Regex("[$][a-z][$]").findAll(text).firstOrNull { at in it.range.first + 1..it.range.last }?.let { it.range.last + 1 } ?: at
             if (text.getOrNull(at - 1) != '\uFFFC' && text.getOrNull(at) != '\uFFFC')
-                assertEquals(text.replaceRange(at, at, "LINK"), state.textFieldValue.text, "link at $at")
+                assertEquals(text.replaceRange(expected, expected, "LINK"), state.textFieldValue.text, "link at $at")
         }
     }
 

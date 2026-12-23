@@ -3422,7 +3422,10 @@ public class RichTextState internal constructor(
         val divider = richParagraphList[index]
         val next = richParagraphList.getOrNull(index + 1)
         val unknownBlock = divider.unknownBlock?.takeIf { it.isWithoutText }
-        if (unknownBlock != null && (next == null || !next.isEmpty() || next.unknownBlock != null)) {
+        val canMoveBlock = next != null && next.isEmpty() && next.unknownBlock == null &&
+            next.quote == divider.quote?.next() && next.nesting == divider.nesting
+        val keepsLine = unknownBlock != null && !canMoveBlock
+        if (keepsLine) {
             // The divider was put on the line of a block without text, which stays.
             divider.children.clear()
             divider.children += RichSpan(paragraph = divider)
@@ -3436,7 +3439,13 @@ public class RichTextState internal constructor(
         closeListLevelGapsBelow(anchorIndex = index - 1)
         tempTextFieldValue = textFieldValue.copy(
             text = computeTextFromTree(),
-            selection = TextRange(if (index == belowIndex) range.min else ranges[index].start),
+            selection = TextRange(
+                when {
+                    index == belowIndex -> range.min
+                    keepsLine -> ranges[index].start + 1
+                    else -> ranges[index].start
+                }
+            ),
         )
         checkOrderedListsNumbers(startParagraphIndex = index - 1, endParagraphIndex = index)
         updateTextFieldValue()

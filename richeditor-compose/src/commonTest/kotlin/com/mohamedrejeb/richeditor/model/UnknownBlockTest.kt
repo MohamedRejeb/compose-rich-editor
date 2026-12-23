@@ -166,28 +166,70 @@ class UnknownBlockTest {
         assertEquals(2, pasted.blocks.size)
     }
 
-    @Test
-    fun aBlockWithoutTextStaysWhenTheDividerOnItsLineIsRemoved() {
-        listOf(b, poll, video).forEach { below ->
-            val state = load(a, video, below)
-            state.selection = TextRange(2)
-            state.insertDivider()
-            assertEquals(1, state.blocks.count { it.type is RichTextBlockType.Divider })
-
-            val lineBelow = state.annotatedString.text.indexOf("---") + 4
-            state.selection = TextRange(lineBelow)
-            state.type("", at = lineBelow - 1, replacing = 1)
-            assertEquals(0, state.blocks.count { it.type is RichTextBlockType.Divider })
-            assertEquals(listOf(a, video, below), state.blocks.filterNot { it.text.isEmpty() && it.type is RichTextBlockType.Paragraph })
-        }
-
-        // Delete at the end of the line above.
-        val state = load(a, video, b)
+    /** Loads [blocks], puts a divider on the line of the video at 2, changes the empty line below it, and removes it. */
+    private fun removeDividerOnVideo(
+        vararg blocks: RichTextBlock,
+        isDelete: Boolean = false,
+        change: RichTextState.(lineBelow: Int) -> Unit = {},
+    ): RichTextState {
+        val state = RichTextState(coalesceWindowMs = -1).setRichTextDocument(RichTextDocument(blocks.toList()))
         state.selection = TextRange(2)
         state.insertDivider()
-        state.selection = TextRange(1)
-        state.type("", at = 1, replacing = 1)
-        assertEquals(listOf(a, video, b), state.blocks)
+        val lineBelow = state.annotatedString.text.indexOf("---") + 4
+        state.change(lineBelow)
+        assertEquals(RichTextBlockType.Divider, state.blocks[2].type)
+        val before = state.blocks
+
+        val at = if (isDelete) 1 else lineBelow - 1
+        state.selection = TextRange(if (isDelete) at else lineBelow)
+        state.type("", at = at, replacing = 1)
+        val after = state.blocks
+        state.history.undo()
+        assertEquals(before, state.blocks)
+        state.history.redo()
+        assertEquals(after, state.blocks)
+        return state
+    }
+
+    @Test
+    fun aBlockWithoutTextMovesToTheEmptyLineBelowARemovedDivider() {
+        listOf(b, poll, video).forEach { below ->
+            val state = removeDividerOnVideo(a, video, below)
+            assertEquals(listOf(a, video, below), state.blocks)
+            assertEquals(TextRange(2), state.selection)
+        }
+        val deleted = removeDividerOnVideo(a, video, b, isDelete = true)
+        assertEquals(listOf(a, video, b), deleted.blocks)
+        assertEquals(TextRange(1), deleted.selection)
+    }
+
+    @Test
+    fun aBlockWithoutTextKeepsItsLineWhenARemovedDividerHasNoEmptyLineBelow() {
+        fun removeEmptyLine(isDelete: Boolean, below: RichTextBlock) =
+            removeDividerOnVideo(a, video, below, isDelete = isDelete) { lineBelow ->
+                selection = TextRange(lineBelow)
+                type("", at = lineBelow, replacing = 1)
+            }
+        listOf(b, poll, video).forEach { below ->
+            val state = removeEmptyLine(isDelete = false, below)
+            assertEquals(listOf(a, video, below), state.blocks)
+            assertEquals(TextRange(3), state.selection)
+            assertEquals(listOf(a, video, below), removeEmptyLine(isDelete = true, below).blocks)
+        }
+
+        val typed = removeDividerOnVideo(a, video) { type("x", at = it) }
+        typed.type("y", at = typed.selection.min)
+        assertEquals(listOf(a, video, RichTextBlock("yx")), typed.blocks)
+    }
+
+    @Test
+    fun aBlockWithoutTextStaysInItsQuoteWhenTheDividerOnItsLineIsRemoved() {
+        val quoted = video.copy(quote = RichTextQuote())
+        val state = removeDividerOnVideo(a, quoted) {
+            selection = TextRange(it)
+            removeQuote()
+        }
+        assertEquals(listOf(a, quoted, RichTextBlock("")), state.blocks)
     }
 
     @Test

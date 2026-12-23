@@ -230,6 +230,21 @@ class QuoteMarkdownRoundTripTest {
     }
 
     @Test
+    fun `an empty line below a quote in an item stays outside of the item`() {
+        val item = RichTextBlock("a", type = RichTextBlockType.ListItem(ordered = false))
+        val quote = RichTextBlock("q", listDepth = 1, quote = RichTextQuote())
+        listOf(
+            listOf(quote),
+            listOf(quote.copy(quote = RichTextQuote(depth = 2))),
+            listOf(quote, quote.copy(text = "")),
+            listOf(quote.copy(type = RichTextBlockType.CodeBlock(isBlockStart = true))),
+        ).forEach { quoted ->
+            val state = RichTextState().setRichTextDocument(RichTextDocument(listOf(item) + quoted + RichTextBlock() + RichTextBlock("p")))
+            assertEquals(state.toHtml(), RichTextState().setMarkdown(state.toMarkdown()).toHtml(), state.toMarkdown())
+        }
+    }
+
+    @Test
     fun `many short lines deep in quotes stay small`() {
         val state = RichTextState().setRichTextDocument(RichTextDocument(List(8_000) { RichTextBlock("a", quote = RichTextQuote(depth = 100)) }))
         val markdown = state.toMarkdown()

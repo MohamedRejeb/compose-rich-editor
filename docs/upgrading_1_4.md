@@ -115,6 +115,7 @@ Import reads more of what Markdown can hold:
 - Lines of only spaces, at the start of a text or next to empty lines, count as one empty line.
 - An empty list item or heading next to empty paragraphs loads as it was saved. `toMarkdown` no longer adds a `<br>` for an
   empty heading, and writes a line of only spaces below an empty paragraph as `<br>`.
+- `toMarkdown` writes a carriage return alone in code as a line end, which it is in Markdown.
 - HTML on lines of its own, such as `<p>a</p>`, no longer adds an empty paragraph above it, and a tag alone, such as `<b>` or `</div>`,
   adds none. `<p></p>` and `<br/>` still do.
 - A custom span in Markdown is not on code, images and mentions inside it.
@@ -213,7 +214,7 @@ state.config.features = RichTextFeature.All - RichTextFeature.Divider
   started with. So a paragraph right below a list that 1.3 saved with at least as many spaces in front as the marker takes, two
   after `- ` and two or three after `1. `, now loads into the item, also with an empty
   line in between.
-- JSON with a block in an item has version 3, which 1.3 rejects. Loading HTML or Markdown with one and saving JSON is enough to get one. `copy()` and the exports of a range also write a line below a `<br>` of an item as such a block.
+- JSON with a block in an item has version 3, which 1.3 rejects. Loading HTML or Markdown with one and saving JSON is enough to get one. The exports of a range also write a line below a `<br>` of an item as such a block.
   Editing the lines below a `<br>` of an item can also make one, for example with `Enter`, by emptying a line, by pasting several paragraphs, or
   with a new level or kind for the item.
   No feature turns this off, so update every app that reads the JSON first.

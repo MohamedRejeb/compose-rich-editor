@@ -4,6 +4,7 @@ import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.fastAll
 import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.fastForEachIndexed
@@ -50,6 +51,10 @@ internal fun List<RichParagraph>.updateListItemBlocks() {
     val quoteGroups = if (fastAny { it.quote != null }) quoteGroups(MaxWrittenQuoteDepth) else null
     var itemQuotes = findListItems(quoteGroups)
     if (quoteGroups == null) return
+    if (fastAll { it.type !is ConfigurableListLevel }) {
+        fastForEach { it.quoteListDepth = 0 }
+        return
+    }
     quoteGroups.countListDepths(this)
     // A block that leaves an item can be the reason that a quote around another block leaves it too.
     while (leaveItemsOutsideOfQuotes(quoteGroups, itemQuotes)) {

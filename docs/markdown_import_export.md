@@ -111,8 +111,8 @@ an earlier version saved can load differently for that reason: the text `C:\_tmp
 - Nested lists with proper indentation
 
 ### Quotes
-- `> text` - [Quotes](quotes.md), from 1.4. `state.toMarkdown()` does not write them yet, `RichTextDocument.toMarkdown()` does
-- `> [!NOTE]` - Alerts, the same
+- `> text` - [Quotes](quotes.md), from 1.4. The empty lines around a quote only separate it from the text, and an empty paragraph there is written as `<br>`
+- `> [!NOTE]` - Alerts, from 1.4. Markdown has the kinds note, tip, important, warning and caution. An alert of another kind is written as a plain quote
 
 ### Links
 - `[text](url)` - Hyperlinks
@@ -123,8 +123,6 @@ an earlier version saved can load differently for that reason: the text `C:\_tmp
 - `---`, `***` or `___` on a line of its own - A [divider](dividers.md), from 1.4. Export writes `***` right below a line of text, where `---` would make that line a heading
 - `![alt](url)` - Inline images (see [Images](images.md))
 - `[label](trigger:<triggerId>:<tokenId>)` - Mention/hashtag/command tokens (see [Mentions & Triggers](mentions_and_triggers.md))
-
-The editor does not keep [quotes](quotes.md#limitations) in Markdown yet.
 
 ## Notes
 

@@ -113,6 +113,8 @@ Import reads more of what Markdown can hold:
 - The rows of a table have ` | ` between their cells.
 - Text between two `<br>` lines, and in front of a `<br>` in an HTML block such as `<p>a<br>b</p>`, is kept. 1.3 dropped it.
 - Lines of only spaces, at the start of a text or next to empty lines, count as one empty line.
+- An empty list item or heading next to empty paragraphs loads as it was saved. `toMarkdown` no longer adds a `<br>` for an
+  empty heading, and writes a line of only spaces below an empty paragraph as `<br>`.
 - HTML on lines of its own, such as `<p>a</p>`, no longer adds an empty paragraph above it, and a tag alone, such as `<b>` or `</div>`,
   adds none. `<p></p>` and `<br/>` still do.
 - A custom span in Markdown is not on code, images and mentions inside it.
@@ -167,10 +169,12 @@ state.config.features = RichTextFeature.All - RichTextFeature.TaskList
 ## Quotes in the editor
 
 - A `<blockquote>` in HTML, a `>` quote in Markdown and a quote in JSON or a `RichTextDocument` now load as a quote with
-  a bar. HTML and JSON export write it, `state.toMarkdown()` still writes only its text. In 1.3 its paragraphs loaded without the quote. See [Quotes](quotes.md).
+  a bar, and every export except `toText()` writes it. In 1.3 its paragraphs loaded without the quote. See [Quotes](quotes.md).
 - An alert in HTML, `<div class="markdown-alert markdown-alert-note">`, or in Markdown, `> [!NOTE]`, loads as an alert. Its title is no longer
   text when it is the default one, such as `Note`. `toHtml` writes the title again, so 1.3 shows it as a paragraph.
-  `toMarkdown` and `toText` do not have it any more.
+  `toMarkdown` writes `[!NOTE]`, and `toText` does not have it any more. 1.3 shows `[!NOTE]` in Markdown as text.
+- `toMarkdown` writes an empty line below a quote, or the text there would be a part of it. `setMarkdown` reads the empty lines
+  right above and below a quote as syntax, and an empty paragraph there is written as `<br>`. In 1.3 they were empty paragraphs. Without quotes in the features they still are.
 - `Enter` on an empty line of a quote leaves it, and `Backspace` at its start takes the first paragraph out.
 - An ordered list starts again at the edges of a quote, and goes on around a quote in one of its items. In 1.3 the
   item below such a quote could start at 1 again.

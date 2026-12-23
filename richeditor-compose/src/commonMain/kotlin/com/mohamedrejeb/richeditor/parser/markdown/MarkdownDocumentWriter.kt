@@ -36,6 +36,18 @@ private fun String.isEmptyLine(): Boolean = all { it.isInvisible() }
 
 private fun String.isNotEmptyLine(): Boolean = !isEmptyLine()
 
+// Every other reader shows the title of another one as text.
+private val KnownAlerts =
+    setOf(RichTextAlert.Note, RichTextAlert.Tip, RichTextAlert.Important, RichTextAlert.Warning, RichTextAlert.Caution)
+private val AlertTitle = Regex("\\[![A-Za-z]+\\](?!\\().*")
+
+/** The line that makes a quote an alert of this kind, or null when Markdown has none for it. */
+@OptIn(ExperimentalRichTextApi::class)
+internal fun RichTextAlert.markdownTitle(): String? = if (this in KnownAlerts) "[!${toString().uppercase()}]" else null
+
+/** Text such as `[!NOTE]` at the start of a quote would make it an alert. */
+internal fun escapeAlertTitle(firstLine: String): String = if (AlertTitle.matches(firstLine)) "\\" + firstLine else firstLine
+
 /** Writes a document as Markdown that [MarkdownDocumentReader] reads as the same document. */
 @OptIn(ExperimentalRichTextApi::class)
 internal object MarkdownDocumentWriter {
@@ -288,9 +300,8 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
         }
 
         var lines = linesOf(group, next = blocks.getOrNull(end))
-        // Text such as `[!NOTE]` at the start of a quote would make it an alert.
         val startsQuote = (containers.lastOrNull() as? Quote)?.alert !in KnownAlerts && containers.size > kept
-        if (startsQuote && item == null && block.isText && AlertTitle.matches(lines.first())) lines = listOf("\\" + lines.first()) + lines.drop(1)
+        if (startsQuote && item == null && block.isText) lines = listOf(escapeAlertTitle(lines.first())) + lines.drop(1)
         lines.forEachIndexed { index, line ->
             if (index > 0) result.append('\n')
             val prefix = if (index == 0) firstPrefix else prefix()
@@ -331,7 +342,8 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
         for (level in open + 1..depth) {
             val alert = if (level == depth) quote.alert else alertOfQuote(level, index)
             containers += Quote(alert)
-            if (alert != null && alert in KnownAlerts) result.append(prefix()).append("[!").append(alert.toString().uppercase()).append("]\n")
+            val title = alert?.markdownTitle()
+            if (title != null) result.append(prefix()).append(title).append('\n')
         }
     }
 
@@ -418,10 +430,6 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
     }
 
     private companion object {
-        // Every other reader shows the title of another one as text.
-        val KnownAlerts = setOf(RichTextAlert.Note, RichTextAlert.Tip, RichTextAlert.Important, RichTextAlert.Warning, RichTextAlert.Caution)
-        val AlertTitle = Regex("\\[![A-Za-z]+\\](?!\\().*")
-
         // CommonMark nests below `- ` from two spaces and below `1. ` from three.
         const val ListIndent = 4
 

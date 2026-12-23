@@ -4,12 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
@@ -41,6 +44,10 @@ private val answer = RichTextDocument(
         RichTextBlock(
             text = "sortedBy returns a new list and keeps the order of equal items.",
             spans = listOf(RichTextSpanMark.CodeSpan(0..7), RichTextSpanMark.Bold(19..26)),
+        ),
+        RichTextBlock(
+            text = "It takes O(n log n) steps, as the docs 1 say.",
+            spans = listOf(RichTextSpanMark.Math(9..18), RichTextSpanMark.Link(39..39, "cite:kotlin-docs")),
         ),
         item("Choose the key", ordered = true),
         RichTextBlock(
@@ -79,7 +86,7 @@ fun ViewerSampleScreen(navigateBack: () -> Unit) {
         navigateBack = navigateBack,
     ) { paddingValues ->
         SampleColumn(paddingValues) {
-            SampleIntro("Each block of a document is a composable. The second panel replaces the code blocks, with a diagram for one language.")
+            SampleIntro("Each block of a document is a composable. The second panel replaces the code blocks, with a diagram for one language, and the formula and the citation in the text.")
 
             SamplePanel(title = "RichTextViewer") {
                 SelectionContainer { RichTextViewer(document = answer) }
@@ -87,6 +94,13 @@ fun ViewerSampleScreen(navigateBack: () -> Unit) {
 
             SamplePanel(title = "With its own blocks") {
                 RichTextViewer(document = answer) {
+                    inlineMath { formula ->
+                        Text(
+                            text = formula.latex,
+                            style = formula.textStyle.copy(fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic),
+                        )
+                    }
+                    link(matches = { it.url.startsWith("cite:") }) { link -> Citation(link.text) }
                     codeBlock("flow") { block -> FlowDiagram(steps = block.code.split(" -> ")) }
                     codeBlock { block ->
                         Column {
@@ -103,6 +117,18 @@ fun ViewerSampleScreen(navigateBack: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun Citation(number: String) {
+    Text(
+        text = number,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier
+            .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
+            .padding(horizontal = 6.dp),
+    )
 }
 
 @Composable

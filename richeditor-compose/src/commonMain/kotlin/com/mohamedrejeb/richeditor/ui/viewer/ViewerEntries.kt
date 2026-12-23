@@ -47,7 +47,10 @@ internal data class ViewerContext(
     val textStyle: TextStyle,
     val style: RichTextStyle,
     val slots: RichTextViewerSlots,
-)
+) {
+    /** The entries for parts of a text, or null when there are none, so a text skips when other entries change. */
+    val inlineEntries: RichTextViewerSlots? get() = slots.takeIf { it.hasInline }
+}
 
 /** Draws [entries] below each other. It has to be called in a column. */
 @OptIn(ExperimentalRichTextApi::class)

@@ -96,6 +96,62 @@ class QuoteTest {
         assertEquals("2", state.setRichTextDocument(withQuotes.toRichTextDocument()).text().substringBefore(". b").last().toString())
     }
 
+    /** Lists count on, start again or go on around a quote. What reads and what writes have to agree on it. */
+    @Test
+    fun `numbers stay the same in every short mix of lists and quotes`() {
+        val item = RichTextBlockType.ListItem(ordered = true)
+        val nested = RichTextBlockType.ListItem(ordered = true, indent = 1)
+        val kinds = listOf(
+            RichTextBlock("p"),
+            RichTextBlock("i", item),
+            RichTextBlock("p", quote = RichTextQuote()),
+            RichTextBlock("i", item, quote = RichTextQuote()),
+            RichTextBlock("n", nested, quote = RichTextQuote()),
+        )
+        val failures = mutableListOf<String>()
+
+        fun check(blocks: List<RichTextBlock>) {
+            val state = RichTextState().setRichTextDocument(RichTextDocument(blocks))
+            val text = state.text()
+            val other = mapOf(
+                "document" to RichTextState().setRichTextDocument(state.toRichTextDocument()).text(),
+                "HTML" to RichTextState().setHtml(state.toHtml()).text(),
+            )
+            other.forEach { (name, otherText) -> if (otherText != text) failures += "$name: $text -> $otherText for ${state.depths()}" }
+        }
+
+        fun build(blocks: List<RichTextBlock>, length: Int) {
+            if (blocks.size == length) check(blocks) else kinds.forEach { build(blocks + it, length) }
+        }
+        build(emptyList(), length = 5)
+
+        assertEquals(emptyList(), failures.take(10), "${failures.size} failures")
+    }
+
+    @Test
+    fun `a list below a paragraph below a quoted list starts again`() {
+        val html = "<ol><li>a<blockquote><ol><li>b</li></ol><p>p</p></blockquote></li></ol><p>P</p><ol><li>c</li></ol>"
+        val state = RichTextState().setHtml(html)
+        assertTrue(state.text().endsWith("1. c"), state.text())
+
+        assertEquals(state.text(), RichTextState().setRichTextDocument(state.toRichTextDocument()).text())
+    }
+
+    @Test
+    fun `a quote that starts below a nested one numbers its own list`() {
+        val item = RichTextBlockType.ListItem(ordered = true)
+        val state = RichTextState().setRichTextDocument(
+            RichTextDocument(
+                listOf(
+                    RichTextBlock("a", item, quote = RichTextQuote()),
+                    RichTextBlock("x", item.copy(indent = 1), quote = RichTextQuote(depth = 2)),
+                    RichTextBlock("c", item, quote = RichTextQuote(isQuoteStart = true)),
+                ),
+            ),
+        )
+        assertTrue(state.text().endsWith("1. c"), state.text())
+    }
+
     @Test
     fun `toggle puts the selected paragraphs in a quote and back in one undo step`() {
         val state = RichTextState().setText("a\nb\nc")

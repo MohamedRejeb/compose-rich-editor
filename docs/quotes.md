@@ -107,6 +107,7 @@ richTextState.config.features = RichTextFeature.All - RichTextFeature.Quote
 - There is no function that makes an alert or adds a level to a quote. Load them from HTML or a document.
 - When a quote is the first thing in the editor, `Backspace` leaves it only if the keyboard sends a key event at the start of the text. Some on-screen keyboards may not. A toolbar button with `toggleQuote()` always works.
 - `toText()` and `toMarkdown()` have the text of a quote without a marker, and neither the kind nor the default title of an alert.
+- `ExpandableRichText` and `ExpandableBasicRichText` show the text of a quote without its bar and indent.
 - The room for the bar is measured like text, so it grows with the font size that the user sets for the device. The bar keeps its width.
 
 ## Related

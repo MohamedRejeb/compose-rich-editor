@@ -314,6 +314,7 @@ internal object RichTextDocumentDecoder {
                     nesting = (blocks[index].type as? RichTextBlockType.ListItem)?.indent ?: blocks[index].listDepth,
                 )
                 interruptedLevels += counters.keys
+                interruptedDepth = null
             }
             when (val type = paragraph.type) {
                 is OrderedList -> {

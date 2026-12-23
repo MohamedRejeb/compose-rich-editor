@@ -62,7 +62,7 @@ internal class MarkdownReferences private constructor(
                     // Text below a `<br>` can have links too.
                     MarkdownElementTypes.HTML_BLOCK -> {
                         val html = node.source()
-                        if (html.lineBreakEnd() > 0) Label.findAll(html).forEach { used += referenceKey(it.value) }
+                        if (html.lineBreakEnd() > 0) Label.findAll(html).forEach { if (it.value[0] == '[') used += referenceKey(it.value) }
                         continue
                     }
                 }
@@ -71,6 +71,7 @@ internal class MarkdownReferences private constructor(
             return MarkdownReferences(urls, used, around, around?.budget ?: Budget(maxOf(MinBudget, document.text.length)))
         }
 
-        private val Label = Regex("\\[[^\\[\\]]+\\]")
+        // Also a backslash with what it escapes, so that `\[a]` is no label.
+        private val Label = Regex("\\\\.|\\[[^\\[\\]]+\\]")
     }
 }

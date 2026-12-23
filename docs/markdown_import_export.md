@@ -85,7 +85,7 @@ an earlier version saved can load differently for that reason: the text `C:\_tmp
 
 ### Links
 - `[text](url)` - Hyperlinks
-- `[text][name]`, with `[name]: url` on a line of its own - Links by reference, from 1.4. Export writes them as `[text](url)`
+- `[text][name]`, with `[name]: url` on a line of its own - Links by reference, from 1.4, also for images: `![alt][name]`. Export writes them as `[text](url)`. Together they repeat addresses up to 100,000 characters, or the length of the text when that is more. Links past that stay text
 - `<https://example.com>` - The address as a link, from 1.4
 
 ### Rich Content

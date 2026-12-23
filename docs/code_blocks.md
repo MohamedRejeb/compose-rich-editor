@@ -119,6 +119,7 @@ RichText(
 `BasicRichText` and the Material and Material3 `RichText` all take `codeBlockAction`. It is given
 a `CodeBlockInfo` with the `code` and the `language` of the block, and nothing is drawn when it
 is null, which is the default.
+A [formula](formulas.md) on a line of its own is given to it too, with the language `math`.
 
 `CodeBlockCopyButton` can be adjusted:
 

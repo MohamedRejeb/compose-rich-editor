@@ -168,17 +168,18 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         // How far the line that started it is indented, and so the items it can be in.
         var htmlBlockIndent = 0
 
-        val codeGroups = paragraphs.codeBlockGroups()
+        val codeGroups = paragraphs.codeBlockGroups().associateBy { it.first }
         val tagEndsBelow = tagEndsBelow(paragraphs, isInQuote)
         val mathParagraphs = mathParagraphs(paragraphs, tagEndsBelow)
         val hasMath = hasFormulaBelow(paragraphs)
+        val hasCode = hasCodeAround(paragraphs)
         val listIndents = listIndentation(paragraphs)
 
         paragraphs.fastForEachIndexed { index, richParagraph ->
             val codeBlock = richParagraph.type as? CodeBlock
             if (codeBlock != null) {
-                val group = codeGroups.first { index in it }
-                if (index == group.first) {
+                val group = codeGroups[index]
+                if (group != null) {
                     if (isInHtmlBlock) builder.insert(htmlBlockTextStart, "\n")
                     // A carriage return alone ends a line for Markdown too, and each line needs the indent and the marks of its quotes.
                     val code = group.joinToString("\n") { paragraphs[it].plainText() }.lines().joinToString("\n")
@@ -245,6 +246,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 hasTagEndBelow = tagEndsBelow[index],
                 isInHtmlBlock = isInHtmlBlock,
                 hasMathBelow = hasMath[index],
+                hasCodeAround = hasCode[index],
             )
             // Code, labels and addresses are not escaped, so a tag in one would be live in an HTML block. Import reads
             // an empty line right below the <br> as nothing, and it ends the block.
@@ -481,6 +483,26 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         }
         return result
     }
+
+    /**
+     * For each paragraph, whether a code span is in it or in the lines beside it. A reader without formulas could pair a
+     * backtick in a formula with one of the code, and the code would be read as Markdown.
+     */
+    private fun hasCodeAround(paragraphs: List<RichParagraph>): BooleanArray {
+        val result = BooleanArray(paragraphs.size)
+        var start = 0
+        while (start < paragraphs.size) {
+            var end = start
+            while (end < paragraphs.size && !paragraphs[end].isBlockOfLines()) end++
+            result.fill(paragraphs.subList(start, end).fastAny { line -> line.children.fastAny { it.hasCodeSpan() } }, start, end)
+            start = end + 1
+        }
+        return result
+    }
+
+    private fun RichParagraph.isBlockOfLines(): Boolean = type is CodeBlock || type is BlockLines || isDivider
+
+    private fun RichSpan.hasCodeSpan(): Boolean = richSpanStyle is RichSpanStyle.Code || children.fastAny { it.hasCodeSpan() }
 
     private fun RichSpan.hasFormula(): Boolean = richSpanStyle === FormulaStyle || children.fastAny { it.hasFormula() }
 

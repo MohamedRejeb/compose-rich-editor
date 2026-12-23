@@ -16,6 +16,7 @@ import androidx.compose.ui.util.fastForEach
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
+import com.mohamedrejeb.richeditor.model.formula
 
 internal fun List<RichSpan>.getCommonStyle(strict: Boolean = false): SpanStyle? {
     if (this.isEmpty()) return null
@@ -77,6 +78,11 @@ internal fun List<RichSpan>.getCommonStyle(strict: Boolean = false): SpanStyle? 
     )
 }
 
+/** The style that a toolbar shows for this span: the link for a formula in a link. */
+@OptIn(ExperimentalRichTextApi::class)
+internal val RichSpan.appliedStyle: RichSpanStyle
+    get() = formula()?.parent?.fullStyle?.takeIf { it is RichSpanStyle.Link } ?: fullStyle
+
 @OptIn(ExperimentalRichTextApi::class)
 internal fun List<RichSpan>.getCommonRichStyle(): RichSpanStyle? {
     var richSpanStyle: RichSpanStyle? = null
@@ -84,8 +90,8 @@ internal fun List<RichSpan>.getCommonRichStyle(): RichSpanStyle? {
     for (index in indices) {
         val item = get(index)
         if (richSpanStyle == null) {
-            richSpanStyle = item.fullStyle
-        } else if (richSpanStyle::class != item.fullStyle::class) {
+            richSpanStyle = item.appliedStyle
+        } else if (richSpanStyle::class != item.appliedStyle::class) {
             richSpanStyle = null
             break
         }

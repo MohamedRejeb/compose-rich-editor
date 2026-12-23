@@ -214,12 +214,14 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                     formulaDepth++
                     return@onOpenTag
                 }
-                val latex = if (preText == null) attributes[LatexAttr] else null
+                val isBlockFormula = attributes["data-type"] == BlockMathType || name in htmlBlockElements
+                // Without a formula in the attribute, the content is all there is.
+                val latex = if (preText == null) attributes[LatexAttr]?.takeIf { it.isNotBlank() || attributes["data-type"] == BlockMathType } else null
                 if (latex != null) {
                     formulaDepth = 1
-                    if (attributes["data-type"] == BlockMathType || name in htmlBlockElements)
+                    if (isBlockFormula)
                         addBlock(formulaParagraphs(latex))
-                    else if (latex.isNotBlank())
+                    else
                         addInlineFormula(latex.replace(LineEndRegex, " "), attributes["style"])
                     return@onOpenTag
                 }
@@ -776,7 +778,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             }
         }
 
-        val codeGroups = paragraphs.toList().codeBlockGroups()
+        val codeGroups = paragraphs.toList().codeBlockGroups().associateBy { it.first }
         val quoteGroups = paragraphs.toList().quoteGroups(MaxWrittenQuoteDepth)
         var openQuotes = emptyList<QuoteGroup>()
         // For each open quote, how many lists are around it.
@@ -837,8 +839,8 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
             val codeBlock = richParagraph.type as? CodeBlock
             if (codeBlock != null) {
-                val group = codeGroups.first { index in it }
-                if (index == group.first) {
+                val group = codeGroups[index]
+                if (group != null) {
                     closeListsDownTo(richParagraph.listDepth, staysInItem = true)
                     if (codeBlock.source != null) {
                         builder.appendSource(codeBlock.source)

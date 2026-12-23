@@ -29,21 +29,46 @@ internal fun String.latexOfSource(): String? =
 @OptIn(ExperimentalRichTextApi::class)
 internal fun RichSpan.sourceText(): String = if (children.isEmpty()) text else text + children.joinToString("") { it.sourceText() }
 
+/** The formula that this span is, or is a part of. A styled part has the style of the formula too, so the outermost counts. */
+@OptIn(ExperimentalRichTextApi::class)
+internal fun RichSpan.formula(): RichSpan? {
+    var formula: RichSpan? = null
+    var span: RichSpan? = this
+    while (span != null) {
+        if (span.richSpanStyle is FormulaSource) formula = span
+        span = span.parent
+    }
+    return formula
+}
+
 /** This block with each formula in its text as the editor shows it: the source between dollar signs. */
 @OptIn(ExperimentalRichTextApi::class)
 internal fun RichTextBlock.withFormulaSources(): RichTextBlock {
     if (spans.none { it is RichTextSpanMark.Math }) return this
     val formulas = mutableListOf<IntRange>()
-    // Code, an image and a token win over a formula.
-    val others = BooleanArray(text.length)
+    // Code, an image and a token win over a formula. How many of these marks start at each character, less those that ended.
+    val changes = IntArray(text.length + 1)
     spans.forEach { mark ->
-        if (mark is RichTextSpanMark.CodeSpan || mark is RichTextSpanMark.Image || mark is RichTextSpanMark.Token)
-            mark.range.forEach { if (it in others.indices) others[it] = true }
+        val isOther = mark is RichTextSpanMark.CodeSpan || mark is RichTextSpanMark.Image || mark is RichTextSpanMark.Token
+        if (isOther && !mark.range.isEmpty()) {
+            changes[mark.range.first]++
+            changes[mark.range.last + 1]--
+        }
+    }
+    // How many characters before each index are in such a mark, and how many are not whitespace. Any number of marks can cover the same text.
+    val others = IntArray(text.length + 1)
+    val visible = IntArray(text.length + 1)
+    var open = 0
+    text.forEachIndexed { index, char ->
+        open += changes[index]
+        others[index + 1] = others[index] + if (open > 0) 1 else 0
+        visible[index + 1] = visible[index] + if (char.isWhitespace()) 0 else 1
     }
     spans.filterIsInstance<RichTextSpanMark.Math>().sortedBy { it.range.first }.forEach { mark ->
         val range = mark.range
         if (range.isEmpty() || range.first <= (formulas.lastOrNull()?.last ?: -1)) return@forEach
-        if (range.any { others[it] } || range.all { text[it].isWhitespace() }) return@forEach
+        val end = range.last + 1
+        if (others[end] > others[range.first] || visible[end] == visible[range.first]) return@forEach
         formulas += range
     }
     // Where a mark that starts or ends at each character does so in the new text.

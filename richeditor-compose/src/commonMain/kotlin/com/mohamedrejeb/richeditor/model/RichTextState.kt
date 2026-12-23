@@ -1502,7 +1502,7 @@ public class RichTextState internal constructor(
             val richSpan = getRichSpanByTextIndex(textIndex = textRange.min - 1)
 
             richSpan
-                ?.fullStyle
+                ?.appliedStyle
                 ?: RichSpanStyle.Default
         } else {
             val richSpanList = getRichSpanListByTextRange(textRange)
@@ -4028,7 +4028,7 @@ public class RichTextState internal constructor(
         )
         val previousIndex = startTypeIndex - 1
 
-        val candidateRichSpan = getOrCreateRichSpanByTextIndex(previousIndex)
+        val candidateRichSpan = getOrCreateRichSpanByTextIndex(previousIndex)?.let { spanInFrontOfFormula(it, startTypeIndex) ?: it }
 
         // Atomic spans (Image, Token, ...) must not absorb adjacent typing;
         // characters next to them go into a new sibling span instead. See #466.
@@ -4162,6 +4162,23 @@ public class RichTextState internal constructor(
                 paragraph.children.add(newRichSpan)
             }
         }
+    }
+
+    /**
+     * A new span for text typed at [textIndex] when [richSpan] is a formula that starts there, or in one, because the text
+     * would be a part of the formula.
+     */
+    private fun spanInFrontOfFormula(richSpan: RichSpan, textIndex: Int): RichSpan? {
+        val formula = richSpan.formula()?.takeIf { textIndex <= it.textRange.min } ?: return null
+        val newRichSpan = RichSpan(
+            paragraph = formula.paragraph,
+            parent = formula.parent,
+            textRange = TextRange(formula.textRange.min),
+            spanStyle = formula.spanStyle,
+        )
+        val siblings = formula.parent?.children ?: formula.paragraph.children
+        siblings.add(siblings.indexOf(formula), newRichSpan)
+        return newRichSpan
     }
 
     /**
@@ -4472,7 +4489,7 @@ public class RichTextState internal constructor(
             minParagraphFirstRichSpan.spanStyle = currentAppliedSpanStyle
             // An atomic span that was removed whole must not come back as an empty one
             minParagraphFirstRichSpan.richSpanStyle =
-                currentAppliedRichSpanStyle.takeUnless { it.isAtomic } ?: RichSpanStyle.Default
+                currentAppliedRichSpanStyle.takeUnless { it.isAtomic || it is FormulaSource } ?: RichSpanStyle.Default
         }
 
         // A code block emptied at the very top has no Backspace left that could leave it.
@@ -5171,7 +5188,9 @@ public class RichTextState internal constructor(
         textRange: TextRange
     ) {
         // Get the rich span list of the selected text
+        val link = toAddRichSpanStyle as? RichSpanStyle.Link
         val selectedRichSpanList = getRichSpanListByTextRange(textRange)
+            .let { if (link == null) it else linkFormulas(it, link) }
 
         val startSelectionIndex = textRange.min
         val endSelectionIndex = textRange.max
@@ -5216,6 +5235,27 @@ public class RichTextState internal constructor(
         }
 
         updateTextFieldValue(textFieldValue)
+    }
+
+    /**
+     * Puts each formula that has one of [richSpans] into a span with [link], because the style of a formula is what makes
+     * it one. The whole formula gets the link. Returns the spans that are in no formula.
+     */
+    private fun linkFormulas(richSpans: List<RichSpan>, link: RichSpanStyle.Link): List<RichSpan> {
+        val (inFormulas, others) = richSpans.partition { it.formula() != null }
+        inFormulas.mapNotNullTo(linkedSetOf()) { it.formula() }.forEach { formula ->
+            val siblings = formula.parent?.children ?: formula.paragraph.children
+            val linkSpan = RichSpan(
+                paragraph = formula.paragraph,
+                parent = formula.parent,
+                textRange = TextRange(formula.textRange.min),
+                richSpanStyle = link,
+            )
+            siblings[siblings.indexOf(formula)] = linkSpan
+            linkSpan.children += formula
+            formula.parent = linkSpan
+        }
+        return others
     }
 
     /**
@@ -6018,7 +6058,7 @@ public class RichTextState internal constructor(
             val richSpan = getRichSpanByTextIndex(textIndex = selection.min - 1)
 
             currentAppliedRichSpanStyle = richSpan
-                ?.fullStyle
+                ?.appliedStyle
                 ?: RichSpanStyle.Default
             currentAppliedSpanStyle = richSpan
                 ?.fullSpanStyle

@@ -38,7 +38,7 @@ internal fun CodeBlockActionLayout(
         content = {
             text(Modifier)
             blocks.forEachIndexed { index, block ->
-                key(index) { Box { action(CodeBlockInfo(block.code, block.language)) } }
+                key(index) { Box { action(CodeBlockInfo(block.source?.latexIn(block.code) ?: block.code, block.language)) } }
             }
         },
         modifier = modifier,

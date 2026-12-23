@@ -97,6 +97,7 @@ internal fun Modifier.drawRichSpanStyle(
                                 }
                             }
                             richTextState.renderedCodeBlocks.fastForEach { block ->
+                                if (block.range.max < visibleText.first || block.range.min > visibleText.last) return@fastForEach
                                 val bounds = textLayoutResult.verticalBoundsOf(block) ?: return@fastForEach
                                 val gap = CodeBlockVerticalGap.toPx()
                                 val top = bounds.start + gap

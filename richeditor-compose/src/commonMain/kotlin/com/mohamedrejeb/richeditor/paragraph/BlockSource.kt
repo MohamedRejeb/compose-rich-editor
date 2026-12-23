@@ -27,6 +27,19 @@ import com.mohamedrejeb.richeditor.parser.markdown.MarkdownReaderOptions
 @OptIn(ExperimentalRichTextApi::class)
 internal class BlockSource private constructor(val block: RichTextBlock, val lines: List<String>) {
 
+    // Every export reads the changed lines, so what the last ones were is kept.
+    private var lastRead: Pair<List<String>, List<RichTextBlock>> = lines to listOf(block)
+
+    /** What [lines] are now. */
+    fun read(lines: List<String>): List<RichTextBlock> {
+        if (lines == this.lines) return listOf(block)
+        val last = lastRead
+        return if (lines == last.first) last.second else readSourceLines(lines).also { lastRead = lines to it }
+    }
+
+    /** The formula in [code], the lines of this source joined by a line feed. */
+    fun latexIn(code: String): String? = read(code.split('\n')).firstNotNullOfOrNull { (it.type as? RichTextBlockType.Math)?.latex }
+
     companion object {
         /** The source of [block], or null when the editor has a form of its own for it. */
         fun of(block: RichTextBlock): BlockSource? = when (val type = block.type) {
@@ -40,22 +53,54 @@ internal class BlockSource private constructor(val block: RichTextBlock, val lin
 /** What the paragraphs of [group], a code block with a source, are in a document. */
 @OptIn(ExperimentalRichTextApi::class)
 internal fun List<RichParagraph>.readSource(group: IntRange, source: BlockSource): List<RichTextBlock> {
-    val lines = group.map { this[it].plainText() }
-    val blocks = if (lines == source.lines) listOf(source.block) else readSourceLines(lines)
+    val blocks = source.read(group.map { this[it].plainText() })
     val first = this[group.first]
     return blocks.mapIndexed { index, block ->
         block.copy(quote = if (index == 0) first.quote else first.quote?.withStart(false), listDepth = first.listDepth)
     }
 }
 
-/** The formula in [lines] and the text around it. Text that is no formula any more stays as it was typed. */
+/** The formulas in [lines], and each line around them as it was typed: it is no Markdown, as anywhere else in the editor. */
 @OptIn(ExperimentalRichTextApi::class)
 private fun readSourceLines(lines: List<String>): List<RichTextBlock> {
-    val blocks = MarkdownDocumentReader.read(lines.joinToString("\n"), MarkdownReaderOptions.Editor).blocks
-    val isRead = blocks.any { it.type is RichTextBlockType.Math } &&
-        blocks.all { it.type is RichTextBlockType.Math || it.type is RichTextBlockType.Paragraph }
-    return if (isRead) blocks else lines.map { RichTextBlock(text = it) }
+    val blocks = mutableListOf<RichTextBlock>()
+    var index = 0
+    while (index < lines.size) {
+        val end = formulaEnd(lines, index)
+        val formula = if (end < 0) null
+        else MarkdownDocumentReader.read(lines.subList(index, end + 1).joinToString("\n"), MarkdownReaderOptions.Editor)
+            .blocks.singleOrNull()?.takeIf { it.type is RichTextBlockType.Math }
+        if (formula != null) {
+            blocks += formula
+            index = end + 1
+        } else {
+            // The line that ends no formula can start one.
+            val next = maxOf(end, index + 1)
+            lines.subList(index, next).mapTo(blocks) { RichTextBlock(text = it) }
+            index = next
+        }
+    }
+    return blocks
 }
+
+/** The line that ends the formula that the line at [start] begins, or -1 when it begins none. */
+private fun formulaEnd(lines: List<String>, start: Int): Int {
+    val opening = lines[start].trim()
+    if (opening.startsWith(BlockFormulaDelimiter)) {
+        if (opening.length > BlockFormulaDelimiter.length && opening.endsWith(BlockFormulaDelimiter)) return start
+        return lines.indexOfNext(start) { it.endsWith(BlockFormulaDelimiter) }
+    }
+    val fence = opening.takeWhile { it == opening[0] }
+    if (fence.length < 3 || (fence[0] != '`' && fence[0] != '~')) return -1
+    return lines.indexOfNext(start) { line -> line.length >= fence.length && line.all { it == fence[0] } }
+}
+
+private inline fun List<String>.indexOfNext(start: Int, isEnd: (String) -> Boolean): Int {
+    for (index in start + 1 until size) if (isEnd(this[index].trim())) return index
+    return -1
+}
+
+private const val BlockFormulaDelimiter = "$$"
 
 /**
  * These paragraphs with each source that was changed read again, so that every source left is the one of its block, and
@@ -108,10 +153,10 @@ private fun RichTextBlock.withWholeFormulas(): RichTextBlock {
     )
 }
 
-/** Whether an edit left a formula without one of its dollar signs, or in more than one span. */
+/** Whether an edit left a formula without one of its dollar signs, or with a style on a part of it. */
 @OptIn(ExperimentalRichTextApi::class)
 private fun RichParagraph.hasPartOfFormula(): Boolean {
     fun RichSpan.isPart(): Boolean =
-        if (richSpanStyle is FormulaSource) sourceText().latexOfSource() == null else children.fastAny { it.isPart() }
+        if (richSpanStyle is FormulaSource) children.isNotEmpty() || text.latexOfSource() == null else children.fastAny { it.isPart() }
     return children.fastAny { it.isPart() }
 }

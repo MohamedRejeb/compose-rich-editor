@@ -1,6 +1,6 @@
 # Formulas
 
-The editor shows a formula as its LaTeX source in the font of [code](code_blocks.md), and you edit it like any other text. It is part of the content: it is saved in HTML, Markdown, the document model and JSON.
+The editor shows a formula as its LaTeX source in the font of [code](code_blocks.md), and you edit it like any other text. It is part of the content and is saved in HTML, Markdown, the document model and JSON.
 
 !!! note
 
@@ -25,13 +25,16 @@ A formula inside a text is shown between dollar signs, `$\pi r^2$`. One on a lin
 ## Editing
 
 - The text between the dollar signs is the formula. A formula that loses one of them is saved as the text that is left, and typing the dollar sign again brings it back.
-- Several lines of `$$` formula work like a [code block](code_blocks.md): `Enter` adds a line, and pasted text becomes plain lines. Text added below the closing `$$` in the same block is saved as a paragraph below the formula.
-- Bold, a color or a link on a part of a formula in a text is saved on all of it. A formula on a line of its own has no formatting.
+- Several lines of `$$` formula work like a [code block](code_blocks.md): `Enter` adds a line, and pasted text becomes plain lines. Text added above or below the formula in the same block is saved as it was typed, in paragraphs around the formula.
+- A link on a part of a formula in a text is put on all of it. Bold, a color or another style can be on a part. HTML and Markdown have it on the whole formula. A formula on a line of its own has no formatting.
+- Inline code or a custom span style on a formula takes its place, so the source is saved as text.
 - There is no function to insert a formula yet. Insert it as Markdown or HTML:
 
 ```kotlin
 richTextState.insertMarkdownAfterSelection("${'$'}x^2${'$'}")
 ```
+
+In `RichText`, a `codeBlockAction` also gets the formulas on a line of their own, with the language `math` and the formula as the code. A `codeBlockTokenizer` gets the same language and the text as it is shown, with the lines of `$$`.
 
 ## HTML
 

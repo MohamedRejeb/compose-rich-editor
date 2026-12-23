@@ -123,7 +123,7 @@ class FormulaSourceTest {
         state.addSpanStyle(SpanStyle(fontWeight = FontWeight.Bold), TextRange(2, 3))
         assertTrue(RichTextSpanMark.Math(0..2) in state.toRichTextDocument().blocks.single().spans)
         val html = RichTextState().setHtml(state.toHtml()).toRichTextDocument()
-        assertTrue(RichTextSpanMark.Math(0..2) in html.blocks.single().spans, state.toHtml())
+        assertEquals(listOf(RichTextSpanMark.Bold(0..2), RichTextSpanMark.Math(0..2)), html.blocks.single().spans, state.toHtml())
     }
 
     @Test
@@ -131,6 +131,94 @@ class FormulaSourceTest {
         val state = RichTextState().setRichTextDocument(document(text("x", RichTextSpanMark.Math(0..0))))
         state.type("a", at = 3)
         assertEquals(document(text("xa", RichTextSpanMark.Math(0..0))), state.toRichTextDocument())
+        state.type("b", at = 0)
+        assertEquals(document(text("bxa", RichTextSpanMark.Math(1..1))), state.toRichTextDocument())
+    }
+
+    @Test
+    fun textTypedAnywhereAroundFormulasKeepsThem() {
+        val markdown = "\$x\$ a \\(v\\)\\(w\\) b\n\n**\$c\$**\n\n1. \$d\$\n2. [\$e\$](https://a.b)\n\n> \$f\$"
+        val length = RichTextState().setMarkdown(markdown).textFieldValue.text.length
+        for (at in 0..length) {
+            val state = RichTextState().setMarkdown(markdown)
+            val formulas = Regex("\\$[a-z]\\$").findAll(state.textFieldValue.text).toList()
+            state.type("z", at)
+            val kept = state.toRichTextDocument().blocks.flatMap { block ->
+                block.spans.filterIsInstance<RichTextSpanMark.Math>().map { block.text.substring(it.range) }
+            }
+            formulas.forEach { formula ->
+                val isInside = at > formula.range.first && at <= formula.range.last
+                if (!isInside) assertTrue(formula.value.trim('$') in kept, "${formula.value} at $at in $kept")
+            }
+        }
+    }
+
+    @Test
+    fun textBelowAFormulaIsNoMarkdown() {
+        val lines = listOf("use 2*3*4", "- item", "<b>a</b>", "![a](https://a.b/c.png)", "# b &amp; \$y\$", "", "$$")
+        val state = RichTextState().setRichTextDocument(document(math("x")))
+        state.type(lines.joinToString("") { "\n$it" }, at = state.textFieldValue.text.length)
+        assertEquals(document(math("x"), *lines.map { text(it) }.toTypedArray()), state.toRichTextDocument())
+        state.type("- c\n", at = 0)
+        assertEquals(document(text("- c"), math("x"), *lines.map { text(it) }.toTypedArray()), state.toRichTextDocument())
+    }
+
+    @Test
+    fun aFormulaInALinkStaysOne() {
+        val url = "https://a.b"
+        fun state() = RichTextState().setMarkdown("see \$xyz\$ here")
+        fun assertLinked(state: RichTextState, link: IntRange) {
+            val expected = document(text("see xyz here", RichTextSpanMark.Link(link, url), RichTextSpanMark.Math(4..6)))
+            assertEquals(expected, state.toRichTextDocument())
+            assertEquals(expected, RichTextState().setHtml(state.toHtml()).toRichTextDocument(), state.toHtml())
+            assertEquals(expected, RichTextState().setMarkdown(state.toMarkdown()).toRichTextDocument(), state.toMarkdown())
+        }
+        assertLinked(state().apply { addLinkToTextRange(url, TextRange(0, 14)) }, 0..11)
+        assertLinked(state().apply { addLinkToTextRange(url, TextRange(4, 9)) }, 4..6)
+        assertLinked(state().apply { addLinkToTextRange(url, TextRange(6, 7)) }, 4..6)
+        assertLinked(state().apply { addSpanStyle(SpanStyle(), TextRange(6, 7)); addLinkToTextRange(url, TextRange(2, 7)) }, 2..6)
+
+        val state = state()
+        state.selection = TextRange(0, 14)
+        state.addLinkToSelection(url)
+        assertLinked(state, 0..11)
+        state.history.undo()
+        assertEquals("see \$xyz\$ here", state.toMarkdown())
+        state.history.redo()
+        assertLinked(state, 0..11)
+        assertEquals(url, state.selectedLinkUrl)
+        state.removeLink()
+        assertEquals("see \$xyz\$ here", state.toMarkdown())
+    }
+
+    @Test
+    fun textInPlaceOfAFormulaIsNotInItsStyle() {
+        val state = RichTextState().setMarkdown("\$x\$")
+        state.selection = TextRange(0, 3)
+        state.type("hello", at = 0, replacing = 3)
+        assertTrue(state.richParagraphList.single().children.none { it.richSpanStyle is FormulaSource })
+        state.type("", at = 0, replacing = 5)
+        state.type("a", at = 0)
+        assertEquals("a", state.toMarkdown())
+    }
+
+    @Test
+    fun aBacktickInAFormulaDoesNotOpenCode() {
+        val code = "<code>&lt;img src=x&gt;</code>"
+        val formula = "<span data-latex=\"a`b\"></span>"
+        listOf("<p>$formula $code</p>", "<p>$code $formula</p>", "<p>$formula</p><p>$code</p>", "<p>$code</p><p>$formula</p>", "<blockquote><p>$formula</p><p>$code</p></blockquote>").forEach {
+            val markdown = RichTextState().setHtml(it).toMarkdown()
+            assertEquals(2, markdown.count { char -> char == '`' }, markdown)
+        }
+    }
+
+    @Test
+    fun aFormulaNamesItsLanguageForCodeBlocks() {
+        val state = RichTextState().setMarkdown("$$\nx\n$$")
+        val block = state.renderedCodeBlocks.single()
+        assertEquals("math", block.language)
+        assertEquals("$$\nx\n$$", block.code)
+        assertEquals("x", block.source?.latexIn(block.code))
     }
 
     @Test
@@ -153,6 +241,7 @@ class FormulaSourceTest {
     @Test
     fun formulasOfOtherEditorsAreRead() {
         val expected = document(text("a x b", RichTextSpanMark.Math(2..2)), math("y\nz"), text("c"))
+        assertEquals(document(text("a b")), RichTextState().setHtml("<p>a <span data-latex=\" \">b</span></p>").toRichTextDocument())
         val html = "<p>a <span data-latex=\"x\"><b>any</b><br>thing</span> b</p><div data-type=\"block-math\" data-latex=\"y\nz\"></div><p>c</p>"
         assertEquals(expected, RichTextState().setHtml(html).toRichTextDocument())
     }

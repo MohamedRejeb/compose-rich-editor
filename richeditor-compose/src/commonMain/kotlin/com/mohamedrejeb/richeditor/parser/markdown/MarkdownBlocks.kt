@@ -113,10 +113,10 @@ internal class MarkdownBlocks(private val options: MarkdownReaderOptions) {
         }
     }
 
-    /** A `<br>` on a line of its own. */
-    fun addEmptyParagraph(context: BlockContext) {
+    /** A `<br>` on a line of its own, in [quote] when HTML has it there. */
+    fun addEmptyParagraph(context: BlockContext, quote: RichTextQuote? = null) {
         if (!options.keepBlankLines) {
-            add(RichTextBlock(), context)
+            add(RichTextBlock(quote = quote), context)
             return
         }
         val item = context.item
@@ -132,7 +132,7 @@ internal class MarkdownBlocks(private val options: MarkdownReaderOptions) {
             return
         }
         last?.isOpen = false
-        entries += Entry(RichTextBlock(), context.quote, isOpen = true, isFromBreak = true)
+        entries += Entry(RichTextBlock(quote = quote), context.quote, isOpen = true, isFromBreak = true)
     }
 
     private fun put(entry: Entry) {
@@ -160,6 +160,7 @@ internal class MarkdownBlocks(private val options: MarkdownReaderOptions) {
         var previousQuote: QuoteScope? = null
         return entries.map { entry ->
             val block = entry.block
+            if (entry.quote !== previousQuote) numbers.crossQuoteEdge()
             val type = block.type
             val numbered = when {
                 type is RichTextBlockType.ListItem ->
@@ -199,13 +200,20 @@ internal class MarkdownBlocks(private val options: MarkdownReaderOptions) {
     private class ListNumbers {
         private val last = mutableListOf<Int>()
 
+        /** The levels that had an item since the last edge of a quote. */
+        private val levelsSinceEdge = mutableSetOf<Int>()
+
+        /** A list starts again at the edges of a quote, or goes on around it, so the next number has to be written. */
+        fun crossQuoteEdge() = levelsSinceEdge.clear()
+
         /** The start number of an item written with [number], or null when it has that number anyway. */
         fun startOf(item: RichTextBlockType.ListItem, number: Int?): Int? {
             endAt(item.indent + 1)
             while (last.size <= item.indent) last += 0
             val next = last[item.indent] + 1
             last[item.indent] = number ?: next
-            return number?.takeIf { it != next }
+            val isFirstSinceEdge = levelsSinceEdge.add(item.indent)
+            return number?.takeIf { it != next || isFirstSinceEdge && it != 1 }
         }
 
         fun skip(item: RichTextBlockType.ListItem) = endAt(item.indent)

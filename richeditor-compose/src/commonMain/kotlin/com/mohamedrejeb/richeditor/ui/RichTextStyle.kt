@@ -218,7 +218,8 @@ public class CodeBlockStyle(
 }
 
 /**
- * How a viewer draws a quote and an alert, which is a quote with a title.
+ * How a viewer draws a quote and an alert, which is a quote with a title. An editor takes the same
+ * style in `RichTextConfig.quoteStyle`, and draws an alert with its colour and without its title.
  *
  * @property barColor the colour of the bar at the start of a quote.
  * @property barWidth the width of that bar.

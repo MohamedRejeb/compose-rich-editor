@@ -224,6 +224,16 @@ fun RichTextStyleRow(
         item {
             RichTextStyleButton(
                 onClick = {
+                    state.toggleQuote()
+                },
+                isSelected = state.isQuote,
+                icon = Icons.Outlined.FormatQuote,
+            )
+        }
+
+        item {
+            RichTextStyleButton(
+                onClick = {
                     state.increaseListLevel()
                 },
                 enabled = state.canIncreaseListLevel,

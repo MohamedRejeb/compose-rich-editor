@@ -4325,8 +4325,9 @@ public class RichTextState internal constructor(
         startParagraphIndex: Int,
         startNumber: Int,
         textFieldValue: TextFieldValue,
+        changeStart: Int,
     ): TextFieldValue {
-        val edits = MarkerEdits(textFieldValue)
+        val edits = MarkerEdits(textFieldValue, changeStart)
         // The map to store the list number of each list level, level -> number
         val levelNumberMap = mutableMapOf<Int, Int>()
 
@@ -4671,6 +4672,9 @@ public class RichTextState internal constructor(
                     startParagraphIndex = paragraphIndex + 1,
                     startNumber = newParagraphType.number,
                     textFieldValue = tempTextFieldValue,
+                    // Not the caret, which is behind the marker of the new item: that marker can be
+                    // longer than the one that stood there.
+                    changeStart = sliceIndex,
                 )
             } else if (richSpan.paragraph.isFromLineBreak) {
                 // The new paragraph ends the list that went on below the line break.

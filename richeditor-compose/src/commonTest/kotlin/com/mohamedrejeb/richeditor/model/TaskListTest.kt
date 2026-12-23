@@ -1,5 +1,6 @@
 package com.mohamedrejeb.richeditor.model
 
+import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.paragraph.type.Checked
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedListStyleType
 import androidx.compose.ui.text.SpanStyle
@@ -687,6 +688,55 @@ class TaskListTest {
         state.decreaseListLevel()
         assertEquals("1. ☐ a 2. ☐ new 3. $Checked b 4. ☐ c", state.annotatedString.text)
     }
+
+    // The marker of the new item is longer than the one that stood below it, and the markers
+    // further down grow with their number.
+    @Test
+    fun `Enter in a numbered task leaves the caret in the new item`() {
+        fun list(first: Int, boxes: String, indent: String = "") =
+            boxes.mapIndexed { index, box ->
+                val number = first + index
+                "$indent$number. " + (if (box == ' ') "" else "[$box] ") + "item $number"
+            }.joinToString("\n")
+
+        // o for an open task, x for a checked one and a space for a plain item.
+        val boxes = listOf("o ", "x ", " o", "oo", "o  ", "o o ", "  o", "o x  ").map { it.replace('o', '_') }
+        val lists = boxes.flatMap { b ->
+            listOf(
+                "one to three" to list(first = 1, boxes = b),
+                "to two digits" to list(first = 8, boxes = b),
+                "roman" to "1. top\n" + list(first = 1, boxes = b, indent = "    "),
+            )
+        }.map { (name, markdown) -> name to markdown.replace("[_]", "[ ]") }
+
+        lists.forEach { (name, markdown) ->
+            val count = markdown.lines().size
+            repeat(count) { item ->
+                listOf("\n", "a\nb").forEach { typed ->
+                    val state = RichTextState()
+                    state.setMarkdown(markdown)
+                    val label = "$name, item $item, typed ${typed.replace('\n', '|')}:\n$markdown"
+                    val texts = state.richParagraphList.map { it.contentText() }
+                    val typedLines = typed.split("\n")
+                    val expected = texts.take(item) + (texts[item] + typedLines[0]) +
+                        (typedLines[1] + "!") + texts.drop(item + 1)
+
+                    state.selection = TextRange(state.richParagraphList[item].contentEnd())
+                    state.insert(typed)
+                    assertEquals(state.richParagraphList[item + 1].contentEnd(), state.selection.min, label)
+                    state.insert("!")
+
+                    assertEquals(expected, state.richParagraphList.map { it.contentText() }, label)
+                }
+            }
+        }
+    }
+
+    private fun RichParagraph.contentText(): String = children.joinToString("") { it.fullText() }
+
+    private fun RichSpan.fullText(): String = text + children.joinToString("") { it.fullText() }
+
+    private fun RichParagraph.contentEnd(): Int = type.startRichSpan.textRange.max + contentText().length
 
     @Test
     fun `removing a numbered task renumbers the items below`() {

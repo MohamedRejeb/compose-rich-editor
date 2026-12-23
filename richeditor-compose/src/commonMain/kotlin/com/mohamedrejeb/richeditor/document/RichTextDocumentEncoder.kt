@@ -10,6 +10,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.isSpecified
 import com.mohamedrejeb.richeditor.paragraph.nesting
+import com.mohamedrejeb.richeditor.paragraph.openItems
 import com.mohamedrejeb.richeditor.paragraph.openListDepth
 import com.mohamedrejeb.richeditor.paragraph.isOnlyDivider
 import com.mohamedrejeb.richeditor.paragraph.isQuoteEdge
@@ -81,7 +82,7 @@ internal object RichTextDocumentEncoder {
                     }
                     val unknownBlock = paragraph.unknownBlock?.takeIf { keepUnknownBlocks }
                     // A block without text goes above the item on its line.
-                    val depthAbove = minOf(paragraph.nesting, previous?.openListDepth ?: 0)
+                    val depthAbove = minOf(paragraph.nesting, previous?.openItems ?: 0)
                     if (unknownBlock?.isWithoutText == true) quoteCounters.counters.endAt(depthAbove)
                     val block = encodeParagraph(paragraph, quoteCounters.counters, keepLinksOfCustomStyles)
                     val item = block.type as? RichTextBlockType.ListItem

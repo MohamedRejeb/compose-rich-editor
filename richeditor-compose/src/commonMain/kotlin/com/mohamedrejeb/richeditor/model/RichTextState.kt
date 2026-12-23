@@ -81,6 +81,7 @@ import com.mohamedrejeb.richeditor.paragraph.passUnknownBlockTo
 import com.mohamedrejeb.richeditor.paragraph.restoreUnknownBlocks
 import com.mohamedrejeb.richeditor.paragraph.saveUnknownBlocks
 import com.mohamedrejeb.richeditor.paragraph.takeUnknownBlockOf
+import com.mohamedrejeb.richeditor.paragraph.withReadSources
 import com.mohamedrejeb.richeditor.paragraph.isOutsideOf
 import com.mohamedrejeb.richeditor.paragraph.joinListItemsOf
 import com.mohamedrejeb.richeditor.paragraph.leaveList
@@ -7621,6 +7622,8 @@ public class RichTextState internal constructor(
 
             // This paragraph has content within the range, copy and trim
             val newParagraph = paragraph.copy()
+            // A block without text is in front of the text on its line.
+            if (rangeStart > contentStart && newParagraph.unknownBlock?.isWithoutText == true) newParagraph.unknownBlock = null
 
             // Document snapshots pin the visible number as the copy's start value, since
             // the extracted state renumbers first-at-level items from startFrom. Clipboard
@@ -7760,7 +7763,8 @@ public class RichTextState internal constructor(
      * Returns an immutable, structural snapshot of the editor content.
      *
      * Two states with the same visible content and styling return equal documents, which makes
-     * this the right value for test assertions and change detection. Like [toHtml], this is a
+     * this the right value for test assertions and change detection. A block of an unknown type is only equal to one
+     * with the same content, also when that is not shown. Like [toHtml], this is a
      * plain conversion; to observe content changes, observe [annotatedString] and convert:
      * `snapshotFlow { state.annotatedString }.map { state.toRichTextDocument() }`.
      */
@@ -7888,6 +7892,11 @@ public class RichTextState internal constructor(
         updateTextFieldValue(TextFieldValue())
     }
 
+    /** With the paragraphs that [toHtml] writes, where an edited formula or table can have other lines than here. */
+    private fun savedUnknownBlocks(): List<String> =
+        if (richParagraphList.none { it.unknownBlock != null }) emptyList()
+        else richParagraphList.withReadSources().saveUnknownBlocks()
+
     public companion object {
         public val Saver: Saver<RichTextState, *> = listSaver(
             save = {
@@ -7896,7 +7905,7 @@ public class RichTextState internal constructor(
                     it.selection.start.toString(),
                     it.selection.end.toString(),
                     it.history.limit.toString(),
-                ) + it.richParagraphList.saveUnknownBlocks()
+                ) + it.savedUnknownBlocks()
             },
             restore = {
                 val html = it[0]

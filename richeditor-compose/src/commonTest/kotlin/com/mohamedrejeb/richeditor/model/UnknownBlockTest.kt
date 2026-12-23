@@ -79,6 +79,11 @@ class UnknownBlockTest {
         assertEquals(listOf(poll), load(poll, a).toRichTextDocument(TextRange(0, 6)).blocks)
         assertEquals(listOf(a), load(a, video, b).toRichTextDocument(TextRange(0, 1)).blocks)
         assertEquals(listOf(video, b), load(a, video, b).toRichTextDocument(TextRange(2, 4)).blocks)
+
+        val typed = load(a, video)
+        typed.type("xyz", at = 2)
+        assertEquals(listOf(RichTextBlock("yz")), typed.toRichTextDocument(TextRange(3, 5)).blocks)
+        assertEquals(listOf(video, RichTextBlock("xy")), typed.toRichTextDocument(TextRange(2, 4)).blocks)
     }
 
     @Test
@@ -257,6 +262,28 @@ class UnknownBlockTest {
         assertEquals(state.selection, restored.selection)
         restored.type("", at = 8, replacing = 1)
         assertEquals(listOf(a, poll, video, RichTextBlock("x")), restored.blocks)
+    }
+
+    @Test
+    fun unknownBlocksAreRestoredBelowAnEditedFormula() {
+        val formula = RichTextBlock(type = RichTextBlockType.Math("x"))
+        val state = load(formula, poll, video)
+        state.type("\n", at = 4)
+
+        assertEquals(listOf(formula, poll, video), state.saveAndRestore().blocks)
+    }
+
+    @Test
+    fun aBlockWithoutTextStaysInTheItemOfALineAboveIt() {
+        val item = RichTextBlockType.ListItem(ordered = false)
+        val inItem = video.copy(listDepth = 1)
+        val state = load(a.copy(type = item), b.copy(isLineBreak = true), inItem)
+        val end = state.annotatedString.text.length
+        state.type("-", at = end)
+        state.type(" ", at = end + 1)
+
+        assertEquals(inItem, state.blocks[2])
+        assertEquals(RichTextBlock("", RichTextBlockType.ListItem(ordered = false, indent = 1)), state.blocks[3])
     }
 
     @Test

@@ -43,6 +43,10 @@ internal class UnknownBlock(val block: RichTextBlock) {
     }
 }
 
+/** Whether this paragraph has the text of the unknown block it was loaded as. */
+internal val RichParagraph.isUneditedUnknownBlock: Boolean
+    get() = unknownBlock?.let { it.shown.text == plainText() } == true
+
 /** Moves the unknown block to [below], which was split off from this paragraph, when all of its text went there. */
 internal fun RichParagraph.passUnknownBlockTo(below: RichParagraph) {
     val unknownBlock = unknownBlock?.takeUnless { it.isWithoutText } ?: return

@@ -214,6 +214,7 @@ private fun RichParagraph.withWholeFormulas(): RichParagraph {
         headingStyle = headingStyle,
         quote = quote,
         listDepth = listDepth,
+        unknownBlock = unknownBlock,
     ).also {
         decoded.updateChildrenParagraph(it)
         it.children += decoded.children

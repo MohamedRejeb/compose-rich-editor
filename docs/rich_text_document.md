@@ -1,6 +1,6 @@
 # Document model
 
-`RichTextDocument` is an immutable, structural snapshot of the editor content. Two states with the same visible content and styling produce equal documents, no matter how the editor represented them internally. This makes it the right value for unit test assertions, persistence, diffing, and change observation, and it is the foundation of the [JSON import/export](json_import_export.md) format.
+`RichTextDocument` is an immutable, structural snapshot of the editor content. Two states with the same visible content and styling produce equal documents, no matter how the editor represented them internally. A block of an [unknown type](#limitations) also counts with the content that the editor does not show. This makes it the right value for unit test assertions, persistence, diffing, and change observation, and it is the foundation of the [JSON import/export](json_import_export.md) format.
 
 ## Basic usage
 

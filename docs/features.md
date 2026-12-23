@@ -96,7 +96,7 @@ The set applies to content that enters after the change. Existing content is not
 
 - A heading's own bold is part of the heading. When `Heading` is disallowed, `<h1>Title</h1>` becomes a plain paragraph with no bold, and an explicit `<b>` inside a heading is indistinguishable from the heading's bold and goes with it. Marks a heading does not carry by itself (italic, color, underline) stay, each subject to its own feature.
 - Under an empty set a paste inherits the caret's style like typed text. Under a non-empty set a paste keeps its own allowed styles and does not inherit the caret's, exactly as a rich paste does today.
-- A block of a type from a later version of the library is kept whatever the set is, because no feature is for it. The editor shows only its text, and `toJson` writes all of its fields. When you must not store content you do not know, remove the blocks whose type is `RichTextBlockType.Unknown` from the document before `setRichTextDocument`.
+- A block of a type from a later version of the library is kept whatever the set is, because no feature is for it. The editor shows only its text, and `toJson` writes its other fields too. A quote or a list item around it follows the set, as for any block. When you must not store content you do not know, remove the blocks whose type is `RichTextBlockType.Unknown` from the document before `setRichTextDocument`.
 - `SpanStyle` fields no feature governs (font family, font synthesis, feature settings, geometric transform, locale, draw style) pass through the formatting calls unchanged. The HTML and Markdown parsers never produce them.
 - A `SpanStyle` built with a `brush` is governed by `TextColor`: the brush is kept when text color is allowed and dropped otherwise.
 

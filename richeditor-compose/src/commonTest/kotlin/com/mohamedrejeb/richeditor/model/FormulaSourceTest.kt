@@ -10,6 +10,7 @@ import com.mohamedrejeb.richeditor.document.RichTextBlockType
 import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.document.RichTextQuote
 import com.mohamedrejeb.richeditor.document.RichTextSpanMark
+import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -209,6 +210,78 @@ class FormulaSourceTest {
         listOf("<p>$formula $code</p>", "<p>$code $formula</p>", "<p>$formula</p><p>$code</p>", "<p>$code</p><p>$formula</p>", "<blockquote><p>$formula</p><p>$code</p></blockquote>").forEach {
             val markdown = RichTextState().setHtml(it).toMarkdown()
             assertEquals(2, markdown.count { char -> char == '`' }, markdown)
+        }
+    }
+
+    @Test
+    fun aFormulaNeedsNoEmptyLineAroundIt() {
+        fun read(markdown: String) = RichTextState().setMarkdown(markdown).toRichTextDocument()
+        assertEquals(document(text("a"), math("x")), read("a\n$$\nx\n$$"))
+        assertEquals(document(math("x"), text("b")), read("$$\nx\n$$\nb"))
+        assertEquals(document(text("a"), math("x"), text("b")), read("a\n$$\nx\n$$\nb"))
+        assertEquals(document(text("a"), math("x"), text("b")), read("a\n$\$x$$\nb"))
+        assertEquals(document(math("a"), math("b")), read("$\$a$$\n$\$b$$"))
+        assertEquals(document(text("a"), math("x")), read("a\n\\[\nx\n\\]"))
+        val quote = RichTextQuote()
+        val quoted = read("> a\n> $$\n> x\n> $$").blocks
+        assertEquals(listOf(RichTextBlockType.Paragraph, RichTextBlockType.Math("x")), quoted.map { it.type })
+        assertEquals(listOf(quote.depth, quote.depth), quoted.map { it.quote?.depth })
+        val item = read("1. a\n   $$\n   x\n   $$\n2. b").blocks
+        assertEquals(listOf("a", "", "b"), item.map { it.text })
+        assertEquals(math("x", listDepth = 1), item[1])
+
+        // As the editor writes lines that were typed.
+        val typed = RichTextState().setHtml("<p>a</p><p>$$</p><p>x</p><p>$$</p><p>b</p>").toMarkdown()
+        assertEquals("a\n$$\nx\n$$\nb", typed)
+        assertEquals(document(text("a"), math("x"), text("b")), read(typed))
+    }
+
+    @Test
+    fun dollarSignsInTwoParagraphsAreText() {
+        val state = RichTextState().setHtml("<p>a \$5</p><p>b 6\$.</p>")
+        assertEquals(document(text("a \$5"), text("b 6\$.")), RichTextState().setMarkdown(state.toMarkdown()).toRichTextDocument())
+    }
+
+    @Test
+    fun contentInsertedInAFormulaIsAPartOfIt() {
+        fun state() = RichTextState().setMarkdown("a \$xy\$ b")
+        val expected = document(text("a xzzy b", RichTextSpanMark.Math(2..5)))
+        assertEquals(expected, state().apply { insertHtml("<p><b>zz</b></p>", 4) }.toRichTextDocument())
+        assertEquals(expected, state().apply { insertMarkdown("**zz**", 4) }.toRichTextDocument())
+        val bold = state().apply { addSpanStyle(SpanStyle(fontWeight = FontWeight.Bold), TextRange(4, 5)); insertHtml("zz", 4) }
+        assertTrue(RichTextSpanMark.Math(2..5) in bold.toRichTextDocument().blocks.single().spans)
+        val beside = state().apply { insertHtml("zz", 2) }
+        assertEquals(document(text("a zzxy b", RichTextSpanMark.Math(4..5))), beside.toRichTextDocument())
+        val behind = state().apply { insertHtml("zz", 6) }
+        assertEquals(document(text("a xyzz b", RichTextSpanMark.Math(2..3))), behind.toRichTextDocument())
+    }
+
+    @Test
+    fun formattingIsRemovedAndTheFormulaStays() {
+        val state = RichTextState().setMarkdown("**\$xyz\$**")
+        state.removeSpanStyle(SpanStyle(fontWeight = FontWeight.Bold), TextRange(2, 3))
+        assertTrue(RichTextSpanMark.Math(0..2) in state.toRichTextDocument().blocks.single().spans)
+        state.selection = TextRange(0, 5)
+        assertTrue(state.isRichSpan<RichSpanStyle.Default>())
+        state.removeSpanStyle(SpanStyle(fontWeight = FontWeight.Bold), TextRange(0, 2))
+        state.removeSpanStyle(SpanStyle(fontWeight = FontWeight.Bold), TextRange(3, 5))
+        state.clearRichSpans()
+        assertEquals("\$xyz\$", state.toMarkdown())
+    }
+
+    @Test
+    fun manyLinesThatEndNoFormulaAreReadOnce() {
+        val count = 20_000
+        listOf("$\$a", "```x", "~~~~", "~~~x").forEach { line ->
+            val state = RichTextState().setRichTextDocument(document(math(List(count) { line }.joinToString("\n"))))
+            val source = (state.richParagraphList.first().type as CodeBlock).source!!
+            var reads = 0
+            val lines = object : AbstractList<String>() {
+                override val size = count
+                override fun get(index: Int) = line.also { reads++ }
+            }
+            assertEquals(List(count) { line }, source.read(lines).map { it.text })
+            assertTrue(reads < count * 10, "$line: $reads")
         }
     }
 

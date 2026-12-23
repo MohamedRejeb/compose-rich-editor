@@ -49,13 +49,13 @@ In `RichText`, a `codeBlockAction` also gets the formulas on a line of their own
 
 ## Markdown
 
-`setMarkdown` reads `$x$`, `\(x\)`, `$$x$$`, `\[x\]` and a code block with the language `math`. Prices such as `$5 and $10` stay text. `toMarkdown` writes a formula in a text as `$x$`, or as `\(x\)` where dollar signs would not be read again, and one on a line of its own with `$$` or as a `math` code block. The empty lines around it are syntax, not paragraphs.
+`setMarkdown` reads `$x$`, `\(x\)`, `$$x$$`, `\[x\]` and a code block with the language `math`. Prices such as `$5 and $10` stay text. `toMarkdown` writes a formula in a text as `$x$`, or as `\(x\)` where dollar signs would not be read again, and one on a line of its own with `$$` or as a `math` code block. The empty lines around it are syntax, not paragraphs. A `$$x$$` with text on the same line is a formula in that text and is written as `$x$`.
 
 A `$x$` that a user types is text, and is written as `\$x$`. Two `$$` around a text are written as they are typed, so they are a formula when the Markdown is loaded again.
 
 ## Restricting the Feature
 
-Without `RichTextFeature.Math`, `setHtml`, `setJson` and `setRichTextDocument` load the source of a formula as plain text. `setMarkdown` drops the dollar signs of `$x$` and keeps a `$$` formula as it is written.
+`config.features` is experimental and needs `@OptIn(ExperimentalRichTextApi::class)`. Without `RichTextFeature.Math`, `setHtml`, `setJson` and `setRichTextDocument` load the source of a formula as plain text. `setMarkdown` drops the dollar signs of `$x$` and keeps a `$$` formula as it is written.
 
 ```kotlin
 richTextState.config.features = RichTextFeature.All - RichTextFeature.Math

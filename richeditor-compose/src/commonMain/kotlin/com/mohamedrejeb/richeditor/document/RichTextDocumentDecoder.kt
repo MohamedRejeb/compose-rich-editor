@@ -186,8 +186,16 @@ internal object RichTextDocumentDecoder {
                 add(it.end)
             }
         }.sorted()
+        // The marks over the text from a cut on, in their order. All of them at each cut would be too slow for many marks.
+        val open = mutableListOf<IndexedValue<SpanMark>>()
+        val sorted = marks.withIndex().sortedBy { it.value.start }
+        var next = 0
         return cuts.zipWithNext { start, end ->
-            val all = marks.filter { it.start <= start && end <= it.end }
+            open.removeAll { it.value.end <= start }
+            val isAdded = next < sorted.size && sorted[next].value.start <= start
+            while (next < sorted.size && sorted[next].value.start <= start) open += sorted[next++]
+            if (isAdded) open.sortBy { it.index }
+            val all = open.map { it.value }
             // A link wins over a custom style, but a formula can be in one.
             val hasLink = all.any { it.mark is RichTextSpanMark.Link }
             val covering = if (hasLink) all.filter { it.mark !is RichTextSpanMark.Custom || it.mark.style is FormulaSource } else all

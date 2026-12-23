@@ -18,6 +18,7 @@ import com.mohamedrejeb.richeditor.paragraph.indent
 import com.mohamedrejeb.richeditor.paragraph.RenderedQuote
 import com.mohamedrejeb.richeditor.paragraph.between
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.model.FormulaSource
 import com.mohamedrejeb.richeditor.model.DividerSpanStyle
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
@@ -42,8 +43,8 @@ internal fun Modifier.drawRichSpanStyle(
             val styledRichSpanList = mutableListOf<Pair<RichSpanStyle, TextRange>>()
 
             richTextState.styledRichSpanList.fastForEach { richSpan ->
-                // Drawn below, inside the text area.
-                if (richSpan.richSpanStyle is DividerSpanStyle) return@fastForEach
+                // A divider is drawn below, inside the text area, and a formula draws nothing.
+                if (richSpan.richSpanStyle is DividerSpanStyle || richSpan.richSpanStyle is FormulaSource) return@fastForEach
                 val lastAddedItem = styledRichSpanList.lastOrNull()
 
                 val end = richSpan.getLastNonEmptyChild()?.textRange?.end ?: richSpan.textRange.end

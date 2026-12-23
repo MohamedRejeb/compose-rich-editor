@@ -78,10 +78,13 @@ internal fun List<RichSpan>.getCommonStyle(strict: Boolean = false): SpanStyle? 
     )
 }
 
-/** The style that a toolbar shows for this span: the link for a formula in a link. */
+/** The style that a toolbar shows for this span. A formula shows none, or the link that it is in. */
 @OptIn(ExperimentalRichTextApi::class)
 internal val RichSpan.appliedStyle: RichSpanStyle
-    get() = formula()?.parent?.fullStyle?.takeIf { it is RichSpanStyle.Link } ?: fullStyle
+    get() {
+        val formula = formula() ?: return fullStyle
+        return formula.parent?.fullStyle?.takeIf { it is RichSpanStyle.Link } ?: RichSpanStyle.Default
+    }
 
 @OptIn(ExperimentalRichTextApi::class)
 internal fun List<RichSpan>.getCommonRichStyle(): RichSpanStyle? {

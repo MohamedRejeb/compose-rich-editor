@@ -80,6 +80,7 @@ import com.mohamedrejeb.richeditor.paragraph.isOutsideOf
 import com.mohamedrejeb.richeditor.paragraph.joinListItemsOf
 import com.mohamedrejeb.richeditor.paragraph.leaveList
 import com.mohamedrejeb.richeditor.paragraph.outerListDepth
+import com.mohamedrejeb.richeditor.paragraph.plainText
 import com.mohamedrejeb.richeditor.paragraph.type.*
 import com.mohamedrejeb.richeditor.platform.currentPlatform
 import com.mohamedrejeb.richeditor.paragraph.type.ParagraphType.Companion.startText
@@ -4489,7 +4490,7 @@ public class RichTextState internal constructor(
             minParagraphFirstRichSpan.spanStyle = currentAppliedSpanStyle
             // An atomic span that was removed whole must not come back as an empty one
             minParagraphFirstRichSpan.richSpanStyle =
-                currentAppliedRichSpanStyle.takeUnless { it.isAtomic || it is FormulaSource } ?: RichSpanStyle.Default
+                currentAppliedRichSpanStyle.takeUnless { it.isAtomic } ?: RichSpanStyle.Default
         }
 
         // A code block emptied at the very top has no Backspace left that could leave it.
@@ -7199,6 +7200,19 @@ public class RichTextState internal constructor(
         val targetCodeBlock = targetParagraph.type as? CodeBlock
         val newParagraphs = if (targetCodeBlock == null) newParagraphs else newParagraphs.asCodeLinesOf(targetCodeBlock)
         val firstNewParagraph = newParagraphs.first()
+
+        // One paragraph inside a formula becomes a part of its source, as typed text does.
+        val formula = richSpan.formula()
+        if (formula != null && newParagraphs.size == 1) {
+            val start = formula.textRange.min
+            val text = firstNewParagraph.plainText()
+            if (position > start && position < start + formula.sourceText().length && text.isNotEmpty()) {
+                val offset = position - richSpan.textRange.min
+                richSpan.text = richSpan.text.substring(0, offset) + text + richSpan.text.substring(offset)
+                updateRichParagraphList()
+                return
+            }
+        }
 
         // Whatever lands inside a quote stays in it.
         targetParagraph.quote?.let { newParagraphs.joinQuote(it) }

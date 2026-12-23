@@ -64,9 +64,10 @@ internal fun List<RichParagraph>.readSource(group: IntRange, source: BlockSource
 @OptIn(ExperimentalRichTextApi::class)
 private fun readSourceLines(lines: List<String>): List<RichTextBlock> {
     val blocks = mutableListOf<RichTextBlock>()
+    val ends = FormulaEnds(lines)
     var index = 0
     while (index < lines.size) {
-        val end = formulaEnd(lines, index)
+        val end = ends.after(index)
         val formula = if (end < 0) null
         else MarkdownDocumentReader.read(lines.subList(index, end + 1).joinToString("\n"), MarkdownReaderOptions.Editor)
             .blocks.singleOrNull()?.takeIf { it.type is RichTextBlockType.Math }
@@ -83,21 +84,30 @@ private fun readSourceLines(lines: List<String>): List<RichTextBlock> {
     return blocks
 }
 
-/** The line that ends the formula that the line at [start] begins, or -1 when it begins none. */
-private fun formulaEnd(lines: List<String>, start: Int): Int {
-    val opening = lines[start].trim()
-    if (opening.startsWith(BlockFormulaDelimiter)) {
-        if (opening.length > BlockFormulaDelimiter.length && opening.endsWith(BlockFormulaDelimiter)) return start
-        return lines.indexOfNext(start) { it.endsWith(BlockFormulaDelimiter) }
-    }
-    val fence = opening.takeWhile { it == opening[0] }
-    if (fence.length < 3 || (fence[0] != '`' && fence[0] != '~')) return -1
-    return lines.indexOfNext(start) { line -> line.length >= fence.length && line.all { it == fence[0] } }
-}
+/** Finds where the formulas in [lines] end, going down. Any number of lines can begin one that has no end. */
+private class FormulaEnds(private val lines: List<String>) {
 
-private inline fun List<String>.indexOfNext(start: Int, isEnd: (String) -> Boolean): Int {
-    for (index in start + 1 until size) if (isEnd(this[index].trim())) return index
-    return -1
+    // For each delimiter, how long the shortest one was that has no end below. A longer one has none either.
+    private val withoutEnd = mutableMapOf<Char, Int>()
+
+    /** The line that ends the formula that the line at [start] begins, or -1 when it begins none. */
+    fun after(start: Int): Int {
+        val opening = lines[start].trim()
+        if (opening.startsWith(BlockFormulaDelimiter)) {
+            if (opening.length > BlockFormulaDelimiter.length && opening.endsWith(BlockFormulaDelimiter)) return start
+            return next(start, BlockFormulaDelimiter) { it.endsWith(BlockFormulaDelimiter) }
+        }
+        val fence = opening.takeWhile { it == opening[0] }
+        if (fence.length < 3 || (fence[0] != '`' && fence[0] != '~')) return -1
+        return next(start, fence) { line -> line.length >= fence.length && line.all { it == fence[0] } }
+    }
+
+    private inline fun next(start: Int, delimiter: String, isEnd: (String) -> Boolean): Int {
+        if (delimiter.length >= (withoutEnd[delimiter[0]] ?: Int.MAX_VALUE)) return -1
+        for (index in start + 1 until lines.size) if (isEnd(lines[index].trim())) return index
+        withoutEnd[delimiter[0]] = delimiter.length
+        return -1
+    }
 }
 
 private const val BlockFormulaDelimiter = "$$"

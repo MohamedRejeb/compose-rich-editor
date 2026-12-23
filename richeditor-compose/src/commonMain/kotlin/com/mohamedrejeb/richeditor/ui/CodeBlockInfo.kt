@@ -5,10 +5,11 @@ import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 
 /**
  * A code block as the read-only composables hand it to their `codeBlockAction`, and a viewer to
- * its `codeBlock` entry.
+ * its `codeBlock` entry. A `codeBlockAction` also gets each formula on a line of its own, as `math`: [code] is then the
+ * LaTeX without its delimiters, or the text as it is shown when an edit left no formula in it.
  *
  * @property code the code of the block, its lines joined by a line feed.
- * @property language the language the block names, as it was written, or null when it names none.
+ * @property language the language the block names, as it was written, or null when it names none. It is `math` for a formula.
  * @property isComplete false while more of the block is expected: for a fenced block without its closing fence at the
  * end of a text that is still being written, see [com.mohamedrejeb.richeditor.model.RichTextStreamState]. It is true
  * everywhere else, also when the text was stopped in the middle of the block. Wait for it before drawing a diagram, or

@@ -210,6 +210,7 @@ state.config.features = RichTextFeature.All - RichTextFeature.Divider
   the lines of a `$$` block as text. See [Formulas](formulas.md).
 - The text of the editor and `toText()` have the dollar signs: `$x$`, and lines with `$$` around a formula on a line of its own, also when it
   was written on one line.
+- `$$x$$` with text on the same line is a formula in the text, and `toMarkdown` writes it as `$x$`. 1.3 kept both dollar signs.
 - `setMarkdown` reads the empty lines around a formula on a line of its own as syntax. In 1.3 they were empty paragraphs.
 - Text that a user typed between two `$$` is written without an escape, as in 1.3, so `setMarkdown` now loads it as a formula. A typed `$x$` is
   escaped and stays text.

@@ -382,6 +382,11 @@ internal class MarkdownInlineReader(
             return
         }
         val source = node.sourceInQuote()
+        if (options.keepBlankLines && node.type == GFMElementTypes.INLINE_MATH && '\n' in source) {
+            // Each line is a paragraph in the editor, and a formula in a text is in one paragraph.
+            readNodes(node.children, depth + 1)
+            return
+        }
         val content = node.children.drop(1).dropLast(1)
         if (content.any { it.type == GFMTokenTypes.DOLLAR }) {
             // `$5 and $6 or $7$`: the parser takes the first one, and none of them is for sure a formula.

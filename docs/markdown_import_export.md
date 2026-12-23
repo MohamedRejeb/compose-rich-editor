@@ -90,7 +90,7 @@ The following Markdown syntax elements are supported:
 
 Export escapes text that Markdown could read as formatting: the text `*a*` is written as `\*a\*`, and `2*3` as `2\*3`, while
 `2 * 3` and `snake_case` stay as they are. At the end of bold, italic or struck text, `*` and `~` are written as entities, such as `**5&#42;**`. So Markdown that a user types into the editor as text comes back as text.
-Not covered are a pair of `$` in two different paragraphs, and text between two `$$`, which is a [formula](formulas.md#markdown) when it is loaded again.
+Not covered is text between two `$$`, which is a [formula](formulas.md#markdown) when it is loaded again. In an editor without `RichTextFeature.Math`, a pair of `$` in two different paragraphs is not covered either.
 
 To turn typed Markdown into formatting, pass `toText()` to `setMarkdown`. That replaces the whole content, so it is for an editor
 that only holds plain text. Turn off `config.listTypingShortcutsEnabled` in such an editor: with it, a typed `- ` starts a list, and

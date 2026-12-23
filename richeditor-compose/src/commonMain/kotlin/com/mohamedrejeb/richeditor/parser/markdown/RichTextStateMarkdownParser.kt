@@ -86,6 +86,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             if (codeBlock != null) {
                 val group = codeGroups.first { index in it }
                 if (index == group.first) {
+                    if (isInHtmlBlock) builder.insert(htmlBlockTextStart, "\n")
                     val code = group.joinToString("\n") { paragraphs[it].plainText() }
                     val fence = fenceFor(code)
                     val indent = " ".repeat(listIndents[index])
@@ -118,6 +119,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 return@fastForEachIndexed
             }
 
+            val lineStart = builder.length
             // Append paragraph start text
             builder.appendParagraphStartText(richParagraph, indent = listIndents[index])
 
@@ -159,7 +161,9 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
             useLineBreak = isBlank
             val startsHtmlBlock = isLineBreak && !isHeading
-            isInHtmlBlock = startsHtmlBlock || (isInHtmlBlock && (!isBlank || isHeading))
+            // Only spaces and tabs make an empty line, not the marker of an empty item or another kind of space.
+            isInHtmlBlock = startsHtmlBlock ||
+                (isInHtmlBlock && (lineStart until builder.length).any { builder[it] != ' ' && builder[it] != '\t' })
 
             if (index < paragraphs.lastIndex) {
                 // Append new line

@@ -598,11 +598,11 @@ class MarkdownEscapesTest {
 
     @Test
     fun `a tag in code or a label below a line break is not in an HTML block`() {
-        fun exported(vararg html: String): String {
+        fun exported(vararg html: String, loadsBack: Boolean = true): String {
             val state = RichTextState()
             state.setHtml(html.joinToString("") { "<p>$it</p>" })
             val markdown = state.toMarkdown()
-            assertEquals(state.toHtml(), RichTextState().also { it.setMarkdown(markdown) }.toHtml(), markdown)
+            if (loadsBack) assertEquals(state.toHtml(), RichTextState().also { it.setMarkdown(markdown) }.toHtml(), markdown)
             return markdown
         }
 
@@ -614,6 +614,12 @@ class MarkdownEscapesTest {
         assertEquals("a\n\n`<img>`", exported("a", "", code))
         // Text below an empty heading is still in the block, and the empty line for a divider is none in the content.
         assertEquals("a\n\n<br>\n\nb\n## \n`<img>`", exported("a", "", "", "b</p><h2></h2><p>$code"))
+        // Import drops an empty heading right above a code block and reads the space of another kind as none, also without the <br>.
+        val fence = "```\n<img>\n```"
+        assertEquals("a\n\n<br>\n\nb\n## \n$fence", exported("a", "", "", "b</p><h2></h2><pre><code>&lt;img></code></pre><p>", loadsBack = false).trimEnd())
+        assertEquals("a\n\n<br>\n\nb\n\u00A0\n`<img>`", exported("a", "", "", "b", "\u00A0", code, loadsBack = false))
+        val items = exported("a", "", "", "b</p><h2></h2><ul><li>x</li><li></li></ul><p>$code", loadsBack = false)
+        assertTrue("<br>\n\nb\n" in items, items)
         assertEquals("a\n\n<br>\n\nb\n***\nc", exported("a", "", "", "b</p><hr><p>c"))
     }
 

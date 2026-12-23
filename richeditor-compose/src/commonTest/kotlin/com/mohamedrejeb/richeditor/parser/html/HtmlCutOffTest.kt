@@ -1,6 +1,8 @@
 package com.mohamedrejeb.richeditor.parser.html
 
 import com.mohamedrejeb.richeditor.model.RichTextState
+import com.mohamedrejeb.richeditor.parser.markdown.MarkdownStreamReader
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -21,6 +23,27 @@ class HtmlCutOffTest {
     fun `what follows a cut off closing tag is left out`() {
         for (end in listOf("</b </i", "</b </", "</b</i ", "</b more words", "</ </b ", "</ b ", "</ \nb x"))
             assertEquals("a", RichTextState().setHtml("a$end").annotatedString.text.trim().removeSuffix("</").trim(), end)
+    }
+
+    @Test
+    fun `HTML that Ksoup throws for is shown as its source`() {
+        for (html in listOf("<script></script></1 x", "<style></style></1 x", "a <script>\u001C/script x")) {
+            assertEquals(html, RichTextState().setHtml(html).annotatedString.text)
+            RichTextState().setMarkdown(html)
+            for (isFinished in listOf(true, false)) MarkdownStreamReader().read(html, isFinished)
+        }
+    }
+
+    @Test
+    fun `random broken HTML loads`() {
+        val parts = listOf(
+            "<script>", "</script>", "<style>", "</style>", "<title>", "</title>", "</1", "</", "<", "<!", "<!--", "-->", "<![CDATA[", "]]>", "<?",
+            ">", " ", "x", "/script", "/title", "\u001C", "\u000F", "&", "&#", ";", "=", "\"", "'", "<b", "</b", "<p>", "</p>", "<li>", "<pre>", "\n",
+        )
+        for (seed in 0 until 5_000) {
+            val random = Random(seed)
+            RichTextState().setHtml(List(random.nextInt(1, 14)) { parts.random(random) }.joinToString(""))
+        }
     }
 
     @Test

@@ -596,8 +596,15 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             handler = handler
         )
 
-        parser.write(input.withoutCutClosingTag())
-        parser.end()
+        try {
+            parser.write(input.withoutCutClosingTag())
+            parser.end()
+        } catch (exception: Exception) {
+            // Ksoup throws for a few broken texts, such as `<script></script></1 x`. Then the source is shown, which has no
+            // tags any more and so cannot come here again.
+            if ('<' !in input) throw exception
+            return encode(escapeCodeText(input), registry, keepAlertTitles)
+        }
 
         for (i in richParagraphList.lastIndex downTo 0) {
             val titledAlert = alertTitles[richParagraphList[i]]

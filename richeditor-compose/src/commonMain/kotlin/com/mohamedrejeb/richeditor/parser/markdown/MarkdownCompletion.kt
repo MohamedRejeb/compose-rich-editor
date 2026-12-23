@@ -386,9 +386,18 @@ internal class InlineCompletion(private val text: CharSequence) {
         if (close < text.length && text[close] == '>') return close + 1
         var nameEnd = if (next == '/') index + 2 else index + 1
         while (nameEnd < end && text[nameEnd].isLetterOrDigit()) nameEnd++
-        if (nameEnd < end) return index + 1
+        if (nameEnd < end && !isAttributeStart(nameEnd, end)) return index + 1
         remove(index, end)
         return end
+    }
+
+    /** Whether the text from [start] to [end] is the start of an attribute, as in ` href="https`. */
+    private fun isAttributeStart(start: Int, end: Int): Boolean {
+        var index = start
+        while (index < end && text[index] == ' ') index++
+        if (index == start) return false
+        while (index < end && (text[index].isLetterOrDigit() || text[index] == '-')) index++
+        return index == end || text[index] == '='
     }
 
     private fun readMarkers(index: Int, end: Int): Int {

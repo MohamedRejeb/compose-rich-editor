@@ -165,8 +165,8 @@ class CodeBlockHtmlTest {
     @Test
     fun `pre as the only content of a list item keeps the code`() {
         val state = stateOf("<ul><li><pre>a</pre></li></ul>")
-        assertEquals(listOf("a"), state.lines())
-        assertTrue(state.richParagraphList.single().type is CodeBlock)
+        assertEquals(listOf("", "a"), state.lines())
+        assertTrue(state.richParagraphList.last().type is CodeBlock)
     }
 
     @Test

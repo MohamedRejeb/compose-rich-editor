@@ -332,6 +332,36 @@ class ListItemBlocksTest {
     }
 
     @Test
+    fun `code or a quote as the only content of an item stays in that item`() {
+        fun text(html: String) = html(html).text()
+        assertEquals("1. a 2.  x 3. c", text("<ol><li>a</li><li><pre>x</pre></li><li>c</li></ol>"))
+        assertEquals("1. a 2.  x b 3. c", text("<ol><li>a</li><li><div><pre>x</pre></div><p>b</p></li><li>c</li></ol>"))
+        assertEquals("1. a i.  x 2. c", text("<ol><li>a<ol><li><pre>x</pre></li></ol></li><li>c</li></ol>"))
+        val code = "<ol><li>a</li><li><br><pre><code>x</code></pre></li><li>c</li></ol>"
+        assertEquals(html(code).text(), html(html(code).toHtml()).text())
+    }
+
+    @Test
+    fun `a changed line below a line break stays in the item`() {
+        val html = "<ol><li>a<br>m<p>x</p></li><li>c</li></ol>"
+        val typed = html(html).caretAt("m", 1)
+        typed.removeTextRange(TextRange(typed.text().indexOf('m'), typed.text().indexOf('m') + 1))
+        typed.type("n")
+        assertEquals("1. a n x 2. c", typed.text())
+        assertEquals(listOf(0, 0, 1, 0), typed.depths())
+        assertEquals("<ol><li>a<br>n<p>x</p></li><li>c</li></ol>", typed.toHtml())
+
+        val split = html("<ol><li>a<br>mn<p>x</p></li><li>c</li></ol>").caretAt("n")
+        split.type("\n")
+        assertEquals("1. a m n x 2. c", split.text())
+
+        val moved = html("<ol><li>z</li><li>a<br>m<p>x</p></li><li>c</li></ol>").caretAt("a")
+        moved.increaseListLevel()
+        assertEquals("1. z i. a m x 2. c", moved.text())
+        assertEquals(listOf(0, 0, 2, 2, 0), moved.depths())
+    }
+
+    @Test
     fun `a list typed in a block is nested in the item like one from a button`() {
         fun list(start: RichTextState.() -> Unit) =
             html("<ol><li>a<p>b</p></li><li>c</li></ol>").caretAt("b", 1).apply { type("\n"); start(); type("x") }.toHtml()
@@ -383,6 +413,10 @@ class ListItemBlocksTest {
 
     @Test
     fun `huge levels in a document are limited`() {
+        val nested = html("<ul><li>a".repeat(150) + "<p>b</p>").toRichTextDocument().blocks
+        assertEquals(99, nested.maxOf { (it.type as? RichTextBlockType.ListItem)?.indent ?: 0 })
+        assertEquals(100, nested.last().listDepth)
+
         for (indent in listOf(113025453, Int.MAX_VALUE)) {
             val state = RichTextState().setRichTextDocument(
                 RichTextDocument(

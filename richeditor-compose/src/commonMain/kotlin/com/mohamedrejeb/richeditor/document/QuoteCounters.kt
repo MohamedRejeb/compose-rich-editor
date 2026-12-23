@@ -22,7 +22,11 @@ internal class QuoteCounters {
     val counters = mutableMapOf<Int, Int>()
 
     /** The counters around each open quote, outermost first. */
-    private val outerCounters = mutableListOf<Map<Int, Int>>()
+    private val outerCounters = mutableListOf<OuterCounters>()
+
+    private class OuterCounters(val numbers: Map<Int, Int>) {
+        val maxLevel = numbers.keys.maxOrNull() ?: 0
+    }
 
     /** The smallest nesting since the last edge. */
     private var minNesting = Int.MAX_VALUE
@@ -45,8 +49,17 @@ internal class QuoteCounters {
         // A quote is only in the items that all of its paragraphs are in, as in HTML.
         if (outerCounters.isNotEmpty() && paragraph.nesting < minNesting) {
             minNesting = paragraph.nesting
-            outerCounters.forEachIndexed { depth, outer ->
-                if (outer.keys.any { it > minNesting }) outerCounters[depth] = outer.filterKeys { it <= minNesting }
+            var changed: OuterCounters? = null
+            var replacement: OuterCounters? = null
+            for (depth in outerCounters.indices) {
+                val outer = outerCounters[depth]
+                if (outer.maxLevel <= minNesting) continue
+                // Quotes that start together share their counters.
+                if (outer !== changed) {
+                    changed = outer
+                    replacement = OuterCounters(outer.numbers.filterKeys { it <= minNesting })
+                }
+                replacement?.let { outerCounters[depth] = it }
             }
         }
         when {
@@ -69,13 +82,13 @@ internal class QuoteCounters {
         val keptDepth = if (isNewQuote) quoteDepth - 1 else quoteDepth
         if (outerCounters.size > keptDepth) {
             counters.clear()
-            counters += outerCounters[keptDepth]
+            counters += outerCounters[keptDepth].numbers
             while (outerCounters.size > keptDepth) outerCounters.removeAt(outerCounters.lastIndex)
         }
         if (outerCounters.size < quoteDepth) {
             counters.keys.retainAll { it <= minOf(openItems, nesting) }
             // One copy for all of them: a stored document can open many quotes in many levels, many times.
-            val outer = counters.toMap()
+            val outer = OuterCounters(counters.toMap())
             while (outerCounters.size < quoteDepth) outerCounters += outer
             // An item of a list around the quote cannot be in it, so one on that level starts a list of the quote.
             counters.clear()

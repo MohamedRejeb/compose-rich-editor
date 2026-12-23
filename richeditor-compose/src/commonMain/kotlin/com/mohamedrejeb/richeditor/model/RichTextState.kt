@@ -33,6 +33,7 @@ import com.mohamedrejeb.richeditor.paragraph.itemInSameQuote
 import com.mohamedrejeb.richeditor.paragraph.itemTextIndent
 import com.mohamedrejeb.richeditor.paragraph.updateListItemBlocks
 import com.mohamedrejeb.richeditor.paragraph.listIndent
+import com.mohamedrejeb.richeditor.paragraph.depthInItem
 import com.mohamedrejeb.richeditor.paragraph.isLineBreakLine
 import com.mohamedrejeb.richeditor.paragraph.nesting
 import com.mohamedrejeb.richeditor.paragraph.openListDepth
@@ -2759,6 +2760,7 @@ public class RichTextState internal constructor(
         if (firstIndex == -1) return false
 
         val isTyping = tempTextFieldValue.text != textFieldValue.text
+        val lineBreakLines = paragraphs.filterTo(mutableSetOf()) { it.isLineBreakLine }
 
         val edits = MarkerEdits(tempTextFieldValue)
         var index = firstIndex
@@ -2770,6 +2772,8 @@ public class RichTextState internal constructor(
             if (index == richParagraphList.size) return@fastForEach
 
             if (paragraph.isDivider) return@fastForEach
+            // A line below a `<br>` becomes an item next to the one it was a line of.
+            if (paragraph in lineBreakLines) paragraph.listDepth = 0
             val newType = newTypeAt(index) ?: return@fastForEach
             if (endIndex == -1)
                 firstContentStart = paragraph.getFirstNonEmptyChild()?.textRange?.min ?: firstContentStart
@@ -2975,15 +2979,21 @@ public class RichTextState internal constructor(
 
     /** An item in a quote stays in the list items that the quote is in. */
     private fun canDecreaseInQuotes(paragraphs: List<RichParagraph>): Boolean {
-        val groups = richParagraphList.quoteGroups(MaxWrittenQuoteDepth)
+        // Every caret move asks this, so only the quoted lines around the selection count.
+        var first = richParagraphList.indexOf(paragraphs.first())
+        val last = richParagraphList.indexOf(paragraphs.last())
+        if (first == -1 || last < first) return true
+        while (first > 0 && richParagraphList[first].quote != null && richParagraphList[first - 1].quote != null) first--
+        val around = richParagraphList.subList(first, last + 1)
+        val groups = around.quoteGroups(MaxWrittenQuoteDepth)
         // The level of the item around the innermost quote of the current paragraph, and those of the quotes around it.
         var open = emptyList<QuoteGroup>()
         var itemLevels = emptyList<Int>()
         var next = 0
-        richParagraphList.fastForEachIndexed { index, paragraph ->
+        around.fastForEachIndexed { index, paragraph ->
             val quotes = groups[index]
             if (quotes !== open) {
-                val itemLevel = minOf(richParagraphList.getOrNull(index - 1)?.openListDepth ?: 0, paragraph.nesting)
+                val itemLevel = minOf(richParagraphList.getOrNull(first + index - 1)?.openListDepth ?: 0, paragraph.nesting)
                 itemLevels = quotes.mapIndexed { depth, quote -> if (open.getOrNull(depth) === quote) itemLevels[depth] else itemLevel }
                 open = quotes
             }
@@ -5742,11 +5752,12 @@ public class RichTextState internal constructor(
         richSpan: RichSpan,
         removeSliceIndex: Boolean,
     ): RichParagraph {
+        val depthInItem = depthInItem
         val newRichParagraph = RichParagraph(
             paragraphStyle = paragraphStyle,
             type = type.getNextParagraphType(),
             quote = quote?.next(),
-            listDepth = listDepth,
+            listDepth = depthInItem,
         )
 
         var previousRichSpan: RichSpan
@@ -5856,6 +5867,9 @@ public class RichTextState internal constructor(
             }
             richSpan.paragraph.children.removeRange(index + 1, richSpan.paragraph.children.size)
         }
+
+        // An empty line is not one below a `<br>` any more.
+        if (!isLineBreakLine && type !is ConfigurableListLevel) listDepth = depthInItem
 
         return newRichParagraph
     }
@@ -6084,10 +6098,12 @@ public class RichTextState internal constructor(
         paragraph: RichParagraph,
         index: Int = richParagraphList.indexOf(paragraph),
     ) {
+        paragraph.listDepth = paragraph.depthInItem
         paragraph.isFromLineBreak = false
         if (index < 0) return
         for (i in (index + 1)..richParagraphList.lastIndex) {
             if (!richParagraphList[i].isFromLineBreak) break
+            richParagraphList[i].listDepth = richParagraphList[i].depthInItem
             richParagraphList[i].isFromLineBreak = false
         }
     }

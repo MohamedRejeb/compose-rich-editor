@@ -490,6 +490,8 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                         toKeepEmptyParagraphIndexSet.remove(richParagraphList.lastIndex)
                         richParagraphList.removeAt(richParagraphList.lastIndex)
                     }
+                    // Code as the first content of an item leaves the text of the item empty.
+                    if (last != null && last.isBlank() && last.type is ConfigurableListLevel) preservedBlankParagraphs += last
                     val lines = closingPre.toString()
                         .replace("\r\n", "\n")
                         .removePrefix("\n")
@@ -640,7 +642,10 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         richParagraphList.forEach { richParagraph ->
             val quote = quotes[richParagraph]
             richParagraph.quote = quote?.toQuote(previousQuote)
-            if (richParagraph.type !is ConfigurableListLevel) richParagraph.listDepth = listDepths[richParagraph] ?: 0
+            // Every level costs an indent and a number, so content from other people has a limit.
+            val type = richParagraph.type
+            if (type is ConfigurableListLevel) type.level = minOf(type.level, MaxSpanDepth)
+            else richParagraph.listDepth = minOf(listDepths[richParagraph] ?: 0, MaxSpanDepth)
             previousQuote = quote
             if (!richParagraph.isEmpty())
                 richParagraph.removeEmptyChildren()

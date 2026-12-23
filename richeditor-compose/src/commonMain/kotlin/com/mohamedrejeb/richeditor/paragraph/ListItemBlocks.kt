@@ -23,6 +23,10 @@ internal val RichParagraph.nesting: Int
 internal val RichParagraph.isLineBreakLine: Boolean
     get() = isFromLineBreak && type !is ConfigurableListLevel && isNotEmpty()
 
+/** The [RichParagraph.listDepth] this paragraph has as a block. A line below a `<br>` in an item becomes a block of that item. */
+internal val RichParagraph.depthInItem: Int
+    get() = if (listDepth == 0 && isLineBreakLine) listItem?.openListDepth ?: 0 else listDepth
+
 /**
  * Takes the blocks out of the list items that are not above them any more, and tells each block which item it is
  * in. Every edit can remove or move an item, so this runs before the text is built.
@@ -31,7 +35,7 @@ internal fun List<RichParagraph>.updateListItemBlocks() {
     // The items around the current paragraph, outermost first.
     val items = mutableListOf<RichParagraph>()
     var hasBlocks = false
-    fastForEach { if (it.listDepth > 0) hasBlocks = true }
+    fastForEach { if (it.listDepth > 0 || it.isFromLineBreak || it.listItem != null) hasBlocks = true }
     if (!hasBlocks) return
 
     val quoteGroups = if (fastAny { it.quote != null }) quoteGroups(MaxWrittenQuoteDepth) else null
@@ -59,12 +63,15 @@ internal fun List<RichParagraph>.updateListItemBlocks() {
             return@fastForEachIndexed
         }
         val isLineBreakLine = paragraph.isLineBreakLine
-        if (isLineBreakLine && isItemAbove) {
+        if (isLineBreakLine && isItemAbove && items.isNotEmpty()) {
+            // It is part of the item, which it stays in when it stops being such a line.
             paragraph.listDepth = 0
-            paragraph.listItem = null
+            paragraph.listItem = items.last()
             return@fastForEachIndexed
         }
         isItemAbove = false
+        if (paragraph.listDepth == 0 && paragraph.listItem != null && paragraph.listItem === items.lastOrNull())
+            paragraph.listDepth = items.last().openListDepth
         if (!isLineBreakLine)
             while (items.isNotEmpty() && items.last().openListDepth > paragraph.listDepth) {
                 items.removeAt(items.lastIndex)

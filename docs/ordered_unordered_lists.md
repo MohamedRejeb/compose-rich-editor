@@ -160,6 +160,7 @@ richTextState.setMarkdown(
 - `Enter` in such a paragraph starts another one in the item. `Enter` in an empty one starts the next item.
 - `increaseListLevel()` and `decreaseListLevel()` move an item together with its blocks.
 - When an item stops being one, its blocks leave the list too, or join the item above it.
+- Toggling a list on and off again in such a paragraph takes it out of the item, with the blocks below it. Undo brings them back.
 - `isList`, `isOrderedList` and `isUnorderedList` are `false` in these blocks, because they have no marker.
 - There is no call yet that puts a paragraph into an item.
 

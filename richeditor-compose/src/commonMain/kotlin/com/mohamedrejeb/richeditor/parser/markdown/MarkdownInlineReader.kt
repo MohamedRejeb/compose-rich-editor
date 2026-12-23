@@ -279,10 +279,12 @@ internal class MarkdownInlineReader(
     }
 
     private fun addFormula(latex: String) {
+        val column = column
         if (text.isNotBlank()) endLine(LineEnd.NewLine)
         text.clear()
         leaves.clear()
-        lines += InlineLine(text = "", spans = emptyList(), above = LineEnd.NewLine, formula = latex)
+        lines += InlineLine(text = "", spans = emptyList(), above = LineEnd.NewLine, formula = latex, column = column)
+        this.column = null
         above = LineEnd.NewLine
     }
 

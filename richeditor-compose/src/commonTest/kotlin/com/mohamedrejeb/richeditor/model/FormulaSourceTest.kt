@@ -1,5 +1,7 @@
 package com.mohamedrejeb.richeditor.model
 
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -316,6 +318,30 @@ class FormulaSourceTest {
         val before = state.toHtml()
         state.addSpanStyle(SpanStyle(fontWeight = FontWeight.Bold), TextRange(8, 9))
         assertEquals(before.replace("<span data-type", "<b><span data-type").replace("xy\$</span>", "xy\$</span></b>"), state.toHtml())
+    }
+
+    @Test
+    fun aFormulaRightBelowAListIsBelowIt() {
+        for (source in listOf("$$\nx\n$$", "\\[\nx\n\\]", "$$ x $$")) for (below in listOf("", "\nd", "\n- d")) {
+            val blocks = RichTextState().setMarkdown("- c\n$source$below").toRichTextDocument().blocks
+            val formula = blocks.single { it.type is RichTextBlockType.Math }
+            assertEquals(math("x"), formula, "$source$below: $blocks")
+            assertEquals(1, blocks.indexOf(formula), "$blocks")
+        }
+        assertEquals(math("x", listDepth = 1), RichTextState().setMarkdown("- c\n  $$\n  x\n  $$").toRichTextDocument().blocks[1])
+        val typed = RichTextState().setHtml("<ul><li>c</li></ul><p>$$</p><p>x</p><p>$$</p>")
+        assertEquals(math("x"), RichTextState().setMarkdown(typed.toMarkdown()).toRichTextDocument().blocks[1])
+    }
+
+    @Test
+    fun aFormulaIsRestoredWithItsCaret() {
+        val state = RichTextState().setMarkdown("$$\nx\ny\n$$")
+        state.type("\n", at = 4)
+        @Suppress("UNCHECKED_CAST")
+        val saver = RichTextState.Saver as Saver<RichTextState, Any>
+        val restored = saver.restore(with(saver) { SaverScope { true }.save(state) }!!)!!
+        assertEquals(state.textFieldValue.text, restored.textFieldValue.text)
+        assertEquals(TextRange(5), restored.selection)
     }
 
     @Test

@@ -157,7 +157,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         codeBlockGroups().fastForEach { group ->
             val source = (this[group.first].type as CodeBlock).source ?: return@fastForEach
             result += subList(index, group.first)
-            result += RichParagraph(type = BlockLines(source.lines), listDepth = this[group.first].listDepth)
+            result += RichParagraph(type = BlockLines(source.markdownLines()), listDepth = this[group.first].listDepth)
             index = group.last + 1
         }
         result += subList(index, size)

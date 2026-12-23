@@ -22,7 +22,7 @@ import com.mohamedrejeb.richeditor.parser.markdown.MarkdownReaderOptions
 import com.mohamedrejeb.richeditor.parser.markdown.trimFormula
 
 /**
- * A block that the editor shows as the [lines] of its Markdown, in the paragraphs of a [CodeBlock]. While they are the
+ * A block that the editor shows as [lines] of Markdown, in the paragraphs of a [CodeBlock]. While they are the
  * lines that were loaded, the paragraphs are the [block] with all that Markdown cannot say. Changed lines are read again.
  */
 @OptIn(ExperimentalRichTextApi::class)
@@ -41,15 +41,26 @@ internal class BlockSource private constructor(val block: RichTextBlock, val lin
     /** The formula in [code], the lines of this source joined by a line feed. */
     fun latexIn(code: String): String? = read(code.split('\n')).firstNotNullOfOrNull { (it.type as? RichTextBlockType.Math)?.latex }
 
+    /** The [block] in Markdown for any reader, where some formulas need other delimiters than the ones shown. */
+    fun markdownLines(): List<String> = when (val type = block.type) {
+        is RichTextBlockType.Math -> MarkdownDocumentWriter.formulaLines(type.latex)
+        else -> lines
+    }
+
     companion object {
         /** The source of [block], or null when the editor has a form of its own for it. */
         fun of(block: RichTextBlock): BlockSource? = when (val type = block.type) {
             // A paragraph has no line breaks, and a formula can come with any kind of them.
-            is RichTextBlockType.Math -> BlockSource(block, MarkdownDocumentWriter.formulaLines(type.latex))
+            is RichTextBlockType.Math -> BlockSource(block, formulaLines(type.latex))
             else -> null
         }
     }
 }
+
+/** A formula as the editor shows it. The lines stay the same while it is edited, so the caret can be put back in them. */
+private fun formulaLines(latex: String): List<String> =
+    if (BlockFormulaDelimiter in latex) MarkdownDocumentWriter.formulaLines(latex)
+    else listOf(BlockFormulaDelimiter) + latex.lines() + BlockFormulaDelimiter
 
 /** What the paragraphs of [group], a code block with a source, are in a document. */
 @OptIn(ExperimentalRichTextApi::class)

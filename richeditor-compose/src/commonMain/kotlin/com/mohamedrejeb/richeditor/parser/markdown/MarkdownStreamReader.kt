@@ -49,6 +49,7 @@ internal class MarkdownStreamReader {
         val blocks: List<RichTextBlock>,
         val references: MarkdownReferences,
         val nodes: List<NodeStart>,
+        val addressLength: Int,
     )
 
     /** How much was read before a node at the top of the tree. */
@@ -106,6 +107,8 @@ internal class MarkdownStreamReader {
         if (reading == null || completed.text != rest) reading = read(completed.text, doneIndentation)
         updateLinks(reading.addresses)
 
+        // An address at the end counts for the parts too, which were read again after the rest.
+        if (doneAddressLength + reading.addressLength > MarkdownReferences.MinBudget) isLinkLimitExceeded = true
         if (isFinished && isLinkLimitExceeded) {
             // Which links are over the limit depends on the length of the whole text.
             return MarkdownStreamContent(MarkdownDocumentReader.read(markdown.withoutByteOrderMark()))
@@ -170,8 +173,10 @@ internal class MarkdownStreamReader {
         // The first of two addresses with the same name counts.
         val references = references(if (addresses.isEmpty()) doneAddresses else addresses + doneAddresses)
         val blocks = MarkdownBlocks(MarkdownReaderOptions.Document)
+        val lengthBefore = references.lengthLeft
         val nodes = readInto(blocks, document, formulas, references)
-        return Reading(document, formulas, indentations, addresses, blocks.toBlocks(), references, nodes)
+        val addressLength = lengthBefore - references.lengthLeft
+        return Reading(document, formulas, indentations, addresses, blocks.toBlocks(), references, nodes, addressLength)
     }
 
     private fun references(addresses: Map<String, String>, usedLength: Int = doneAddressLength): MarkdownReferences =

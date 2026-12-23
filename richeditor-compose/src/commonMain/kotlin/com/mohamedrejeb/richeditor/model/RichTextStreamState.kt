@@ -109,7 +109,7 @@ public class RichTextStreamState internal constructor(initialMarkdown: String, i
                 added.close()
             }
         } finally {
-            withContext(NonCancellable) { finish() }
+            finish()
         }
     }
 
@@ -125,7 +125,8 @@ public class RichTextStreamState internal constructor(initialMarkdown: String, i
     /** Says that the text is whole, and returns when [document] shows it without the rules for unfinished text. */
     public suspend fun finish() {
         isStreaming = false
-        read()
+        // A stopped answer is often finished in the `finally` of a job that is cancelled.
+        withContext(NonCancellable) { read() }
     }
 
     internal suspend fun show(markdown: String, isStreaming: Boolean) {

@@ -156,6 +156,15 @@ class MarkdownStreamReaderTest {
         assertEquals(RichTextDocument.fromMarkdown(markdown).lines(), reader.read(markdown, isFinished = true).document.lines())
     }
 
+    @Test
+    fun `an address behind its links counts for the limit once for each of them`() {
+        val markdown = "See [a][x].\n\nMore [b][x].\n\n[x]: https://example.com/" + "a".repeat(60_000)
+        val reader = MarkdownStreamReader()
+        for (length in listOf(20, 40, 5_000, markdown.length)) reader.read(markdown.substring(0, length), isFinished = false)
+
+        assertEquals(RichTextDocument.fromMarkdown(markdown).lines(), reader.read(markdown, isFinished = true).document.lines())
+    }
+
     internal companion object {
         val answer = """
             |## Sorting, *explained* [1]

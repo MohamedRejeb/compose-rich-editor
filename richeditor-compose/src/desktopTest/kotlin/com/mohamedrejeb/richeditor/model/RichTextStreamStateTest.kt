@@ -53,6 +53,23 @@ class RichTextStreamStateTest {
     }
 
     @Test
+    fun `an answer is finished in a job that is cancelled`() = runTest {
+        val state = RichTextStreamState()
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                state.append("a **bol")
+                awaitCancellation()
+            } finally {
+                state.finish()
+            }
+        }
+        job.cancelAndJoin()
+
+        assertFalse(state.isStreaming)
+        assertEquals(RichTextDocument.fromMarkdown("a **bol"), state.document)
+    }
+
+    @Test
     fun `chunks are shown as they are added`() = runTest {
         val state = RichTextStreamState()
 

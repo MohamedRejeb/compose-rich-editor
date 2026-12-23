@@ -219,6 +219,7 @@ class ListItemBlocksTest {
             RichTextBlock("m", type = ordered.copy(indent = 1), quote = RichTextQuote()),
             RichTextBlock("o", quote = RichTextQuote()),
             RichTextBlock("l", isLineBreak = true),
+            RichTextBlock("r", listDepth = 1, quote = RichTextQuote(depth = 2)),
         )
         val failures = mutableListOf<String>()
         val length = 3
@@ -480,6 +481,39 @@ class ListItemBlocksTest {
         )
         val state = RichTextState().setRichTextDocument(RichTextDocument(blocks))
         assertEquals(blocks, html(state.toHtml()).toRichTextDocument().blocks, state.toHtml())
+    }
+
+    @Test
+    fun `a quote in a quote below a nested item can be exported`() {
+        val html = "<ul><li>a<blockquote><ul><li>b</li></ul><blockquote><p>c</p></blockquote></blockquote></li></ul>"
+        assertEquals(html, html(html).toHtml())
+    }
+
+    @Test
+    fun `a list below a quote that starts together with the one around it is a new list`() {
+        val html = "<ol><li>a</li><li>b</li></ol><blockquote><blockquote><p>q</p></blockquote><ol><li>c</li></ol></blockquote>"
+        val state = html(html)
+        assertEquals("1. a 2. b q 1. c", state.text())
+        state.caretAt("a", 1).type("\nx")
+        assertEquals("1. a 2. x 3. b q 1. c", state.text())
+    }
+
+    @Test
+    fun `a copy keeps a block behind a line break in its item`() {
+        val html = "<ol><li>a<br>m<p>x</p></li><li>c</li></ol>"
+        val state = html(html)
+        assertEquals(html, state.copy().toHtml())
+        assertEquals(html, state.toHtml(TextRange(0, state.text().length)))
+    }
+
+    @Test
+    fun `an item that ends the list around its quote says its number in a document`() {
+        val state = html("<ol><li>a<ol><li>n</li></ol></li><li>c</li><li>d</li></ol>")
+        state.selection = TextRange(state.text().indexOf('n'), state.text().length)
+        state.toggleQuote()
+        assertEquals("1. a i. n 1. c 2. d", state.text())
+        val numbers = state.toRichTextDocument().blocks.map { (it.type as RichTextBlockType.ListItem).startNumber }
+        assertEquals(listOf(null, null, 1, null), numbers)
     }
 
     @Test

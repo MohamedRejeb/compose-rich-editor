@@ -760,8 +760,8 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 if (shared < quotes.size) {
                     // A quote in a list item starts in that item.
                     closeListsDownTo(quoteNesting[quotes[shared]] ?: 0, staysInItem = true)
-                    // Where a level has no item, it starts in the next item around it.
-                    while (openLists.isNotEmpty() && hostItemLevel != openLists.size) closeListsDownTo(openLists.lastIndex, staysInItem = true)
+                    // Where a level has no item, it starts in the next item around it, or right in the quote around it.
+                    while (openLists.size > listsAroundQuote && hostItemLevel != openLists.size) closeListsDownTo(openLists.lastIndex, staysInItem = true)
                     listsAroundQuote = openLists.size
                     for (i in shared..quotes.lastIndex) {
                         builder.appendQuoteStart(quotes[i].alert)

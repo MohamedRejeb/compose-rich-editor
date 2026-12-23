@@ -447,6 +447,7 @@ internal class RichParagraph(
         val newParagraph = RichParagraph(
             paragraphStyle = paragraphStyle.copy(),
             type = type.copy(),
+            isFromLineBreak = isFromLineBreak,
             headingStyle = headingStyle,
             quote = quote,
             listDepth = listDepth,

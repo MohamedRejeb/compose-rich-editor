@@ -40,6 +40,9 @@ internal object RichTextDocumentEncoder {
      */
     fun encode(paragraphs: List<RichParagraph>, keepLinksOfCustomStyles: Boolean = false): RichTextDocument {
         val quoteCounters = QuoteCounters()
+        // How many items are around the start of the open quote. The viewer counts an item of the quote on one of
+        // these levels with the deeper ones, so the first such item says its number.
+        var itemsAroundQuote = 0
         return RichTextDocument(
             blocks = paragraphs
                 .mapIndexed { index, paragraph ->
@@ -51,8 +54,18 @@ internal object RichTextDocumentEncoder {
                             openItems = previous?.openListDepth ?: 0,
                             nesting = paragraph.nesting,
                         )
+                        itemsAroundQuote =
+                            if (paragraph.quote == null) 0 else minOf(previous?.openListDepth ?: 0, paragraph.nesting)
                     }
-                    encodeParagraph(paragraph, quoteCounters.counters, keepLinksOfCustomStyles)
+                    val block = encodeParagraph(paragraph, quoteCounters.counters, keepLinksOfCustomStyles)
+                    val item = block.type as? RichTextBlockType.ListItem
+                    val type = paragraph.type
+                    if (item != null && type is OrderedList && type.level <= itemsAroundQuote) {
+                        itemsAroundQuote = 0
+                        block.copy(type = item.copy(startNumber = type.number))
+                    } else {
+                        block
+                    }
                 }
                 .ifEmpty { listOf(RichTextBlock(text = "")) },
         )

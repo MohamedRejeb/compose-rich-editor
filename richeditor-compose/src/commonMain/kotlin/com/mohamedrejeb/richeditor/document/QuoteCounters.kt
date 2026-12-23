@@ -28,6 +28,10 @@ internal class QuoteCounters {
         val maxLevel = numbers.keys.maxOrNull() ?: 0
     }
 
+    private companion object {
+        val NoCounters = OuterCounters(emptyMap())
+    }
+
     /** The smallest nesting since the last edge. */
     private var minNesting = Int.MAX_VALUE
 
@@ -59,17 +63,10 @@ internal class QuoteCounters {
         // A quote is only in the items that all of its paragraphs are in, as in HTML.
         if (outerCounters.isNotEmpty() && paragraph.blockNesting < minNesting) {
             minNesting = paragraph.blockNesting
-            var changed: OuterCounters? = null
-            var replacement: OuterCounters? = null
             for (depth in outerCounters.indices) {
                 val outer = outerCounters[depth]
-                if (outer.maxLevel <= minNesting) continue
-                // Quotes that start together share their counters.
-                if (outer !== changed) {
-                    changed = outer
-                    replacement = OuterCounters(outer.numbers.filterKeys { it <= minNesting })
-                }
-                replacement?.let { outerCounters[depth] = it }
+                if (outer.maxLevel > minNesting)
+                    outerCounters[depth] = OuterCounters(outer.numbers.filterKeys { it <= minNesting })
             }
         }
     }
@@ -92,10 +89,10 @@ internal class QuoteCounters {
         }
         if (outerCounters.size < quoteDepth) {
             counters.keys.retainAll { it <= minOf(openItems, nesting) }
-            // One copy for all of them: a stored document can open many quotes in many levels, many times.
-            val outer = OuterCounters(counters.toMap())
-            while (outerCounters.size < quoteDepth) outerCounters += outer
+            outerCounters += OuterCounters(counters.toMap())
             // An item of a list around the quote cannot be in it, so one on that level starts a list of the quote.
+            // The quotes that start right in this one have no numbers around them yet.
+            while (outerCounters.size < quoteDepth) outerCounters += NoCounters
             counters.clear()
         }
     }

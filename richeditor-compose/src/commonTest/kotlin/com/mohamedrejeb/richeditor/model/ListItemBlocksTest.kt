@@ -450,6 +450,39 @@ class ListItemBlocksTest {
     }
 
     @Test
+    fun `the numbers go on around a quote below a line break in an item`() {
+        fun quotedAt(html: String, at: String) = html(html).caretAt(at).apply { toggleQuote() }.text()
+        assertEquals("1. a m n 2. c", quotedAt("<ol><li>a<br>m<br>n</li><li>c</li></ol>", "n"))
+        assertEquals("1. a m b 2. c", quotedAt("<ol><li>a<br>m<p>b</p></li><li>c</li></ol>", "b"))
+        val entered = html("<ol><li>a<br>m<blockquote><p>q</p></blockquote></li><li>c</li></ol>").caretAt("a", 1)
+        entered.type("\nx")
+        assertEquals("1. a 2. x m q 3. c", entered.text())
+    }
+
+    @Test
+    fun `Enter above a quote that ends the list does not number the list below it`() {
+        val state = html("<ol><li>a<ol><li>n</li></ol></li><li>c</li><li>d</li></ol>")
+        state.selection = TextRange(state.text().indexOf('n'), state.text().indexOf('c') + 1)
+        state.toggleQuote()
+        assertEquals("1. a i. n 1. c 1. d", state.text())
+        state.caretAt("a", 1).type("\nx")
+        assertEquals("1. a 2. x i. n 1. c 1. d", state.text())
+    }
+
+    @Test
+    fun `a quote with an item far deeper than the one above stays in the outer item`() {
+        val item = RichTextBlockType.ListItem(ordered = false)
+        val blocks = listOf(
+            RichTextBlock("a", type = item),
+            RichTextBlock("b", type = item.copy(indent = 2)),
+            RichTextBlock("c", type = item.copy(indent = 2), quote = RichTextQuote()),
+            RichTextBlock("d", listDepth = 1),
+        )
+        val state = RichTextState().setRichTextDocument(RichTextDocument(blocks))
+        assertEquals(blocks, html(state.toHtml()).toRichTextDocument().blocks, state.toHtml())
+    }
+
+    @Test
     fun `a list style goes on around a quote in an item`() {
         fun assertStyled(html: String, at: String, text: String) {
             val state = html(html).caretAt(at)

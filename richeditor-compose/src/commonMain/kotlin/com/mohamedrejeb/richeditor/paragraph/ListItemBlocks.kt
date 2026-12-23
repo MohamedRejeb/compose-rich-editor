@@ -28,6 +28,14 @@ internal val RichParagraph.isLineBreakLine: Boolean
 internal val RichParagraph.depthInItem: Int
     get() = if (listDepth == 0 && isLineBreakLine) listItem?.openListDepth ?: 0 else listDepth
 
+/** Like [nesting], with a line below a `<br>` in an item as a block of that item. */
+internal val RichParagraph.blockNesting: Int
+    get() = if (type is ConfigurableListLevel) nesting else depthInItem
+
+/** Like [openListDepth], with a line below a `<br>` in an item as a block of that item. */
+internal val RichParagraph.openItems: Int
+    get() = if (type is ConfigurableListLevel) openListDepth else depthInItem
+
 /** The [nesting] this paragraph has when it becomes an item. A line below a `<br>` in an item goes next to that item. */
 internal val RichParagraph.nestingAsItem: Int
     get() = if (listDepth == 0 && isLineBreakLine) listItem?.nesting ?: 0 else nesting
@@ -114,7 +122,7 @@ internal fun List<List<QuoteGroup>>.countListDepths(paragraphs: List<RichParagra
     }
     var openAbove = 0
     paragraphs.fastForEachIndexed { index, paragraph ->
-        val nesting = if (paragraph.type is ConfigurableListLevel) paragraph.nesting else paragraph.depthInItem
+        val nesting = paragraph.blockNesting
         val quotes = this[index]
         for (depth in quotes.indices.reversed()) {
             val quote = quotes[depth]
@@ -123,7 +131,7 @@ internal fun List<List<QuoteGroup>>.countListDepths(paragraphs: List<RichParagra
             if (listDepth == quote.listDepth) break
             quote.listDepth = listDepth
         }
-        openAbove = if (paragraph.type is ConfigurableListLevel) paragraph.openListDepth else paragraph.depthInItem
+        openAbove = paragraph.openItems
     }
 }
 

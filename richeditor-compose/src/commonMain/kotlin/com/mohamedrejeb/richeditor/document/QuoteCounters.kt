@@ -3,10 +3,10 @@ package com.mohamedrejeb.richeditor.document
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.paragraph.MaxWrittenQuoteDepth
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
+import com.mohamedrejeb.richeditor.paragraph.blockNesting
 import com.mohamedrejeb.richeditor.paragraph.isLineBreakLine
 import com.mohamedrejeb.richeditor.paragraph.isQuoteEdge
-import com.mohamedrejeb.richeditor.paragraph.nesting
-import com.mohamedrejeb.richeditor.paragraph.openListDepth
+import com.mohamedrejeb.richeditor.paragraph.openItems
 import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedList
 
@@ -35,10 +35,10 @@ internal class QuoteCounters {
     fun crossEdge(paragraphs: List<RichParagraph>, index: Int, isStart: Boolean = index == 0) {
         val paragraph = paragraphs[index]
         if (isStart) {
-            if (paragraph.quote != null) crossEdge(previous = null, paragraph.quote, openItems = 0, paragraph.nesting)
+            if (paragraph.quote != null) crossEdge(previous = null, paragraph.quote, openItems = 0, paragraph.blockNesting)
         } else if (paragraphs.isQuoteEdge(index)) {
             val previous = paragraphs[index - 1]
-            crossEdge(previous.quote, paragraph.quote, previous.openListDepth, paragraph.nesting)
+            crossEdge(previous.quote, paragraph.quote, previous.openItems, paragraph.blockNesting)
         }
     }
 
@@ -46,9 +46,19 @@ internal class QuoteCounters {
     fun endLists(paragraph: RichParagraph) {
         val type = paragraph.type
         if (type !is ConfigurableListLevel && paragraph.isLineBreakLine) return
+        endListsAroundQuotes(paragraph)
+        when {
+            type is UnorderedList -> counters.keys.retainAll { it < type.level }
+            type is ConfigurableListLevel -> counters.keys.retainAll { it <= type.level }
+            else -> counters.keys.retainAll { it <= paragraph.listDepth }
+        }
+    }
+
+    /** Ends the lists around the open quotes that [paragraph], and so its quote, is not in. */
+    fun endListsAroundQuotes(paragraph: RichParagraph) {
         // A quote is only in the items that all of its paragraphs are in, as in HTML.
-        if (outerCounters.isNotEmpty() && paragraph.nesting < minNesting) {
-            minNesting = paragraph.nesting
+        if (outerCounters.isNotEmpty() && paragraph.blockNesting < minNesting) {
+            minNesting = paragraph.blockNesting
             var changed: OuterCounters? = null
             var replacement: OuterCounters? = null
             for (depth in outerCounters.indices) {
@@ -61,11 +71,6 @@ internal class QuoteCounters {
                 }
                 replacement?.let { outerCounters[depth] = it }
             }
-        }
-        when {
-            type is UnorderedList -> counters.keys.retainAll { it < type.level }
-            type is ConfigurableListLevel -> counters.keys.retainAll { it <= type.level }
-            else -> counters.keys.retainAll { it <= paragraph.listDepth }
         }
     }
 

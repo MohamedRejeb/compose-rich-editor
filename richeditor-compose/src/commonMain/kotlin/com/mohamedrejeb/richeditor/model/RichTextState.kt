@@ -4732,6 +4732,7 @@ public class RichTextState internal constructor(
             // A quote in an item does not end the list.
             if (i > startParagraphIndex && currentParagraph.isOutsideOf(quote)) break
             quoteCounters.crossEdge(richParagraphList, i, isStart = i == startParagraphIndex)
+            quoteCounters.endListsAroundQuotes(currentParagraph)
 
             if (currentParagraphType !is ConfigurableListLevel) {
                 if (currentParagraph.isLineBreakLine) continue

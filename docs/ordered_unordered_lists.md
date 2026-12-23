@@ -7,6 +7,7 @@
   - [Ordered Lists](#ordered-lists)
   - [Unordered Lists](#unordered-lists)
   - [Per-List Style Types](#per-list-style-types)
+- [More Than One Block in an Item](#more-than-one-block-in-an-item)
 - [List Indentation](#list-indentation)
 - [List Prefix Alignment](#list-prefix-alignment)
 - [List Marker Style](#list-marker-style)

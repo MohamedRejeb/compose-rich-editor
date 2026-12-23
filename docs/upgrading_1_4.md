@@ -210,6 +210,8 @@ state.config.features = RichTextFeature.All - RichTextFeature.Divider
   Editing the lines below a `<br>` of an item can also make one, for example with `Enter`, by emptying a line, by pasting several paragraphs, or
   with a new level or kind for the item.
   No feature turns this off, so update every app that reads the JSON first.
+- `setOrderedListStyleType` and `setUnorderedListStyleType` also change the items below a `<br>` line or a block in an item, because these are one list.
+  In 1.3 they stopped there.
 - An `<li>` with only code in it is an empty item with the code below it. 1.3 dropped the item.
 - `Enter` in a line below a `<br>` of an item, and a new level or kind for that item, keep the lines below the `<br>` in the item,
   so the numbers go on. In 1.3 those lines left the list and the numbers started again.

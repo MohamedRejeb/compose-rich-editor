@@ -6,10 +6,13 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.document.QuoteCounters
 import com.mohamedrejeb.richeditor.paragraph.depthInItem
 import com.mohamedrejeb.richeditor.paragraph.isDivider
 import com.mohamedrejeb.richeditor.paragraph.nesting
 import com.mohamedrejeb.richeditor.paragraph.type.DefaultParagraph
+import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
+import com.mohamedrejeb.richeditor.paragraph.type.UnorderedListStyleType
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.fail
@@ -92,9 +95,11 @@ class RichTextHtmlRoundTripFuzzTest {
 
                 repeat(stepsPerScenario) {
                     val text = state.textFieldValue.text
+                    // Now and then the user puts the caret somewhere else.
+                    if (random.nextInt(5) == 0) state.selection = TextRange(random.nextInt(text.length + 1))
                     val caret = state.selection.min.coerceIn(0, text.length)
 
-                    when (random.nextInt(10)) {
+                    when (random.nextInt(13)) {
                         in 0..3 -> {
                             val ch = 'a' + random.nextInt(26)
                             opLog += "type '$ch'@$caret"
@@ -141,7 +146,13 @@ class RichTextHtmlRoundTripFuzzTest {
                             }
                         }
 
-                        8 -> {
+                        8, in 10..12 -> {
+                            if (text.isNotEmpty() && random.nextInt(3) == 0) {
+                                val a = random.nextInt(text.length)
+                                val b = a + random.nextInt(text.length - a + 1)
+                                opLog += "select[$a,$b]"
+                                state.selection = TextRange(a, b)
+                            }
                             when (random.nextInt(10)) {
                                 9 -> {
                                     opLog += "insertHtml@$caret"
@@ -212,6 +223,21 @@ class RichTextHtmlRoundTripFuzzTest {
                     if (it.isDivider && (it.children.size != 1 || it.children[0].text != "---" || it.type !is DefaultParagraph))
                         finding("a divider is not alone in its paragraph:\n  $html1")
                 }
+
+                // The numbers are those that the kinds and the places of the paragraphs give, after each kind of edit.
+                val counters = QuoteCounters()
+                state.richParagraphList.forEachIndexed { index, paragraph ->
+                    counters.crossEdge(state.richParagraphList, index)
+                    counters.endLists(paragraph)
+                    val type = paragraph.type as? OrderedList ?: return@forEachIndexed
+                    val above = counters.counters[type.level]
+                    val number = above?.let { type.restartNumberAfter(it) ?: (it + 1) } ?: type.startFrom
+                    if (type.number != number) finding("item $index has ${type.number}, not $number:\n  text=$text0\n  html=$html1")
+                    counters.counters[type.level] = type.number
+                }
+                val loaded = RichTextState().setRichTextDocument(state.toRichTextDocument())
+                if (loaded.textFieldValue.text != text0)
+                    finding("the document has another text:\n  before=$text0\n  after =${loaded.textFieldValue.text}\n  html=$html1")
 
                 val state2 = RichTextState()
                 state2.setHtml(html1)

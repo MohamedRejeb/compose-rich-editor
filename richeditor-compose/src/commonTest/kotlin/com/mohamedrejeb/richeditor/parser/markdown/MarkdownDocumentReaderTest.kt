@@ -53,6 +53,10 @@ class MarkdownDocumentReaderTest {
         assertEquals("x and a", item.text)
         assertEquals(listOf(RichTextSpanMark.Link(0..0, "u"), RichTextSpanMark.Math(6..6)), item.spans)
 
+        // The address of a link in a quote.
+        val link = blocks("- > [x]: u\n\n[x]").last()
+        assertEquals(listOf<RichTextSpanMark>(RichTextSpanMark.Link(0..0, "u")), link.spans)
+
         // Code and other text with the same characters stay as they are written.
         assertEquals("- [x](u)", blocks("```\n- [x](u)\n```").single().text)
         assertEquals("- [x](u)", blocks("a\n\n    - [x](u)").last().text)

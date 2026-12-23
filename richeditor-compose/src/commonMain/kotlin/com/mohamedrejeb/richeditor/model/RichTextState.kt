@@ -77,8 +77,10 @@ import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.paragraph.asCodeLinesOf
 import com.mohamedrejeb.richeditor.paragraph.baseSpanStyle
 import com.mohamedrejeb.richeditor.paragraph.codeBlockEdgeStyle
+import com.mohamedrejeb.richeditor.paragraph.passUnknownBlockTo
 import com.mohamedrejeb.richeditor.paragraph.restoreUnknownBlocks
 import com.mohamedrejeb.richeditor.paragraph.saveUnknownBlocks
+import com.mohamedrejeb.richeditor.paragraph.takeUnknownBlockOf
 import com.mohamedrejeb.richeditor.paragraph.isOutsideOf
 import com.mohamedrejeb.richeditor.paragraph.joinListItemsOf
 import com.mohamedrejeb.richeditor.paragraph.leaveList
@@ -4255,6 +4257,8 @@ public class RichTextState internal constructor(
         val maxParagraphIndex = richParagraphList.indexOf(maxRichSpan.paragraph)
         val minParagraph = minRichSpan.paragraph
         val firstQuote = minParagraph.quote
+        val isOneCharacter = maxRemoveIndex - minRemoveIndex == 1
+        val isOneParagraph = richParagraphList.size == 1
 
         // Remove paragraphs between the min and max paragraphs
         if (minParagraphIndex < maxParagraphIndex - 1 && !singleParagraphMode) {
@@ -4416,6 +4420,7 @@ public class RichTextState internal constructor(
                     // unless the separator before it is inside the range.
                     val minParagraphPrefixStart =
                         minParagraphFirstChildMinIndex - minParagraphStartTextLength
+                    minRichSpan.paragraph.takeUnknownBlockOf(maxRichSpan.paragraph, keepsEmptyLine = isOneCharacter)
                     richParagraphList.remove(maxRichSpan.paragraph)
                     if (minRemoveIndex < minParagraphPrefixStart) {
                         richParagraphList.remove(minRichSpan.paragraph)
@@ -4484,6 +4489,7 @@ public class RichTextState internal constructor(
                 }
 
                 richParagraphList.getOrNull(minParagraphIndex - 1)?.let { previousParagraph ->
+                    previousParagraph.takeUnknownBlockOf(maxRichSpan.paragraph, keepsEmptyLine = isOneCharacter)
                     // Merge the two paragraphs if the line break is removed
                     mergeTwoRichParagraphs(
                         firstParagraph = previousParagraph,
@@ -4492,6 +4498,9 @@ public class RichTextState internal constructor(
                 }
             }
         }
+
+        // With all lines deleted nothing is left of a block that had no text. No key could remove it from the empty line.
+        if (!isOneCharacter && !isOneParagraph) richParagraphList.singleOrNull()?.takeIf { it.isEmpty() }?.unknownBlock = null
 
         // Set current applied style to min rich span if the paragraph is empty
         if (
@@ -5122,16 +5131,6 @@ public class RichTextState internal constructor(
             ) {
                 richSpan.paragraph.type = upperType.withChecked(false)
                 newParagraph.type = lowerType.withChecked(true)
-            }
-
-            // Enter at the start of an unknown block adds a line above it.
-            val unknownBlock = richSpan.paragraph.unknownBlock
-            if (
-                unknownBlock?.isWithoutText == false &&
-                richSpan.paragraph.children.all { it.hasOnlyNewLines() } && !newParagraph.isEmpty()
-            ) {
-                richSpan.paragraph.unknownBlock = null
-                newParagraph.unknownBlock = unknownBlock
             }
 
             // Get the text before and after the slice index
@@ -5991,6 +5990,7 @@ public class RichTextState internal constructor(
         // An empty line is not one below a `<br>` any more.
         if (!isLineBreakLine && type !is ConfigurableListLevel) listDepth = depthInItem
 
+        passUnknownBlockTo(newRichParagraph)
         return newRichParagraph
     }
 
@@ -6087,10 +6087,6 @@ public class RichTextState internal constructor(
         firstParagraph: RichParagraph,
         secondParagraph: RichParagraph,
     ) {
-        // An empty line above an unknown block goes, and the block stays.
-        if (firstParagraph.unknownBlock == null && firstParagraph.isEmpty())
-            firstParagraph.unknownBlock = secondParagraph.unknownBlock
-
         // Update the children paragraph of the second paragraph to the first paragraph.
         secondParagraph.updateChildrenParagraph(firstParagraph)
 
@@ -7007,6 +7003,7 @@ public class RichTextState internal constructor(
         try {
             // The new text takes the place of the first paragraph, and is in no quote.
             if (renderedQuotes.isNotEmpty()) changeQuotes(richParagraphList.toList()) { null }
+            richParagraphList.fastForEach { it.unknownBlock = null }
             onTextFieldValueChange(
                 newTextFieldValue = textFieldValue
             )
@@ -7331,6 +7328,7 @@ public class RichTextState internal constructor(
             firstNewParagraph.updateChildrenParagraph(targetParagraphFirstHalf)
             targetParagraphSecondHalf.updateChildrenParagraph(targetParagraphFirstHalf)
             targetParagraphFirstHalf.children.addAll(firstNewParagraph.children)
+            targetParagraphSecondHalf.unknownBlock?.let { targetParagraphFirstHalf.unknownBlock = it }
             targetParagraphFirstHalf.children.addAll(targetParagraphSecondHalf.children)
             targetParagraphFirstHalf.removeEmptyChildren()
         } else {
@@ -7370,6 +7368,7 @@ public class RichTextState internal constructor(
                 richParagraphList.add(lastIndex + 1, targetParagraphSecondHalf)
             } else {
                 targetParagraphSecondHalf.updateChildrenParagraph(lastNewParagraph)
+                targetParagraphSecondHalf.unknownBlock?.let { lastNewParagraph.unknownBlock = it }
                 lastNewParagraph.children.addAll(targetParagraphSecondHalf.children)
                 lastNewParagraph.removeEmptyChildren()
                 richParagraphList.add(lastIndex, lastNewParagraph)

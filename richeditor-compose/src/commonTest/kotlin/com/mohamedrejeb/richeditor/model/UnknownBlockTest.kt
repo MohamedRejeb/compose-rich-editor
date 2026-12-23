@@ -12,6 +12,7 @@ import com.mohamedrejeb.richeditor.document.RichTextBlockType
 import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.document.RichTextQuote
 import com.mohamedrejeb.richeditor.document.RichTextSpanMark
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -173,6 +174,71 @@ class UnknownBlockTest {
     }
 
     @Test
+    fun aListGoesOnBelowABlockWithoutTextThatBecameANestedItem() {
+        val number = RichTextBlockType.ListItem(ordered = true)
+        val inItem = video.copy(listDepth = 1)
+        val state = load(a.copy(type = number), inItem, b.copy(type = number))
+        val line = state.annotatedString.text.indexOf('a') + 2
+        state.type("-", at = line)
+        state.type(" ", at = line + 1)
+
+        val nested = RichTextBlock("", RichTextBlockType.ListItem(ordered = false, indent = 1))
+        assertEquals(listOf(a.copy(type = number), inItem, nested, b.copy(type = number)), state.blocks)
+        assertEquals("2. b", RichTextState().setRichTextDocument(state.toRichTextDocument()).toText().lines().last())
+    }
+
+    @Test
+    fun aDeletedLineTakesOnlyItsOwnBlock() {
+        fun delete(vararg blocks: RichTextBlock, start: Int = 0, end: Int) =
+            load(*blocks).apply { type("", at = start, replacing = end - start) }.blocks
+
+        val vote = RichTextBlock(text = "Lunch?", type = RichTextBlockType.Unknown("poll", """{"type":"poll","votes":9}"""))
+        assertEquals(listOf(poll, a), delete(video, poll, a, end = 1))
+        assertEquals(listOf(poll, a), delete(video, b, poll, a, end = 3))
+        assertEquals(listOf(a), delete(video, a, end = 1))
+        assertEquals(listOf(video, a), delete(b, video, a, end = 2))
+        assertEquals(listOf(video), delete(video, RichTextBlock(""), end = 1))
+        assertEquals(listOf(RichTextBlock("")), delete(video, a, end = 2))
+        assertEquals(listOf(RichTextBlock("")), delete(a, video, end = 2))
+        assertEquals(listOf(RichTextBlock("")), delete(a, video, b, end = 4))
+
+        val two = load(vote, poll, a)
+        two.type("", at = 0, replacing = 6)
+        assertEquals(listOf(RichTextBlock(""), poll, a), two.blocks)
+        two.type("", at = 0, replacing = 1)
+        assertEquals(listOf(poll, a), two.blocks)
+    }
+
+    @Test
+    fun whatIsInsertedAtTheStartGoesAboveTheBlock() {
+        val divider = RichTextBlock("", type = RichTextBlockType.Divider)
+        fun insert(insert: RichTextState.() -> Unit) = load(poll, a).apply { selection = TextRange(0) }.apply(insert).blocks
+
+        assertEquals(listOf(divider, poll, a), insert { insertDivider() })
+        assertEquals(listOf(b, RichTextBlock("c"), poll, a), insert { insertHtml("<p>b</p><p>c</p><p></p>", position = 0) })
+        assertEquals(listOf(b, poll, a), insert { type("b\n", at = 0) })
+        assertEquals(listOf(b, RichTextBlock("c"), poll, a), insert { type("b\nc\n", at = 0) })
+
+        val single = load(poll)
+        single.insertMarkdown("**b**", position = 0)
+        assertEquals("bLunch?", single.blocks.single().text)
+        single.type("", at = 0, replacing = 1)
+        assertEquals(listOf(poll), single.blocks)
+
+        val onVideo = load(a, video, b).apply { selection = TextRange(2) }
+        onVideo.insertDivider()
+        assertEquals(1, onVideo.blocks.count { it.type is RichTextBlockType.Unknown })
+        assertEquals(1, onVideo.blocks.count { it.type is RichTextBlockType.Divider })
+    }
+
+    @Test
+    fun setTextReplacesUnknownBlocks() {
+        assertEquals(listOf(RichTextBlock("x")), load(video, poll).setText("x").blocks)
+        assertEquals(listOf(RichTextBlock("")), load(video).setText("").blocks)
+        assertEquals(listOf(RichTextBlock("Lunch?")), load(poll).setText("Lunch?").blocks)
+    }
+
+    @Test
     fun featuresDoNotRemoveAnUnknownBlock() {
         val state = RichTextState()
         state.config.features = setOf(RichTextFeature.Bold)
@@ -191,5 +257,31 @@ class UnknownBlockTest {
         assertEquals(state.selection, restored.selection)
         restored.type("", at = 8, replacing = 1)
         assertEquals(listOf(a, poll, video, RichTextBlock("x")), restored.blocks)
+    }
+
+    @Test
+    fun randomEditsNeverDoubleABlockAndLoadAgain() {
+        repeat(100) { seed ->
+            val random = Random(seed)
+            val number = RichTextBlockType.ListItem(ordered = true)
+            val state = load(a.copy(type = number), video.copy(listDepth = 1), poll, b.copy(quote = RichTextQuote()), video.copy(type = RichTextBlockType.Unknown("map", "{}"), quote = RichTextQuote()), a)
+            repeat(12) {
+                val length = state.annotatedString.text.length
+                val at = random.nextInt(length + 1)
+                state.selection = TextRange(at)
+                when (random.nextInt(8)) {
+                    0, 1 -> state.type("", at = at, replacing = random.nextInt(minOf(4, length - at) + 1))
+                    2, 3 -> state.type("\n", at = at)
+                    4 -> state.type("x", at = at)
+                    5 -> state.insertDivider()
+                    6 -> state.toggleOrderedList()
+                    else -> state.toggleQuote()
+                }
+                val blocks = state.blocks
+                val unknown = blocks.map { it.type }.filterIsInstance<RichTextBlockType.Unknown>().map { it.type }
+                assertEquals(unknown.distinct(), unknown, "seed $seed")
+                assertEquals(blocks, RichTextState().setRichTextDocument(RichTextDocument(blocks)).blocks, "seed $seed")
+            }
+        }
     }
 }

@@ -77,19 +77,21 @@ internal object RichTextDocumentEncoder {
                         quoteCounters.counters.endAt(paragraph.listDepth)
                         val blocks = paragraphs.readSource(group, source)
                         val unknownBlock = paragraph.unknownBlock?.takeIf { keepUnknownBlocks && blocks.isNotEmpty() }
-                        return@flatMapIndexed if (unknownBlock == null) blocks else unknownBlock.read(blocks.first()) + blocks.drop(1)
+                        return@flatMapIndexed if (unknownBlock == null) blocks else unknownBlock.read(blocks.first(), paragraph.listDepth) + blocks.drop(1)
                     }
-                    val block = encodeParagraph(paragraph, quoteCounters.counters, keepLinksOfCustomStyles)
                     val unknownBlock = paragraph.unknownBlock?.takeIf { keepUnknownBlocks }
+                    // A block without text goes above the item on its line.
+                    val depthAbove = minOf(paragraph.nesting, previous?.openListDepth ?: 0)
+                    if (unknownBlock?.isWithoutText == true) quoteCounters.counters.endAt(depthAbove)
+                    val block = encodeParagraph(paragraph, quoteCounters.counters, keepLinksOfCustomStyles)
                     val item = block.type as? RichTextBlockType.ListItem
                     val type = paragraph.type
-                    if (item != null && type is OrderedList && (type.level <= itemsAroundQuote || unknownBlock?.isWithoutText == true)) {
-                        // An unknown block above the item ends the list, so there the number does not follow either.
-                        if (type.level <= itemsAroundQuote) itemsAroundQuote = 0
+                    if (item != null && type is OrderedList && type.level <= itemsAroundQuote) {
+                        itemsAroundQuote = 0
                         block.copy(type = item.copy(startNumber = type.number))
                     } else {
                         block
-                    }.let { unknownBlock?.read(it) ?: listOf(it) }
+                    }.let { unknownBlock?.read(it, depthAbove) ?: listOf(it) }
                 }
                 .ifEmpty { listOf(RichTextBlock(text = "")) },
         )

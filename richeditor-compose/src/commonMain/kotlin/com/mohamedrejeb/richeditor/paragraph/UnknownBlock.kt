@@ -24,10 +24,15 @@ internal class UnknownBlock(val block: RichTextBlock) {
     /** The paragraph that shows the block, as a block. */
     val shown: RichTextBlock = RichTextBlock(text = text, quote = block.quote, listDepth = block.listDepth)
 
-    /** What the paragraph is in a document when it is [paragraph] now. */
-    fun read(paragraph: RichTextBlock): List<RichTextBlock> {
+    /**
+     * What the paragraph is in a document when it is [paragraph] now.
+     *
+     * @param depthAbove how many list items a block above a list item on the same line is in.
+     */
+    fun read(paragraph: RichTextBlock, depthAbove: Int): List<RichTextBlock> {
         // The place is not a part of the block, so it can be moved into a quote or out of a list item.
-        val placed = block.copy(quote = paragraph.quote, listDepth = paragraph.listDepth)
+        val listDepth = if (paragraph.type is RichTextBlockType.ListItem) depthAbove else paragraph.listDepth
+        val placed = block.copy(quote = paragraph.quote, listDepth = listDepth)
         val shown = shown.copy(quote = paragraph.quote, listDepth = paragraph.listDepth, isLineBreak = paragraph.isLineBreak)
         return when {
             paragraph == shown -> listOf(placed)
@@ -36,6 +41,25 @@ internal class UnknownBlock(val block: RichTextBlock) {
             else -> listOf(placed, paragraph.copy(quote = paragraph.quote?.withStart(false), isLineBreak = false))
         }
     }
+}
+
+/** Moves the unknown block to [below], which was split off from this paragraph, when all of its text went there. */
+internal fun RichParagraph.passUnknownBlockTo(below: RichParagraph) {
+    val unknownBlock = unknownBlock?.takeUnless { it.isWithoutText } ?: return
+    val text = unknownBlock.shown.text
+    if (plainText() == text || !below.plainText().endsWith(text)) return
+    below.unknownBlock = unknownBlock
+    this.unknownBlock = null
+}
+
+/**
+ * Makes this paragraph, whose line break to [below] is deleted, the unknown block that [below] is, when only that one has
+ * text. Of two empty lines the lower one goes when it [keepsEmptyLine], and the upper one when more was deleted.
+ */
+internal fun RichParagraph.takeUnknownBlockOf(below: RichParagraph, keepsEmptyLine: Boolean) {
+    if (!isEmpty()) return
+    if (keepsEmptyLine && unknownBlock?.isWithoutText == true && below.isEmpty()) return
+    unknownBlock = below.unknownBlock
 }
 
 /** The unknown blocks in these paragraphs as text, for what is saved as HTML, which has no form for them. */

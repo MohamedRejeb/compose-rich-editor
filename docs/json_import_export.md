@@ -26,7 +26,7 @@ state.setJson(json)
 
 A block of a type from a later version is shown as its text, and `toJson` writes it as it was read until it is edited, see [Limitations](rich_text_document.md#limitations).
 
-To keep them, read and write a [document](rich_text_document.md) without an editor. These functions are new in 1.4 and marked `@ExperimentalRichTextApi`:
+To keep edited blocks and unknown marks too, read and write a [document](rich_text_document.md) without an editor. These functions are new in 1.4 and marked `@ExperimentalRichTextApi`:
 
 ```kotlin
 val document = RichTextDocument.fromJson(json)

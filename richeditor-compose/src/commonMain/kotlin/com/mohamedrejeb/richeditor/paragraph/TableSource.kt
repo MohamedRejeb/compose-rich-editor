@@ -37,15 +37,16 @@ internal class TableSource(
             indexes[index] = original
             left -= original
         }
-        if (lines.size == originalLines.size)
-            for (index in changed) if (lines[index] == originalLines[index]) match(index, index)
         // A line that is still the same can be in another place, because one above it is new or gone. When some of several equal
-        // ones are gone, it is not known which.
+        // ones are gone, it is only known for those in their old place.
         val originalsByText = left.groupBy { originalLines[it] }
-        changed.filter { indexes[it] < 0 }.groupBy { lines[it] }.forEach { (text, same) ->
+        changed.groupBy { lines[it] }.forEach { (text, same) ->
             val originals = originalsByText[text].orEmpty()
             if (same.size == originals.size) same.forEachIndexed { at, index -> match(index, originals[at]) }
         }
+        if (lines.size == originalLines.size)
+            for (index in changed)
+                if (indexes[index] < 0 && index in left && lines[index] == originalLines[index]) match(index, index)
         // As many lines as there were between two that are still there were edited in their place.
         var above = sameAbove - 1
         for (index in sameAbove..changed.last + 1) {

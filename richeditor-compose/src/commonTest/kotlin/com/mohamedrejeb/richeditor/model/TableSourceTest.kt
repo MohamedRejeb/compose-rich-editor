@@ -245,6 +245,11 @@ class TableSourceTest {
         added.type("| n | x |\n", at = added.textFieldValue.text.indexOf("| Done"))
         added.type("!", at = added.textFieldValue.text.indexOf("Late"))
         assertEquals(listOf(null) + colors, added.colors())
+
+        val moved = RichTextState().setRichTextDocument(document(table(cells("h", "i"), rows[1], rows[0], rows[2])))
+        moved.type("", at = moved.textFieldValue.text.indexOf("| Open"), replacing = "| Open | x | ".length)
+        moved.type("\n| n | x |", at = moved.textFieldValue.text.length)
+        assertEquals(listOf(colors[0], colors[2], null), moved.colors())
     }
 
     @Test

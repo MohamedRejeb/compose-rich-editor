@@ -110,4 +110,51 @@ class ListItemBlocksTest {
         assertEquals(indents[1], state.annotatedString.paragraphStyles[1].item.textIndent?.firstLine)
         assertEquals(indents[2], state.renderedCodeBlocks.single().indent)
     }
+
+    @Test
+    fun `Markdown keeps blocks in list items`() {
+        val failures = mutableListOf<String>()
+        listOf(
+            "1. a\n\n   b\n2. c",
+            "- a\n\n  ```kotlin\n  x\n\n    y\n  ```\n- c",
+            "1. a\n   - n\n\n   t\n2. c",
+            "- a\n\n  ---\n\n  b\n- c",
+            "- a\n\n  # h\n- c",
+            "10. a\n\n    b\n    - n\n\n      m\n11. c\n\nd",
+        ).forEach { markdown ->
+            val state = RichTextState().setMarkdown(markdown)
+            if (state.depths().all { it == 0 }) failures += "no block: $markdown -> ${state.toHtml()}"
+            val back = RichTextState().setMarkdown(state.toMarkdown())
+            if (state.toHtml() != back.toHtml()) failures += "$markdown\n=> ${state.toMarkdown()}\n${state.toHtml()}\n${back.toHtml()}"
+        }
+        listOf(
+            "<ol><li>a<p>b</p></li><li>c</li></ol>",
+            "<ul><li>a<pre><code>x\n\ny</code></pre></li><li>c</li></ul>",
+            "<ul><li>a<ul><li>n<p>m</p></li></ul><p>t</p></li><li>c</li></ul><p>d</p>",
+            "<ul><li>a<hr><p>b</p></li><li>c</li></ul>",
+            "<ul><li>a<h2>t</h2></li><li>c</li></ul>",
+            "<ol><li>a<p>b</p><p><br></p><p>c</p></li><li>d</li></ol>",
+        ).forEach { source ->
+            val state = html(source)
+            val back = RichTextState().setMarkdown(state.toMarkdown())
+            if (state.toHtml() != back.toHtml()) failures += "HTML ${state.toMarkdown()}\n${state.toHtml()}\n${back.toHtml()}"
+        }
+        assertEquals("", failures.joinToString("\n\n"))
+    }
+
+    @Test
+    fun `text right below a list in saved Markdown stays outside of the list`() {
+        // What 1.3 writes for a paragraph below a list.
+        listOf(
+            "- c\nd" to listOf(0, 0),
+            "1. a\n    - b\nd\ne" to listOf(0, 0, 0, 0),
+            "- a\n  b" to listOf(0, 1),
+            "- a\n    - n\n  t\nd" to listOf(0, 0, 1, 0),
+            "> - a\n> b" to listOf(0, 0),
+            "> - a\n>   b" to listOf(0, 1),
+        ).forEach { (markdown, depths) ->
+            assertEquals(depths, RichTextState().setMarkdown(markdown).depths(), markdown)
+        }
+        assertEquals("- c\nd", RichTextState().setMarkdown("- c\nd").toMarkdown())
+    }
 }

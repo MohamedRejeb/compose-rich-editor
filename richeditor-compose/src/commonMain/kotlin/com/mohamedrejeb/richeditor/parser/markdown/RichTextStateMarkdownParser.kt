@@ -17,6 +17,7 @@ import com.mohamedrejeb.richeditor.paragraph.isDivider
 import com.mohamedrejeb.richeditor.paragraph.isOnlyDivider
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.paragraph.codeBlockGroups
+import com.mohamedrejeb.richeditor.paragraph.nesting
 import com.mohamedrejeb.richeditor.paragraph.plainText
 import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
 import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
@@ -99,7 +100,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 // HTML block, which would run on into the divider without a blank line.
                 if (isInHtmlBlock) builder.appendLine()
                 val isBelowText = above != null && !above.isBlank() && !above.isDivider && above.type !is CodeBlock
-                builder.append(if (isBelowText) "***" else DividerText)
+                builder.append(" ".repeat(listIndents[index])).append(if (isBelowText) "***" else DividerText)
                 if (index < richTextState.richParagraphList.lastIndex) builder.appendLine()
                 useLineBreak = false
                 isInHtmlBlock = false
@@ -164,7 +165,8 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 if (
                     !isBlank &&
                     !richParagraph.type.isList() &&
-                    nextParagraph.type.isList()
+                    nextParagraph.type.isList() &&
+                    !nextParagraph.canFollowBlockInItem(richParagraph)
                 ) {
                     builder.appendLine()
                     isInHtmlBlock = false
@@ -196,6 +198,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             when {
                 // It has an empty line below it.
                 type is CodeBlock -> {
+                    if (paragraph.listDepth > 0) indents[index] = openItems.indentOfBlock(paragraph)
                     isAfterEmptyLine = true
                     isAfterBlank = false
                     return@fastForEachIndexed
@@ -210,6 +213,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                     openItems += OpenListItem(type.level, indent, childIndent = indent + maxOf(ListIndent, markerLength))
                     indents[index] = indent
                 }
+                paragraph.listDepth > 0 -> indents[index] = openItems.indentOfBlock(paragraph)
                 // Text below an empty line ends the list. So does the second empty paragraph in a
                 // row, which is written as <br>, a heading and a divider.
                 paragraph.headingStyle != HeadingStyle.Normal || paragraph.isDivider || (if (isBlank) isAfterBlank else isAfterEmptyLine) ->
@@ -224,12 +228,22 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         for (index in paragraphs.indices.reversed()) {
             val paragraph = paragraphs[index]
             when {
-                paragraph.type is CodeBlock -> indents[index] = indentBelow
+                paragraph.type is CodeBlock && paragraph.listDepth == 0 -> indents[index] = indentBelow
                 // An empty line does not end a list.
                 paragraph.type.isList() || !paragraph.isBlank() -> indentBelow = indents[index]
             }
         }
         return indents
+    }
+
+    /** Whether this item is read as one right below the text of [block], a block in a list item. */
+    private fun RichParagraph.canFollowBlockInItem(block: RichParagraph): Boolean =
+        block.listDepth > 0 && (nesting < block.listDepth || (type as? OrderedList)?.number.let { it == null || it == 1 })
+
+    /** Leaves the items open that the block is in. */
+    private fun MutableList<OpenListItem>.indentOfBlock(paragraph: RichParagraph): Int {
+        while (isNotEmpty() && last().level > paragraph.listDepth) removeAt(lastIndex)
+        return lastOrNull()?.childIndent ?: 0
     }
 
     /** @property childIndent the indentation of the items nested in this one. */
@@ -525,7 +539,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 append(" ".repeat(indent) + "- ")
 
             else ->
-                Unit
+                if (paragraph.listDepth > 0 && !paragraph.isBlank()) append(" ".repeat(indent))
         }
         when ((paragraph.type as? ConfigurableListLevel)?.checked) {
             true -> append("[x] ")

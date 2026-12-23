@@ -154,6 +154,7 @@ private class MarkdownBlockReader(
             hasFormulaLines = headingLevel == 0,
         )
         lines.forEachIndexed { index, line ->
+            val context = if (options.keepBlankLines && line.column != null) context.ofLineAt(line.column) else context
             when {
                 index == 0 -> Unit
                 line.above == LineEnd.Break && options.keepBlankLines -> blocks.addEmptyParagraph(context)
@@ -171,6 +172,12 @@ private class MarkdownBlockReader(
             if (options.keepBlankLines && index > 0 && line.text.isEmpty()) return@forEachIndexed
             blocks.add(block, context)
         }
+    }
+
+    private fun columnOf(item: ASTNode): Int {
+        var start = item.startOffset
+        while (document.text.getOrNull(start).let { it == ' ' || it == '\t' }) start++
+        return start - (document.text.lastIndexOf('\n', startIndex = start) + 1)
     }
 
     private fun readHeading(node: ASTNode, level: Int, context: BlockContext) {
@@ -212,6 +219,7 @@ private class MarkdownBlockReader(
             ),
             number = if (isFirst || options.keepNumbers) number?.toIntOrNull() else null,
             context = context,
+            column = columnOf(node),
         )
         steps += Step(node = null, context, item)
         readLater(node.children, BlockContext(context.quote, item, context.listDepth + 1))

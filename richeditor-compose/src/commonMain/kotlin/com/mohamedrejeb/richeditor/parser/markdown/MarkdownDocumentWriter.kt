@@ -77,6 +77,7 @@ internal object MarkdownDocumentWriter {
                 readsMath = true,
                 hasMathBelow = lastMath >= start + line.length,
                 hasCodeAround = hasCode,
+                isInCell = true,
             )
             start += line.length + 1
             // A bar ends the cell, also in code and in a formula.
@@ -384,7 +385,10 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
         var hasMathBelow = false
         val isInOneLine = block.headingLevel > 0
         val hasCode = group.any { line -> line.spans.any { it is RichTextSpanMark.CodeSpan } }
-        val lines = group.asReversed().map { line ->
+        // A reader can skip what is above the first `<br>`, and then an HTML block starts with it.
+        val firstBreak = if (isInOneLine) -1 else group.indexOfFirst { it.text.isBlank() }
+        val lines = group.indices.reversed().map { index ->
+            val line = group[index]
             if (line.text.isBlank()) return@map if (isInOneLine) "" else "<br>"
             val (text, marks) = trimmed(
                 text = line.text.withoutCarriageReturns().replace('\n', ' '),
@@ -397,9 +401,10 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
                 isListItem = isItem,
                 readsMath = true,
                 hasMathBelow = hasMathBelow,
-                isBelowBreak = isInOneLine && line !== group.first(),
-                isAboveBreak = isInOneLine && line !== group.last(),
+                isBelowBreak = isInOneLine && index > 0,
+                isAboveBreak = isInOneLine && index < group.lastIndex,
                 hasCodeAround = hasCode,
+                isInHtmlBlock = firstBreak in 0 until index,
             ).trim().also {
                 hasMathBelow = hasMathBelow || '$' in line.text || line.spans.any { it is RichTextSpanMark.Math }
             }

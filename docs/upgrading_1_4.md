@@ -66,12 +66,21 @@ Content that nests thousands of levels crashed before.
 A single `*` behind a space no longer closes italics when text follows it directly: `*args and *more` and `*italic *text` stay text. Spaces next to
 `*` and `~` in code, link addresses and plain text such as `cp ~/a ~/b` stay where they are, where 1.3 moved them.
 
-Export writes the markers of a style once when a span and a span inside it both have it, or two spans in a row: `**abc**`, where 1.3
-wrote `**a**b**c**`. Text of normal weight inside a bold span is not bold, and upright text inside italics is not italic: `**a**b**c**`, where 1.3 wrote `**abc**`. Code with bold text in it is code all over, `` `a`**`b`** ``, where 1.3
-wrote `` `a`**b** ``. Styles over the same text are written in one order, `**[x](u)**`, also when the bold was inside the link, and inside of the brackets
-only where a letter touches the link, as in `a[**x**](u)`,
-and two links in a row with the same address are one. Bold and italic text in front of text that is only italic now loads back. A line end in the description of an image or the label of a mention is written as a space. A `*`, `_`, `~` or `!` next to text in another color or size is only escaped where it has to be. Code with backticks in it is written between more of them, and import reads such code without its outer backticks. Below a `<br>` line,
-a `<` that could start a tag is written as `&lt;`.
+Export writes some formatting in another way:
+
+- The markers of a style are written once when a span and a span inside it both have it, or two spans in a row: `**abc**`, where 1.3
+  wrote `**a**b**c**`.
+- Text of normal weight inside a bold span is not bold, and upright text inside italics is not italic: `**a**b**c**`, where 1.3
+  wrote `**abc**`.
+- Code with bold text in it is code all over, `` `a`**`b`** ``, where 1.3 wrote `` `a`**b** ``.
+- Styles over the same text are written in one order, `**[x](u)**`, also when the bold was inside the link. Where a letter touches the
+  link, they are inside of the brackets: `a[**x**](u)`.
+- Two links in a row with the same address are one.
+- Bold and italic text in front of text that is only italic now loads back.
+- A line end in the description of an image or the label of a mention is written as a space.
+- A `*`, `_`, `~` or `!` next to text in another color or size is only escaped where it has to be.
+- Code with backticks in it is written between more of them, and import reads such code without its outer backticks.
+- Below a `<br>` line, a `<` that could start a tag is written as `&lt;`.
 
 Formatting with a comment or an element without a closing tag in it, such as `<img>` or `<hr>`, now ends at its closing marker. In
 `<u>a <img src="b.png"> c</u> d`, `d` was underlined too. `<br/>` in a line now breaks it, like `<br>`.

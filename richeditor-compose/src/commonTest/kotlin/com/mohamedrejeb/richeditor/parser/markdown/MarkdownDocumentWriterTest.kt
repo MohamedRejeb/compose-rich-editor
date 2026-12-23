@@ -225,6 +225,22 @@ class MarkdownDocumentWriterTest {
     }
 
     @Test
+    fun `a norm in a formula cannot end its cell`() {
+        fun cell(latex: String) = RichTextTableCell(latex, listOf(RichTextSpanMark.Math(latex.indices)))
+        val table = RichTextTable(header = listOf(cell("\\|x\\|"), cell("|x|")), rows = emptyList(), columnAlignments = emptyList())
+
+        assertEquals("| \$\\Vert x\\Vert\$ | \$\\|x\\|\$ |", MarkdownDocumentWriter.tableLines(table).first())
+        assertEquals("\$\\|x\\|\$", written(RichTextBlock("\\|x\\|", spans = listOf(RichTextSpanMark.Math(0..4)))))
+    }
+
+    @Test
+    fun `a bracket below an empty line is no tag in an HTML block`() {
+        val blocks = listOf("\uFEFF", "", "<img>").mapIndexed { index, text -> RichTextBlock(text, isLineBreak = index > 0) }
+
+        assertEquals("\uFEFF\n<br>\n&lt;img>", written(*blocks.toTypedArray()))
+    }
+
+    @Test
     fun `a weight in a heading does not cut its code`() {
         val block = RichTextBlock(
             text = "ab",

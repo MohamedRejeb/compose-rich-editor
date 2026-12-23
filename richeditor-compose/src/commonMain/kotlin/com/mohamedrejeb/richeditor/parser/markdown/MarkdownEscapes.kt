@@ -106,6 +106,7 @@ private fun hasPairedParentheses(text: String): Boolean {
  * @param hasMathBelow a `$` or a formula in the paragraph could end a formula that starts here.
  * @param isBelowBreak a `<br>` is directly in front of the text, where a marker could close.
  * @param isAboveBreak a `<br>` directly follows the text, where a marker could open.
+ * @property isInCell the text is in a cell of a table.
  * @property hasCodeAround code is in this paragraph, and a backtick in a formula could pair up with its first one.
  * @param hasTagEndBelow a `>` in the lines below could end a tag that starts in this paragraph.
  */
@@ -116,6 +117,7 @@ internal class MarkdownTextEscaper(
     private val isMath: Boolean = false,
     private val hasTagEndBelow: Boolean = false,
     val hasCodeAround: Boolean = false,
+    val isInCell: Boolean = false,
     private val isInHtmlBlock: Boolean = false,
     isOneSpan: Boolean = true,
     private val readsMath: Boolean = false,

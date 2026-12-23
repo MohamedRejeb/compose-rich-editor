@@ -147,6 +147,8 @@ internal object MarkdownInlineWriter {
         isBelowBreak: Boolean = false,
         isAboveBreak: Boolean = false,
         hasCodeAround: Boolean = marks.any { it is RichTextSpanMark.CodeSpan },
+        isInHtmlBlock: Boolean = false,
+        isInCell: Boolean = false,
     ): String = write(
         spans = RichTextDocumentDecoder.nestedSpans(text, marks),
         isHeading = isHeading,
@@ -157,6 +159,8 @@ internal object MarkdownInlineWriter {
         isBelowBreak = isBelowBreak,
         isAboveBreak = isAboveBreak,
         hasCodeAround = hasCodeAround,
+        isInHtmlBlock = isInHtmlBlock,
+        isInCell = isInCell,
     )
 
     /**
@@ -177,6 +181,7 @@ internal object MarkdownInlineWriter {
         isBelowBreak: Boolean = false,
         isAboveBreak: Boolean = false,
         hasCodeAround: Boolean = false,
+        isInCell: Boolean = false,
     ): String {
         val text = buildString { spans.fastForEach { appendSpanText(it) } }
         val escaper = MarkdownTextEscaper(
@@ -192,6 +197,7 @@ internal object MarkdownInlineWriter {
             isBelowBreak = isBelowBreak,
             isAboveBreak = isAboveBreak,
             hasCodeAround = hasCodeAround,
+            isInCell = isInCell,
         )
         val isBlank = spans.all { it.isBlank() }
         val markdown = MarkdownSpans()
@@ -211,11 +217,12 @@ internal object MarkdownInlineWriter {
      * A formula that has `\)` in it, which LaTeX does not allow there, cannot always be read again.
      *
      * @param isAlone nothing touches the formula, or the parser would read the dollar signs as text.
+     * @param isInCell some readers end the cell at the bar in `\\|`, which `\|` would become there.
      * @param hasCode a reader without formulas could pair a backtick with one of the code, whose text is not escaped.
      */
-    private fun formulaFor(source: String, isAlone: Boolean, hasCode: Boolean): String {
+    private fun formulaFor(source: String, isAlone: Boolean, hasCode: Boolean, isInCell: Boolean): String {
         val withoutTags = source.replace(TagStart, "< ")
-        val latex = if (hasCode) withoutBackticks(withoutTags) else withoutTags
+        val latex = withOtherCommands(withoutTags, backticks = hasCode, bars = isInCell)
         // A backslash at the end would escape what ends the formula.
         if (latex.endsWith('\\')) return "\\($latex \\)"
         val hasSpaces = latex.firstOrNull()?.isWhitespace() == true || latex.lastOrNull()?.isWhitespace() == true
@@ -223,13 +230,22 @@ internal object MarkdownInlineWriter {
         return if (canHaveDollars || "\\)" in latex) "$$latex$" else "\\($latex\\)"
     }
 
-    /** LaTeX draws `\lq` as a backtick. The accent in ``\`a`` stays, because Markdown reads a backtick behind a backslash as text. */
-    private fun withoutBackticks(latex: String): String {
-        if ('`' !in latex) return latex
+    /**
+     * LaTeX draws `\lq` as a backtick, and `\Vert` as the two bars of `\|`. The accent in ``\`a`` stays, because Markdown
+     * reads a backtick behind a backslash as text.
+     */
+    private fun withOtherCommands(latex: String, backticks: Boolean, bars: Boolean): String {
+        val hasBackticks = backticks && '`' in latex
+        val hasBars = bars && "\\|" in latex
+        if (!hasBackticks && !hasBars) return latex
         var isEscaped = false
         return buildString {
             latex.forEach { char ->
-                if (char == '`' && !isEscaped) append("\\lq ") else append(char)
+                when {
+                    hasBackticks && char == '`' && !isEscaped -> append("\\lq ")
+                    hasBars && char == '|' && isEscaped -> append("Vert ")
+                    else -> append(char)
+                }
                 isEscaped = char == '\\' && !isEscaped
             }
         }.trimEnd()
@@ -351,6 +367,7 @@ internal object MarkdownInlineWriter {
                     source = text,
                     isAlone = !isInMarkers && !isLink && !escapeBrackets && escaper.isWord(start, escaper.position),
                     hasCode = escaper.hasCodeAround,
+                    isInCell = escaper.isInCell,
                 )
                 else -> decodeMarkdownElementFromRichSpan(text, richSpanStyle)
             },

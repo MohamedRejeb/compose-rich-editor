@@ -17,9 +17,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,7 +32,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextState
+import com.mohamedrejeb.richeditor.model.RichTextStreamState
 import com.mohamedrejeb.richeditor.ui.material3.RichText
+import com.mohamedrejeb.richeditor.ui.material3.RichTextViewer
 
 @OptIn(ExperimentalRichTextApi::class)
 @Composable
@@ -59,10 +64,12 @@ internal fun UserMessageRow(body: RichTextState) {
 @OptIn(ExperimentalRichTextApi::class)
 @Composable
 internal fun ClaudeMessageRow(
-    body: RichTextState,
+    body: RichTextStreamState,
     isStreaming: Boolean,
-    isEmpty: Boolean,
 ) {
+    // Without derivedStateOf, every piece of the answer would compose this row again.
+    val isEmpty by remember(body) { derivedStateOf { body.markdown.isEmpty() } }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -82,11 +89,10 @@ internal fun ClaudeMessageRow(
             if (isEmpty && isStreaming) {
                 ThinkingIndicator()
             } else {
-                RichText(
-                    state = body,
-                    color = ClaudeColors.TextPrimary,
-                    style = TextStyle(fontSize = 15.sp, lineHeight = 24.sp),
-                )
+                // The viewer takes its colors from the theme, and this demo is always dark.
+                MaterialTheme(colorScheme = ClaudeColorScheme) {
+                    RichTextViewer(state = body)
+                }
                 if (isStreaming) {
                     Spacer(Modifier.size(4.dp))
                     StreamingCaret()

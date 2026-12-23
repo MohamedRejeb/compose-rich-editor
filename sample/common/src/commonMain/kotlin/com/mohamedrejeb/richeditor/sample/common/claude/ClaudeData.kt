@@ -1,7 +1,8 @@
 package com.mohamedrejeb.richeditor.sample.common.claude
 
-import com.mohamedrejeb.richeditor.model.RichTextState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 
 internal const val MENTION_TRIGGER_ID = "mention"
 internal const val SLASH_TRIGGER_ID = "slash"
@@ -41,8 +42,7 @@ internal val claudeSlashCommands = listOf(
 /**
  * Hand-written canned replies, picked round-robin per send. Each one shows
  * different markdown features (headings, lists, bold/italic, code, links)
- * so the streaming demo highlights what `setMarkdown` round-trips through
- * the editor's tree model.
+ * so the streaming demo highlights what `RichTextViewer` draws.
  */
 internal val claudeCannedReplies: List<String> = listOf(
     """
@@ -61,30 +61,26 @@ internal val claudeCannedReplies: List<String> = listOf(
 
         You have two reasonable approaches:
 
-        1. **Replace per chunk.** Buffer the tokens as they arrive, then call `state.setMarkdown(buffered)` on every update. Easiest path, works great for short replies.
-        2. **Append per chunk.** Call `state.insertMarkdownAfterSelection(token)` on each chunk, on a state created with `historyLimit = 0` so that it keeps no undo step per chunk. Partial markdown like `**Hel` will render literally until the closing pair arrives.
+        1. **Pass the text so far.** Call `RichTextViewer(markdown = text, isStreaming = true)` with each update. Easiest path when your app already keeps the whole reply as a string.
+        2. **Collect a flow.** Create a `RichTextStreamState` in your view model and call `appendAll(flow)`. Cancel the job to stop the reply.
 
-        For most chat UIs the first approach is plenty fast.
+        Both read only the end of the text again, and show unfinished markdown like `**Hel` as bold right away.
     """.trimIndent(),
 
     """
         Here's a tiny Kotlin example you can drop in:
 
         ```kotlin
-        val state = rememberRichTextState()
+        val reply = RichTextStreamState()
 
-        LaunchedEffect(prompt) {
-            val chunks = response.split(" ")
-            val buffer = StringBuilder()
-            for (chunk in chunks) {
-                buffer.append(chunk).append(' ')
-                state.setMarkdown(buffer.toString())
-                delay(35)
+        fun send(prompt: String) {
+            viewModelScope.launch {
+                reply.appendAll(api.stream(prompt))
             }
         }
         ```
 
-        That's the whole streaming loop - the editor handles the rest.
+        Show it with `RichTextViewer(state = reply)` - the viewer handles the rest.
     """.trimIndent(),
 
     """
@@ -102,11 +98,11 @@ internal val claudeCannedReplies: List<String> = listOf(
 
         Streaming feels great when:
 
-        1. The buffer flushes on **word boundaries**, not character by character.
+        1. The text **does not jump** while someone reads it.
         2. Code blocks render as soon as the opening fence arrives.
         3. Links resolve atomically once the closing parenthesis lands.
 
-        For this demo I'm flushing every 1-2 words with a small delay, which keeps the UI lively without thrashing the parser.
+        For this demo I'm sending a word at a time with a small delay. Pieces of any size work, also ones that cut a word in two.
     """.trimIndent(),
 
     """
@@ -115,41 +111,16 @@ internal val claudeCannedReplies: List<String> = listOf(
         - Hook it up to the [Anthropic API](https://docs.anthropic.com) and stream real responses
         - Add a **stop generating** affordance that cancels the in-flight coroutine
         - Track per-message tokens used so power users can watch their budget
-        - Render code blocks with syntax highlighting via a custom `RichSpanStyle`
+        - Draw diagrams and formulas with your own `codeBlock` and `math` entries
 
         Pick one and I can help you sketch it out.
     """.trimIndent(),
 )
 
-/**
- * Splits markdown into small chunks suitable for the streaming demo. Splits
- * on whitespace, keeping the trailing space on each chunk so the buffer can
- * be rebuilt by simple concatenation. Markdown formatting markers stay attached
- * to the words they surround, which keeps `**bold**` and `` `code` `` arriving
- * as single units in most cases.
- */
-internal fun markdownStreamChunks(markdown: String): List<String> =
-    markdown.split(Regex("(?<=\\s)"))
-        .filter { it.isNotEmpty() }
-
-/**
- * Streams [markdown] into [state] using `setMarkdown` per chunk. Cancellable
- * - if the surrounding `LaunchedEffect` is restarted the coroutine cancels,
- * leaving the partial state in place.
- */
-internal suspend fun streamMarkdownInto(
-    state: RichTextState,
-    markdown: String,
-    delayMs: Long = 35L,
-) {
-    val chunks = markdownStreamChunks(markdown)
-    val buffer = StringBuilder()
-    for (chunk in chunks) {
-        buffer.append(chunk)
-        state.setMarkdown(buffer.toString())
-        delay(delayMs)
-    }
-    if (state.toMarkdown() != markdown) {
-        state.setMarkdown(markdown)
+/** Plays back a reply word by word, as it would arrive from a server. */
+internal fun streamReply(markdown: String): Flow<String> = flow {
+    for (word in markdown.split(Regex("(?<=\\s)"))) {
+        emit(word)
+        delay(35)
     }
 }

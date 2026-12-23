@@ -216,7 +216,8 @@ state.config.features = RichTextFeature.All - RichTextFeature.Divider
 - `setMarkdown` reads the empty lines around a formula on a line of its own as syntax. In 1.3 they were empty paragraphs.
 - Text that a user typed between two `$$` is written without an escape, as in 1.3, so `setMarkdown` now loads it as a formula. A typed `$x$` is
   escaped and stays text.
-- A `math` code block was a code block in 1.3 and is a formula now. A `codeBlockAction` still gets it with the language `math`, and also gets
+- A `math` code block in Markdown was a code block in 1.3 and is a formula now, which `toMarkdown` writes with `$$` when it can. In HTML and
+  JSON such a code block stays one. A `codeBlockAction` still gets it with the language `math`, and also gets
   the `$$` blocks. A `codeBlockTokenizer` gets the lines with `$$` as well.
 - An element with a `data-latex` attribute in HTML loads as a formula, and the text in it is ignored. In 1.3 that text was loaded. Without the
   feature the LaTeX source is loaded as text.

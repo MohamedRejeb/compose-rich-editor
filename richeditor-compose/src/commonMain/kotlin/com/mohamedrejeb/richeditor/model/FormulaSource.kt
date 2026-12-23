@@ -2,6 +2,7 @@ package com.mohamedrejeb.richeditor.model
 
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.util.fastForEach
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextBlock
 import com.mohamedrejeb.richeditor.document.RichTextBlockType
@@ -40,6 +41,27 @@ internal fun RichSpan.formula(): RichSpan? {
         span = span.parent
     }
     return formula
+}
+
+/** A formula as it is in a paragraph: in [spans] next to each other when only a part of it has a style. */
+@OptIn(ExperimentalRichTextApi::class)
+internal class FormulaSpans(val spans: List<RichSpan>) {
+    val start: Int get() = spans.first().textRange.min
+    val text: String = spans.joinToString("") { it.sourceText() }
+    val isClosed: Boolean get() = text.length > 1 && text.last() == FormulaDelimiter
+}
+
+/** All of the formula that this span is a part of. */
+@OptIn(ExperimentalRichTextApi::class)
+internal fun RichSpan.formulaSpans(): FormulaSpans? {
+    val formula = formula() ?: return null
+    val spans = mutableListOf<RichSpan>()
+    fun visit(span: RichSpan) {
+        if (span.richSpanStyle === formula.richSpanStyle) spans += span
+        else if (span.richSpanStyle !is FormulaSource) span.children.fastForEach(::visit)
+    }
+    paragraph.children.fastForEach(::visit)
+    return FormulaSpans(spans)
 }
 
 /** This block with each formula in its text as the editor shows it: the source between dollar signs. */
@@ -104,17 +126,23 @@ internal fun RichTextBlock.withFormulas(): RichTextBlock {
     // A line that was joined onto code is code.
     if (type is RichTextBlockType.CodeBlock) return copy(spans = spans - sources.toSet())
     val kept = BooleanArray(text.length) { true }
+    val taken = BooleanArray(text.length)
     val formulas = mutableListOf<RichTextSpanMark>()
-    var end = -1
-    sources.sortedBy { it.range.first }.forEach { mark ->
-        // A dollar sign that was deleted and typed again is right beside the span.
-        val range = listOf(mark.range, mark.range.first..mark.range.last + 1, mark.range.first - 1..mark.range.last)
-            .firstOrNull { it.first > end && it.last < text.length && text.substring(it).latexOfSource() != null }
-            ?: return@forEach
-        end = range.last
+    fun add(range: IntRange): Boolean {
+        if (text.substring(range).latexOfSource() == null) return false
         kept[range.first] = false
         kept[range.last] = false
         formulas += RichTextSpanMark.Math(range.first + 1..range.last - 1)
+        return true
+    }
+    sources.forEach { mark -> mark.range.forEach { taken[it] = true } }
+    sources.sortedBy { it.range.first }.forEach { mark ->
+        val range = mark.range
+        if (add(range)) return@forEach
+        // A dollar sign that was deleted and typed again is right beside the span.
+        val besides = listOf(range.last + 1 to range.first..range.last + 1, range.first - 1 to range.first - 1..range.last)
+        val (beside, _) = besides.firstOrNull { (index, whole) -> taken.getOrNull(index) == false && add(whole) } ?: return@forEach
+        taken[beside] = true
     }
     return copy(spans = spans - sources.toSet() + formulas).withCharacters(kept)
 }

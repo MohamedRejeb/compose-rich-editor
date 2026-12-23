@@ -159,7 +159,7 @@ internal object MarkdownDocumentWriter {
         val lines = latex.lines()
         // An empty line or the delimiter would end it. A reader without formulas would read a tag or an image, or take a fence in it
         // for the start of code, and the code below would be text.
-        val hasSyntax = TagStart.containsMatchIn(latex) || latex.canHaveImage() || "```" in latex || "~~~" in latex
+        val hasSyntax = TagStart.containsMatchIn(latex) || ImageStart in latex || "```" in latex || "~~~" in latex
         if (!hasSyntax && lines.none { it.isBlank() || "$$" in it }) return listOf("$$") + lines + "$$"
         val fence = fenceFor(latex)
         return listOf(fence + "math") + lines + fence

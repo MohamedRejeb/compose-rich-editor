@@ -333,6 +333,47 @@ class FormulaSourceTest {
     }
 
     @Test
+    fun theEndOfAFormulaCanBeCorrected() {
+        val state = RichTextState().setMarkdown("a \$x^2\$ b")
+        state.type("", at = 6, replacing = 1)
+        state.type("", at = 5, replacing = 1)
+        state.type("3", at = 5)
+        state.type("$", at = 6)
+        state.type("c", at = 7)
+        assertEquals(document(text("a x^3c b", RichTextSpanMark.Math(2..4))), state.toRichTextDocument())
+        state.type("", at = 6, replacing = 1)
+        state.type("$", at = 6)
+        state.type("4", at = 6)
+        assertEquals(document(text("a x^34c b", RichTextSpanMark.Math(2..5))), state.toRichTextDocument())
+    }
+
+    @Test
+    fun aBrokenFormulaLeavesTheNextOneAlone() {
+        val state = RichTextState().setMarkdown("\\(v\\)\\(w\\)")
+        state.type("", at = 2, replacing = 1)
+        assertEquals(document(text("\$vw", RichTextSpanMark.Math(2..2))), state.toRichTextDocument())
+    }
+
+    @Test
+    fun aPartlyStyledFormulaIsEditedAsOne() {
+        val bold = SpanStyle(fontWeight = FontWeight.Bold)
+        val edits = listOf<RichTextState.(Int) -> Unit>({ type("q", it) }, { insertHtml("q", it) }, { addLinkToTextRange("https://a.b", TextRange(it, it + 1)) })
+        listOf("a \$xyz\$ b", "**a \$xyz\$ b**").forEachIndexed { index, markdown ->
+            for (start in 0..8) for (end in start + 1..9) for (at in 0..8) edits.forEachIndexed { edit, action ->
+                val state = RichTextState().setMarkdown(markdown)
+                if (index == 0) state.addSpanStyle(bold, TextRange(start, end)) else state.removeSpanStyle(bold, TextRange(start, end))
+                state.action(at)
+                val block = state.toRichTextDocument().blocks.single()
+                val expected = if (edit == 2 || at !in 3..6) "xyz" else "xyz".replaceRange(at - 3, at - 3, "q")
+                val name = "$markdown $start..$end at $at, edit $edit"
+                assertEquals(listOf(expected), block.spans.filterIsInstance<RichTextSpanMark.Math>().map { block.text.substring(it.range) }, name)
+                val links = block.spans.filterIsInstance<RichTextSpanMark.Link>().map { block.text.substring(it.range) }
+                if (edit == 2) assertEquals(listOf(if (at in 2..6) "xyz" else block.text[if (at < 2) at else at - 2].toString()), links, name)
+            }
+        }
+    }
+
+    @Test
     fun formattingAndLinksAroundRichSpansKeepThem() {
         val markdown = "a [\$x\$](https://a.b) [`c`](https://a.b) **\$y\$** `d` ![i](https://a.b/c.png) [e](https://a.b) \$z\$\n\nbelow"
         fun RichTextState.kinds() = toRichTextDocument().blocks.map { block ->

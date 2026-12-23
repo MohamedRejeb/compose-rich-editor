@@ -4029,7 +4029,8 @@ public class RichTextState internal constructor(
         )
         val previousIndex = startTypeIndex - 1
 
-        val candidateRichSpan = getOrCreateRichSpanByTextIndex(previousIndex)?.let { spanInFrontOfFormula(it, startTypeIndex) ?: it }
+        val candidateRichSpan = spanOfOpenFormula(previousIndex)
+            ?: getOrCreateRichSpanByTextIndex(previousIndex)?.let { spanInFrontOfFormula(it, startTypeIndex) ?: it }
 
         // Atomic spans (Image, Token, ...) must not absorb adjacent typing;
         // characters next to them go into a new sibling span instead. See #466.
@@ -4170,7 +4171,7 @@ public class RichTextState internal constructor(
      * would be a part of the formula.
      */
     private fun spanInFrontOfFormula(richSpan: RichSpan, textIndex: Int): RichSpan? {
-        val formula = richSpan.formula()?.takeIf { textIndex <= it.textRange.min } ?: return null
+        val formula = richSpan.formulaSpans()?.takeIf { textIndex <= it.start }?.spans?.first() ?: return null
         val newRichSpan = RichSpan(
             paragraph = formula.paragraph,
             parent = formula.parent,
@@ -4180,6 +4181,17 @@ public class RichTextState internal constructor(
         val siblings = formula.parent?.children ?: formula.paragraph.children
         siblings.add(siblings.indexOf(formula), newRichSpan)
         return newRichSpan
+    }
+
+    /**
+     * The span at [textIndex] when it is the end of a formula without its closing dollar sign. Text typed behind it goes on
+     * with the formula, so that its end can be corrected.
+     */
+    private fun spanOfOpenFormula(textIndex: Int): RichSpan? {
+        if (textIndex < 0) return null
+        val richSpan = getRichSpanByTextIndex(textIndex, ignoreCustomFiltering = true) ?: return null
+        val formula = richSpan.formulaSpans() ?: return null
+        return richSpan.takeIf { !formula.isClosed && textIndex == formula.start + formula.text.length - 1 }
     }
 
     /**
@@ -5244,7 +5256,7 @@ public class RichTextState internal constructor(
      */
     private fun linkFormulas(richSpans: List<RichSpan>, link: RichSpanStyle.Link): List<RichSpan> {
         val (inFormulas, others) = richSpans.partition { it.formula() != null }
-        inFormulas.mapNotNullTo(linkedSetOf()) { it.formula() }.forEach { formula ->
+        inFormulas.flatMapTo(linkedSetOf()) { it.formulaSpans()?.spans.orEmpty() }.forEach { formula ->
             val siblings = formula.parent?.children ?: formula.paragraph.children
             val linkSpan = RichSpan(
                 paragraph = formula.paragraph,
@@ -7207,11 +7219,11 @@ public class RichTextState internal constructor(
         val firstNewParagraph = newParagraphs.first()
 
         // One paragraph inside a formula becomes a part of its source, as typed text does.
-        val formula = richSpan.formula()
-        if (formula != null && newParagraphs.size == 1) {
-            val start = formula.textRange.min
+        val formula = if (newParagraphs.size == 1) richSpan.formulaSpans() else null
+        if (formula != null) {
+            val start = formula.start
             val text = firstNewParagraph.plainText()
-            if (position > start && position < start + formula.sourceText().length && text.isNotEmpty()) {
+            if (position > start && position < start + formula.text.length && text.isNotEmpty()) {
                 val offset = position - richSpan.textRange.min
                 richSpan.text = richSpan.text.substring(0, offset) + text + richSpan.text.substring(offset)
                 updateRichParagraphList()

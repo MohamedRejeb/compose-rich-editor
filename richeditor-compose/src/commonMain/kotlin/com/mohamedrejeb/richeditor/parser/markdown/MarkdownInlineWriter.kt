@@ -21,10 +21,7 @@ internal object FormulaStyle : RichSpanStyle {
 /** What a reader without formulas can take for the start of an HTML tag. Each reader has its own rules for what follows. */
 internal val TagStart = Regex("<(?=[A-Za-z/!?])")
 
-private const val ImageStart = "!["
-
-/** Whether a reader could find an image such as `![a](b)` or `![a][b]` in this text. */
-internal fun String.canHaveImage(): Boolean = ImageStart in this && ("](" in this || "][" in this)
+internal const val ImageStart = "!["
 
 /** Writes the formatted text of one paragraph as Markdown. */
 @OptIn(ExperimentalRichTextApi::class)

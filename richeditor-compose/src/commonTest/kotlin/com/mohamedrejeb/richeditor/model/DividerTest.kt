@@ -577,4 +577,40 @@ class DividerTest {
         second.insertDivider()
         assertEquals("<ol start=\"5\"><li>ab</li></ol><hr><ol><li>c</li></ol>", second.toHtml())
     }
+
+    @Test
+    fun `deleting the first item from its marker on keeps the item below`() {
+        // Kotlin JS reads a negative index of startsWith as 0, so this threw there and nowhere else.
+        for (start in 0..1) {
+            val state = html("<ul><li>ab</li><li>cd</li></ul>")
+            state.removeTextRange(TextRange(start, 5))
+            assertTrue("cd" in state.text(), state.text())
+            assertTrue(state.selection.max <= state.text().indexOf('c'), "${state.selection}")
+            assertConsistent(state)
+        }
+    }
+
+    @Test
+    fun `the toolbar knows the quote right behind a divider`() {
+        val state = html("<blockquote><p>a</p><hr></blockquote><p>b</p>")
+        state.selection = TextRange(5)
+        assertTrue(state.isQuote)
+    }
+
+    @Test
+    fun `content inserted inside a token leaves it whole`() {
+        val state = html("<p>a <span data-trigger=\"mention\" data-id=\"1\">@name</span> b</p>")
+        val token = state.text().indexOf('@')
+        state.insertHtml("<b>x</b>", token + 2)
+        assertTrue("@name" in state.text(), state.text())
+        assertEquals("a x@name b", state.text())
+    }
+
+    @Test
+    fun `a repeated character takes the style at the caret`() {
+        val state = html("<p><b>ba</b>ac</p>")
+        state.selection = TextRange(2)
+        state.onTextFieldValueChange(TextFieldValue("baaac", TextRange(3)))
+        assertEquals("<p><b>baa</b>ac</p>", state.toHtml())
+    }
 }

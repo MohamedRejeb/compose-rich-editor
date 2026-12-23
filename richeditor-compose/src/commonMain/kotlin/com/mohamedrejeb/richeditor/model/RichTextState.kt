@@ -4349,7 +4349,9 @@ public class RichTextState internal constructor(
                     // Its marker goes with it, and the caret is where the text of the max paragraph starts now.
                     val markerStart = minRemoveIndex - minParagraphStartText.length
                     if (
-                        minParagraphStartText.isNotEmpty() && !removalCutsMaxPrefix &&
+                        // With less than the marker in front of it, the marker was handled above.
+                        minParagraphStartText.isNotEmpty() && markerStart >= 0 && !removalCutsMaxPrefix &&
+                        minRemoveIndex >= minParagraphFirstChildMinIndex &&
                         textFieldValue.text.startsWith(minParagraphStartText, markerStart) &&
                         tempTextFieldValue.text.startsWith(minParagraphStartText, markerStart)
                     ) {
@@ -6046,7 +6048,9 @@ public class RichTextState internal constructor(
         // See [updateCurrentSpanStyle]: the pending-aware view, not the public getter.
         val selection = textFieldValue.selection
         if (selection.collapsed) {
+            // The first lookup has no answer right behind a divider or a token.
             val richParagraph = getRichParagraphByTextIndex(selection.min - 1)
+                ?: getRichSpanByTextIndex(selection.min - 1, ignoreCustomFiltering = true)?.paragraph
 
             currentRichParagraphType = richParagraph?.type
                 ?: richParagraphList.firstOrNull()?.type

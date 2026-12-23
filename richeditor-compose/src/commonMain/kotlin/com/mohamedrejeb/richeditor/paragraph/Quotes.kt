@@ -34,6 +34,14 @@ internal fun List<RichParagraph>.isQuoteEdge(index: Int): Boolean {
     return getOrNull(index)?.isQuoteEdge(previous) == true
 }
 
+/** Whether [quote] ends above this paragraph, which is below one in it. A quote inside of it does not end it. */
+@OptIn(ExperimentalRichTextApi::class)
+internal fun RichParagraph.isOutsideOf(quote: RichTextQuote?): Boolean {
+    if (quote == null) return false
+    val own = this.quote ?: return true
+    return own.depth < quote.depth || own.depth == quote.depth && (own.isQuoteStart || own.alert != quote.alert)
+}
+
 /** Whether a quote starts at this paragraph, below [previous]. One that goes on after a quote inside it does not. */
 @OptIn(ExperimentalRichTextApi::class)
 internal fun RichParagraph.startsQuote(previous: RichParagraph): Boolean {

@@ -44,7 +44,7 @@ internal object RichTextDocumentDecoder {
         return paragraphs
     }
 
-    /** Nested as deep as in HTML and Markdown at most. A larger level could overflow in the width of its indent. */
+    /** Nested as deep as in Markdown at most. A larger level could overflow in the width of its indent. */
     private fun RichTextBlock.withUsableLevel(): RichTextBlock {
         val item = type as? RichTextBlockType.ListItem
         if (listDepth <= MaxSpanDepth && (item == null || item.indent < MaxSpanDepth)) return this

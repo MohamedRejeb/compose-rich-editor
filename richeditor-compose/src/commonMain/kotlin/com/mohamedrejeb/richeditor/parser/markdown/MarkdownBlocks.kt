@@ -42,12 +42,19 @@ internal class BlockContext(val quote: QuoteScope? = null, val item: ItemScope? 
     }
 }
 
-/** How many characters are in front of the text of the line at [lineStart], with the `>` of [quoteDepth] quotes. */
+/** The column where the text of the line at [lineStart] starts, behind the `>` of [quoteDepth] quotes. */
 internal fun String.textColumn(lineStart: Int, quoteDepth: Int): Int {
     var index = lineStart
     var quotesLeft = quoteDepth
     while (index < length && (this[index] == ' ' || this[index] == '\t' || this[index] == '>' && quotesLeft-- > 0)) index++
-    return index - lineStart
+    return columnOf(lineStart, index)
+}
+
+/** The column of [index] on the line at [lineStart]. A tab goes to the next column that is a multiple of four. */
+internal fun String.columnOf(lineStart: Int, index: Int): Int {
+    var column = 0
+    for (i in lineStart until index) column += if (this[i] == '\t') 4 - column % 4 else 1
+    return column
 }
 
 /** Collects the blocks of a document in the order they are read. */

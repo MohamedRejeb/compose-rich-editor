@@ -177,7 +177,8 @@ private class MarkdownBlockReader(
     private fun textColumnOf(item: ASTNode, markerLength: Int): Int {
         var start = item.startOffset
         while (document.text.getOrNull(start).let { it == ' ' || it == '\t' }) start++
-        return start - (document.text.lastIndexOf('\n', startIndex = start) + 1) + markerLength + 1
+        val lineStart = document.text.lastIndexOf('\n', startIndex = start) + 1
+        return document.text.columnOf(lineStart, start) + markerLength + 1
     }
 
     private fun readHeading(node: ASTNode, level: Int, context: BlockContext) {

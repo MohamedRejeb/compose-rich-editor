@@ -73,6 +73,7 @@ import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.paragraph.asCodeLinesOf
 import com.mohamedrejeb.richeditor.paragraph.baseSpanStyle
 import com.mohamedrejeb.richeditor.paragraph.codeBlockEdgeStyle
+import com.mohamedrejeb.richeditor.paragraph.isOutsideOf
 import com.mohamedrejeb.richeditor.paragraph.joinListItemsOf
 import com.mohamedrejeb.richeditor.paragraph.type.*
 import com.mohamedrejeb.richeditor.platform.currentPlatform
@@ -2468,10 +2469,11 @@ public class RichTextState internal constructor(
     private fun moveListLevel(selected: List<RichParagraph>, levels: Int) {
         val firstIndex = richParagraphList.indexOf(selected.first())
         val minLevel = selected.minOf { (it.type as? ConfigurableListLevel)?.level ?: Int.MAX_VALUE }
+        val quote = selected.last().quote
         var lastIndex = richParagraphList.indexOf(selected.last())
         while (true) {
             val next = richParagraphList.getOrNull(lastIndex + 1) ?: break
-            if (!next.isLineBreakLine && next.nesting < minLevel || richParagraphList.isQuoteEdge(lastIndex + 1)) break
+            if (!next.isLineBreakLine && next.nesting < minLevel || next.isOutsideOf(quote)) break
             lastIndex++
         }
         val endIndex = lastLineBreakLineIndex(lastIndex)
@@ -4766,7 +4768,8 @@ public class RichTextState internal constructor(
      * at most one level deeper than the item before it, and items that shared a level still do.
      */
     private fun closeListLevelGapsBelow(anchorIndex: Int) {
-        val anchorLevel = richParagraphList.getOrNull(anchorIndex)?.openListDepth ?: 0
+        val anchor = richParagraphList.getOrNull(anchorIndex) ?: return
+        val anchorLevel = anchor.openListDepth
         if (anchorLevel == 0) return
         // Old level to new level of the items still open, outermost first.
         val open = mutableListOf(anchorLevel to anchorLevel)
@@ -4774,7 +4777,7 @@ public class RichTextState internal constructor(
         for (i in anchorIndex + 1..richParagraphList.lastIndex) {
             val paragraph = richParagraphList[i]
             val type = paragraph.type
-            if (richParagraphList.isQuoteEdge(i)) break
+            if (paragraph.isOutsideOf(anchor.quote)) break
             if (type !is ConfigurableListLevel) {
                 if (paragraph.isLineBreakLine) continue
                 if (paragraph.listDepth < anchorLevel) break

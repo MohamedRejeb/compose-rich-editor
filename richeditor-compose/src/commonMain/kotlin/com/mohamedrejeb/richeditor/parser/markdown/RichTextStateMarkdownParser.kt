@@ -147,8 +147,10 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             // Append line break if needed
             val isLineBreak = useLineBreak && isBlank
 
-            if (isLineBreak)
+            if (isLineBreak) {
+                if (richParagraph.listDepth > 0) builder.append(" ".repeat(listIndents[index]))
                 builder.append("<br>")
+            }
 
             useLineBreak = isBlank
             isInHtmlBlock = isLineBreak || (isInHtmlBlock && !isBlank)
@@ -162,17 +164,20 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 // line is parsed as a setext H2 underline (turning the paragraph into a
                 // heading and dropping the list). See #441.
                 val nextParagraph = richTextState.richParagraphList[index + 1]
+                // An HTML block in an item ends with the item.
+                if (nextParagraph.type.isList() && nextParagraph.nesting < richParagraph.listDepth) isInHtmlBlock = false
+                val isBreakAboveList = isLineBreak && nextParagraph.type.isList() && nextParagraph.nesting >= richParagraph.listDepth
                 if (
                     !isBlank &&
                     !richParagraph.type.isList() &&
                     nextParagraph.type.isList() &&
-                    !nextParagraph.canFollowBlockInItem(richParagraph)
+                    (isInHtmlBlock || !nextParagraph.canFollowBlockInItem(richParagraph))
                 ) {
                     builder.appendLine()
                     isInHtmlBlock = false
                 }
                 // A <br> line is an HTML block that would run on into the fence or the list without a blank line.
-                if ((!isBlank || isLineBreak) && nextParagraph.type is CodeBlock || isLineBreak && nextParagraph.type.isList()) {
+                if ((!isBlank || isLineBreak) && nextParagraph.type is CodeBlock || isBreakAboveList) {
                     builder.appendLine()
                     isInHtmlBlock = false
                 }

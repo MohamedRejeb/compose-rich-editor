@@ -116,6 +116,32 @@ class ListItemBlocksTest {
     }
 
     @Test
+    fun `a quote and what is below it move with their item`() {
+        val below = "<blockquote><p>q</p></blockquote><p>b</p><ul><li>n</li></ul>"
+        val state = html("<ul><li>x</li><li>a$below</li><li>c</li></ul>").caretAt("a")
+        state.increaseListLevel()
+        assertEquals("<ul><li>x<ul><li>a$below</li></ul></li><li>c</li></ul>", state.toHtml())
+        state.decreaseListLevel()
+        assertEquals("<ul><li>x</li><li>a$below</li><li>c</li></ul>", state.toHtml())
+
+        // Without its marker the item is text of the one above, and what is below it closes the gap.
+        val nested = html("<ul><li>x<ul><li>a<blockquote><p>q</p></blockquote><ul><li>n</li></ul></li></ul></li></ul>")
+        nested.removeTextRange(TextRange(nested.text().indexOf('x') + 1, nested.text().indexOf('a')))
+        assertEquals("<ul><li>xa<blockquote><p>q</p></blockquote><ul><li>n</li></ul></li></ul>", nested.toHtml())
+    }
+
+    @Test
+    fun `empty lines in an item are kept in Markdown`() {
+        val empty = "<p><br></p>"
+        for (rest in listOf("", "<p>b</p>", "<ul><li>n</li></ul>", "<pre><code>d</code></pre>", "<p>b</p><ul><li>n</li></ul>", "<p>b</p><p>d</p>"))
+            for (item in listOf("", "<li>c</li>")) {
+                val state = html("<ul><li>a$empty$empty$rest</li>$item</ul>")
+                val back = RichTextState().setMarkdown(state.toMarkdown())
+                assertEquals(state.toHtml().replace(empty, ""), back.toHtml().replace(empty, ""), state.toMarkdown())
+            }
+    }
+
+    @Test
     fun `a block starts below the text of its item`() {
         val state = html("<ul><li>a<p>b</p><ul><li>c<pre><code>d</code></pre></li></ul></li></ul>")
         val indents = state.annotatedString.paragraphStyles.map { it.item.textIndent?.restLine }
@@ -180,6 +206,7 @@ class ListItemBlocksTest {
             RichTextBlock("u", type = RichTextBlockType.ListItem(ordered = false)),
             RichTextBlock("p"),
             RichTextBlock("b", listDepth = 1),
+            RichTextBlock(listDepth = 1),
             RichTextBlock("d", listDepth = 2),
             RichTextBlock("c", type = RichTextBlockType.CodeBlock(isBlockStart = true), listDepth = 1),
             RichTextBlock(type = RichTextBlockType.Divider, listDepth = 1),
@@ -303,6 +330,7 @@ class ListItemBlocksTest {
         fun depths(markdown: String) = RichTextState().setMarkdown(markdown).depths()
         assertEquals(listOf(0, 0), depths("- a\n b"))
         assertEquals(listOf(0, 1), depths("- a\n  b"))
+        assertEquals(listOf(0, 1), depths("- a\n\tb"))
         assertEquals(listOf(0, 0), depths("1. a\n b"))
         assertEquals(listOf(0, 0), depths("10. a\n   b"))
         assertEquals(listOf(0, 1), depths("1. a\n   b"))

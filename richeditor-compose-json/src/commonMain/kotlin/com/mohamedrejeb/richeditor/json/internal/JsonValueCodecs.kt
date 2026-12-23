@@ -34,8 +34,8 @@ internal fun TextUnit.toJsonObject(): JsonObject = buildJsonObject {
 }
 
 internal fun textUnitFromJson(json: JsonObject): TextUnit {
-    val value = (json["value"] as? JsonPrimitive)?.doubleOrNull
-        ?: throw MalformedRichTextJsonException("Missing \"value\" in unit object")
+    val value = (json["value"] as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() }
+        ?: throw MalformedRichTextJsonException("Missing or non-finite \"value\" in unit object")
     val unit = (json["unit"] as? JsonPrimitive)?.contentOrNull
         ?: throw MalformedRichTextJsonException("Missing \"unit\" in unit object")
     val type = when (unit) {
@@ -43,9 +43,8 @@ internal fun textUnitFromJson(json: JsonObject): TextUnit {
         "em" -> TextUnitType.Em
         else -> throw MalformedRichTextJsonException("Unknown unit type: $unit")
     }
-    // Checked behind the conversion: 1e39 is a finite number, but too large for a TextUnit.
-    return TextUnit(value.toFloat(), type).takeIf { it.isWritable }
-        ?: throw MalformedRichTextJsonException("Non-finite \"value\" in unit object")
+    // A number like 1e39 gives an infinite size. The editor and the viewer do not draw it, and toJson leaves it out.
+    return TextUnit(value.toFloat(), type)
 }
 
 internal fun TextAlign.toJsonName(): String? = when (this) {

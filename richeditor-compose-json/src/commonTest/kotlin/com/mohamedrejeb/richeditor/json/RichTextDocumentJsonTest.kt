@@ -12,11 +12,14 @@ import com.mohamedrejeb.richeditor.document.fromMarkdown
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichSpanStyleRegistry
 import com.mohamedrejeb.richeditor.model.RichTextConfig
+import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.richSpanStyleDescriptor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalRichTextApi::class)
 class RichTextDocumentJsonTest {
@@ -51,7 +54,7 @@ class RichTextDocumentJsonTest {
     }
 
     @Test
-    fun `a size too large for a TextUnit is malformed`() {
+    fun `a document with a size too large for a TextUnit loads and is written without it`() {
         val size = """{"value":1e39,"unit":"sp"}"""
         listOf(
             """"spans":[{"k":"font-size","r":[0,0],"value":1e39,"unit":"sp"}]""",
@@ -62,9 +65,12 @@ class RichTextDocumentJsonTest {
             """"textIndent":{"firstLine":$size}""",
             """"textIndent":{"restLine":$size}""",
         ).forEach { field ->
-            assertFailsWith<MalformedRichTextJsonException>(field) {
-                RichTextDocument.fromJson("""{"v":1,"blocks":[{"type":"paragraph","text":"a",$field}]}""")
-            }
+            val json = """{"v":1,"blocks":[{"type":"paragraph","text":"ab",$field}]}"""
+            val written = RichTextDocument.fromJson(json).toJson()
+            assertFalse("value" in written, written)
+            assertEquals("ab", RichTextDocument.fromJson(written).blocks.single().text)
+            // An image stands in for its character in the editor.
+            assertTrue(RichTextState().also { it.setJson(json) }.toText().endsWith("b"), field)
         }
     }
 

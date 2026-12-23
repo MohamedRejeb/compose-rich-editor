@@ -78,13 +78,17 @@ Export writes some formatting in another way:
   wrote `**abc**`.
 - Code with bold text in it is code all over, `` `a`**`b`** ``, where 1.3 wrote `` `a`**b** ``.
 - Styles over the same text are written in one order, `**[x](u)**`, also when the bold was inside the link. Where a letter touches the
-  link, they are inside of the brackets: `a[**x**](u)`.
+  link or the underline, they are inside of it: `a[**x**](u)` and `a<u>**x**</u>b`.
 - Two links in a row with the same address are one.
 - Bold and italic text in front of text that is only italic now loads back.
 - A line end in the description of an image or the label of a mention is written as a space.
 - A `*`, `_`, `~` or `!` next to text in another color or size is only escaped where it has to be.
+- A `[` or `]` without its other half in formatted text is escaped: `**a \[b**`.
 - Code with backticks in it is written between more of them, and import reads such code without its outer backticks.
 - Below a `<br>` line, a `<` that could start a tag is written as `&lt;`.
+
+In return, a few texts do not load back that did in 1.3: with punctuation at the edge of a style that touches a letter or another
+style, see [Notes](markdown_import_export.md#notes). More texts load back now than before.
 
 Formatting with a comment or an element without a closing tag in it, such as `<img>` or `<hr>`, now ends at its closing marker. In
 `<u>a <img src="b.png"> c</u> d`, `d` was underlined too. `<br/>` in a line now breaks it, like `<br>`.

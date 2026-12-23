@@ -2,7 +2,10 @@ package com.mohamedrejeb.richeditor.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +22,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.model.RichTextState
+import com.mohamedrejeb.richeditor.model.TextLayoutSource
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -79,6 +83,27 @@ class WrappedCodeLineHeightTest {
     }
 
     @Test
+    fun `a text that is shown again has its height from the first frame`() = runDesktopComposeUiTest {
+        val state = RichTextState().apply { setMarkdown("```\n$long\n```") }
+        var isShown by mutableStateOf(true)
+        val heights = mutableListOf<Float>()
+        setContent {
+            if (isShown) Box(Modifier.width(narrow)) {
+                BasicRichText(state, Modifier.fillMaxWidth(), onTextLayout = { heights += it.height(0) })
+            }
+        }
+        waitForIdle()
+        isShown = false
+        waitForIdle()
+        heights.clear()
+
+        isShown = true
+        waitForIdle()
+        assertTrue(heights.isNotEmpty())
+        heights.forEach { assertEquals(wrappedHeight, it, 1.5f) }
+    }
+
+    @Test
     fun `two composables of one state each have their own heights and settle`() = runDesktopComposeUiTest {
         val state = RichTextState().apply { setMarkdown("```\n$long\n```") }
         val layouts = arrayOfNulls<TextLayoutResult>(2)
@@ -131,6 +156,33 @@ class WrappedCodeLineHeightTest {
 
         assertTrue(heights.isNotEmpty())
         heights.forEach { assertEquals(wrappedHeight, it, 1.5f) }
+    }
+
+    /** The row asks the editor how wide it wants to be, which it answers with a layout of unlimited width. */
+    @Test
+    fun `an editor in a parent that asks for its width settles`() = runDesktopComposeUiTest {
+        val state = RichTextState().apply { setMarkdown("```\n$long\n```") }
+        var layoutCount = 0
+        setContent {
+            Row(Modifier.width(narrow).height(IntrinsicSize.Min)) {
+                BasicRichTextEditor(state, onTextLayout = { check(++layoutCount < 100) { "never settles" } })
+            }
+        }
+        waitForIdle()
+
+        assertEquals(wrappedHeight, state.layout().height(0), 1.5f)
+    }
+
+    /** On Android the editor asks for its styles while the state is between its new text and its new blocks. */
+    @Test
+    fun `lines of a longer text do not wrap`() {
+        val state = RichTextState()
+        val source = TextLayoutSource(state, isEditor = true)
+        val lines = listOf(TextRange(0, 4), TextRange(5, long.length))
+        source.onCodeLinesLaidOut(long, lines, listOf(true, true))
+
+        assertEquals(emptySet(), source.wrappedCodeLines("", lines))
+        assertEquals(setOf(0), source.wrappedCodeLines("aaaa b", lines))
     }
 
     private var onLayout: (TextLayoutResult) -> Unit = {}

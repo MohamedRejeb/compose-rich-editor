@@ -314,6 +314,9 @@ text. In 1.3 it threw a `SerializationException`.
 
 - Code is laid out left to right in every app. In a right to left app, the code block action is now in the
   top right corner. A text direction set on a line of a code block no longer changes how it is drawn.
+- The rows of a first or last line of a block that wraps are 1.5 times the font size apart, and there is
+  less room at that edge of the block. In 1.3 the rows were 1.75 times the font size apart, and 2.1 times in
+  a block of one line.
 - A block with `CodeBlockOverflow.Scroll` draws `highlights` and the styles set on its code.
 
 ## Roman list numbers

@@ -158,7 +158,7 @@ class OutputTransformationIdentityTest {
         changesStyles: Boolean = true,
         mutate: () -> Unit,
     ) {
-        val before = state.textLayoutOwner?.outputTransformation
+        val before = assertNotNull(state.textLayoutOwner).outputTransformation
         val stylesBefore = state.annotatedString
 
         mutate()

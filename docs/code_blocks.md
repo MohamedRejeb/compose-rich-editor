@@ -356,8 +356,9 @@ A `Text` of your own, for example with `highlightCode`, needs
 - No call turns a line of a list item into a code block. One that is loaded there, or pasted into a block of the item, [stays in the item](ordered_unordered_lists.md#more-than-one-block-in-an-item).
 - The room above and below a block comes from a taller first and last line, because a text
   layout has no space between paragraphs. When the first or last line of a block is long enough
-  to wrap, there is less room at that edge, and the rows of that line are spaced a little wider than
-  the rest.
+  to wrap, there is less room at that edge, and the rows of that line are 1.5 times the font size
+  apart, whatever line height the text has. A block with such a line is a little higher in the first
+  frame it is shown.
 - In Markdown, an empty paragraph directly after a block is not kept on a round trip.
 - Text selected in a read-only `RichText` inside a `SelectionContainer` is copied with a space
   between paragraphs, so code selected that way loses its line ends. Copy and cut in the editors

@@ -6296,6 +6296,10 @@ public class RichTextState internal constructor(
     /** The composables that show this state, in the order they first laid it out. */
     private val textLayoutSources = mutableListOf<TextLayoutSource>()
 
+    /** See [TextLayoutSource.measuredCodeLines]. */
+    internal var lastMeasuredCodeLines: List<Pair<String, Boolean>> = emptyList()
+        private set
+
     /** The one [textLayoutResult] comes from. */
     internal var textLayoutOwner: TextLayoutSource? = null
         private set
@@ -6317,7 +6321,11 @@ public class RichTextState internal constructor(
                 this.textLayoutResult = textLayoutResult
             } else {
                 source.layoutResult = textLayoutResult
-                if (textLayoutResult.isForModelText(annotatedString.length)) {
+                // A parent that asks an editor for its width gets a layout without one, where nothing wraps.
+                if (
+                    textLayoutResult.layoutInput.constraints.hasBoundedWidth &&
+                    textLayoutResult.isForModelText(annotatedString.length)
+                ) {
                     val codeLines = renderedCodeBlocks.flatMap { it.edgeLines }
                     source.onCodeLinesLaidOut(annotatedString.text, codeLines, textLayoutResult.wrapsOf(codeLines))
                 }
@@ -6346,6 +6354,7 @@ public class RichTextState internal constructor(
     /** Hands what [source] set over to the composables that stay. */
     internal fun onTextLayoutSourceDisposed(source: TextLayoutSource) {
         if (!textLayoutSources.remove(source)) return
+        lastMeasuredCodeLines = source.measuredCodeLines
         if (textLayoutOwner === source) {
             textLayoutOwner = null
             (textLayoutSources.firstOrNull { it.isEditor } ?: textLayoutSources.firstOrNull())?.let(::showLayoutOf)

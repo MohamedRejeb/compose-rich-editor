@@ -37,33 +37,47 @@ internal class TextLayoutSource(state: RichTextState, val isEditor: Boolean) {
     /** What [markerWidths] were measured with. */
     var measuredFor: Pair<TextStyle, Density>? = null
 
-    /** Whether each first and last line of a code block took more than one row, in the last layout. */
-    private var measuredCodeLines: List<Pair<String, Boolean>> = emptyList()
+    /**
+     * Whether each first and last line of a code block took more than one row, in the last layout. Until
+     * there is one, that of the composable that showed the state before, such as a list item scrolled away.
+     */
+    var measuredCodeLines: List<Pair<String, Boolean>> = state.lastMeasuredCodeLines
+        private set
     private var codeLinesRevision by mutableIntStateOf(0)
 
     /** The starts of the lines among [lines] of [text] that wrap, as far as the last layout can tell. */
     fun wrappedCodeLines(text: String, lines: List<TextRange>): Set<Int> {
         codeLinesRevision
-        return lines.zip(guessWraps(text, lines)).mapNotNullTo(mutableSetOf()) { (line, wraps) -> line.start.takeIf { wraps } }
+        val wraps = guessWraps(text, lines)
+        return lines.indices.filter { wraps[it] }.mapTo(mutableSetOf()) { lines[it].start }
     }
 
     fun onCodeLinesLaidOut(text: String, lines: List<TextRange>, wraps: List<Boolean>) {
         val changed = guessWraps(text, lines) != wraps
-        measuredCodeLines = lines.mapIndexed { index, line -> text.substring(line.start, line.end) to wraps[index] }
+        measuredCodeLines = lines.mapIndexed { index, line ->
+            measuredCodeLines.getOrNull(index)?.takeIf { it.second == wraps[index] && text.hasLine(it.first, line) }
+                ?: (text.substring(line.start, line.end) to wraps[index])
+        }
         if (changed) codeLinesRevision++
     }
 
     /** A line that is typed in keeps its place, and one that moves keeps its text. */
     private fun guessWraps(text: String, lines: List<TextRange>): List<Boolean> {
-        if (measuredCodeLines.isEmpty()) return lines.map { false }
-        val wrapsByCode = measuredCodeLines.toMap()
+        val wrapsByCode by lazy(LazyThreadSafetyMode.NONE) { measuredCodeLines.toMap() }
         return lines.mapIndexed { index, line ->
-            val code = text.substring(line.start, line.end)
             val samePlace = measuredCodeLines.getOrNull(index)
-            if (samePlace?.first == code) samePlace.second
-            else wrapsByCode[code] ?: (samePlace?.second == true)
+            when {
+                // A new text is set before its blocks, and an Android editor asks in between.
+                line.end > text.length -> false
+                line.length <= 1 || measuredCodeLines.isEmpty() -> false
+                samePlace != null && text.hasLine(samePlace.first, line) -> samePlace.second
+                else -> wrapsByCode[text.substring(line.start, line.end)] ?: (samePlace?.second == true)
+            }
         }
     }
+
+    private fun String.hasLine(code: String, line: TextRange): Boolean =
+        code.length == line.length && startsWith(code, line.start)
 
     /**
      * The state has room for one layout, for corrections of the selection and for popups. So an

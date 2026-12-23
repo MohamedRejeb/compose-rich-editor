@@ -74,7 +74,7 @@ class Issue564HighlightsRenderTest {
     @Test
     fun `setting and clearing highlights keeps the output transformation instance`() =
         runEditorTest { state, _ ->
-            val transformation = state.textLayoutOwner?.outputTransformation
+            val transformation = assertNotNull(state.textLayoutOwner).outputTransformation
 
             state.highlights = listOf(RichTextHighlight(TextRange(0, 5), match))
             waitForIdle()

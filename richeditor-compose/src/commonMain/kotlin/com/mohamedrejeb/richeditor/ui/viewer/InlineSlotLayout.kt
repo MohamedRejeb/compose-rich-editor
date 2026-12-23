@@ -61,7 +61,7 @@ internal data class InlineOrder(
 }
 
 /** [width] more pixels in the room of a slot, on the side where the text of the paragraph ends. */
-internal class ExtraRoom(val width: Int, val isOnLeft: Boolean)
+internal data class ExtraRoom(val width: Int, val isOnLeft: Boolean)
 
 /** What the measure pass of an [InlineSlotLayout] hands to the text in it. */
 private class InlineSlotState {
@@ -317,21 +317,35 @@ private class InlineSlotMeasurePolicy(
         val direction = getBidiRunDirection(start)
         val isRtl = direction == ResolvedTextDirection.Rtl
         val offsets = getLineStart(line) until getLineEnd(line)
-        fun sideOf(before: Int) = getBoundingBox(visibleStart(before, offsets.first)).let {
+        // The last characters of an emoji or a letter with accents have the direction of what comes next too.
+        val visible = if (before in offsets) visibleStart(before, offsets.first) else before
+        fun sideOfBefore() = getBoundingBox(visible).let {
             if (isRtl) it.left to before - start else it.right to start - before
         }
         return when {
-            before in offsets && getBidiRunDirection(before) == direction ->
-                sideOf(before)
+            before in offsets && getBidiRunDirection(visible) == direction && (isRtl || !isNumberInRightToLeft(visible, offsets.first)) ->
+                sideOfBefore()
             after in offsets && getBidiRunDirection(after) == direction ->
                 if (isRtl) getBoundingBox(after).right to after - start else getBoundingBox(after).left to start - after
             // Between two texts of the other direction, such as numbers.
-            before in offsets && after in offsets ->
-                sideOf(before)
+            before in offsets && (after in offsets || isRtl && isNumberInRightToLeft(visible, offsets.first)) ->
+                sideOfBefore()
             // Between text of the other direction and an end of the line, so it is at that end.
             (before in offsets) != isRtl -> getLineRight(line) to if (isRtl) -start else start
             else -> getLineLeft(line) to if (isRtl) -start else start
         }
+    }
+
+    /**
+     * Whether the character at [offset] ends a number in right to left text. A number goes from left to
+     * right there too, but it is on the left of the text before it and not on the right.
+     */
+    private fun TextLayoutResult.isNumberInRightToLeft(offset: Int, lineStart: Int): Boolean {
+        for (index in offset downTo lineStart) {
+            if (getBidiRunDirection(index) == ResolvedTextDirection.Rtl) return true
+            if (content.text[index].isLetter() || content.text[index] == '\uFFFC') return false
+        }
+        return false
     }
 
     /**

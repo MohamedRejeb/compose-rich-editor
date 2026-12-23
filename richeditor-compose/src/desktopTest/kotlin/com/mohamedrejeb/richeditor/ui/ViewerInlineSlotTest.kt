@@ -56,6 +56,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -75,6 +76,8 @@ import com.mohamedrejeb.richeditor.ui.viewer.inlineSlotsOf
 import com.mohamedrejeb.richeditor.ui.viewer.viewerTextContent
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.Transferable
+import java.text.Bidi
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -268,6 +271,78 @@ class ViewerInlineSlotTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `content after an accent, an emoji or a number keeps its place in either direction`() {
+        val aleph = "\u05D0\u05D1"
+        // Each with whether 1 is on the left of 22.
+        val sources = listOf(
+            Triple("one $aleph [1](cite:1) \u05D2\u05D3\u05B8[22](cite:2) two", LayoutDirection.Ltr, true),
+            Triple("one $aleph [1](cite:1) \u05D2\u05D3\u05B8[22](cite:2)", LayoutDirection.Ltr, true),
+            Triple("one $aleph [1](cite:1) \u0643\u062A\u0627\u0628\u064C[22](cite:2) two", LayoutDirection.Ltr, true),
+            Triple("one $aleph [1](cite:1) $aleph\uD83D\uDE00[22](cite:2) two", LayoutDirection.Ltr, true),
+            Triple("one $aleph\u05B8[1](cite:1) \u05D2\u05D3[22](cite:2) $aleph two", LayoutDirection.Ltr, false),
+            Triple("one $aleph [1](cite:1) \u05D2\u05D35[22](cite:2) two", LayoutDirection.Ltr, true),
+            Triple("$aleph cafe\u0301[1](cite:1) $aleph [22](cite:2) \u05D2\u05D3", LayoutDirection.Rtl, false),
+            Triple("$aleph one [1](cite:1) cafe\u0301[22](cite:2) $aleph", LayoutDirection.Rtl, false),
+            Triple("$aleph one [1](cite:1) cafe\u0301[22](cite:2) two $aleph", LayoutDirection.Rtl, true),
+        )
+        val wrong = sources.filter { (source, direction, isFirstOnLeft) ->
+            var isWrong = false
+            runDesktopComposeUiTest(width = 400, height = 200) {
+                show(block(source), direction = direction) { link { Box(Modifier.testTag(it.text).size((it.text.length * 15).dp, 16.dp)) } }
+                isWrong = (bounds("1").left < bounds("22").left) != isFirstOnLeft
+            }
+            isWrong
+        }
+        assertEquals(emptyList(), wrong)
+
+        // The word after 3 is on the next line.
+        runDesktopComposeUiTest(width = 400, height = 200) {
+            show(block("one [1](cite:1)$aleph [2](cite:2).5[3](cite:3)$aleph$aleph$aleph$aleph"), modifier = Modifier.width(150.dp)) {
+                link { Box(Modifier.testTag(it.text).size(24.dp, 16.dp)) }
+            }
+            assertTrue(bounds("1").right <= bounds("3").left + 1.dp && bounds("3").right <= bounds("2").left, "${bounds("1")} ${bounds("3")} ${bounds("2")}")
+        }
+    }
+
+    /** The order in mixed text by the Unicode rules, from [java.text.Bidi], against where the content is. */
+    @Test
+    fun `content is in the order of the Unicode rules in mixed text`() {
+        val pieces = listOf(
+            "\u05D0\u05D1", "\u05D2\u05D3\u05B8", "\u0643\u062A\u0628\u064C", "one", "cafe\u0301", "5", "\uD83D\uDE00", "x\uD83D\uDE00", ".", "(", " ", " ", " ",
+        )
+        val random = Random(7)
+        val wrong = (0 until 200).mapNotNull { index ->
+            val count = random.nextInt(2, 5)
+            val source = buildString {
+                append(listOf("\u05D0\u05D1 ", "one ").random(random))
+                for (link in 1..count) {
+                    append("[$link](cite:$link)")
+                    repeat(random.nextInt(4)) { append(pieces.random(random)) }
+                }
+            }.trimEnd()
+            var result: String? = null
+            runDesktopComposeUiTest(width = 900, height = 100) {
+                val block = block(source)
+                show(block, direction = LayoutDirection.entries[index % 2]) {
+                    link { Box(Modifier.testTag(it.text).size((it.text.toInt() * 12).dp, 16.dp)) }
+                }
+                val layout = layoutOf(block.text.take(2))
+                val text = layout.layoutInput.text.text
+                val starts = layout.layoutInput.placeholders.map { it.start }
+                val isRtl = layout.getParagraphDirection(0) == ResolvedTextDirection.Rtl
+                val bidi = Bidi(text, if (isRtl) Bidi.DIRECTION_RIGHT_TO_LEFT else Bidi.DIRECTION_LEFT_TO_RIGHT)
+                val order = Array<Any>(text.length) { it }
+                Bidi.reorderVisually(ByteArray(text.length) { bidi.getLevelAt(it).toByte() }, 0, order, 0, text.length)
+                val expected = order.map { starts.indexOf(it) + 1 }.filter { it > 0 }
+                val actual = (1..count).sortedBy { bounds("$it").left }
+                if (expected != actual) result = "$source: $actual and not $expected"
+            }
+            result
+        }
+        assertEquals(emptyList(), wrong)
     }
 
     @Test

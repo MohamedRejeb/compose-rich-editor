@@ -7,9 +7,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.document.FontRunStyle
 import com.mohamedrejeb.richeditor.model.HeadingStyle
 import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichTextState
+import com.mohamedrejeb.richeditor.model.richSpanStyleDescriptor
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.paragraph.type.DefaultParagraph
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
@@ -655,4 +657,35 @@ class RichTextStateMarkdownParserDecodeTest {
         assertEquals(expectedMarkdown, markdown)
     }
 
+
+    @Test
+    fun `a custom style in a link does not cut the link`() {
+        // At the start of a link the editor puts the custom style in place of the link.
+        listOf(TextRange(4, 7), TextRange(8, 13)).forEach { range ->
+            val state = RichTextState()
+            state.setMarkdown("[one two three](https://a.b)")
+            state.addRichSpan(FontRunStyle(slug = "a"), range)
+
+            assertEquals("[one two three](https://a.b)", state.toMarkdown(), "$range")
+        }
+
+        val state = RichTextState()
+        state.spanStyleRegistry.register(
+            richSpanStyleDescriptor<FontRunStyle>(
+                kind = "font",
+                encode = { mapOf("font" to it.slug) },
+                decode = { attrs -> attrs["font"]?.let { FontRunStyle(slug = it) } },
+            ),
+        )
+        state.setHtml("<p><a href=\"https://a.b\"><span data-richeditor-kind=\"font\" data-richeditor-attrs=\"font=a\">one</span> two</a></p>")
+
+        assertEquals("[one two](https://a.b)", state.toMarkdown())
+    }
+
+    @Test
+    fun `text of normal weight in bold text is not bold`() {
+        val state = RichTextState().apply { setHtml("<b>a<span style=\"font-weight: normal\">b</span>c</b>") }
+
+        assertEquals("**a**b**c**", state.toMarkdown())
+    }
 }

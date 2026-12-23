@@ -214,6 +214,7 @@ class ListItemBlocksTest {
             RichTextBlock("c", type = RichTextBlockType.CodeBlock(isBlockStart = true), listDepth = 1),
             RichTextBlock(type = RichTextBlockType.Divider, listDepth = 1),
             RichTextBlock("q", listDepth = 1, quote = RichTextQuote()),
+            RichTextBlock("m", type = ordered.copy(indent = 1), quote = RichTextQuote()),
         )
         val failures = mutableListOf<String>()
         val length = 3

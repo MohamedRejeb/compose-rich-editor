@@ -7,8 +7,8 @@ internal class MarkdownFormula(val latex: String, val isBlock: Boolean, val sour
  * The formulas that the Markdown parser does not know, or could cut in pieces: `\(x\)`, `\[x\]`, and a `$$` block, whose
  * lines can look like a list. [takeOut] puts a short text in the place of each, and [split] and [restore] bring them back.
  *
- * [takeOut] also puts a pair of markers in front of a link in a list item that the parser would take for a checkbox, as in
- * `- [x](y)`. [split] and [restore] drop the pair.
+ * [takeOut] also puts a pair of markers in front of brackets in a list item that the parser would take for a checkbox, though
+ * text follows them, as in `- [x](y)`. [split] and [restore] drop the pair.
  *
  * @property marker the character around each of these texts, one that the document does not have, or null when nothing
  * was changed.
@@ -43,7 +43,7 @@ internal class MarkdownFormulas private constructor(private val marker: Char?, p
         /**
          * The [markdown] with a short text in place of each formula, and the formulas.
          *
-         * @param readMath whether to take formulas out. Otherwise only the links that look like a checkbox are changed.
+         * @param readMath whether to take formulas out. Otherwise only the brackets that look like a checkbox are changed.
          */
         fun takeOut(markdown: String, readMath: Boolean = true): Pair<String, MarkdownFormulas> {
             val hasMath = readMath && ("\\(" in markdown || "\\[" in markdown || "$$" in markdown)
@@ -88,7 +88,7 @@ private class FormulaFinder(private val lines: List<String>, private val marker:
                 result += takeOutBlock(index, end)
                 index = end + 1
             } else {
-                result += if (fence == null) markLinkLikeCheckBox(if (readMath) takeOutInline(line) else line) else line
+                result += if (fence == null) markTextLikeCheckBox(if (readMath) takeOutInline(line) else line) else line
                 index++
             }
         }
@@ -99,7 +99,7 @@ private class FormulaFinder(private val lines: List<String>, private val marker:
      * The parser reads no list item at all when text follows the brackets of a checkbox without a space, as in
      * `- [x](y)`. With other characters in front of the brackets it does.
      */
-    private fun markLinkLikeCheckBox(line: String): String {
+    private fun markTextLikeCheckBox(line: String): String {
         val start = line.itemTextStart()
         if (start < 0 || CheckBoxes.none { line.startsWith(it, start) }) return line
         val next = line.getOrNull(start + CheckBoxLength)
@@ -113,6 +113,8 @@ private class FormulaFinder(private val lines: List<String>, private val marker:
         while (index < length) {
             val char = this[index]
             if (char == ' ' || char == '\t' || char == '>') {
+                // Behind `- > ` the parser looks for no checkbox, and `[x]: y` is the address of a link there.
+                if (char == '>') hasItem = false
                 index++
                 continue
             }

@@ -1,6 +1,7 @@
 package com.mohamedrejeb.richeditor.parser.markdown
 
 import com.mohamedrejeb.ksoup.entities.KsoupEntities
+import com.mohamedrejeb.richeditor.utils.InlineContentPlaceholder
 
 /** The characters a backslash can escape in Markdown. */
 private const val Punctuation = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
@@ -101,6 +102,12 @@ private fun hasPairedParentheses(text: String): Boolean {
  * @param isMath the paragraph is a line of a formula, which import takes as written.
  * @param isOneSpan no marker can stand inside the text.
  * @param isInHtmlBlock other apps read the paragraph as HTML, where a backslash does not escape a tag.
+ * @param readsMath the reader knows formulas, so `$$x$$` as text is escaped too.
+ * @param hasMathBelow a `$` or a formula in the paragraph could end a formula that starts here.
+ * @param isBelowBreak a `<br>` is directly in front of the text, where a marker could close.
+ * @param isAboveBreak a `<br>` directly follows the text, where a marker could open.
+ * @property isInCell the text is in a cell of a table.
+ * @property hasCodeAround code is in this paragraph, and a backtick in a formula could pair up with its first one.
  * @param hasTagEndBelow a `>` in the lines below could end a tag that starts in this paragraph.
  */
 internal class MarkdownTextEscaper(
@@ -109,8 +116,14 @@ internal class MarkdownTextEscaper(
     isListItem: Boolean = false,
     private val isMath: Boolean = false,
     private val hasTagEndBelow: Boolean = false,
+    val hasCodeAround: Boolean = false,
+    val isInCell: Boolean = false,
     private val isInHtmlBlock: Boolean = false,
     isOneSpan: Boolean = true,
+    private val readsMath: Boolean = false,
+    private val hasMathBelow: Boolean = false,
+    private val isBelowBreak: Boolean = false,
+    private val isAboveBreak: Boolean = false,
 ) {
     /** The character that would start a block, such as the `#` in `# title`, or -1. */
     private val blockMarker = if (isHeading) headingQuoteIndex() else blockMarkerIndex(isListItem)
@@ -125,7 +138,7 @@ internal class MarkdownTextEscaper(
         if (index > 0) index else -1
     }
 
-    /** The last place where a tag could end, also when it starts in a formula. */
+    /** The last place where a tag could end. */
     private val lastTagEnd = if (hasTagEndBelow) text.length else text.lastIndexOf('>')
 
     // The word read last, and the last place in it where an address could end or that has to be
@@ -166,6 +179,16 @@ internal class MarkdownTextEscaper(
     fun isPlainSoFar(written: CharSequence, start: Int = 0): Boolean =
         position <= blockMarker && written.length == position - start && text.startsWith(written.toString(), start)
 
+    /** Whether spaces, or the end of a sentence, are around the text from [start] to [end]. */
+    fun isWord(start: Int, end: Int): Boolean =
+        text.getOrNull(start - 1)?.isWhitespace() != false && text.getOrNull(end)?.let { it.isWhitespace() || it in ".,;:!?" } != false
+
+    /** Whether a letter, or another character that is no space and no punctuation, touches the text from [start] to [end]. */
+    fun touchesLetter(start: Int, end: Int): Boolean {
+        fun isLetter(char: Char?) = char != null && !char.isWhitespace() && char !in Punctuation
+        return isLetter(text.getOrNull(start - 1)) || isLetter(text.getOrNull(end))
+    }
+
     /** Passes over text that is written in another way. */
     fun skip(length: Int) {
         position += length
@@ -188,6 +211,8 @@ internal class MarkdownTextEscaper(
         val markerStart = if (isFormatted) (start until end).firstOrNull { !text[it].isWhitespace() } ?: end else -1
         val markerEnd = if (isFormatted) ((start until end).lastOrNull { !text[it].isWhitespace() } ?: start) + 1 else Int.MAX_VALUE
 
+        val looseBrackets = if (isFormatted) looseBrackets(start, end) else emptySet()
+
         return buildString(length) {
             var index = start
             // The address from the piece before goes on.
@@ -201,7 +226,7 @@ internal class MarkdownTextEscaper(
                     continue
                 }
                 // The parser opens no formula next to a marker or a bracket.
-                val mathEnd = if (isFormatted || isInLink) index else blockMathEnd(index, end)
+                val mathEnd = if (isFormatted || isInLink || readsMath) index else blockMathEnd(index, end)
                 if (mathEnd > index) {
                     append(text, index, mathEnd)
                     index = mathEnd
@@ -235,12 +260,12 @@ internal class MarkdownTextEscaper(
                     '*', '_', '~' -> (char == '~' && index == blockMarker) || isFormatting(index, runEnd, start, end, markerStart, markerEnd)
                     '\\' -> index + 1 >= end || text[index + 1] in Punctuation || index + 1 >= markerEnd
                     '&' -> text.entityAt(index) != null
-                    '<' -> text.getOrNull(index + 1)?.let { it.isAsciiLetterOrDigit() || it in "/!?" } == true
+                    '<' -> text.getOrNull(index + 1)?.let { it.isAsciiLetterOrDigit() || it in "/!?" || it == InlineContentPlaceholder[0] } == true
                     // A link can follow this piece, and `![` starts an image.
                     '!' -> index + 1 < text.length && (index + 1 == end || text[index + 1] == '[')
-                    '$' -> index < lastMathEnd && (text[index + 1] != ' ' || index + 1 >= markerEnd)
-                    '[' -> escapeBrackets
-                    ']' -> escapeBrackets || text.getOrNull(index + 1) == '('
+                    '$' -> if (readsMath) index < lastMathEnd || hasMathBelow else index < lastMathEnd && (text[index + 1] != ' ' || index + 1 >= markerEnd)
+                    '[' -> escapeBrackets || index in looseBrackets
+                    ']' -> escapeBrackets || index in looseBrackets || text.getOrNull(index + 1) == '('
                     else -> false
                 }
                 // The parser does not close formatting behind the same character, also when that is escaped.
@@ -262,6 +287,18 @@ internal class MarkdownTextEscaper(
         }
     }
 
+    /** The brackets from [start] to [end] without their other half. The parser pairs them before the markers around them. */
+    private fun looseBrackets(start: Int, end: Int): Set<Int> {
+        val loose = mutableSetOf<Int>()
+        val open = mutableListOf<Int>()
+        for (index in start until end) {
+            if (text[index] == '[') open += index
+            // The one in front of a `(` is escaped.
+            if (text[index] == ']' && (text.getOrNull(index + 1) == '(' || open.removeLastOrNull() == null)) loose += index
+        }
+        return loose + open
+    }
+
     /** Whether the run of `*`, `_` or `~` could open or close formatting. */
     private fun isFormatting(runStart: Int, runEnd: Int, start: Int, end: Int, markerStart: Int, markerEnd: Int): Boolean {
         val marker = text[runStart]
@@ -273,12 +310,12 @@ internal class MarkdownTextEscaper(
         val before = when {
             runStart <= markerStart -> '*'
             runStart > start -> text[runStart - 1]
-            else -> if (runStart == 0) ' ' else '*'
+            else -> if (runStart == 0 && !isBelowBreak) ' ' else '*'
         }
         val after = when {
             runEnd >= markerEnd -> '*'
             runEnd < end -> text[runEnd]
-            else -> if (runEnd == text.length) ' ' else '*'
+            else -> if (runEnd == text.length && !isAboveBreak) ' ' else '*'
         }
         return when {
             before.isWhitespace() && after.isWhitespace() -> false
@@ -503,9 +540,11 @@ internal fun hasUnsafeBrackets(label: String): Boolean {
 }
 
 /** Escapes a whole link label, such as the alt text of an image. A `>` in it cannot end a tag in front of it. */
-internal fun escapeMarkdownLabel(label: String): String =
-    MarkdownTextEscaper(label).apply { startLink(label.length) }.escapeNext(
-        length = label.length,
+internal fun escapeMarkdownLabel(label: String): String {
+    val line = label.replace('\n', ' ').replace('\r', ' ')
+    return MarkdownTextEscaper(line).apply { startLink(line.length) }.escapeNext(
+        length = line.length,
         isLineStart = false,
-        escapeBrackets = hasUnsafeBrackets(label),
+        escapeBrackets = hasUnsafeBrackets(line),
     ).replace(">", "&gt;")
+}

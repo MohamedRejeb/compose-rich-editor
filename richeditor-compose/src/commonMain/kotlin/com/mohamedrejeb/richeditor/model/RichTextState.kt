@@ -5775,7 +5775,8 @@ public class RichTextState internal constructor(
             if (
                 firstRichSpan != null &&
                 secondRichSpan != null &&
-                firstRichSpan.spanStyle == secondRichSpan.spanStyle
+                firstRichSpan.spanStyle == secondRichSpan.spanStyle &&
+                firstRichSpan.richSpanStyle == secondRichSpan.richSpanStyle
             ) {
                 firstRichSpan.text += secondRichSpan.text
                 firstRichSpan.adoptChildrenOf(secondRichSpan)
@@ -5786,11 +5787,11 @@ public class RichTextState internal constructor(
                 firstRichSpan != null &&
                 activeRichSpan.text.isEmpty() &&
                 activeRichSpan.children.size == 1 &&
-                richSpan.size == 1
+                activeRichSpan.richSpanStyle is RichSpanStyle.Default
             ) {
                 activeRichSpan.text = firstRichSpan.text
-                activeRichSpan.spanStyle =
-                    richSpan.first().spanStyle.customMerge(firstRichSpan.spanStyle)
+                activeRichSpan.spanStyle = activeRichSpan.spanStyle.customMerge(firstRichSpan.spanStyle)
+                activeRichSpan.richSpanStyle = firstRichSpan.richSpanStyle
                 activeRichSpan.children.clear()
                 activeRichSpan.adoptChildrenOf(firstRichSpan)
             }

@@ -44,12 +44,14 @@ class FormulaSourceFuzzTest {
         repeat(500) { seed ->
             val random = Random(seed)
             val state = RichTextState().setMarkdown(
-                "a \$x\$ b\n\n$$\ny\nz\n$$\n\n1. c \\(v\\)\\(w\\)\n\n    $$\n    u\n    $$\n\n> $$\n> t\n> $$\n\n```kt\nf\n```\n\n\$g\$ d",
+                "a \$x\$ **b \\(h\\)**\n\n$$\ny\nz\n$$\n\n1. c \\(v\\)\\(w\\)\n\n    $$\n    u\n    $$\n\n> $$\n> t\n> $$\n\n```kt\nf\n```\n\n\$g\$ d",
             )
+            // HTML puts a formula in the span of the text around it.
+            if (seed % 2 == 1) state.setHtml(state.toHtml())
             repeat(8) {
                 val text = state.textFieldValue.text
                 val at = random.nextInt(text.length + 1)
-                when (random.nextInt(9)) {
+                when (random.nextInt(10)) {
                     in 0..2 -> {
                         val typed = listOf("$", "x", " ", "\\", "\n", "<").random(random)
                         state.onTextFieldValueChange(TextFieldValue(text.replaceRange(at, at, typed), TextRange(at + 1)))
@@ -63,6 +65,10 @@ class FormulaSourceFuzzTest {
                         state.toggleSpanStyle(SpanStyle(fontWeight = FontWeight.Bold))
                     }
                     7 -> state.addLinkToTextRange("https://a.b", TextRange(at, minOf(text.length, at + 1 + random.nextInt(4))))
+                    8 -> {
+                        state.selection = TextRange(at)
+                        state.addLink("l", "https://l.k")
+                    }
                     else -> state.insertHtml("<p>e</p><div data-type=\"block-math\" data-latex=\"s\"></div>", at)
                 }
             }

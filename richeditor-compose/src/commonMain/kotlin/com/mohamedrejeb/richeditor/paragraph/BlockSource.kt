@@ -19,6 +19,7 @@ import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
 import com.mohamedrejeb.richeditor.parser.markdown.MarkdownDocumentReader
 import com.mohamedrejeb.richeditor.parser.markdown.MarkdownDocumentWriter
 import com.mohamedrejeb.richeditor.parser.markdown.MarkdownReaderOptions
+import com.mohamedrejeb.richeditor.parser.markdown.trimFormula
 
 /**
  * A block that the editor shows as the [lines] of its Markdown, in the paragraphs of a [CodeBlock]. While they are the
@@ -68,9 +69,7 @@ private fun readSourceLines(lines: List<String>): List<RichTextBlock> {
     var index = 0
     while (index < lines.size) {
         val end = ends.after(index)
-        val formula = if (end < 0) null
-        else MarkdownDocumentReader.read(lines.subList(index, end + 1).joinToString("\n"), MarkdownReaderOptions.Editor)
-            .blocks.singleOrNull()?.takeIf { it.type is RichTextBlockType.Math }
+        val formula = if (end < 0) null else readFormula(lines.subList(index, end + 1))
         if (formula != null) {
             blocks += formula
             index = end + 1
@@ -82,6 +81,19 @@ private fun readSourceLines(lines: List<String>): List<RichTextBlock> {
         }
     }
     return blocks
+}
+
+/** The formula that [lines] are from its first to its last delimiter, or null when they are none. */
+@OptIn(ExperimentalRichTextApi::class)
+private fun readFormula(lines: List<String>): RichTextBlock? {
+    // Markdown has no empty line between two `$$`. One is there while the formula is being typed.
+    if (lines.size > 1 && lines.first().trim().startsWith(BlockFormulaDelimiter)) {
+        val latex = lines.joinToString("\n").trim().removeSurrounding(BlockFormulaDelimiter)
+        if (BlockFormulaDelimiter !in latex && (latex.isBlank() || lines.any { it.isBlank() }))
+            return RichTextBlock(type = RichTextBlockType.Math(latex.trimFormula()))
+    }
+    return MarkdownDocumentReader.read(lines.joinToString("\n"), MarkdownReaderOptions.Editor)
+        .blocks.singleOrNull()?.takeIf { it.type is RichTextBlockType.Math }
 }
 
 /** Finds where the formulas in [lines] end, going down. Any number of lines can begin one that has no end. */
@@ -135,8 +147,8 @@ internal fun List<RichParagraph>.withReadSources(): List<RichParagraph> {
 private fun RichParagraph.withWholeFormulas(): RichParagraph {
     // Code is written as it is.
     if (type is CodeBlock || !hasPartOfFormula()) return this
-    val block = RichTextDocumentEncoder.encode(listOf(this)).blocks.single().withWholeFormulas()
-    val decoded = RichTextDocumentDecoder.decode(RichTextDocument(listOf(block))).single()
+    val block = RichTextDocumentEncoder.encode(listOf(this), keepLinksOfCustomStyles = true).blocks.single().withWholeFormulas()
+    val decoded = RichTextDocumentDecoder.decode(RichTextDocument(listOf(block)), nestSpans = true).single()
     return RichParagraph(
         paragraphStyle = paragraphStyle,
         type = type,

@@ -286,6 +286,61 @@ class FormulaSourceTest {
     }
 
     @Test
+    fun anEmptyLineInAFormulaKeepsIt() {
+        val source = "$$\nx\ny\n$$"
+        // Enter behind each line, and an empty formula. Empty lines at the edges are no part of it, as in Markdown.
+        val edits = listOf<Pair<String, RichTextState.() -> Unit>>(
+            "x\ny" to { type("\n", at = 2) },
+            "x\n\ny" to { type("\n", at = 4) },
+            "x\ny" to { type("\n", at = 6) },
+            "" to { type("", at = 3, replacing = 3) },
+            "" to { type("", at = 2, replacing = 4) },
+        )
+        edits.forEach { (latex, edit) ->
+            val state = RichTextState().setMarkdown(source)
+            state.edit()
+            val expected = document(math(latex))
+            assertEquals(expected, state.toRichTextDocument())
+            assertEquals(expected, RichTextState().setHtml(state.toHtml()).toRichTextDocument())
+            assertEquals(expected, RichTextState().setMarkdown(state.toMarkdown()).toRichTextDocument())
+        }
+    }
+
+    @Test
+    fun aPartlyStyledFormulaLeavesTheTextBesideItAlone() {
+        val marker = object : RichSpanStyle {
+            override fun getSpanStyle(config: RichTextConfig): SpanStyle = SpanStyle()
+        }
+        val state = RichTextState().setMarkdown("a [link](https://a.b) \$xy\$ ==m==")
+        state.addRichSpan(marker, TextRange(3, 5))
+        val before = state.toHtml()
+        state.addSpanStyle(SpanStyle(fontWeight = FontWeight.Bold), TextRange(8, 9))
+        assertEquals(before.replace("<span data-type", "<b><span data-type").replace("xy\$</span>", "xy\$</span></b>"), state.toHtml())
+    }
+
+    @Test
+    fun aLinkInFrontOfAFormulaIsBesideIt() {
+        val formula = "<span data-type=\"inline-math\" data-latex=\"x\"></span>"
+        for (html in listOf("<p>a $formula b</p>", "<p><b>a $formula</b> b</p>", "<p><b>$formula</b> b</p>", "<p><b><i>$formula $formula</i></b></p>")) {
+            val text = RichTextState().setHtml(html).textFieldValue.text
+            val bold = RichTextState().setHtml(html).toRichTextDocument().blocks.single().spans.filterIsInstance<RichTextSpanMark.Bold>()
+            for (at in 0..text.length) {
+                val state = RichTextState().setHtml(html)
+                state.selection = TextRange(at)
+                state.addLink("LINK", "https://l.k")
+                val block = state.toRichTextDocument().blocks.single()
+                assertEquals(
+                    text.count { it == '$' } / 2,
+                    block.spans.count { it is RichTextSpanMark.Math && block.text.substring(it.range) == "x" },
+                    "$html at $at: $block",
+                )
+                assertEquals("LINK", block.spans.filterIsInstance<RichTextSpanMark.Link>().joinToString { block.text.substring(it.range) })
+                assertEquals(bold.isEmpty(), block.spans.none { it is RichTextSpanMark.Bold }, "$html at $at: $block")
+            }
+        }
+    }
+
+    @Test
     fun aLinkOrCodeStyledInStepsIsWrittenOnce() {
         val bold = SpanStyle(fontWeight = FontWeight.Bold)
         for (html in listOf("<a href=\"https://a.b\">abc</a>", "<code>abc</code>")) {

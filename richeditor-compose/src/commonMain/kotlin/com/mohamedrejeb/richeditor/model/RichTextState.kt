@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.richeditor.paragraph.itemInSameQuote
+import com.mohamedrejeb.richeditor.paragraph.itemTextIndent
 import com.mohamedrejeb.richeditor.paragraph.updateListItemBlocks
 import com.mohamedrejeb.richeditor.paragraph.listIndent
 import com.mohamedrejeb.richeditor.paragraph.isLineBreakLine
@@ -413,7 +414,7 @@ public class RichTextState internal constructor(
         private set
 
     private fun updateRenderedBlocks() {
-        renderedQuotes = renderQuotes(richParagraphList, annotatedString, config.quoteStyle)
+        renderedQuotes = renderQuotes(richParagraphList, annotatedString, config.quoteStyle) { it.itemTextIndent(config) }
         renderedCodeBlocks = renderCodeBlocks(
             richParagraphList,
             annotatedString,
@@ -3309,7 +3310,7 @@ public class RichTextState internal constructor(
      * The replayed range is read once from the pending-aware [textFieldValue], not from the
      * public [selection] getter: the ChangeList replay runs under [skipTextFieldStateSync], so
      * the range it announced only reached [pendingSelectionDuringSync] and the buffer still
-     * holds the pre-edit selection. Both the removal and the insert offset use that one read,
+     * holds the pre-edit selection. The removal uses that read and leaves the caret where the content goes,
      * so a paste that replaces a composition wider than the caret cannot land astray.
      */
     internal fun handleRecognizedPaste(pendingHtml: String) {
@@ -3319,10 +3320,9 @@ public class RichTextState internal constructor(
         val wasSuppressed = suppressHistoryRecording
         suppressHistoryRecording = true
         try {
-            // The break between a divider and the line below it stays, and the content goes behind that break.
-            val isBehindBreak = pasteSelection.withoutBreaksBesideDividers().min != pasteSelection.min
             removeTextRange(pasteSelection)
-            insertHtml(html = pendingHtml, position = if (isBehindBreak) textFieldValue.selection.min else pasteSelection.min)
+            // Not where the selection began: a break beside a divider can stay, and the marker of an item can go too.
+            insertHtml(html = pendingHtml, position = textFieldValue.selection.min)
         } finally {
             suppressHistoryRecording = wasSuppressed
         }

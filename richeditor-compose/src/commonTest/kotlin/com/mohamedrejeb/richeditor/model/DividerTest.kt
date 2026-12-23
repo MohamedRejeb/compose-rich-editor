@@ -565,6 +565,20 @@ class DividerTest {
     }
 
     @Test
+    fun `a paste over a whole item beside a divider takes its place`() {
+        fun pasteOver(html: String, from: String, length: Int, pasted: String) = html(html).let { state ->
+            val start = state.text().indexOf(from)
+            state.selection = TextRange(start, start + length)
+            state.handleRecognizedPaste(pasted)
+            assertConsistent(state)
+            state.toHtml()
+        }
+        assertEquals("<p>xyz</p><hr><p>c</p>", pasteOver("<ul><li>ab</li></ul><hr><p>c</p>", "ab", 3, "xyz"))
+        assertEquals("<p><b>xyz</b></p><hr><p>c</p>", pasteOver("<ol start=\"10\"><li>ab</li></ol><hr><p>c</p>", "ab", 3, "<b>xyz</b>"))
+        assertEquals("<p>xyzc</p>", pasteOver("<ol start=\"10\"><li>ab</li></ol><p>c</p>", "ab", 3, "xyz"))
+    }
+
+    @Test
     fun `a divider above a whole list keeps its start number`() {
         val state = html("<ol start=\"5\"><li>ab</li><li>c</li></ol>")
         state.selection = TextRange(state.text().indexOf('a'))

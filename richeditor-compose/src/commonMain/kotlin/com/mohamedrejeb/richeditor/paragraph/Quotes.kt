@@ -12,6 +12,7 @@ import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextAlert
 import com.mohamedrejeb.richeditor.document.RichTextQuote
 import com.mohamedrejeb.richeditor.document.withStart
+import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import com.mohamedrejeb.richeditor.ui.QuoteStyle
 import com.mohamedrejeb.richeditor.ui.viewer.MaxQuoteDepth
 
@@ -133,8 +134,16 @@ internal fun RichParagraph.quoteSpanStyle(style: QuoteStyle): SpanStyle? {
     return if (quote.alert == null && style.textColor != Color.Unspecified) SpanStyle(color = style.textColor) else null
 }
 
-/** A paragraph in the rendered text and the colors of the bars before it, outermost first. */
-internal data class RenderedQuote(val start: Int, val lastOffset: Int, val barColors: List<Color>)
+/**
+ * A paragraph in the rendered text and the colors of the bars before it, outermost first. A bar is moved by its
+ * entry in [barIndents], the room that the list items around its quote take.
+ */
+internal data class RenderedQuote(
+    val start: Int,
+    val lastOffset: Int,
+    val barColors: List<Color>,
+    val barIndents: List<TextUnit> = emptyList(),
+)
 
 /** Those of these paragraphs, which are in the order of the text, that have text between two offsets. */
 internal fun List<RenderedQuote>.between(start: Int, end: Int): List<RenderedQuote> {
@@ -149,6 +158,7 @@ internal fun renderQuotes(
     paragraphs: List<RichParagraph>,
     annotated: AnnotatedString,
     style: QuoteStyle,
+    itemIndent: (RichParagraph) -> TextUnit = { 0.sp },
 ): List<RenderedQuote> {
     val ranges = annotated.paragraphStyles
     if (ranges.size != paragraphs.size || paragraphs.none { it.quote != null }) return emptyList()
@@ -156,18 +166,31 @@ internal fun renderQuotes(
     // Paragraphs in the same quotes share the list of them, so they share the colors too.
     var coloredQuotes = emptyList<QuoteGroup>()
     var barColors = emptyList<Color>()
+    var barIndents = emptyList<TextUnit>()
+    // The items around the current paragraph, outermost first.
+    val items = mutableListOf<RichParagraph>()
     // The kind of an outer quote can come from a paragraph further down.
     return groups.mapIndexedNotNull { index, open ->
-        if (open.isEmpty()) return@mapIndexedNotNull null
+        val paragraph = paragraphs[index]
+        if (!paragraph.isLineBreakLine)
+            while (items.isNotEmpty() && items.last().openListDepth > paragraph.nesting) items.removeAt(items.lastIndex)
         if (open !== coloredQuotes) {
+            // A quote keeps its place when an item in it begins or ends.
+            barIndents = open.mapIndexed { depth, group ->
+                if (coloredQuotes.getOrNull(depth) === group) barIndents[depth]
+                else items.lastOrNull { (it.quote?.depth ?: 0) <= depth }?.let(itemIndent) ?: 0.sp
+            }
             coloredQuotes = open
             barColors = open.map { group -> group.alert?.let { style.alerts[it]?.color } ?: style.barColor }
         }
+        if (paragraph.type is ConfigurableListLevel) items += paragraph
+        if (open.isEmpty()) return@mapIndexedNotNull null
         val range = ranges[index]
         RenderedQuote(
             start = range.start,
             lastOffset = maxOf(range.start, range.end - 1),
             barColors = barColors,
+            barIndents = barIndents,
         )
     }
 }

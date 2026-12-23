@@ -79,8 +79,8 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         val openedTagsWithSpan = mutableListOf<OpenedTag>()
         // The open lists and list items, so that a checkbox does not walk every open tag.
         val openedListTags = mutableListOf<OpenedTag>()
-        // How many items are open, and how many were when each paragraph began.
-        var openItems = 0
+        // The levels of the open items, and that of the innermost one when each paragraph began.
+        val openItems = mutableListOf<Int>()
         val listDepths = mutableMapOf<RichParagraph, Int>()
         var currentListLevel = 0
         // Tracks the next item number per list nesting level for ordered lists.
@@ -104,7 +104,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
         fun RichParagraph.setQuote(quote: HtmlQuote?) {
             if (quote == null) quotes.remove(this) else quotes[this] = quote
-            listDepths[this] = openItems
+            listDepths[this] = openItems.lastOrNull() ?: 0
         }
 
         val handler = KsoupHtmlHandler
@@ -166,7 +166,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 openedTags.add(openedTag)
                 openedTagsWithSpan.add(openedTag)
                 if (name in ListElements) openedListTags.add(openedTag)
-                if (name == "li") openItems++
+                if (name == "li") openItems += currentListLevel
 
                 // Pair paragraph-like opens with their closes so an explicitly empty
                 // element can be told apart from Ksoup's browser-style normalization
@@ -327,7 +327,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                     }
                     // A heading or a line that takes the place of an item is not in that item.
                     if (isCurrentRichParagraphBlank && newRichParagraph.type is ConfigurableListLevel && paragraphType is DefaultParagraph)
-                        listDepths[newRichParagraph] = openItems - 1
+                        listDepths[newRichParagraph] = openItems.getOrNull(openItems.lastIndex - 1) ?: 0
                     newRichParagraph.type = paragraphType
                     // Record heading level as a first-class field so we don't need to fingerprint
                     // the span style on decode.
@@ -365,7 +365,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
                     if (name == DividerTagName) {
                         val divider = dividerParagraph()
-                        if (newRichParagraph.type is ConfigurableListLevel) listDepths[newRichParagraph] = openItems - 1
+                        if (newRichParagraph.type is ConfigurableListLevel) listDepths[newRichParagraph] = openItems.getOrNull(openItems.lastIndex - 1) ?: 0
                         newRichParagraph.type = DefaultParagraph()
                         newRichParagraph.paragraphStyle = divider.paragraphStyle
                         newRichParagraph.children.clear()
@@ -466,7 +466,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                     if (hasSpan) openedTagsWithSpan.removeLastOrNull()
                     if (openedFormattingTags.lastOrNull() === closedTag) openedFormattingTags.removeLastOrNull()
                     if (openedListTags.lastOrNull() === closedTag) openedListTags.removeLastOrNull()
-                    if (closedTag.name == "li") openItems--
+                    if (closedTag.name == "li") openItems.removeLastOrNull()
                 }
 
                 val isExplicitParagraphPair =
@@ -544,7 +544,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 if (closedTag?.quote != null && isCurrentRichParagraphBlank) lastRichParagraph?.setQuote(currentQuote)
                 // And the one in a list item is below the item.
                 if (name == "li" && isCurrentRichParagraphBlank && lastRichParagraph?.type is DefaultParagraph)
-                    listDepths[lastRichParagraph] = openItems
+                    listDepths[lastRichParagraph] = openItems.lastOrNull() ?: 0
 
                 if (isCurrentTagBlockElement && !isCurrentRichParagraphBlank) {
                     stringBuilder.append(' ')
@@ -639,7 +639,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         richParagraphList.forEach { richParagraph ->
             val quote = quotes[richParagraph]
             richParagraph.quote = quote?.toQuote(previousQuote)
-            if (richParagraph.type !is ConfigurableListLevel) richParagraph.listDepth = maxOf(listDepths[richParagraph] ?: 0, 0)
+            if (richParagraph.type !is ConfigurableListLevel) richParagraph.listDepth = listDepths[richParagraph] ?: 0
             previousQuote = quote
             if (!richParagraph.isEmpty())
                 richParagraph.removeEmptyChildren()

@@ -46,7 +46,11 @@ class RichTextHtmlRoundTripFuzzTest {
                 )
 
             try {
-                when (random.nextInt(10)) {
+                when (random.nextInt(11)) {
+                    10 -> state.setHtml(
+                        "<ol><li>aa<p>bb</p><ul><li>cc<pre><code>dd</code></pre></li></ul><p>ee</p></li><li>ff<hr>" +
+                            "<blockquote><p>gg</p></blockquote></li></ol><p>hh</p>",
+                    )
                     9 -> state.setHtml("<p>aa</p><hr><hr><ul><li>bb</li></ul><hr><blockquote><p>cc</p><hr></blockquote><h2>dd</h2>")
                     8 -> state.setHtml(
                         "<ol><li>aa</li></ol><blockquote><ol><li>bb<br>cc</li><li>dd</li></ol><blockquote><p>ee</p></blockquote>" +

@@ -32,7 +32,6 @@ internal fun List<RichParagraph>.updateListItemBlocks() {
     fastForEach { if (it.listDepth > 0) hasBlocks = true }
     if (!hasBlocks) return
 
-    var openDepth = 0
     var isItemAbove = false
     fastForEach { paragraph ->
         val type = paragraph.type
@@ -41,27 +40,32 @@ internal fun List<RichParagraph>.updateListItemBlocks() {
             paragraph.listItem = null
             while (items.isNotEmpty() && items.last().openListDepth >= type.level) items.removeAt(items.lastIndex)
             items += paragraph
-            openDepth = type.level
             isItemAbove = true
             return@fastForEach
         }
-        if (paragraph.isLineBreakLine && isItemAbove) {
+        val isLineBreakLine = paragraph.isLineBreakLine
+        if (isLineBreakLine && isItemAbove) {
             paragraph.listDepth = 0
             paragraph.listItem = null
             return@fastForEach
         }
         isItemAbove = false
-        openDepth = if (paragraph.isLineBreakLine) openDepth else minOf(paragraph.listDepth, openDepth)
-        paragraph.listDepth = openDepth
-        while (items.isNotEmpty() && items.last().openListDepth > openDepth) items.removeAt(items.lastIndex)
+        if (!isLineBreakLine)
+            while (items.isNotEmpty() && items.last().openListDepth > paragraph.listDepth) items.removeAt(items.lastIndex)
         paragraph.listItem = items.lastOrNull()
+        paragraph.listDepth = items.lastOrNull()?.openListDepth ?: 0
     }
 }
 
 /** The room the list items around this paragraph take at the start of its lines, so it is below the text of its item. */
 internal fun RichParagraph.listIndent(config: RichTextConfig): TextUnit {
     if (listDepth == 0) return 0.sp
-    val style: ParagraphStyle = listItem?.type?.getStyle(config) ?: return 0.sp
+    return listItem?.itemTextIndent(config) ?: 0.sp
+}
+
+/** Where the text of this item starts, below its marker. */
+internal fun RichParagraph.itemTextIndent(config: RichTextConfig): TextUnit {
+    val style: ParagraphStyle = type.getStyle(config)
     return style.textIndent?.restLine?.takeIf { it.isSpecified && it.isSp } ?: 0.sp
 }
 

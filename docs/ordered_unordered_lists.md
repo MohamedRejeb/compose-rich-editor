@@ -142,6 +142,27 @@ A per-list style type is part of the content: `toHtml()` writes it as `style="li
 
 A custom style type (an own `OrderedListStyleType` implementation, an `OrderedListStyleType.Multiple`, or `UnorderedListStyleType.from(...)` with other prefixes) renders in the editor but is not written to HTML, the document or JSON. An unknown keyword in HTML leaves the list following the config. Markdown has no list style types.
 
+## More Than One Block in an Item
+
+An item can have more below its first line: another paragraph, a code block, a quote or a divider. HTML, Markdown, JSON and a [document](rich_text_document.md) load such an item, the editor draws the blocks under the text of the item, and the numbers go on below them:
+
+```kotlin
+richTextState.setMarkdown(
+    """
+    1. Install the package
+
+        Restart the app after that.
+    2. Open the settings
+    """.trimIndent()
+)
+```
+
+- `Enter` in such a paragraph starts another one in the item. `Enter` in an empty one starts the next item.
+- `increaseListLevel()` and `decreaseListLevel()` move an item together with its blocks.
+- When an item stops being one, its blocks leave the list too, or join the item above it.
+- `isList`, `isOrderedList` and `isUnorderedList` are `false` in these blocks, because they have no marker.
+- There is no call yet that puts a paragraph into an item.
+
 ## List Indentation
 
 You can control the list indentation using `RichTextState`:

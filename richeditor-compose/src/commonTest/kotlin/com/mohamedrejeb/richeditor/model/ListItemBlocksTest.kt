@@ -103,6 +103,18 @@ class ListItemBlocksTest {
     }
 
     @Test
+    fun `the bar of a quote starts where its item puts it`() {
+        val state = html(
+            "<ul><li>a<blockquote><p>b</p><ul><li>c</li></ul><p>d</p></blockquote></li></ul>" +
+                "<blockquote><ul><li>e<blockquote><p>f</p></blockquote></li></ul></blockquote>",
+        )
+        assertEquals(
+            listOf(listOf(38f), listOf(38f), listOf(38f), listOf(0f), listOf(0f, 38f)),
+            state.renderedQuotes.map { quote -> quote.barIndents.map { it.value } },
+        )
+    }
+
+    @Test
     fun `a block starts below the text of its item`() {
         val state = html("<ul><li>a<p>b</p><ul><li>c<pre><code>d</code></pre></li></ul></li></ul>")
         val indents = state.annotatedString.paragraphStyles.map { it.item.textIndent?.restLine }
@@ -156,5 +168,55 @@ class ListItemBlocksTest {
             assertEquals(depths, RichTextState().setMarkdown(markdown).depths(), markdown)
         }
         assertEquals("- c\nd", RichTextState().setMarkdown("- c\nd").toMarkdown())
+    }
+
+    @Test
+    fun `every short mix of items and blocks is kept`() {
+        val ordered = RichTextBlockType.ListItem(ordered = true)
+        val kinds = listOf(
+            RichTextBlock("i", type = ordered),
+            RichTextBlock("n", type = ordered.copy(indent = 1)),
+            RichTextBlock("u", type = RichTextBlockType.ListItem(ordered = false)),
+            RichTextBlock("p"),
+            RichTextBlock("b", listDepth = 1),
+            RichTextBlock("d", listDepth = 2),
+            RichTextBlock("c", type = RichTextBlockType.CodeBlock(isBlockStart = true), listDepth = 1),
+            RichTextBlock(type = RichTextBlockType.Divider, listDepth = 1),
+            RichTextBlock("q", listDepth = 1, quote = RichTextQuote()),
+        )
+        val failures = mutableListOf<String>()
+        val length = 4
+        var count = 1
+        repeat(length) { count *= kinds.size }
+        for (number in 0 until count) {
+            var rest = number
+            val blocks = List(length) { kinds[rest % kinds.size].also { rest /= kinds.size } }
+            val state = RichTextState().setRichTextDocument(RichTextDocument(blocks))
+            val document = state.toRichTextDocument()
+            val html = state.toHtml()
+            fun check(format: String, back: RichTextState) {
+                if (back.toRichTextDocument().blocks.map { it.copy(isLineBreak = false) } != document.blocks || back.text() != state.text())
+                    failures += "$format ${blocks.map { "${it.text}${it.listDepth}" }} ${state.text()} -> ${back.text()} ${state.depths()} -> ${back.depths()}\n$html"
+            }
+            check("document", RichTextState().setRichTextDocument(document))
+            check("HTML", RichTextState().setHtml(html))
+            // Markdown has an empty line between some blocks, and no nested item without an item above it.
+            if (blocks.none { it.quote != null } && blocks.first().text in listOf("i", "u")) {
+                fun RichTextState.shape(): List<String> {
+                    var isBelowText = false
+                    return toRichTextDocument().blocks
+                        .filter { it.text.isNotEmpty() || it.type is RichTextBlockType.Divider }
+                        .map { block ->
+                            val item = block.type as? RichTextBlockType.ListItem
+                            val level = if (isBelowText && item != null) "any" else item?.indent.toString()
+                            isBelowText = item == null && block.listDepth == 0
+                            "${block.text}${block.listDepth}$level"
+                        }
+                }
+                val back = RichTextState().setMarkdown(state.toMarkdown())
+                if (back.shape() != state.shape()) failures += "Markdown ${state.shape()} -> ${back.shape()}\n${state.toMarkdown()}"
+            }
+        }
+        assertEquals("", failures.take(12).joinToString("\n", prefix = if (failures.isEmpty()) "" else "${failures.size} "))
     }
 }

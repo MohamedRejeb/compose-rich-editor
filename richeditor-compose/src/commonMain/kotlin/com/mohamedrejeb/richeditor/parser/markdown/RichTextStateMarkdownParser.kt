@@ -219,8 +219,8 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 paragraph.headingStyle != HeadingStyle.Normal || paragraph.isDivider || (if (isBlank) isAfterBlank else isAfterEmptyLine) ->
                     openItems.clear()
             }
-            // Text below a heading does not continue its item.
-            isAfterEmptyLine = isBlank || paragraph.headingStyle != HeadingStyle.Normal
+            // Text below a heading or a divider does not continue its item.
+            isAfterEmptyLine = isBlank || paragraph.headingStyle != HeadingStyle.Normal || paragraph.isDivider
             isAfterBlank = isBlank
         }
 

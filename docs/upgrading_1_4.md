@@ -175,6 +175,16 @@ state.config.features = RichTextFeature.All - RichTextFeature.Quote
 state.config.features = RichTextFeature.All - RichTextFeature.Divider
 ```
 
+## Blocks inside list items
+
+- A second paragraph, a code block, a quote or a divider inside an `<li>`, indented below an item in Markdown, or with a `listDepth` in JSON
+  or a `RichTextDocument`, now stays in its item. It is drawn under the text of the item, and the numbers go on below it. In 1.3
+  such a block left the list. See [Lists](ordered_unordered_lists.md#more-than-one-block-in-an-item).
+- `toHtml` writes these blocks inside the `<li>`, and `toMarkdown` indents them below the item.
+- A line right below an item in Markdown, without indentation, stays a paragraph below the list, as in 1.3.
+- JSON with a block in an item has version 3, which 1.3 rejects. Loading HTML or Markdown with one and saving JSON is enough to get one.
+  No feature turns this off, so update every app that reads the JSON first.
+
 ## HTML
 
 `toHtml` writes the size of a heading inside a list item as an inline style and its weight as `<b>`,

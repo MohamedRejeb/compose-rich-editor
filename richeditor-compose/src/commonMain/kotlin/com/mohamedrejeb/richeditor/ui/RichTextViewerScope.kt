@@ -144,7 +144,8 @@ public class MathBlockInfo internal constructor(
  * list item.
  * @property textStyle the style of the text around the formula, with marks such as bold, a color or a size
  * that cover all of it. It does not have the look of inline code.
- * What the viewer was not given is unspecified, such as the size with the default style of [BasicRichTextViewer].
+ * Outside headings, what the viewer was not given is unspecified, such as the size with the default
+ * `textStyle` of [BasicRichTextViewer].
  */
 @ExperimentalRichTextApi
 @Immutable
@@ -168,7 +169,8 @@ public class InlineMathInfo internal constructor(
  * @property text the text of the link. An image in it is its description.
  * @property textStyle the style of the text around the link, with marks such as bold, a color or a size that
  * cover all of it. It does not have the look of a link or of inline code.
- * What the viewer was not given is unspecified, such as the size with the default style of [BasicRichTextViewer].
+ * Outside headings, what the viewer was not given is unspecified, such as the size with the default
+ * `textStyle` of [BasicRichTextViewer].
  */
 @ExperimentalRichTextApi
 @Immutable

@@ -245,7 +245,7 @@ class ViewerInlineSlotTest {
             "all in a row" to words[0] + words.indices.joinToString("") { link(it) } + words[1],
             "numbers around" to words.indices.joinToString(" ") { "${words[it]} 5${link(it)}3" },
         )
-        for ((kind, source) in texts) for (width in 90..250 step 8) {
+        for ((kind, source) in texts) for (width in 70..250 step 9) {
             runDesktopComposeUiTest(width = 400, height = 600) {
                 val block = block(source)
                 show(block, modifier = Modifier.width(width.dp), direction = LayoutDirection.Rtl) {
@@ -265,6 +265,33 @@ class ViewerInlineSlotTest {
                 // On each line the first one is the one on the right, and they do not touch each other.
                 lines.zipWithNext { (line, content), (nextLine, next) ->
                     if (line == nextLine) assertTrue(next.right <= content.left + 1.dp, "$content $next in $case")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a row of content that wraps has no hole in either direction`() {
+        fun link(index: Int) = "[${"414213"[index]}$index](cite:$index)"
+        val row = (0..5).joinToString("") { link(it) }
+        val sources = mapOf(LayoutDirection.Rtl to "\u05D0\u05D1$row\u05D2\u05D3", LayoutDirection.Ltr to "one \u05D0\u05D1$row\u05D2\u05D3 two")
+        for ((direction, source) in sources) for (width in 70..250 step 9) {
+            runDesktopComposeUiTest(width = 400, height = 600) {
+                val block = block(source)
+                show(block, modifier = Modifier.width(width.dp), direction = direction) {
+                    link { Box(Modifier.testTag(it.text).size((it.text.first().digitToInt() * 15).dp, 16.dp)) }
+                }
+                val origin = onNodeWithText(block.text.take(2), substring = true).getUnclippedBoundsInRoot()
+                val layout = layoutOf(block.text.take(2))
+                val starts = layout.layoutInput.placeholders.map { it.start }
+                val lines = starts.zip(block.spans.map { bounds(block.text.substring(it.range)) }).groupBy({ layout.getLineForOffset(it.first) }, { it.second })
+                for ((line, contents) in lines) {
+                    val case = "$direction $width line $line"
+                    contents.zipWithNext { content, next -> assertEquals(content.left.value, next.right.value, 1.5f, case) }
+                    val isOnlyContent = (layout.getLineStart(line) until layout.getLineEnd(line)).all { it in starts }
+                    if (!isOnlyContent) continue
+                    if (direction == LayoutDirection.Ltr) assertEquals(0f, (contents.last().left - origin.left).value, 1.5f, case)
+                    else assertEquals(width.toFloat(), (contents.first().right - origin.left).value, 1.5f, case)
                 }
             }
         }

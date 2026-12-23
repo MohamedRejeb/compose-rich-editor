@@ -41,12 +41,12 @@ import kotlin.math.roundToInt
  *
  * @property swapped the id of the inline content that is drawn in the place of another, by the id of that other.
  * @property gaps the pixels added after the characters in a range of the text.
- * @property widened the pixels added to the room of a slot, by its id. The slot stays on the side the line starts.
+ * @property widened what is added to the room of a slot, by its id.
  */
 internal data class InlineOrder(
     val swapped: Map<String, String> = emptyMap(),
     private val gaps: Map<TextRange, Float> = emptyMap(),
-    val widened: Map<String, Int> = emptyMap(),
+    val widened: Map<String, ExtraRoom> = emptyMap(),
 ) {
     fun textOf(text: AnnotatedString, density: Density): AnnotatedString =
         if (gaps.isEmpty()) text
@@ -57,8 +57,11 @@ internal data class InlineOrder(
 
     fun roomsFor(sizes: List<IntSize>): List<IntSize> =
         if (widened.isEmpty()) sizes
-        else sizes.mapIndexed { index, size -> IntSize(size.width + (widened[inlineSlotId(index)] ?: 0), size.height) }
+        else sizes.mapIndexed { index, size -> IntSize(size.width + (widened[inlineSlotId(index)]?.width ?: 0), size.height) }
 }
+
+/** [width] more pixels in the room of a slot, on the side where the text of the paragraph ends. */
+internal class ExtraRoom(val width: Int, val isOnLeft: Boolean)
 
 /** What the measure pass of an [InlineSlotLayout] hands to the text in it. */
 private class InlineSlotState {
@@ -89,7 +92,7 @@ internal fun InlineSlotLayout(
     drawText: @Composable (rooms: List<Placeholder>, order: InlineOrder, onLayout: (TextLayoutResult) -> Unit) -> Unit,
 ) {
     val state = remember { InlineSlotState() }
-    val textMeasurer = rememberTextMeasurer(cacheSize = 2)
+    val textMeasurer = rememberTextMeasurer(cacheSize = 4)
     val isIndentCounted = isIndentInIntrinsicWidth()
     val measurePolicy = remember(content, textStyle, otherPlaceholders, maxSlotWidth, textMeasurer, isIndentCounted, state) {
         InlineSlotMeasurePolicy(content, textStyle, otherPlaceholders, maxSlotWidth, textMeasurer, isIndentCounted, state)
@@ -158,8 +161,8 @@ private class InlineSlotMeasurePolicy(
             slots.forEachIndexed { index, slot ->
                 val id = inlineSlotId(index)
                 val room = rectAt[startOf[roomOf[id] ?: id]]?.let { textLayout.placeholderRects.getOrNull(it) }
-                // What is added to a room is at the end of a line, which is on the left where the order is changed.
-                if (room != null) slot.place(room.left.roundToInt() + (order.widened[id] ?: 0), room.top.roundToInt())
+                val extra = order.widened[id]?.takeIf { it.isOnLeft }?.width ?: 0
+                if (room != null) slot.place(room.left.roundToInt() + extra, room.top.roundToInt())
             }
         }
     }
@@ -263,16 +266,22 @@ private class InlineSlotMeasurePolicy(
      * [swapped] with what keeps the lines of [layout]. A line that starts with something narrower than
      * before could move that up to the end of the line above. So what is missing there is added to the end
      * of that line, where it is not seen: after its last character when [isGapInText], or else to the
-     * inline content that is closest to the end.
+     * inline content that is closest to the end. When text follows that content on its line, the space
+     * is seen between the two, which is still better than two citations in each other's place.
      */
     private fun MeasureScope.keepLines(layout: TextLayoutResult, swapped: Map<String, String>, isGapInText: Boolean): InlineOrder {
         val inline = layout.layoutInput.placeholders
         val starts = inline.mapTo(HashSet()) { it.start }
         val rects = inline.indices.associate { inline[it].tag to layout.placeholderRects.getOrNull(it) }
         val gaps = HashMap<TextRange, Float>()
-        val widened = HashMap<String, Int>()
+        val widened = HashMap<String, ExtraRoom>()
         val firstOnLine = HashMap<Int, String>()
-        inline.forEach { firstOnLine.getOrPut(layout.getLineForOffset(it.start)) { it.tag } }
+        val lastOnLine = HashMap<Int, String>()
+        inline.forEach {
+            val line = layout.getLineForOffset(it.start)
+            firstOnLine.getOrPut(line) { it.tag }
+            lastOnLine[line] = it.tag
+        }
         inline.forEach { room ->
             val line = layout.getLineForOffset(room.start)
             val end = room.start - 1
@@ -289,9 +298,10 @@ private class InlineSlotMeasurePolicy(
             val gap = (free - (rects[swapped[room.tag]]?.width ?: 0f) + 1f).coerceIn(0f, narrower)
             if (gap == 0f) return@forEach
             if (end in starts || !isGapInText) {
-                // The one on the left is the first one in the text.
-                val first = firstOnLine[line - 1] ?: return@forEach
-                widened[swapped[first] ?: first] = ceil(gap).toInt()
+                // The rooms are left to right in text order, also in right to left text.
+                val isRtl = layout.getParagraphDirection(end) == ResolvedTextDirection.Rtl
+                val last = (if (isRtl) firstOnLine else lastOnLine)[line - 1] ?: return@forEach
+                widened[swapped[last] ?: last] = ExtraRoom(ceil(gap).toInt(), isOnLeft = isRtl)
             } else {
                 gaps[TextRange(layout.visibleStart(end, layout.getLineStart(line - 1)), end + 1)] = gap + ownSpacing()
             }

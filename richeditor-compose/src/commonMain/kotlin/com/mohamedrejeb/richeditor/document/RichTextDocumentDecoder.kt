@@ -22,6 +22,7 @@ import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import com.mohamedrejeb.richeditor.paragraph.type.ListStyleTypeKeywords
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedList
+import com.mohamedrejeb.richeditor.parser.utils.MaxSpanDepth
 import com.mohamedrejeb.richeditor.parser.utils.takeIfUsable
 import com.mohamedrejeb.richeditor.parser.utils.usableLineHeightOrUnspecified
 import com.mohamedrejeb.richeditor.parser.utils.withUsableValues
@@ -37,10 +38,20 @@ internal object RichTextDocumentDecoder {
      */
     fun decode(document: RichTextDocument, nestSpans: Boolean = false): List<RichParagraph> {
         // The editor has no paragraph for a table or a formula: it shows their text.
-        val blocks = document.blocks.flatMap { if (it.type is RichTextBlockType.Divider) listOf(it) else it.toTextBlocks() }
+        val blocks = document.blocks.flatMap { if (it.type is RichTextBlockType.Divider) listOf(it) else it.toTextBlocks() }.map { it.withUsableLevel() }
         val paragraphs = blocks.map { decodeBlock(it, nestSpans) }
         applyOrderedNumbers(paragraphs, blocks)
         return paragraphs
+    }
+
+    /** Nested as deep as in HTML and Markdown at most. A larger level could overflow in the width of its indent. */
+    private fun RichTextBlock.withUsableLevel(): RichTextBlock {
+        val item = type as? RichTextBlockType.ListItem
+        if (listDepth <= MaxSpanDepth && (item == null || item.indent < MaxSpanDepth)) return this
+        return copy(
+            type = item?.copy(indent = minOf(item.indent, MaxSpanDepth - 1)) ?: type,
+            listDepth = minOf(listDepth, MaxSpanDepth),
+        )
     }
 
     private fun decodeBlock(block: RichTextBlock, nestSpans: Boolean): RichParagraph {

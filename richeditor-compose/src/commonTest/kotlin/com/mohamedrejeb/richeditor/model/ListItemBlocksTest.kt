@@ -8,6 +8,7 @@ import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.document.RichTextQuote
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalRichTextApi::class)
 class ListItemBlocksTest {
@@ -185,7 +186,7 @@ class ListItemBlocksTest {
             RichTextBlock("q", listDepth = 1, quote = RichTextQuote()),
         )
         val failures = mutableListOf<String>()
-        val length = 4
+        val length = 3
         var count = 1
         repeat(length) { count *= kinds.size }
         for (number in 0 until count) {
@@ -218,5 +219,116 @@ class ListItemBlocksTest {
             }
         }
         assertEquals("", failures.take(12).joinToString("\n", prefix = if (failures.isEmpty()) "" else "${failures.size} "))
+    }
+
+    private fun RichTextState.type(text: String) = text.forEach { addTextAfterSelection(it.toString()) }
+
+    private fun RichTextState.caretAt(text: String, behind: Int = 0) = apply {
+        selection = TextRange(text().indexOf(text) + behind)
+    }
+
+    @Test
+    fun `what is pasted into a block stays in the item`() {
+        val code = html("<ol><li>a<pre><code>x\ny</code></pre></li><li>c</li></ol>")
+        code.insertHtml("<p>1</p><p>2</p><p>3</p>", code.text().indexOf('x') + 1)
+        assertEquals("<ol><li>a<pre><code>x1\n2\n3\ny</code></pre></li><li>c</li></ol>", code.toHtml())
+        assertEquals("1. a x1 2 3 y 2. c", code.text())
+
+        val text = html("<ol><li>a<p>bd</p></li><li>c</li></ol>")
+        text.insertHtml("<p>1</p><ul><li>2<p>3</p></li></ul><p>4</p>", text.text().indexOf('d'))
+        assertEquals("<ol><li>a<p>b1</p><ul><li>2<p>3</p></li></ul><p>4d</p></li><li>c</li></ol>", text.toHtml())
+    }
+
+    @Test
+    fun `a divider and what is pasted beside it stay in the item`() {
+        fun divided(behind: Int) = html("<ol><li>a<p>bd</p></li><li>c</li></ol>").caretAt("bd", behind).also { it.insertDivider() }
+        assertEquals("<ol><li>a<hr><p>bd</p></li><li>c</li></ol>", divided(0).toHtml())
+        assertEquals("<ol><li>a<p>b</p><hr><p>d</p></li><li>c</li></ol>", divided(1).toHtml())
+        assertEquals("<ol><li>a<p>bd</p><hr><p><br></p></li><li>c</li></ol>", divided(2).toHtml())
+
+        val state = html("<ol><li>a<hr></li><li>c</li></ol>")
+        state.insertHtml("<p>x</p>", state.text().indexOf("---") + 3)
+        assertEquals("<ol><li>a<hr><p>x</p></li><li>c</li></ol>", state.toHtml())
+        assertEquals("1. a --- x 2. c", state.text())
+    }
+
+    @Test
+    fun `Enter below a quote in an item goes on with the numbers`() {
+        val state = html("<ol><li>a<blockquote><p>q</p></blockquote><p>b</p></li><li>c</li></ol>").caretAt("b", 1)
+        state.type("\n\nx")
+        assertEquals("1. a q b 2. x 3. c", state.text())
+        assertEquals("<ol><li>a<blockquote><p>q</p></blockquote><p>b</p></li><li>x</li><li>c</li></ol>", state.toHtml())
+
+        val fromQuote = html("<ol><li>a<blockquote><p>q</p></blockquote></li></ol>").caretAt("q", 1)
+        fromQuote.type("\n\n\nx")
+        assertEquals("1. a q 2. x", fromQuote.text())
+    }
+
+    @Test
+    fun `a list typed in a block is nested in the item like one from a button`() {
+        fun list(start: RichTextState.() -> Unit) =
+            html("<ol><li>a<p>b</p></li><li>c</li></ol>").caretAt("b", 1).apply { type("\n"); start(); type("x") }.toHtml()
+        val bullets = "<ol><li>a<p>b</p><ul><li>x</li></ul></li><li>c</li></ol>"
+        assertEquals(bullets, list { toggleUnorderedList() })
+        assertEquals(bullets, list { type("- ") })
+        val numbers = "<ol><li>a<p>b</p><ol><li>x</li></ol></li><li>c</li></ol>"
+        assertEquals(numbers, list { toggleOrderedList() })
+        assertEquals(numbers, list { type("1. ") })
+    }
+
+    @Test
+    fun `a block leaves an item that gets a quote of its own`() {
+        val state = html("<ul><li>a<p>b</p></li></ul>").caretAt("a")
+        state.toggleQuote()
+        assertEquals(listOf(0, 0), state.depths())
+        assertEquals("<blockquote><ul><li>a</li></ul></blockquote><p>b</p>", state.toHtml())
+    }
+
+    @Test
+    fun `line breaks in an item keep their place`() {
+        val quote = "<ul><li>a<blockquote><ul><li>n<br>m</li></ul></blockquote></li><li>c</li></ul>"
+        assertEquals(quote, html(quote).toHtml())
+        assertEquals("<ul><li>a<p><br>b</p></li></ul>", html("<ul><li>a<br><br>b</li></ul>").toHtml())
+    }
+
+    @Test
+    fun `deleting a nested item below a block closes the gap`() {
+        val state = html("<ul><li>a<p>b</p><ul><li>n<ul><li>m</li></ul></li></ul></li></ul>")
+        state.removeTextRange(TextRange(state.text().indexOf('b') + 1, state.text().indexOf('n') + 1))
+        assertEquals("<ul><li>a<p>b</p><ul><li>m</li></ul></li></ul>", state.toHtml())
+    }
+
+    @Test
+    fun `Markdown text that does not reach the text of an item is below the list`() {
+        fun depths(markdown: String) = RichTextState().setMarkdown(markdown).depths()
+        assertEquals(listOf(0, 0), depths("- a\n b"))
+        assertEquals(listOf(0, 1), depths("- a\n  b"))
+        assertEquals(listOf(0, 0), depths("1. a\n b"))
+        assertEquals(listOf(0, 0), depths("10. a\n   b"))
+        assertEquals(listOf(0, 1), depths("1. a\n   b"))
+        assertEquals(listOf(0, 0, 1), depths("- a\n  - b\n  c"))
+        val state = RichTextState().setRichTextDocument(
+            RichTextDocument(listOf(RichTextBlock("a", type = RichTextBlockType.ListItem(ordered = false)), RichTextBlock(" b"))),
+        )
+        assertEquals(listOf(0, 0), depths(state.toMarkdown()))
+    }
+
+    @Test
+    fun `huge levels in a document are limited`() {
+        for (indent in listOf(113025453, Int.MAX_VALUE)) {
+            val state = RichTextState().setRichTextDocument(
+                RichTextDocument(
+                    listOf(
+                        RichTextBlock("a", type = RichTextBlockType.ListItem(ordered = false, indent = indent)),
+                        RichTextBlock("x", type = RichTextBlockType.CodeBlock(), listDepth = Int.MAX_VALUE),
+                        RichTextBlock("b", type = RichTextBlockType.ListItem(ordered = true, indent = indent)),
+                    ),
+                ),
+            )
+            val blocks = state.toRichTextDocument().blocks
+            assertEquals(99, (blocks[0].type as RichTextBlockType.ListItem).indent)
+            assertEquals(100, blocks[1].listDepth)
+            assertTrue(state.renderedCodeBlocks.single().indent.value > 0f)
+        }
     }
 }

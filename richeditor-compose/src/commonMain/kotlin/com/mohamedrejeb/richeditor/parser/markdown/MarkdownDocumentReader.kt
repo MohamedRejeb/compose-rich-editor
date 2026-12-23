@@ -174,10 +174,10 @@ private class MarkdownBlockReader(
         }
     }
 
-    private fun columnOf(item: ASTNode): Int {
+    private fun textColumnOf(item: ASTNode, markerLength: Int): Int {
         var start = item.startOffset
         while (document.text.getOrNull(start).let { it == ' ' || it == '\t' }) start++
-        return start - (document.text.lastIndexOf('\n', startIndex = start) + 1)
+        return start - (document.text.lastIndexOf('\n', startIndex = start) + 1) + markerLength + 1
     }
 
     private fun readHeading(node: ASTNode, level: Int, context: BlockContext) {
@@ -219,7 +219,7 @@ private class MarkdownBlockReader(
             ),
             number = if (isFirst || options.keepNumbers) number?.toIntOrNull() else null,
             context = context,
-            column = columnOf(node),
+            textColumn = textColumnOf(node, markerLength = if (number != null) number.length + 1 else 1),
         )
         steps += Step(node = null, context, item)
         readLater(node.children, BlockContext(context.quote, item, context.listDepth + 1))

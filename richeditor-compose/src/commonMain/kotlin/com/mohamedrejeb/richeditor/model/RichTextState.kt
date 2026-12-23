@@ -73,6 +73,7 @@ import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.paragraph.asCodeLinesOf
 import com.mohamedrejeb.richeditor.paragraph.baseSpanStyle
 import com.mohamedrejeb.richeditor.paragraph.codeBlockEdgeStyle
+import com.mohamedrejeb.richeditor.paragraph.joinListItemsOf
 import com.mohamedrejeb.richeditor.paragraph.type.*
 import com.mohamedrejeb.richeditor.platform.currentPlatform
 import com.mohamedrejeb.richeditor.paragraph.type.ParagraphType.Companion.startText
@@ -2377,7 +2378,7 @@ public class RichTextState internal constructor(
      * [RichTextConfig.orderedListStyleType] when [styleType] is null.
      *
      * The style applies to every item of each list a selected item belongs to (the items at
-     * its level up to the previous and next shallower or non-list paragraph), the way a
+     * its level up to the previous and next shallower item, or paragraph outside of its items), the way a
      * `list-style-type` applies to an `<ol>`. It is part of the content: `toHtml` writes it
      * and `setHtml` reads it back when [styleType] is one of the predefined types.
      * Changing the config afterwards does not affect a list with a style type of its own.
@@ -2398,7 +2399,7 @@ public class RichTextState internal constructor(
      * [RichTextConfig.unorderedListStyleType] when [styleType] is null.
      *
      * The style applies to every item of each list a selected item belongs to (the items at
-     * its level up to the previous and next shallower or non-list paragraph), the way a
+     * its level up to the previous and next shallower item, or paragraph outside of its items), the way a
      * `list-style-type` applies to a `<ul>`. Tasks in the list carry it too, although they show
      * a checkbox instead of the bullet. It is part of the content: `toHtml` writes it
      * and `setHtml` reads it back when [styleType] is one of the predefined types.
@@ -4603,17 +4604,20 @@ public class RichTextState internal constructor(
             return
 
         val features = config.features
-        val listItemAbove = getListItemAbove(richParagraphList.indexOf(richSpan.paragraph), level = 1)
+        val level = richSpan.paragraph.nesting + 1
+        val listItemAbove = getListItemAbove(richParagraphList.indexOf(richSpan.paragraph), level)
         val newType =
             if ((richSpan.text == "- " || richSpan.text == "* ") && RichTextFeature.UnorderedList in features) {
                 UnorderedList(
                     config = config,
+                    initialLevel = level,
                     styleTypeOverride = (listItemAbove as? UnorderedList)?.styleTypeOverride,
                 )
             } else if (RichTextFeature.OrderedList in features) {
                 OrderedList(
                     number = orderedListTriggerNumber(richSpan.text) ?: return,
                     config = config,
+                    initialLevel = level,
                     styleTypeOverride = (listItemAbove as? OrderedList)?.styleTypeOverride,
                 )
             } else {
@@ -4758,12 +4762,12 @@ public class RichTextState internal constructor(
     }
 
     /**
-     * Closes the level gaps under the list item at [anchorIndex]: each item nested below it ends
+     * Closes the level gaps under the list item, or the block in one, at [anchorIndex]: each item nested below it ends
      * at most one level deeper than the item before it, and items that shared a level still do.
      */
     private fun closeListLevelGapsBelow(anchorIndex: Int) {
-        val anchorLevel =
-            (richParagraphList.getOrNull(anchorIndex)?.type as? ConfigurableListLevel)?.level ?: return
+        val anchorLevel = richParagraphList.getOrNull(anchorIndex)?.openListDepth ?: 0
+        if (anchorLevel == 0) return
         // Old level to new level of the items still open, outermost first.
         val open = mutableListOf(anchorLevel to anchorLevel)
 
@@ -4990,7 +4994,19 @@ public class RichTextState internal constructor(
                         selection = TextRange(tempTextFieldValue.selection.min - 1),
                     )
                     val nextType = richSpan.paragraph.itemInSameQuote()?.type?.getNextParagraphType() ?: DefaultParagraph()
-                    changeListTypes(listOf(richSpan.paragraph)) { nextType }
+                    // Below a quote in the item the numbers start again, so the number has to be the start. The item
+                    // that had it goes on from the new one.
+                    val level = richSpan.paragraph.nesting
+                    for (i in paragraphIndex + 1..richParagraphList.lastIndex) {
+                        val below = richParagraphList[i]
+                        if (richParagraphList.isQuoteEdge(i) || below.nesting < level - 1) break
+                        if (below.openListDepth > level || below.type !is ConfigurableListLevel) continue
+                        (below.type as? OrderedList)?.takeIf { it.startFrom == (nextType as? OrderedList)?.number }
+                            ?.let { below.type = it.copy(startFrom = 1) }
+                        break
+                    }
+                    changeListTypes(listOf(richSpan.paragraph)) { (nextType as? OrderedList)?.copy(startFrom = nextType.number) ?: nextType }
+                    if (nextType.startText.isNotEmpty()) justInsertedListParagraph = true
                     index--
                     continue
                 } else if (
@@ -6060,7 +6076,6 @@ public class RichTextState internal constructor(
             next.isFromLineBreak = false
     }
 
-    /** A `<br>` line the HTML encoder writes inside the block above it: in a list item it is part of the item. */
     /** The index of the last `<br>` line of the paragraph at [index], or [index] when it has none. */
     private fun lastLineBreakLineIndex(index: Int): Int {
         var last = index
@@ -7024,31 +7039,12 @@ public class RichTextState internal constructor(
         return paragraph == null || (paragraph.isEmpty() && paragraph.type !is CodeBlock)
     }
 
-    /**
-     * Inserts the given [newParagraphs] at the specified [position] in the [RichTextState].
-     *
-     * The insertion behavior depends on the paragraphs and the insertion position:
-     * 1. If the list contains a single paragraph:
-     *    - The content is inserted at the exact position within the existing paragraph
-     *    - All styles (both span and rich span styles) are preserved
-     * 2. If the list contains multiple paragraphs:
-     *    - The current paragraph is split at the insertion point
-     *    - The new paragraphs are inserted between the split parts
-     *    - All styles from the original paragraph are preserved in both split parts
-     *
-     * Special cases:
-     * - If position is 0, the content is inserted at the start
-     * - If position equals text length, the content is appended at the end
-     * - If the list is empty, no changes are made
-     *
-     * @param newParagraphs The new paragraphs to insert.
-     * @param position The position at which to insert the new paragraphs.
-     */
     /** There is no text to join on the line of a divider, so the new paragraphs go above or below it as they are. */
     private fun insertParagraphsBesideDivider(newParagraphs: List<RichParagraph>, position: Int, dividerIndex: Int) {
         val divider = richParagraphList[dividerIndex]
         val quote = divider.quote
         if (quote != null) newParagraphs.joinQuote(quote)
+        newParagraphs.joinListItemsOf(divider)
 
         val isAbove = position <= (divider.getFirstNonEmptyChild()?.textRange?.min ?: 0)
         val isPlainEmpty = { paragraph: RichParagraph -> paragraph.type is DefaultParagraph && paragraph.isEmpty() }
@@ -7077,6 +7073,26 @@ public class RichTextState internal constructor(
         )
     }
 
+    /**
+     * Inserts the given [newParagraphs] at the specified [position] in the [RichTextState].
+     *
+     * The insertion behavior depends on the paragraphs and the insertion position:
+     * 1. If the list contains a single paragraph:
+     *    - The content is inserted at the exact position within the existing paragraph
+     *    - All styles (both span and rich span styles) are preserved
+     * 2. If the list contains multiple paragraphs:
+     *    - The current paragraph is split at the insertion point
+     *    - The new paragraphs are inserted between the split parts
+     *    - All styles from the original paragraph are preserved in both split parts
+     *
+     * Special cases:
+     * - If position is 0, the content is inserted at the start
+     * - If position equals text length, the content is appended at the end
+     * - If the list is empty, no changes are made
+     *
+     * @param newParagraphs The new paragraphs to insert.
+     * @param position The position at which to insert the new paragraphs.
+     */
     internal fun insertParagraphs(
         newParagraphs: List<RichParagraph>,
         position: Int
@@ -7116,6 +7132,7 @@ public class RichTextState internal constructor(
 
         // Whatever lands inside a quote stays in it.
         targetParagraph.quote?.let { newParagraphs.joinQuote(it) }
+        newParagraphs.joinListItemsOf(targetParagraph)
 
         val sliceIndex = max(position, richSpan.textRange.min)
 

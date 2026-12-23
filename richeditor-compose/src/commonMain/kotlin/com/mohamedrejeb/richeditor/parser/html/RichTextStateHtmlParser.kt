@@ -36,6 +36,7 @@ import com.mohamedrejeb.richeditor.utils.InlineContentPlaceholder
 import com.mohamedrejeb.richeditor.utils.customMerge
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.fastForEachIndexed
+import com.mohamedrejeb.richeditor.paragraph.isLineBreakLine
 import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import com.mohamedrejeb.richeditor.utils.diff
 import kotlin.math.roundToInt
@@ -720,7 +721,8 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         // A quote can only be in the items that all of its paragraphs are in.
         val quoteNesting = mutableMapOf<QuoteGroup, Int>()
         paragraphs.fastForEachIndexed { index, paragraph ->
-            quoteGroups[index].fastForEach { quoteNesting[it] = minOf(quoteNesting[it] ?: Int.MAX_VALUE, paragraph.nesting) }
+            // A `<br>` line goes with the paragraph above it.
+            if (!paragraph.isLineBreakLine || index == 0) quoteGroups[index].fastForEach { quoteNesting[it] = minOf(quoteNesting[it] ?: Int.MAX_VALUE, paragraph.nesting) }
         }
 
         fun closeQuotesDownTo(depth: Int) {
@@ -741,7 +743,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             val nextQuotes = quoteGroups[index + 1]
             if (quotes === nextQuotes) return next.nesting >= level
             val entersQuote = nextQuotes.size > quotes.size && quotes.indices.all { quotes[it] === nextQuotes[it] }
-            return entersQuote && quoteNesting.getValue(nextQuotes[quotes.size]) >= level
+            return entersQuote && (quoteNesting[nextQuotes[quotes.size]] ?: 0) >= level
         }
 
         paragraphs.fastForEachIndexed { index, richParagraph ->
@@ -752,7 +754,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 closeQuotesDownTo(shared)
                 if (shared < quotes.size) {
                     // A quote in a list item starts in that item.
-                    closeListsDownTo(quoteNesting.getValue(quotes[shared]), staysInItem = true)
+                    closeListsDownTo(quoteNesting[quotes[shared]] ?: 0, staysInItem = true)
                     if (hostItemLevel != openLists.size) closeListsDownTo(0)
                     listsAroundQuote = openLists.size
                     for (i in shared..quotes.lastIndex) {

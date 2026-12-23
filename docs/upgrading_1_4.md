@@ -108,8 +108,8 @@ document is written as before, except for links around an image, a mention or co
 An image, a mention or code inside a link is written with the link next to it, and loads with it. 1.3 lost the link of
 such content in JSON. It reads the new JSON, but shows code in a link as only a link.
 
-To show the new content, use [`RichTextViewer`](viewer.md). The editor holds tasks, quotes and dividers and has no form for the
-rest yet. `setJson` and `setRichTextDocument` load the rest as plain text, and saving the editor writes that
+To show the new content, use [`RichTextViewer`](viewer.md). The editor holds tasks, quotes, dividers and blocks inside list items, and
+has no form for the rest yet. `setJson` and `setRichTextDocument` load the rest as plain text, and saving the editor writes that
 text. See [Limitations](rich_text_document.md#limitations).
 
 The span kind `"math"` now belongs to the library. Registering a custom span style with that kind
@@ -177,13 +177,15 @@ state.config.features = RichTextFeature.All - RichTextFeature.Divider
 
 ## Blocks inside list items
 
-- A second paragraph, a code block, a quote or a divider inside an `<li>`, indented below an item in Markdown, or with a `listDepth` in JSON
+- A second paragraph, text below an empty `<br>` line, a code block, a quote or a divider inside an `<li>`, indented below an item in Markdown, or with a `listDepth` in JSON
   or a `RichTextDocument`, now stays in its item. It is drawn under the text of the item, and the numbers go on below it. In 1.3
   such a block left the list. See [Lists](ordered_unordered_lists.md#more-than-one-block-in-an-item).
 - `toHtml` writes these blocks inside the `<li>`, and `toMarkdown` indents them below the item.
-- A line right below an item in Markdown, without indentation, stays a paragraph below the list, as in 1.3.
+- A line right below an item in Markdown stays a paragraph below the list, as in 1.3, when it is not indented as far as the text of
+  the item. 1.3 did not indent such a line, but it did write spaces that a paragraph started with.
 - JSON with a block in an item has version 3, which 1.3 rejects. Loading HTML or Markdown with one and saving JSON is enough to get one.
   No feature turns this off, so update every app that reads the JSON first.
+- List items in JSON or a `RichTextDocument` are nested 100 deep at most, as in HTML and Markdown.
 
 ## HTML
 

@@ -19,8 +19,8 @@ internal class ItemScope(
     val type: RichTextBlockType.ListItem,
     val number: Int?,
     val context: BlockContext,
-    /** Where the marker starts on its line. It is -1 for an item in the Markdown around the one that is read. */
-    val column: Int = -1,
+    /** Where the text behind the marker can start on its line. It is 0 for an item in the Markdown around the one that is read. */
+    val textColumn: Int = 0,
 ) {
     var isWritten = false
 }
@@ -36,7 +36,7 @@ internal class BlockContext(val quote: QuoteScope? = null, val item: ItemScope? 
         var context = this
         while (true) {
             val item = context.item ?: return context
-            if (item.column < column || item.context.quote !== context.quote) return context
+            if (item.textColumn <= column || item.context.quote !== context.quote) return context
             context = item.context
         }
     }

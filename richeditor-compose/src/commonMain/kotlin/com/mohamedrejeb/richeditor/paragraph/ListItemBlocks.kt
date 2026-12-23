@@ -4,7 +4,9 @@ import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastForEach
+import androidx.compose.ui.util.fastForEachIndexed
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextConfig
 import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
@@ -32,26 +34,42 @@ internal fun List<RichParagraph>.updateListItemBlocks() {
     fastForEach { if (it.listDepth > 0) hasBlocks = true }
     if (!hasBlocks) return
 
+    val quoteGroups = if (fastAny { it.quote != null }) quoteGroups(MaxWrittenQuoteDepth) else null
+    // The quotes around each of the items.
+    val itemQuotes = mutableListOf<List<QuoteGroup>>()
     var isItemAbove = false
-    fastForEach { paragraph ->
+    fastForEachIndexed { index, paragraph ->
         val type = paragraph.type
+        val quotes = quoteGroups?.get(index).orEmpty()
+        // The end of a quote ends the items in it.
+        while (itemQuotes.isNotEmpty() && itemQuotes.last().let { it !== quotes && it.lastOrNull() !== quotes.getOrNull(it.lastIndex) }) {
+            itemQuotes.removeAt(itemQuotes.lastIndex)
+            items.removeAt(items.lastIndex)
+        }
         if (type is ConfigurableListLevel) {
             paragraph.listDepth = 0
             paragraph.listItem = null
-            while (items.isNotEmpty() && items.last().openListDepth >= type.level) items.removeAt(items.lastIndex)
+            while (items.isNotEmpty() && items.last().openListDepth >= type.level) {
+                items.removeAt(items.lastIndex)
+                itemQuotes.removeAt(itemQuotes.lastIndex)
+            }
             items += paragraph
+            itemQuotes += quotes
             isItemAbove = true
-            return@fastForEach
+            return@fastForEachIndexed
         }
         val isLineBreakLine = paragraph.isLineBreakLine
         if (isLineBreakLine && isItemAbove) {
             paragraph.listDepth = 0
             paragraph.listItem = null
-            return@fastForEach
+            return@fastForEachIndexed
         }
         isItemAbove = false
         if (!isLineBreakLine)
-            while (items.isNotEmpty() && items.last().openListDepth > paragraph.listDepth) items.removeAt(items.lastIndex)
+            while (items.isNotEmpty() && items.last().openListDepth > paragraph.listDepth) {
+                items.removeAt(items.lastIndex)
+                itemQuotes.removeAt(itemQuotes.lastIndex)
+            }
         paragraph.listItem = items.lastOrNull()
         paragraph.listDepth = items.lastOrNull()?.openListDepth ?: 0
     }
@@ -73,3 +91,12 @@ internal fun RichParagraph.itemTextIndent(config: RichTextConfig): TextUnit {
 @OptIn(ExperimentalRichTextApi::class)
 internal fun RichParagraph.itemInSameQuote(): RichParagraph? =
     listItem?.takeIf { listDepth > 0 && it.quote?.depth == quote?.depth }
+
+/** Moves these paragraphs, which are pasted into [target], into the items [target] is a block of. */
+internal fun List<RichParagraph>.joinListItemsOf(target: RichParagraph) {
+    if (target.listDepth == 0) return
+    fastForEach { paragraph ->
+        val type = paragraph.type
+        if (type is ConfigurableListLevel) type.level += target.listDepth else paragraph.listDepth += target.listDepth
+    }
+}

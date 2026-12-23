@@ -1,20 +1,25 @@
 package com.mohamedrejeb.richeditor.ui
 
 import com.mohamedrejeb.richeditor.paragraph.type.Checked
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextInput
@@ -25,6 +30,7 @@ import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextState
@@ -314,6 +320,69 @@ class TaskListTapTest {
     }
 
     @Test
+    fun `a tap in a single-line editor that scrolled sideways hits what is drawn there`() = forEachInput { input ->
+        LayoutDirection.entries.forEach { direction ->
+            val word = if (direction == LayoutDirection.Ltr) "word " else "\u05D0\u05D1\u05D2 "
+            runEditorTest(
+                markdown = "- [ ] " + word.repeat(WORDS_WIDER_THAN_EDITOR),
+                singleLine = true,
+                layoutDirection = direction,
+            ) { state ->
+                val box = state.markerCenter(item = 0)
+                runBlocking { state.scrollState.scrollTo(0) }
+                waitForIdle()
+                // Text that runs right to left starts at the right end of the scrolled line.
+                val startOfView = if (direction == LayoutDirection.Ltr) 0 else state.scrollState.maxValue
+                val whereTheBoxWas = nodePositionOf(state, box) - Offset(x = startOfView.toFloat(), y = 0f)
+                assertTrue(state.scrollState.maxValue > 100, "Expected the editor to scroll sideways")
+
+                runBlocking { state.scrollState.scrollTo(state.scrollState.maxValue) }
+                waitForIdle()
+                tapNode(input, whereTheBoxWas)
+                assertEquals(listOf(false), state.checkedStates(), "$direction: the box is out of view")
+
+                runBlocking { state.scrollState.scrollTo(SMALL_SCROLL) }
+                waitForIdle()
+                val moved = if (direction == LayoutDirection.Ltr) -SMALL_SCROLL else SMALL_SCROLL
+                tapNode(input, whereTheBoxWas + Offset(x = moved.toFloat(), y = 0f))
+                assertEquals(listOf(true), state.checkedStates(), "$direction: the box moved")
+            }
+        }
+    }
+
+    @Test
+    fun `a swipe that starts on the marker and scrolls a parent does not toggle`() {
+        // The parent scrolls by whole pixels, so some of these end a little less than the touch
+        // slop away from where they started inside the editor.
+        listOf(-10f, 10f, -10.3f, 10.3f, -10.7f, 10.7f).forEach { distance ->
+            val scroll = ScrollState(initial = 200)
+            runEditorTest(
+                markdown = List(SCROLLED_ITEM_COUNT) { "- [ ] item $it" }.joinToString("\n"),
+                parentModifier = Modifier.height(SCROLLED_EDITOR_HEIGHT * 2).verticalScroll(scroll),
+            ) { state ->
+                runBlocking { scroll.scrollTo(200) }
+                waitForIdle()
+                val editor = onNodeWithTag(EDITOR_TAG).fetchSemanticsNode().positionInRoot
+                val press = editor + nodePositionOf(state, state.markerCenter(item = SWIPED_ITEM))
+                assertTrue(press.y in 80f..160f, "Expected the box to be in view, was at ${press.y}")
+                val step = Offset(x = 0f, y = distance)
+
+                // The editor moves with the finger, so the finger hardly moves inside it.
+                onRoot().performTouchInput { down(press) }
+                repeat(8) {
+                    onRoot().performTouchInput { moveBy(step) }
+                    waitForIdle()
+                }
+                onRoot().performTouchInput { up() }
+                waitForIdle()
+
+                assertTrue(scroll.value != 200, "Expected the parent to scroll")
+                assertEquals(List(SCROLLED_ITEM_COUNT) { false }, state.checkedStates(), "steps of $distance")
+            }
+        }
+    }
+
+    @Test
     fun `a press that another element used does not check`() =
         runEditorTest(
             parentModifier = Modifier.pointerInput(Unit) {
@@ -354,31 +423,34 @@ class TaskListTapTest {
         height: Dp? = null,
         singleLine: Boolean = false,
         parentModifier: Modifier = Modifier,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         block: DesktopComposeUiTest.(state: RichTextState) -> Unit,
     ) = runDesktopComposeUiTest(width = 480, height = 480) {
         val state = RichTextState()
         setContent {
-            Box(modifier = parentModifier) {
-                BasicRichTextEditor(
-                    state = state,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(height?.let { Modifier.height(it) } ?: Modifier)
-                        .testTag(EDITOR_TAG),
-                    enabled = enabled,
-                    readOnly = readOnly,
-                    singleLine = singleLine,
-                    decorationBox = { innerTextField ->
-                        Box(
-                            modifier = Modifier
-                                .then(if (fillDecoration) Modifier.fillMaxWidth() else Modifier)
-                                .then(if (padded) Modifier.padding(DECORATION_PADDING) else Modifier),
-                            propagateMinConstraints = fillDecoration,
-                        ) {
-                            innerTextField()
-                        }
-                    },
-                )
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                Box(modifier = parentModifier) {
+                    BasicRichTextEditor(
+                        state = state,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(height?.let { Modifier.height(it) } ?: Modifier)
+                            .testTag(EDITOR_TAG),
+                        enabled = enabled,
+                        readOnly = readOnly,
+                        singleLine = singleLine,
+                        decorationBox = { innerTextField ->
+                            Box(
+                                modifier = Modifier
+                                    .then(if (fillDecoration) Modifier.fillMaxWidth() else Modifier)
+                                    .then(if (padded) Modifier.padding(DECORATION_PADDING) else Modifier),
+                                propagateMinConstraints = fillDecoration,
+                            ) {
+                                innerTextField()
+                            }
+                        },
+                    )
+                }
             }
         }
         state.setMarkdown(markdown)
@@ -388,7 +460,10 @@ class TaskListTapTest {
     }
 
     private fun DesktopComposeUiTest.tap(input: Input, state: RichTextState, inText: Offset) {
-        val position = nodePositionOf(state, inText)
+        tapNode(input, nodePositionOf(state, inText))
+    }
+
+    private fun DesktopComposeUiTest.tapNode(input: Input, position: Offset) {
         when (input) {
             Input.Touch -> onNodeWithTag(EDITOR_TAG).performTouchInput { click(position) }
             Input.Mouse -> onNodeWithTag(EDITOR_TAG).performMouseInput { click(position) }
@@ -424,6 +499,9 @@ class TaskListTapTest {
         const val DRAG_DISTANCE = 120f
         const val LONG_PRESS_MILLIS = 1_000L
         const val SCROLLED_ITEM_COUNT = 40
+        const val SWIPED_ITEM = 20
+        const val WORDS_WIDER_THAN_EDITOR = 60
+        const val SMALL_SCROLL = 6
         val SCROLLED_EDITOR_HEIGHT = 120.dp
         val DECORATION_PADDING = 24.dp
     }

@@ -1222,7 +1222,8 @@ public class RichTextState internal constructor(
     /**
      * The style type the unordered list at the selection carries, or null when the selection
      * is not in an unordered list, the list follows [RichTextConfig.unorderedListStyleType],
-     * or the selected items carry different style types.
+     * or the selected items carry different style types. Tasks without a number count as items
+     * of the list, although they show a checkbox instead of the bullet.
      */
     @ExperimentalRichTextApi
     public var currentUnorderedListStyleType: UnorderedListStyleType? by mutableStateOf(null)
@@ -2077,6 +2078,10 @@ public class RichTextState internal constructor(
             }
         }
 
+    /**
+     * Turns the selected paragraphs into bullet items, or removes the bullets when the first one
+     * is a bullet item. A task is not a bullet item, so it becomes one.
+     */
     public fun toggleUnorderedList(): Unit = recordHistory(CommitTrigger.Structural) {
         val first = getRichParagraphListByTextRange(selection).firstOrNull()
         when {
@@ -2086,12 +2091,17 @@ public class RichTextState internal constructor(
         }
     }
 
+    /** Turns the selected paragraphs into bullet items, also numbered items and tasks. */
     public fun addUnorderedList(): Unit = recordHistory(CommitTrigger.Structural) {
         if (RichTextFeature.UnorderedList !in config.features) return@recordHistory
 
         changeSelectedListTypes(::toUnorderedList)
     }
 
+    /**
+     * Turns the selected bullet items into normal paragraphs. Tasks stay as they are, see
+     * [removeTaskList].
+     */
     public fun removeUnorderedList(): Unit = recordHistory(CommitTrigger.Structural) {
         changeSelectedListTypes { index ->
             if (richParagraphList[index].type.isBullet) DefaultParagraph() else null
@@ -2223,7 +2233,8 @@ public class RichTextState internal constructor(
      *
      * The style applies to every item of each list a selected item belongs to (the items at
      * its level up to the previous and next shallower or non-list paragraph), the way a
-     * `list-style-type` applies to a `<ul>`. It is part of the content: `toHtml` writes it
+     * `list-style-type` applies to a `<ul>`. Tasks in the list carry it too, although they show
+     * a checkbox instead of the bullet. It is part of the content: `toHtml` writes it
      * and `setHtml` reads it back when [styleType] is one of the predefined types.
      * Changing the config afterwards does not affect a list with a style type of its own.
      */

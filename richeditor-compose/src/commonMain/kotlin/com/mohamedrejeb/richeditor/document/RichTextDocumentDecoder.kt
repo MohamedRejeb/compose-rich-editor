@@ -23,6 +23,7 @@ import com.mohamedrejeb.richeditor.paragraph.type.ListStyleTypeKeywords
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedList
 import com.mohamedrejeb.richeditor.parser.markdown.FormulaStyle
+import com.mohamedrejeb.richeditor.parser.utils.MaxSpanDepth
 import com.mohamedrejeb.richeditor.parser.utils.takeIfUsable
 import com.mohamedrejeb.richeditor.parser.utils.usableLineHeightOrUnspecified
 import com.mohamedrejeb.richeditor.parser.utils.withUsableValues
@@ -38,10 +39,20 @@ internal object RichTextDocumentDecoder {
      */
     fun decode(document: RichTextDocument, nestSpans: Boolean = false): List<RichParagraph> {
         // The editor has no paragraph for a table or a formula: it shows their text.
-        val blocks = document.blocks.flatMap { if (it.type is RichTextBlockType.Divider) listOf(it) else it.toTextBlocks() }
+        val blocks = document.blocks.flatMap { if (it.type is RichTextBlockType.Divider) listOf(it) else it.toTextBlocks() }.map { it.withUsableLevel() }
         val paragraphs = blocks.map { decodeBlock(it, nestSpans) }
         applyOrderedNumbers(paragraphs, blocks)
         return paragraphs
+    }
+
+    /** Nested as deep as in Markdown at most. A larger level could overflow in the width of its indent. */
+    private fun RichTextBlock.withUsableLevel(): RichTextBlock {
+        val item = type as? RichTextBlockType.ListItem
+        if (listDepth <= MaxSpanDepth && (item == null || item.indent < MaxSpanDepth)) return this
+        return copy(
+            type = item?.copy(indent = minOf(item.indent, MaxSpanDepth - 1)) ?: type,
+            listDepth = minOf(listDepth, MaxSpanDepth),
+        )
     }
 
     /** The spans of a [text] with [marks], nested as Markdown writes them. */
@@ -53,7 +64,7 @@ internal object RichTextDocumentDecoder {
             .filter { it.start < it.end }
 
     private fun decodeBlock(block: RichTextBlock, nestSpans: Boolean): RichParagraph {
-        if (block.type is RichTextBlockType.Divider) return dividerParagraph(block.quote)
+        if (block.type is RichTextBlockType.Divider) return dividerParagraph(block.quote, block.listDepth)
 
         val paragraph = RichParagraph()
         paragraph.paragraphStyle = ParagraphStyle(
@@ -64,6 +75,7 @@ internal object RichTextDocumentDecoder {
         )
         paragraph.isFromLineBreak = block.isLineBreak
         paragraph.quote = block.quote
+        paragraph.listDepth = block.listDepth
         val type = block.type
         if (type is RichTextBlockType.ListItem) {
             // Constructed like RichTextStateHtmlParser does for <li>; the real number is
@@ -320,8 +332,8 @@ internal object RichTextDocumentDecoder {
         // Mirrors RichTextStateHtmlParser's ordered list counter semantics.
         val quoteCounters = QuoteCounters()
         val counters = quoteCounters.counters
-        // The editor starts every list again after a paragraph that is not a list item. The next
-        // item of a list that goes on carries its number as the start of that new run.
+        // The editor starts every list again at the edges of a quote. The next item of a list that goes on carries
+        // its number as the start of that new run.
         val interruptedLevels = mutableSetOf<Int>()
         // The smallest depth since the last list item, so a run of blocks does not go through the levels each time.
         var interruptedDepth: Int? = null
@@ -358,8 +370,7 @@ internal object RichTextDocumentDecoder {
                     val previousDepth = interruptedDepth
                     if (previousDepth == null || depth < previousDepth) {
                         counters.keys.filter { it > depth }.forEach(counters::remove)
-                        interruptedLevels.clear()
-                        interruptedLevels += counters.keys
+                        interruptedLevels.retainAll(counters.keys)
                         interruptedDepth = depth
                     }
                 }

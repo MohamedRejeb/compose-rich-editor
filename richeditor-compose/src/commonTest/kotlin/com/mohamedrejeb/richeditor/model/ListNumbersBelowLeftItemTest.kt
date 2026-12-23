@@ -85,7 +85,7 @@ class ListNumbersBelowLeftItemTest {
 
         assertText("1. a b c 1. d", state().apply { toggleOrderedList() })
         assertText("1. a 2. b  c 1. d", state().apply { pressEnterTwice() })
-        assertText("1. a i. b c 1. d", state().apply { increaseListLevel() })
+        assertText("1. a i. b c 2. d", state().apply { increaseListLevel() })
     }
 
     @Test
@@ -137,7 +137,7 @@ class ListNumbersBelowLeftItemTest {
             state("<ol><li>a</li><li>b<br>c</li><li>d</li></ol>").apply { toggleUnorderedList() },
         )
         assertText(
-            "1. a 2. b c 1. d",
+            "1. a 2. b c 3. d",
             state("<ol><li>a</li></ol><ul><li>b<br>c</li></ul><ol><li>d</li></ol>").apply { toggleOrderedList() },
         )
     }
@@ -151,8 +151,8 @@ class ListNumbersBelowLeftItemTest {
             onTextFieldValueChange(TextFieldValue(text.replaceRange(index, index, "\n"), TextRange(index + 1)))
         }
 
-        assertText("1. a 2. b c x 1. d", state(caret = 1))
-        assertText("1. a 2. b  cx 1. d", state(caret = 0))
+        assertText("1. a 2. b c x 3. d", state(caret = 1))
+        assertText("1. a 2. b  cx 3. d", state(caret = 0))
     }
 
     @Test
@@ -210,7 +210,7 @@ class ListNumbersBelowLeftItemTest {
         val line = state.annotatedString.text.indexOf("c")
 
         state.removeTextRange(TextRange(line, line + 1))
-        assertEquals("1. a 2. b  1. d", state.annotatedString.text)
+        assertEquals("1. a 2. b  3. d", state.annotatedString.text)
 
         state.addTextAfterSelection("e")
         assertEquals("1. a 2. b e 3. d", state.annotatedString.text)

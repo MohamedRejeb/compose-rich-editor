@@ -16,6 +16,9 @@ import com.mohamedrejeb.richeditor.paragraph.isDivider
 import com.mohamedrejeb.richeditor.paragraph.isOnlyDivider
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.paragraph.codeBlockGroups
+import com.mohamedrejeb.richeditor.paragraph.isLineBreakLine
+import com.mohamedrejeb.richeditor.paragraph.nesting
+import com.mohamedrejeb.richeditor.paragraph.openListDepth
 import com.mohamedrejeb.richeditor.paragraph.plainText
 import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
 import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
@@ -70,10 +73,13 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
     private fun write(paragraphs: List<RichParagraph>): String {
         val builder = StringBuilder()
+        paragraphs.linesAboveBlocksToBlocks()
 
         var useLineBreak = false
         // A line with only <br> starts an HTML block, which goes on up to an empty line.
         var isInHtmlBlock = false
+        // How far the line that started it is indented, and so the items it can be in.
+        var htmlBlockIndent = 0
 
         val codeGroups = paragraphs.codeBlockGroups()
         val tagEndsBelow = tagEndsBelow(paragraphs)
@@ -110,7 +116,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 // HTML block, which would run on into the divider without a blank line.
                 if (isInHtmlBlock) builder.appendLine()
                 val isBelowText = above != null && !above.isBlank() && !above.isDivider && above.type !is CodeBlock
-                builder.append(if (isBelowText) "***" else DividerText)
+                builder.append(" ".repeat(listIndents[index])).append(if (isBelowText) "***" else DividerText)
                 if (index < paragraphs.lastIndex) builder.appendLine()
                 useLineBreak = false
                 isInHtmlBlock = false
@@ -147,11 +153,23 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             // Append line break if needed
             val isLineBreak = useLineBreak && isBlank
 
-            if (isLineBreak)
+            if (isLineBreak) {
+                htmlBlockIndent = if (richParagraph.listDepth > 0) listIndents[index] else 0
+                builder.append(" ".repeat(htmlBlockIndent)).append("<br>")
+            }
+
+            // The first paragraph below the marker is the text of the item, so an empty item has to say that it is empty.
+            val below = paragraphs.getOrNull(index + 1)
+            val isEmptyItem = isBlank && richParagraph.type.isList() && below != null &&
+                !below.type.isList() && !below.isLineBreakLine && below.nesting >= richParagraph.openListDepth
+            if (isEmptyItem) {
+                // Right behind the marker of the item.
+                htmlBlockIndent = listIndents[index] + 1
                 builder.append("<br>")
+            }
 
             useLineBreak = isBlank
-            isInHtmlBlock = isLineBreak || (isInHtmlBlock && !isBlank)
+            isInHtmlBlock = isLineBreak || isEmptyItem || (isInHtmlBlock && !isBlank)
 
             if (index < paragraphs.lastIndex) {
                 // Append new line
@@ -162,16 +180,23 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 // line is parsed as a setext H2 underline (turning the paragraph into a
                 // heading and dropping the list). See #441.
                 val nextParagraph = paragraphs[index + 1]
+                // An HTML block in an item ends with the item, but one that is not indented goes on.
+                if (
+                    nextParagraph.type.isList() && nextParagraph.nesting < richParagraph.listDepth &&
+                    listIndents[index + 1] < htmlBlockIndent
+                ) isInHtmlBlock = false
+                val isBreakAboveList = isLineBreak && isInHtmlBlock && nextParagraph.type.isList()
                 if (
                     !isBlank &&
                     !richParagraph.type.isList() &&
-                    nextParagraph.type.isList()
+                    nextParagraph.type.isList() &&
+                    (isInHtmlBlock || !nextParagraph.canFollowBlockInItem(richParagraph))
                 ) {
                     builder.appendLine()
                     isInHtmlBlock = false
                 }
                 // A <br> line is an HTML block that would run on into the fence or the list without a blank line.
-                if ((!isBlank || isLineBreak) && nextParagraph.type is CodeBlock || isLineBreak && nextParagraph.type.isList()) {
+                if ((!isBlank || isLineBreak || isEmptyItem) && nextParagraph.type is CodeBlock || isBreakAboveList) {
                     builder.appendLine()
                     isInHtmlBlock = false
                 }
@@ -197,6 +222,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             when {
                 // It has an empty line below it.
                 type is CodeBlock -> {
+                    if (paragraph.listDepth > 0) indents[index] = openItems.indentOfBlock(paragraph)
                     isAfterEmptyLine = true
                     isAfterBlank = false
                     return@fastForEachIndexed
@@ -211,13 +237,14 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                     openItems += OpenListItem(type.level, indent, childIndent = indent + maxOf(ListIndent, markerLength))
                     indents[index] = indent
                 }
+                paragraph.listDepth > 0 -> indents[index] = openItems.indentOfBlock(paragraph)
                 // Text below an empty line ends the list. So does the second empty paragraph in a
                 // row, which is written as <br>, a heading and a divider.
                 paragraph.headingStyle != HeadingStyle.Normal || paragraph.isDivider || (if (isBlank) isAfterBlank else isAfterEmptyLine) ->
                     openItems.clear()
             }
-            // Text below a heading does not continue its item.
-            isAfterEmptyLine = isBlank || paragraph.headingStyle != HeadingStyle.Normal
+            // Text below a heading or a divider does not continue its item.
+            isAfterEmptyLine = isBlank || paragraph.headingStyle != HeadingStyle.Normal || paragraph.isDivider
             isAfterBlank = isBlank
         }
 
@@ -225,12 +252,25 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         for (index in paragraphs.indices.reversed()) {
             val paragraph = paragraphs[index]
             when {
-                paragraph.type is CodeBlock -> indents[index] = indentBelow
+                paragraph.type is CodeBlock && paragraph.listDepth == 0 -> indents[index] = indentBelow
                 // An empty line does not end a list.
                 paragraph.type.isList() || !paragraph.isBlank() -> indentBelow = indents[index]
             }
         }
         return indents
+    }
+
+    /**
+     * Whether this item is read as one right below the text of [block], a block in a list item. A marker without
+     * text that is indented as far as the block is read as a part of it.
+     */
+    private fun RichParagraph.canFollowBlockInItem(block: RichParagraph): Boolean =
+        block.listDepth > 0 && (nesting < block.listDepth || isNotBlank() && (type as? OrderedList)?.number.let { it == null || it == 1 })
+
+    /** Leaves the items open that the block is in. */
+    private fun MutableList<OpenListItem>.indentOfBlock(paragraph: RichParagraph): Int {
+        while (isNotEmpty() && last().level > paragraph.listDepth) removeAt(lastIndex)
+        return lastOrNull()?.childIndent ?: 0
     }
 
     /** @property childIndent the indentation of the items nested in this one. */
@@ -320,6 +360,33 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         return result
     }
 
+    /**
+     * A line below a `<br>` in an item is written without an indent, which ends the item. So one that has a block of
+     * the item below it is written as a block too.
+     */
+    private fun List<RichParagraph>.linesAboveBlocksToBlocks() {
+        var level = 0
+        var firstLine = -1
+        fastForEachIndexed { index, paragraph ->
+            val type = paragraph.type
+            when {
+                type is ConfigurableListLevel -> level = type.level
+                paragraph.isLineBreakLine && paragraph.listDepth == 0 && level > 0 -> {
+                    if (firstLine == -1) firstLine = index
+                    return@fastForEachIndexed
+                }
+                else -> {
+                    if (firstLine != -1 && paragraph.listDepth > 0) subList(firstLine, index).fastForEach {
+                        it.isFromLineBreak = false
+                        it.listDepth = level
+                    }
+                    level = 0
+                }
+            }
+            firstLine = -1
+        }
+    }
+
     private fun StringBuilder.appendParagraphStartText(paragraph: RichParagraph, indent: Int) {
         when (val type = paragraph.type) {
             is OrderedList ->
@@ -329,7 +396,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 append(" ".repeat(indent) + "- ")
 
             else ->
-                Unit
+                if (paragraph.listDepth > 0 && !paragraph.isBlank()) append(" ".repeat(indent))
         }
         when ((paragraph.type as? ConfigurableListLevel)?.checked) {
             true -> append("[x] ")

@@ -9,6 +9,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.isSpecified
+import com.mohamedrejeb.richeditor.paragraph.nesting
+import com.mohamedrejeb.richeditor.paragraph.openListDepth
 import com.mohamedrejeb.richeditor.paragraph.isOnlyDivider
 import com.mohamedrejeb.richeditor.paragraph.isQuoteEdge
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
@@ -38,6 +40,9 @@ internal object RichTextDocumentEncoder {
      */
     fun encode(paragraphs: List<RichParagraph>, keepLinksOfCustomStyles: Boolean = false): RichTextDocument {
         val quoteCounters = QuoteCounters()
+        // How many items are around the start of the open quote. The viewer counts an item of the quote on one of
+        // these levels with the deeper ones, so the first such item says its number.
+        var itemsAroundQuote = 0
         return RichTextDocument(
             blocks = paragraphs
                 .mapIndexed { index, paragraph ->
@@ -46,11 +51,21 @@ internal object RichTextDocumentEncoder {
                         quoteCounters.crossEdge(
                             previous = previous?.quote,
                             quote = paragraph.quote,
-                            openItems = (previous?.type as? ConfigurableListLevel)?.level ?: 0,
-                            nesting = (paragraph.type as? ConfigurableListLevel)?.let { it.level - 1 } ?: 0,
+                            openItems = previous?.openListDepth ?: 0,
+                            nesting = paragraph.nesting,
                         )
+                        itemsAroundQuote =
+                            if (paragraph.quote == null) 0 else minOf(previous?.openListDepth ?: 0, paragraph.nesting)
                     }
-                    encodeParagraph(paragraph, quoteCounters.counters, keepLinksOfCustomStyles)
+                    val block = encodeParagraph(paragraph, quoteCounters.counters, keepLinksOfCustomStyles)
+                    val item = block.type as? RichTextBlockType.ListItem
+                    val type = paragraph.type
+                    if (item != null && type is OrderedList && type.level <= itemsAroundQuote) {
+                        itemsAroundQuote = 0
+                        block.copy(type = item.copy(startNumber = type.number))
+                    } else {
+                        block
+                    }
                 }
                 .ifEmpty { listOf(RichTextBlock(text = "")) },
         )
@@ -62,8 +77,13 @@ internal object RichTextDocumentEncoder {
         keepLinksOfCustomStyles: Boolean,
     ): RichTextBlock {
         if (paragraph.isOnlyDivider) {
-            orderedCounters.clear()
-            return RichTextBlock(text = "", type = RichTextBlockType.Divider, quote = paragraph.quote)
+            orderedCounters.endAt(paragraph.listDepth)
+            return RichTextBlock(
+                text = "",
+                type = RichTextBlockType.Divider,
+                quote = paragraph.quote,
+                listDepth = paragraph.listDepth,
+            )
         }
         val text = StringBuilder()
         val leaves = mutableListOf<StyledText>()
@@ -95,11 +115,11 @@ internal object RichTextDocumentEncoder {
                 )
             }
             is CodeBlock -> {
-                orderedCounters.clear()
+                orderedCounters.endAt(paragraph.listDepth)
                 RichTextBlockType.CodeBlock(language = paragraphType.language, isBlockStart = paragraphType.isBlockStart)
             }
             else -> {
-                orderedCounters.clear()
+                orderedCounters.endAt(paragraph.listDepth)
                 RichTextBlockType.Paragraph
             }
         }
@@ -127,7 +147,13 @@ internal object RichTextDocumentEncoder {
             textIndent = style.textIndent.takeIf { type is RichTextBlockType.Paragraph },
             isLineBreak = paragraph.isFromLineBreak,
             quote = paragraph.quote,
+            listDepth = paragraph.listDepth,
         )
+    }
+
+    /** A block ends the lists it is not in. */
+    private fun MutableMap<Int, Int>.endAt(listDepth: Int) {
+        keys.retainAll { it <= listDepth }
     }
 
     private fun collectLeaves(

@@ -190,7 +190,7 @@ private fun DrawScope.drawQuoteBars(
         }
         val isRtl = layout.getParagraphDirection(quote.start) == ResolvedTextDirection.Rtl
         quote.barColors.fastForEachIndexed { index, color ->
-            val start = index * indent
+            val start = index * indent + (quote.barIndents.getOrNull(index)?.toPx() ?: 0f)
             drawRect(
                 color = color,
                 topLeft = Offset(if (isRtl) width - start - barWidth else start, top),

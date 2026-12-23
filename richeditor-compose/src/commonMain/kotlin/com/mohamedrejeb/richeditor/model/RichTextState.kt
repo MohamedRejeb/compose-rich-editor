@@ -4637,7 +4637,7 @@ public class RichTextState internal constructor(
             if (
                 upperType is ConfigurableListLevel && upperType.checked == true &&
                 lowerType is ConfigurableListLevel && lowerType.isTask &&
-                richSpan.paragraph.isEmpty() && !newParagraph.isEmpty()
+                richSpan.paragraph.children.all { it.hasOnlyNewLines() } && !newParagraph.isEmpty()
             ) {
                 richSpan.paragraph.type = upperType.withChecked(false)
                 newParagraph.type = lowerType.withChecked(true)
@@ -4679,6 +4679,10 @@ public class RichTextState internal constructor(
 
         numberNewOrderedItems(newOrderedItems)
     }
+
+    /** The new lines above the one that is split are still in the text. */
+    private fun RichSpan.hasOnlyNewLines(): Boolean =
+        text.all { it == '\n' } && children.all { it.hasOnlyNewLines() }
 
     /** Numbers [items], which are in the reverse order of the text, and the items below them. */
     private fun numberNewOrderedItems(items: List<RichParagraph>) {

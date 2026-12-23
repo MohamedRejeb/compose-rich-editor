@@ -172,8 +172,8 @@ val markdown = state.toMarkdown()
 // "## Section\n\nBody."
 ```
 
-Setext-style headings (`Title\n=====`) are not supported on export but may be
-parsed on import depending on the Markdown dialect.
+Underlined headings, `Title` with a line of `===` or `---` below it, are read as H1 and H2 from 1.4.
+Export writes them with `#`.
 
 ## Why a first-class field?
 

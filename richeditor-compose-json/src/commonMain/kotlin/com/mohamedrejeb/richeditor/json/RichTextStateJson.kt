@@ -17,7 +17,8 @@ public fun RichTextState.toJson(): String =
  * survive document decoding but are not applied to the editor state. Content the editor has no
  * form for yet, such as a table, is loaded as plain text, see [RichTextState.setRichTextDocument].
  *
- * @throws MalformedRichTextJsonException on structurally invalid input
+ * @throws MalformedRichTextJsonException on structurally invalid input, and on JSON nested more
+ * than 120 deep, or 100 in an unknown block or mark
  * @throws UnsupportedRichTextJsonVersionException when the document is from a newer schema
  */
 @ExperimentalRichTextApi

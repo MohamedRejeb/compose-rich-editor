@@ -29,29 +29,27 @@ internal object RichTextDocumentEncoder {
 
     fun encode(state: RichTextState): RichTextDocument = encode(state.richParagraphList)
 
-    fun encode(paragraphs: List<RichParagraph>): RichTextDocument {
+    /**
+     * @param keepLinksOfCustomStyles also marks a link where the text has a custom style. [RichTextDocumentDecoder]
+     * only loads both when it nests the spans, so without that the custom style would be lost.
+     */
+    fun encode(paragraphs: List<RichParagraph>, keepLinksOfCustomStyles: Boolean = false): RichTextDocument {
         val orderedCounters = mutableMapOf<Int, Int>()
         return RichTextDocument(
             blocks = paragraphs
-                .map { paragraph -> encodeParagraph(paragraph, orderedCounters) }
+                .map { paragraph -> encodeParagraph(paragraph, orderedCounters, keepLinksOfCustomStyles) }
                 .ifEmpty { listOf(RichTextBlock(text = "")) },
         )
     }
 
-    private data class Leaf(
-        val start: Int,
-        val endExclusive: Int,
-        val spanStyle: SpanStyle,
-        val richSpanStyle: RichSpanStyle,
-    )
-
     private fun encodeParagraph(
         paragraph: RichParagraph,
         orderedCounters: MutableMap<Int, Int>,
+        keepLinksOfCustomStyles: Boolean,
     ): RichTextBlock {
         val text = StringBuilder()
-        val leaves = mutableListOf<Leaf>()
-        paragraph.children.forEach { collectLeaves(it, text, leaves) }
+        val leaves = mutableListOf<StyledText>()
+        paragraph.children.forEach { collectLeaves(it, text, leaves, keepLinksOfCustomStyles) }
 
         val type = when (val paragraphType = paragraph.type) {
             is OrderedList -> {
@@ -101,7 +99,7 @@ internal object RichTextDocumentEncoder {
         return RichTextBlock(
             text = text.toString(),
             type = type,
-            spans = extractMarks(leaves, paragraph),
+            spans = extractMarks(leaves, headingStyle),
             headingLevel = headingStyle.level,
             textAlign = style.textAlign,
             textDirection = style.textDirection,
@@ -113,7 +111,12 @@ internal object RichTextDocumentEncoder {
         )
     }
 
-    private fun collectLeaves(span: RichSpan, out: StringBuilder, leaves: MutableList<Leaf>) {
+    private fun collectLeaves(
+        span: RichSpan,
+        out: StringBuilder,
+        leaves: MutableList<StyledText>,
+        keepLinksOfCustomStyles: Boolean,
+    ) {
         val richStyle = span.richSpanStyle
         val text = when {
             // Range extraction empties the text of out-of-range atomic spans but keeps the
@@ -123,23 +126,37 @@ internal object RichTextDocumentEncoder {
             else -> span.text
         }
         if (text.isNotEmpty()) {
-            leaves += Leaf(
+            leaves += StyledText(
                 start = out.length,
                 endExclusive = out.length + text.length,
                 spanStyle = span.fullSpanStyle,
                 richSpanStyle = span.fullStyle,
+                linkUrl = if (keepLinksOfCustomStyles || !span.fullStyle.isCustom()) span.linkUrl() else null,
             )
             out.append(text)
         }
-        span.children.forEach { collectLeaves(it, out, leaves) }
+        span.children.forEach { collectLeaves(it, out, leaves, keepLinksOfCustomStyles) }
     }
 
-    private fun extractMarks(leaves: List<Leaf>, paragraph: RichParagraph): List<RichTextSpanMark> {
+    private fun RichSpanStyle.isCustom(): Boolean =
+        this !is RichSpanStyle.Default && this !is RichSpanStyle.Link && this !is RichSpanStyle.Code &&
+            this !is RichSpanStyle.Image && this !is RichSpanStyle.Token
+
+    private fun RichSpan.linkUrl(): String? {
+        var span: RichSpan? = this
+        while (span != null) {
+            (span.richSpanStyle as? RichSpanStyle.Link)?.let { return it.url }
+            span = span.parent
+        }
+        return null
+    }
+
+    /** The marks of the text that [leaves] cover. [headingStyle] says which of their styles belong to the heading. */
+    fun extractMarks(leaves: List<StyledText>, headingStyle: HeadingStyle): List<RichTextSpanMark> {
         if (leaves.isEmpty()) return emptyList()
 
         // Heading visuals are structural, carried by headingLevel; strip them from the
         // leaf styles exactly like the HTML exporter does before emitting marks.
-        val headingStyle = paragraph.headingStyle
         val runsSource =
             if (headingStyle == HeadingStyle.Normal)
                 leaves
@@ -157,7 +174,7 @@ internal object RichTextDocumentEncoder {
             .map { RichTextSpanMark.Strikethrough(it) }
         marks += booleanRuns(runsSource) { it.richSpanStyle is RichSpanStyle.Code }
             .map { RichTextSpanMark.CodeSpan(it) }
-        marks += valueRuns(runsSource) { (it.richSpanStyle as? RichSpanStyle.Link)?.url }
+        marks += valueRuns(runsSource) { it.linkUrl }
             .map { (range, url) -> RichTextSpanMark.Link(range, url) }
         marks += valueRuns(runsSource) { it.spanStyle.color.takeIf { color -> color.isSpecified }?.toArgbLong() }
             .map { (range, argb) -> RichTextSpanMark.TextColor(range, argb) }
@@ -189,12 +206,10 @@ internal object RichTextDocumentEncoder {
                 )
             }
         marks += valueRuns(runsSource) { leaf ->
-            leaf.richSpanStyle.takeUnless {
-                it is RichSpanStyle.Default || it is RichSpanStyle.Link || it is RichSpanStyle.Code ||
-                    it is RichSpanStyle.Image || it is RichSpanStyle.Token
-            }
+            leaf.richSpanStyle.takeIf { it.isCustom() }
         }.map { (range, style) -> RichTextSpanMark.Custom(range, style) }
         runsSource.forEach { leaf ->
+            if (leaf.isMath) marks += RichTextSpanMark.Math(leaf.start..leaf.endExclusive - 1)
             when (val rich = leaf.richSpanStyle) {
                 is RichSpanStyle.Image -> (rich.model as? String)?.let { url ->
                     marks += RichTextSpanMark.Image(
@@ -219,11 +234,11 @@ internal object RichTextDocumentEncoder {
         return marks.sortedWith(compareBy({ it.range.first }, { kindOrder(it) }, { it.range.last }))
     }
 
-    private fun booleanRuns(leaves: List<Leaf>, predicate: (Leaf) -> Boolean): List<IntRange> =
+    private fun booleanRuns(leaves: List<StyledText>, predicate: (StyledText) -> Boolean): List<IntRange> =
         valueRuns(leaves) { leaf -> true.takeIf { predicate(leaf) } }.map { it.first }
 
     /** Merges adjacent leaves carrying an equal non-null selected value into inclusive ranges. */
-    private fun <V : Any> valueRuns(leaves: List<Leaf>, selector: (Leaf) -> V?): List<Pair<IntRange, V>> {
+    private fun <V : Any> valueRuns(leaves: List<StyledText>, selector: (StyledText) -> V?): List<Pair<IntRange, V>> {
         val runs = mutableListOf<Pair<IntRange, V>>()
         var currentStart = -1
         var currentEnd = -1
@@ -266,3 +281,20 @@ internal object RichTextDocumentEncoder {
 
     private fun Color.toArgbLong(): Long = toArgb().toLong() and 0xFFFFFFFFL
 }
+
+/**
+ * A piece of text with one style.
+ *
+ * @property linkUrl the address of the link the piece is in. It is kept apart from [richSpanStyle], because an
+ * image, a token or code can be in a link.
+ * @property isMath the text is the source of a formula, which the editor has no style for.
+ */
+@OptIn(ExperimentalRichTextApi::class)
+internal data class StyledText(
+    val start: Int,
+    val endExclusive: Int,
+    val spanStyle: SpanStyle,
+    val richSpanStyle: RichSpanStyle,
+    val linkUrl: String? = (richSpanStyle as? RichSpanStyle.Link)?.url,
+    val isMath: Boolean = false,
+)

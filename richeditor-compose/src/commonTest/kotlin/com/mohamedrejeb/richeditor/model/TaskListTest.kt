@@ -739,6 +739,19 @@ class TaskListTest {
     private fun RichParagraph.contentEnd(): Int = type.startRichSpan.textRange.max + contentText().length
 
     @Test
+    fun `several new lines at the start of a checked task keep the check with its text`() {
+        listOf("\n", "\n\n", "\n\n\n").forEach { typed ->
+            val state = RichTextState()
+            state.setMarkdown("- [x] milk")
+            state.selection = TextRange(2)
+
+            state.insert(typed)
+
+            assertEquals("☐  ".repeat(typed.length) + "$Checked milk", state.annotatedString.text)
+        }
+    }
+
+    @Test
     fun `removing a numbered task renumbers the items below`() {
         val state = RichTextState()
         state.setMarkdown("1. [ ] a\n2. [x] b\n3. [ ] c")

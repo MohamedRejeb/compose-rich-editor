@@ -243,7 +243,7 @@ class RichTextStateMarkdownParserEncodeTest {
         """.trimIndent()
 
         assertEquals(
-            expected = 5,
+            expected = 6,
             actual = RichTextStateMarkdownParser.encode(markdown1).richParagraphList.size,
         )
 

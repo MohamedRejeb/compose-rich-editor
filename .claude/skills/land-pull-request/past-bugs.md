@@ -113,6 +113,10 @@ Read when a composable, a modifier, drawing, a gesture or the clipboard changes.
 - **U12. A test asks Compose where something is, and Compose is wrong.** Outside Android, inline content on one line of
   right to left text is placed left to right in text order, and its reported box says the same. Compare a position with
   the words around it, not with the box of the thing itself. (#950)
+- **U13. A line measured without its indent.** On Android `getLineLeft` leaves out the text indent of a line, and other
+  platforms include it, so a desktop test passes. Drawing also assumes 0 as the left edge of a paragraph. Does code that
+  uses the edge of a line work on a wrapped line of a list item, and was it drawn with Android's text engine? Use
+  `getHorizontalPosition` at the start of the line. (`getBoundingBoxes`)
 
 ## Cost and hostile input (C)
 

@@ -306,6 +306,9 @@ See [Limits](rich_text_state.md#limits).
 - A trigger no longer opens inside a code block.
 - When `config.codeBlockTokenizer` throws an exception, it is printed and the library colours the
   block. In 1.3 the exception reached the caller and left the state half updated.
+- The background of inline code that wraps in a list item or a quote starts at the text and no longer covers the
+  indent. The boxes of `getBoundingBoxes` leave the indent out too. Right to left text is as before, except for one box
+  around whole lines (`flattenForFullParagraphs`).
 - Editors on one state use the text layout of the focused one. See
   [One state in several places](rich_text_state.md#one-state-in-several-places).
 - Text typed with a style switched off, inside a part of a link that has the style, stays in the link. In 1.3 the

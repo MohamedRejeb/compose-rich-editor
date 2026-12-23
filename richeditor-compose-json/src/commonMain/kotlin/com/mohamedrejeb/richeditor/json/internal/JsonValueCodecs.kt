@@ -6,6 +6,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.TextUnitType
+import androidx.compose.ui.unit.isSpecified
 import com.mohamedrejeb.richeditor.json.MalformedRichTextJsonException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -26,7 +27,7 @@ internal fun String.parseArgbHex(): Long {
 }
 
 /** JSON has no form for an infinite or unspecified size. */
-internal val TextUnit.isWritable: Boolean get() = value.isFinite()
+internal val TextUnit.isWritable: Boolean get() = isSpecified && value.isFinite()
 
 internal fun TextUnit.toJsonObject(): JsonObject = buildJsonObject {
     put("value", value.toDouble())

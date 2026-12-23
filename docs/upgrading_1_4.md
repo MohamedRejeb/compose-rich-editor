@@ -223,6 +223,9 @@ matters to you.
 
 A very large image is [drawn smaller](images.md#very-large-images). Its size in the document does not change.
 
+`toJson` leaves out a size, or a shadow or baseline shift, with a number that is not finite, such as `Float.NaN`, and keeps the
+text. In 1.3 it threw a `SerializationException`.
+
 ## HTML
 
 - `toHtml` writes image sizes as whole pixels, leaves out an unknown size, and writes `alt`. `setHtml` also

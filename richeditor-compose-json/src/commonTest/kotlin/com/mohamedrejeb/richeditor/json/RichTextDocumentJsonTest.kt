@@ -82,6 +82,7 @@ class RichTextDocumentJsonTest {
             RichTextSpanMark.FontSize(0..0, infinite),
             RichTextSpanMark.LetterSpacing(0..0, infinite),
             RichTextSpanMark.FontWeight(0..0, 0),
+            RichTextSpanMark.FontWeight(0..0, 1001),
             RichTextSpanMark.BaselineShift(0..0, Float.NaN),
             RichTextSpanMark.Shadow(0..0, argb = 0, offsetX = 0f, offsetY = Float.NEGATIVE_INFINITY, blurRadius = 0f),
         )
@@ -101,6 +102,25 @@ class RichTextDocumentJsonTest {
             ),
             RichTextDocument.fromJson(document.toJson()).blocks.single(),
         )
+    }
+
+    @Test
+    fun `the largest and smallest numbers that JSON can hold are kept`() {
+        val largest = Float.MAX_VALUE
+        val marks = listOf(
+            RichTextSpanMark.FontSize(0..0, largest.sp),
+            RichTextSpanMark.LetterSpacing(0..0, -largest.sp),
+            RichTextSpanMark.FontWeight(0..0, 1),
+            RichTextSpanMark.FontWeight(0..0, 1000),
+            RichTextSpanMark.BaselineShift(0..0, largest),
+            RichTextSpanMark.Shadow(0..0, argb = 0, offsetX = largest, offsetY = -largest, blurRadius = largest),
+            RichTextSpanMark.Image(0..0, url = "u", width = largest.sp, height = largest.sp, description = null),
+        )
+        val document = RichTextDocument(
+            listOf(RichTextBlock("a", spans = marks, lineHeight = largest.sp, textIndent = TextIndent(largest.sp, -largest.sp))),
+        )
+
+        assertEquals(document, RichTextDocument.fromJson(document.toJson()))
     }
 
     private data class NoteStyle(val id: String) : RichSpanStyle {

@@ -38,6 +38,8 @@ internal class RichParagraph(
     var quote: RichTextQuote? = null,
     /** How many list items this paragraph sits in. It is 0 for a list item, which has a level. */
     var listDepth: Int = 0,
+    /** The block of a later version that this paragraph shows the text of, see [UnknownBlock]. */
+    var unknownBlock: UnknownBlock? = null,
 ) {
 
     /** The innermost item this paragraph sits in, see [updateListItemBlocks]. */
@@ -451,6 +453,7 @@ internal class RichParagraph(
             quote = quote,
             // A line below a `<br>` is a block of its own in the copy.
             listDepth = depthInItem,
+            unknownBlock = unknownBlock,
         )
         children.fastForEach { childRichSpan ->
             val newRichSpan = childRichSpan.copy(newParagraph)

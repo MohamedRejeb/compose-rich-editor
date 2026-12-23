@@ -32,7 +32,7 @@ When the project cannot move to the version that has an API, say so. Do not imit
 
 - `RichTextBlockType`, `RichTextSpanMark` and `RichTextFeature` have new entries, for tasks, quotes, dividers, tables and formulas. A `when` over one of them needs an `else`.
 - `RichTextBlock.text` is empty for `RichTextBlockType.Table`, `Math` and `Divider`. Read a table or a formula from `block.type`.
-- `setJson` and `setRichTextDocument` load a block of a type they do not know as a paragraph with its text. Keep the original document when it has such content.
+- `setJson` and `setRichTextDocument` show a block of a type they do not know as a paragraph with its text. `toJson` and `toRichTextDocument` give the block back until its text or formatting is edited. Unknown marks are still dropped.
 - List items with a checkbox load as tasks from HTML and Markdown, and typing `[ ] ` starts one. Remove `RichTextFeature.TaskList` from `config.features` when the app does not want tasks.
 - `<blockquote>` in HTML and `>` in Markdown load as a quote and are exported as one. `setMarkdown` reads the empty lines around a quote as syntax, and `toMarkdown` writes an empty paragraph there as `<br>`. Remove `RichTextFeature.Quote` from `config.features` when the app does not want quotes, or while apps on 1.3 read its JSON.
 - `<hr>` in HTML and a `---` line in Markdown load as a divider and are exported as one, instead of an empty line. `toText()` has `---` for it. Remove `RichTextFeature.Divider` in the same cases.

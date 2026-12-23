@@ -1,5 +1,6 @@
 package com.mohamedrejeb.richeditor.json
 
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextAlign
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextAlert
@@ -131,6 +132,26 @@ class ContentTypesJsonTest {
             """{"v":3,"blocks":[{"id":"b0","type":"poll","text":"t"}]}""",
             codecEncode(RichTextDocument(listOf(block))),
         )
+    }
+
+    @Test
+    fun `an unknown block in the editor is written as it was read`() {
+        val json = """{"v":3,"blocks":[{"id":"b0","type":"paragraph","text":"a","spans":[]},""" +
+            """{"id":"b1","type":"poll","quote":{"depth":2,"by":"me"},"text":"Lunch?","votes":[1,{"n":2}]},""" +
+            """{"id":"b2","type":"video","url":"u","quote":7,"listDepth":-1}]}"""
+
+        assertEquals(json, RichTextState().setJson(json).toJson())
+    }
+
+    @Test
+    fun `an unknown block is written in the place it has now`() {
+        val state = RichTextState().setJson("""{"v":3,"blocks":[{"type":"poll","text":"t","quote":{"depth":2},"n":1}]}""")
+
+        state.selection = TextRange(0)
+        state.removeQuote()
+        assertEquals("""{"v":3,"blocks":[{"id":"b0","type":"poll","text":"t","n":1}]}""", state.toJson())
+        state.addQuote()
+        assertEquals("""{"v":3,"blocks":[{"id":"b0","type":"poll","text":"t","n":1,"quote":{}}]}""", state.toJson())
     }
 
     @Test

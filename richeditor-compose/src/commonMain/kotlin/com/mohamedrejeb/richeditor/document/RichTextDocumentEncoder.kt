@@ -41,8 +41,13 @@ internal object RichTextDocumentEncoder {
     /**
      * @param keepLinksOfCustomStyles also marks a link where the text has a custom style. [RichTextDocumentDecoder]
      * only loads both when it nests the spans, so without that the custom style would be lost.
+     * @param keepUnknownBlocks false for a format that has no form for them, which gets the paragraph that shows one.
      */
-    fun encode(paragraphs: List<RichParagraph>, keepLinksOfCustomStyles: Boolean = false): RichTextDocument {
+    fun encode(
+        paragraphs: List<RichParagraph>,
+        keepLinksOfCustomStyles: Boolean = false,
+        keepUnknownBlocks: Boolean = true,
+    ): RichTextDocument {
         val quoteCounters = QuoteCounters()
         // How many items are around the start of the open quote. The viewer counts an item of the quote on one of
         // these levels with the deeper ones, so the first such item says its number.
@@ -70,17 +75,21 @@ internal object RichTextDocumentEncoder {
                     if (source != null && group != null) {
                         sourceEnd = group.last
                         quoteCounters.counters.endAt(paragraph.listDepth)
-                        return@flatMapIndexed paragraphs.readSource(group, source)
+                        val blocks = paragraphs.readSource(group, source)
+                        val unknownBlock = paragraph.unknownBlock?.takeIf { keepUnknownBlocks && blocks.isNotEmpty() }
+                        return@flatMapIndexed if (unknownBlock == null) blocks else unknownBlock.read(blocks.first()) + blocks.drop(1)
                     }
                     val block = encodeParagraph(paragraph, quoteCounters.counters, keepLinksOfCustomStyles)
+                    val unknownBlock = paragraph.unknownBlock?.takeIf { keepUnknownBlocks }
                     val item = block.type as? RichTextBlockType.ListItem
                     val type = paragraph.type
-                    if (item != null && type is OrderedList && type.level <= itemsAroundQuote) {
-                        itemsAroundQuote = 0
-                        listOf(block.copy(type = item.copy(startNumber = type.number)))
+                    if (item != null && type is OrderedList && (type.level <= itemsAroundQuote || unknownBlock?.isWithoutText == true)) {
+                        // An unknown block above the item ends the list, so there the number does not follow either.
+                        if (type.level <= itemsAroundQuote) itemsAroundQuote = 0
+                        block.copy(type = item.copy(startNumber = type.number))
                     } else {
-                        listOf(block)
-                    }
+                        block
+                    }.let { unknownBlock?.read(it) ?: listOf(it) }
                 }
                 .ifEmpty { listOf(RichTextBlock(text = "")) },
         )

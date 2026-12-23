@@ -21,6 +21,7 @@ internal fun RichParagraph.deepCopy(): RichParagraph {
         headingStyle = headingStyle,
         quote = quote,
         listDepth = listDepth,
+        unknownBlock = unknownBlock,
     )
     children.forEach { child ->
         new.children.add(child.deepCopyInto(newParagraph = new, newParent = null))

@@ -61,7 +61,7 @@ A document is a list of blocks. A paragraph is one block, and so is a table, a f
 | `Divider` | A horizontal line |
 | `Table(table)` | A `RichTextTable`: a `header`, `rows` and `columnAlignments`. Each cell has a `text` and `spans` of its own |
 | `Math(latex)` | The LaTeX source of a formula on its own line, without delimiters |
-| `Unknown(type, rawJson)` | A block type from a later version (see JSON docs) |
+| `Unknown(type, rawJson)` | A block type from a later version, see [Limitations](#limitations) |
 
 The text and the marks of a `Divider`, `Table` or `Math` block are empty, because the content is in the type. More types can be added in a minor release, so give a `when` over the type an `else` branch.
 
@@ -191,7 +191,7 @@ LaunchedEffect(state) {
 - `RichTextConfig` (link color, list markers, indent widths, and so on) is presentation, not content, and is not part of the document.
 - The config's list marker styles are not captured. A list with a style type of its own is: `listStyleType` holds its CSS `list-style-type` keyword (`lower-alpha`, `square`, ...), or `null` when the list follows the config. Custom style types have no keyword and are not captured either. See [Per-List Style Types](ordered_unordered_lists.md#per-list-style-types).
 - Inline images whose `model` is not a `String` cannot be represented and are dropped from the snapshot.
-- The editor has no form of its own yet for unknown blocks. `setRichTextDocument` loads one as a paragraph with its text. `toRichTextDocument()` then returns that text, so keep the original document if you need it. To show such a document, use [`RichTextViewer`](viewer.md).
+- The editor shows an unknown block as a paragraph with its text, or as an empty line when it has none. `toRichTextDocument()` returns the block as it was loaded, in the quote and list item it is in now. After its text or its formatting changes it is a normal paragraph, and undo brings the block back. What is typed on the line of a block without text goes into a paragraph below it. Such a block is removed with its line. HTML, Markdown and the clipboard have only the text.
 - `Unknown` marks are not applied to a `RichTextState` when a document is loaded, so loading and re-saving JSON through the editor drops them (see the JSON docs).
 - `Custom` marks serialize only when a descriptor is registered on the state's `spanStyleRegistry`, or on the registry passed to `toJson`; without one the JSON and HTML codecs skip them. See [Custom span styles](custom_span_styles.md).
 - A range snapshot (`toRichTextDocument(range)`) preserves the visible numbering of ordered list items via `startNumber`; clipboard copies intentionally restart numbering at 1.

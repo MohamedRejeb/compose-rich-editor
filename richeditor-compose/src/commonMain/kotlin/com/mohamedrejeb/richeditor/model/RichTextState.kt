@@ -77,6 +77,8 @@ import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.paragraph.asCodeLinesOf
 import com.mohamedrejeb.richeditor.paragraph.baseSpanStyle
 import com.mohamedrejeb.richeditor.paragraph.codeBlockEdgeStyle
+import com.mohamedrejeb.richeditor.paragraph.restoreUnknownBlocks
+import com.mohamedrejeb.richeditor.paragraph.saveUnknownBlocks
 import com.mohamedrejeb.richeditor.paragraph.isOutsideOf
 import com.mohamedrejeb.richeditor.paragraph.joinListItemsOf
 import com.mohamedrejeb.richeditor.paragraph.leaveList
@@ -5122,6 +5124,16 @@ public class RichTextState internal constructor(
                 newParagraph.type = lowerType.withChecked(true)
             }
 
+            // Enter at the start of an unknown block adds a line above it.
+            val unknownBlock = richSpan.paragraph.unknownBlock
+            if (
+                unknownBlock?.isWithoutText == false &&
+                richSpan.paragraph.children.all { it.hasOnlyNewLines() } && !newParagraph.isEmpty()
+            ) {
+                richSpan.paragraph.unknownBlock = null
+                newParagraph.unknownBlock = unknownBlock
+            }
+
             // Get the text before and after the slice index
             val beforeText = tempTextFieldValue.text.substring(0, sliceIndex + 1)
             val afterText = tempTextFieldValue.text.substring(sliceIndex + 1)
@@ -6075,6 +6087,10 @@ public class RichTextState internal constructor(
         firstParagraph: RichParagraph,
         secondParagraph: RichParagraph,
     ) {
+        // An empty line above an unknown block goes, and the block stays.
+        if (firstParagraph.unknownBlock == null && firstParagraph.isEmpty())
+            firstParagraph.unknownBlock = secondParagraph.unknownBlock
+
         // Update the children paragraph of the second paragraph to the first paragraph.
         secondParagraph.updateChildrenParagraph(firstParagraph)
 
@@ -7590,13 +7606,16 @@ public class RichTextState internal constructor(
             val paragraphEndWithSep = contentEnd + if (hasSeparator) 1 else 0
 
             // Skip paragraphs that are entirely outside the range (including separator)
-            if (paragraphEndWithSep <= rangeStart || contentStart >= rangeEnd) {
+            // An unknown block without text is an empty line, which counts when the range reaches the end of the text.
+            val isUnknownBlock = contentStart == contentEnd && paragraph.unknownBlock != null && contentStart >= rangeStart
+            val isLastUnknownBlock = isUnknownBlock && contentStart == rangeEnd && rangeEnd == textLength
+            if (!isLastUnknownBlock && (paragraphEndWithSep <= rangeStart || contentStart >= rangeEnd)) {
                 return@fastForEachIndexed
             }
 
             // If only the trailing separator is in range (content itself is before range),
             // include an empty paragraph to represent the line break
-            if (rangeStart in contentEnd..<paragraphEndWithSep) {
+            if (!isUnknownBlock && rangeStart in contentEnd..<paragraphEndWithSep) {
                 resultParagraphs.add(RichParagraph(quote = paragraph.quote, listDepth = paragraph.listDepth))
                 return@fastForEachIndexed
             }
@@ -7766,8 +7785,9 @@ public class RichTextState internal constructor(
     /**
      * Replaces the editor content with [document]. Undo history is cleared, matching [setHtml].
      *
-     * A table and a formula are shown as their source. The editor has no form for unknown blocks yet and loads
-     * them as plain paragraphs, so [toRichTextDocument] does not give them back. Keep [document] when it has such content.
+     * A table and a formula are shown as their source, and an unknown block as a paragraph with its text.
+     * [toRichTextDocument] gives an unknown block back as long as its text and formatting did not change. Unknown marks
+     * are not kept.
      *
      * @param document The [RichTextDocument] to load.
      * @param selection The selection to apply after the load, coerced into the new text bounds.
@@ -7877,7 +7897,7 @@ public class RichTextState internal constructor(
                     it.selection.start.toString(),
                     it.selection.end.toString(),
                     it.history.limit.toString(),
-                )
+                ) + it.richParagraphList.saveUnknownBlocks()
             },
             restore = {
                 val html = it[0]
@@ -7888,6 +7908,7 @@ public class RichTextState internal constructor(
                 // Missing in what an older version of the library saved.
                 it.getOrNull(3)?.let { limit -> richTextState.history.limit = limit.toInt() }
                 richTextState.setHtml(html)
+                if (richTextState.richParagraphList.restoreUnknownBlocks(it.drop(4))) richTextState.updateRichParagraphList()
                 richTextState.updateTextFieldValue(
                     richTextState.textFieldValue.copy(
                         selection = selection

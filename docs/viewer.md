@@ -51,7 +51,7 @@ val document = RichTextDocument(
 )
 ```
 
-`state.toRichTextDocument()` gives the content of an editor. It has the tables, quotes, tasks and formulas that `setMarkdown`, `setHtml` and `setJson` load. Unknown blocks are paragraphs in it, see [Limitations](rich_text_document.md#limitations).
+`state.toRichTextDocument()` gives the content of an editor. It has the tables, quotes, tasks and formulas that `setMarkdown`, `setHtml` and `setJson` load. Unknown blocks are in it until they are edited, see [Limitations](rich_text_document.md#limitations).
 
 ## AI answers
 

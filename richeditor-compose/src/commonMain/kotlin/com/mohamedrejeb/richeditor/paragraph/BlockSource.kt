@@ -204,7 +204,8 @@ internal fun List<RichParagraph>.withReadSources(): List<RichParagraph> {
 private fun RichParagraph.withWholeFormulas(): RichParagraph {
     // Code is written as it is.
     if (type is CodeBlock || !hasPartOfFormula()) return this
-    val block = RichTextDocumentEncoder.encode(listOf(this), keepLinksOfCustomStyles = true).blocks.single().withWholeFormulas()
+    val block = RichTextDocumentEncoder.encode(listOf(this), keepLinksOfCustomStyles = true, keepUnknownBlocks = false)
+        .blocks.single().withWholeFormulas()
     val decoded = RichTextDocumentDecoder.decode(RichTextDocument(listOf(block)), nestSpans = true).single()
     return RichParagraph(
         paragraphStyle = paragraphStyle,

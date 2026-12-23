@@ -2482,7 +2482,7 @@ public class RichTextState internal constructor(
         var lastIndex = richParagraphList.indexOf(selected.last())
         while (true) {
             val next = richParagraphList.getOrNull(lastIndex + 1) ?: break
-            if (!next.isLineBreakLine && next.nesting < minLevel || next.isOutsideOf(quote)) break
+            if (!next.isLineBreakLine && next.nesting < minLevel || next.isOutsideOf(quote) || next.isInQuoteOutsideOf(quote, minLevel)) break
             lastIndex++
         }
         val endIndex = lastLineBreakLineIndex(lastIndex)
@@ -4807,7 +4807,7 @@ public class RichTextState internal constructor(
         for (i in anchorIndex + 1..richParagraphList.lastIndex) {
             val paragraph = richParagraphList[i]
             val type = paragraph.type
-            if (paragraph.isOutsideOf(anchor.quote)) break
+            if (paragraph.isOutsideOf(anchor.quote) || paragraph.isInQuoteOutsideOf(anchor.quote, anchorLevel)) break
             if (type !is ConfigurableListLevel) {
                 if (paragraph.isLineBreakLine) continue
                 if (paragraph.listDepth < anchorLevel) break
@@ -4823,6 +4823,10 @@ public class RichTextState internal constructor(
             type.level = open.last().second
         }
     }
+
+    /** Whether this paragraph is in a quote inside of [quote] that no item of [level] is around. */
+    private fun RichParagraph.isInQuoteOutsideOf(quote: RichTextQuote?, level: Int): Boolean =
+        (this.quote?.depth ?: 0) > (quote?.depth ?: 0) && quoteListDepth < level
 
     /** The index of the first paragraph from [index] on that is in no list. */
     private fun endOfListFrom(index: Int): Int {

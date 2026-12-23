@@ -197,7 +197,7 @@ state.config.features = RichTextFeature.All - RichTextFeature.Divider
 
 ## Blocks inside list items
 
-- A second paragraph, text below an empty `<br>` line, a code block, a quote or a divider inside an `<li>`, indented below an item or behind a `<br>` in it in Markdown, or with a `listDepth` in JSON
+- A second paragraph, a heading below the text of the item, text below an empty `<br>` line, a code block, a quote or a divider inside an `<li>`, indented below an item or behind a `<br>` in it in Markdown, or with a `listDepth` in JSON
   or a `RichTextDocument`, now stays in its item. It is drawn under the text of the item, and the numbers go on below it. In 1.3
   such a block left the list. See [Lists](ordered_unordered_lists.md#more-than-one-block-in-an-item).
 - `toHtml` writes these blocks inside the `<li>`, and `toMarkdown` indents them below the item.

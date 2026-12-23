@@ -447,10 +447,10 @@ internal class RichParagraph(
         val newParagraph = RichParagraph(
             paragraphStyle = paragraphStyle.copy(),
             type = type.copy(),
-            isFromLineBreak = isFromLineBreak,
             headingStyle = headingStyle,
             quote = quote,
-            listDepth = listDepth,
+            // A line below a `<br>` is a block of its own in the copy.
+            listDepth = depthInItem,
         )
         children.fastForEach { childRichSpan ->
             val newRichSpan = childRichSpan.copy(newParagraph)

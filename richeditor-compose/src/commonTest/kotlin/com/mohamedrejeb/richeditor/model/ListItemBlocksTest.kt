@@ -499,11 +499,24 @@ class ListItemBlocksTest {
     }
 
     @Test
+    fun `moving or removing an item leaves a quote below it that is not in the item`() {
+        fun quoted() = html("<ol><li>x</li><li>a<ol><li>n</li></ol></li><li>c</li></ol>").also {
+            it.selection = TextRange(it.text().indexOf('n'), it.text().length)
+            it.toggleQuote()
+        }
+        fun levels(state: RichTextState) = state.richParagraphList.map { it.nesting }
+        assertEquals(listOf(0, 0, 1, 0), levels(quoted()))
+        assertEquals(listOf(0, 1, 1, 0), levels(quoted().caretAt("a").apply { increaseListLevel() }))
+        assertEquals(listOf(0, 0, 1, 0), levels(quoted().caretAt("a").apply { increaseListLevel(); decreaseListLevel() }))
+    }
+
+    @Test
     fun `a copy keeps a block behind a line break in its item`() {
         val html = "<ol><li>a<br>m<p>x</p></li><li>c</li></ol>"
         val state = html(html)
-        assertEquals(html, state.copy().toHtml())
-        assertEquals(html, state.toHtml(TextRange(0, state.text().length)))
+        val copied = "<ol><li>a<p>m</p><p>x</p></li><li>c</li></ol>"
+        assertEquals(copied, state.copy().toHtml())
+        assertEquals(copied, state.toHtml(TextRange(0, state.text().length)))
     }
 
     @Test

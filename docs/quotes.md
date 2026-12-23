@@ -1,6 +1,6 @@
 # Quotes
 
-A quote is a run of paragraphs with a bar at their start, the `<blockquote>` of HTML. It can hold lists, tasks, headings and code blocks, and it can sit inside another quote. An alert, such as a note or a warning, is a quote with a kind. A quote is part of the content: it is saved in HTML, the document model and JSON.
+A quote is a run of paragraphs with a bar at their start, the `<blockquote>` of HTML. It can hold lists, tasks, headings and code blocks, and it can sit inside another quote. An alert, such as a note or a warning, is a quote with a kind. A quote is part of the content: it is saved in HTML, Markdown, the document model and JSON.
 
 !!! note
 

@@ -143,7 +143,7 @@ internal class MarkdownBlocks(private val options: MarkdownReaderOptions) {
         val aboveLast = entries.getOrNull(entries.lastIndex - 1)
         // A `<br>` right below a text is that empty paragraph and the line below it, which is the quote here.
         if (
-            last.isFromBreak && last.isOpen && aboveLast?.isBlankText == true && aboveLast.quote === last.quote &&
+            last.isFromBreak && last.isOpen && aboveLast?.isEmpty == true && aboveLast.quote === last.quote &&
             !aboveLast.isOpen && !aboveLast.isFromBreak
         ) {
             entries.removeAt(entries.lastIndex)

@@ -11,6 +11,7 @@ import com.mohamedrejeb.richeditor.model.RichTextFeature
 import com.mohamedrejeb.richeditor.model.RichTextState
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalRichTextApi::class)
 class QuoteMarkdownRoundTripTest {
@@ -181,6 +182,59 @@ class QuoteMarkdownRoundTripTest {
         val before = state.toHtml()
         state.toMarkdown()
         assertEquals(before, state.toHtml())
+    }
+
+    private fun markdownOf(vararg blocks: RichTextBlock) =
+        RichTextState().setRichTextDocument(RichTextDocument(blocks.toList())).toMarkdown()
+
+    private fun textOf(markdown: String) = RichTextState().setMarkdown(markdown).annotatedString.text
+
+    @Test
+    fun `a line that ends with a carriage return stays in its quote`() {
+        val live = "<img src=x onerror=alert(1)>"
+        val code = RichTextBlockType.CodeBlock(isBlockStart = true)
+        listOf(
+            RichTextBlock("a\r$live", type = code, quote = RichTextQuote()),
+            RichTextBlock("a\r\n$live", type = code, quote = RichTextQuote(depth = 2)),
+            RichTextBlock("a\r# b", quote = RichTextQuote()),
+        ).forEach { block ->
+            markdownOf(block, RichTextBlock("p")).split('\n', '\r').dropLast(2).forEach { assertEquals('>', it.first(), it) }
+        }
+        assertEquals("- i\n\n    ```\n    a\n    $live\n    ```", markdownOf(
+            RichTextBlock("i", type = RichTextBlockType.ListItem(ordered = false)),
+            RichTextBlock("a\r$live", type = code, listDepth = 1),
+        ))
+    }
+
+    @Test
+    fun `an item below a quote in an item and an empty line stays an item`() {
+        val item = RichTextBlockType.ListItem(ordered = true)
+        val quote = RichTextBlock("q", listDepth = 1, quote = RichTextQuote())
+        val nested = RichTextBlock("m", type = item.copy(indent = 1))
+        assertEquals("1. a q  1. m", textOf(markdownOf(RichTextBlock("a", type = item), quote, RichTextBlock(), nested)))
+    }
+
+    @Test
+    fun `an empty item beside empty lines is kept`() {
+        val item = RichTextBlock(type = RichTextBlockType.ListItem(ordered = true))
+        val empty = RichTextBlock()
+        val quote = RichTextBlock("q", quote = RichTextQuote())
+        listOf(
+            listOf(RichTextBlock("p"), empty, empty, item, empty),
+            listOf(item, empty, quote),
+            listOf(item, RichTextBlock(listDepth = 1), quote.copy(listDepth = 1)),
+        ).forEach { blocks ->
+            val state = RichTextState().setRichTextDocument(RichTextDocument(blocks))
+            assertEquals(state.annotatedString.text, textOf(state.toMarkdown()), state.toMarkdown())
+        }
+    }
+
+    @Test
+    fun `many short lines deep in quotes stay small`() {
+        val state = RichTextState().setRichTextDocument(RichTextDocument(List(8_000) { RichTextBlock("a", quote = RichTextQuote(depth = 100)) }))
+        val markdown = state.toMarkdown()
+        assertTrue(markdown.length < 1_500_000, "${markdown.length}")
+        assertEquals(8_000, markdown.count { it == 'a' })
     }
 
     @Test

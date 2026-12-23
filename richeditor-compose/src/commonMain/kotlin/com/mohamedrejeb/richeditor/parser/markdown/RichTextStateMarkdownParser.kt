@@ -91,6 +91,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
     private fun write(paragraphs: List<RichParagraph>): String {
         if (paragraphs.fastAll { it.quote == null }) return writeLines(paragraphs)
+        paragraphs.leaveQuotesPastLimit()
         paragraphs.updateListItemBlocks()
         val quotes = paragraphs.quoteGroups(MaxWrittenQuoteDepth)
         quotes.countListDepths(paragraphs)
@@ -101,6 +102,19 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             (paragraph.type as? ConfigurableListLevel)?.let { it.level = (it.level - listDepth).coerceAtLeast(1) }
         }
         return writeLines(paragraphs.withQuoteLines(quotes, depth = 0))
+    }
+
+    /**
+     * Each line starts with the marks of all quotes it is in. For many short lines that are deep in them, that would be a
+     * hundred times the text, so past a limit the rest is written without quotes.
+     */
+    private fun List<RichParagraph>.leaveQuotesPastLimit() {
+        var room = 1_000_000
+        fastForEach { paragraph ->
+            val depth = minOf(paragraph.quote?.depth ?: 0, MaxWrittenQuoteDepth)
+            if (depth > 20) room -= (depth * 2 - 40) * paragraph.plainText().lines().size
+            if (room < 0) paragraph.quote = null
+        }
     }
 
     /** These paragraphs, which are in [depth] quotes, with one in place of each quote in them. */
@@ -115,7 +129,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             }
             val start = index
             while (index < size && quotes[index].getOrNull(depth) === quote) index++
-            val text = writeLines(subList(start, index).withQuoteLines(quotes.subList(start, index), depth + 1), isInQuote = true).split('\n')
+            val text = writeLines(subList(start, index).withQuoteLines(quotes.subList(start, index), depth + 1), isInQuote = true).lines()
             val title = quote.alert?.markdownTitle()
             val lines = if (title != null) listOf(title) + text else listOf(escapeAlertTitle(text.first())) + text.drop(1)
             result += RichParagraph(
@@ -148,7 +162,8 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 val group = codeGroups.first { index in it }
                 if (index == group.first) {
                     if (isInHtmlBlock) builder.insert(htmlBlockTextStart, "\n")
-                    val code = group.joinToString("\n") { paragraphs[it].plainText() }
+                    // A carriage return alone ends a line for Markdown too, and each line needs the indent and the marks of its quotes.
+                    val code = group.joinToString("\n") { paragraphs[it].plainText() }.lines().joinToString("\n")
                     val fence = fenceFor(code)
                     val indent = " ".repeat(listIndents[index])
                     builder.append(indent).append(fence).append(codeBlock.language.asFenceLanguage()).append('\n')
@@ -317,7 +332,8 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 type is QuoteLines -> {
                     indents[index] = openItems.indentOfBlock(paragraph)
                     isAfterEmptyLine = true
-                    isAfterBlank = false
+                    // An empty paragraph below it is written as <br>.
+                    isAfterBlank = true
                     return@fastForEachIndexed
                 }
                 type is ConfigurableListLevel -> {

@@ -113,6 +113,8 @@ Import reads more of what Markdown can hold:
 - The rows of a table have ` | ` between their cells.
 - Text between two `<br>` lines, and in front of a `<br>` in an HTML block such as `<p>a<br>b</p>`, is kept. 1.3 dropped it.
 - Lines of only spaces, at the start of a text or next to empty lines, count as one empty line.
+- An empty list item or heading next to empty paragraphs loads as it was saved. `toMarkdown` no longer adds a `<br>` for an
+  empty heading, and writes a line of only spaces below an empty paragraph as `<br>`.
 - HTML on lines of its own, such as `<p>a</p>`, no longer adds an empty paragraph above it, and a tag alone, such as `<b>` or `</div>`,
   adds none. `<p></p>` and `<br/>` still do.
 - A custom span in Markdown is not on code, images and mentions inside it.

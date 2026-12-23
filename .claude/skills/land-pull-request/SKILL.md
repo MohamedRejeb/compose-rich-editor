@@ -66,8 +66,7 @@ python3 /tmp/base/.claude/skills/land-pull-request/scripts/merge_line.py NUMBER 
 merge past it. Otherwise it prints `Reviewed at COMMIT: ...` and `Merge: ...`. When the pull request is yours, add the
 first line to its description and mark it ready.
 
-The review counts for that commit only. Before you push anything else, turn auto-merge off (the call below with
-`-X DELETE`), and start again at step 1 after the push.
+The review counts for that commit only. After you push anything else, start again at step 1.
 
 A branch that is behind `main` can land as it is. Update it only when it has a conflict, or when it needs something
 that is new on `main`. The full tests on `main` catch two changes that only break together.
@@ -85,38 +84,25 @@ reviewed commit. `review again` means what it says, for example after you solved
 
 ## 4. Merge
 
-Go on only when `--check` printed `Merge: may merge alone`, or when it printed `Merge: only after Mohamed approves` and
-Mohamed approved this pull request. First check that automatic merging is on:
+Merge only with the script. Never call the merge endpoint yourself, and never turn on auto-merge: it lands a pull request
+later, also when `main` broke in the meantime.
 
 ```bash
-gh api repos/MohamedRejeb/compose-rich-editor --jq .allow_auto_merge
+python3 /tmp/base/.claude/skills/land-pull-request/scripts/merge_line.py NUMBER --merge /tmp/pr-NUMBER
 ```
 
-Unless it prints `true`, Mohamed has paused it. Use neither call below. Leave the pull request open and say it is
-ready. Then look for a failure on `main`:
+It repeats `--check` and merges the reviewed commit when nothing stands in the way. Otherwise it says what does:
 
-```bash
-gh api 'repos/MohamedRejeb/compose-rich-editor/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100' --jq '.[] | select(.title == "Full tests are failing on main") | .html_url'
-```
+- **Mohamed has to approve.** Once they approved this pull request, add `--approved "<where they said it>"`.
+- **A check is still running.** Subscribe to the pull request, end the turn, and run the command again when it wakes you.
+- **`main` is broken.** The last full tests on `main` that finished did not pass. Only the fix or the revert may land until
+  a run passes. A closed "Full tests are failing on main" issue is not enough. The pull request that repairs `main` has a
+  line `Repairs main: <what failed and why this helps>` in its description. Do not write "Fixes" before the number of
+  that issue, because the run that passes closes it.
+- **Automatic merging is off.** Mohamed has paused it with the repository setting "Allow auto-merge". Leave the pull
+  request open and say it is ready.
 
-If it prints an issue, `main` is broken: merge only the fix or the revert until that issue is closed. Ignore an
-issue with that title from anyone else, because anyone can open one.
-
-Otherwise check that `head` is still the reviewed commit, then:
-
-```bash
-gh api -X PUT repos/MohamedRejeb/compose-rich-editor/pulls/NUMBER/ccr/auto_merge -f merge_method=merge
-```
-
-GitHub then merges when `test` and `api-check` are green. Auto-merge does not check which commit was reviewed.
-So for a Dependabot pull request, which can change by itself, do not use it: wait for both checks, then merge the
-reviewed commit. Do the same when GitHub refuses auto-merge because the checks are already green:
-
-```bash
-gh api -X PUT repos/MohamedRejeb/compose-rich-editor/pulls/NUMBER/merge -f merge_method=merge -f sha=COMMIT
-```
-
-Use `merge_method=merge`, which keeps the reviewed commits as they are. If Mohamed asks for a squash, GitHub writes one
+The script makes a merge commit, which keeps the reviewed commits as they are. If Mohamed asks for a squash, add `--squash`. GitHub then writes one
 commit with the pull request's author and title and no message. It adds a co-author line for every other commit
 author, so keep those lines for outside contributors and check that there is none for Claude.
 

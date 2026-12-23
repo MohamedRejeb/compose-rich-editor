@@ -81,3 +81,8 @@ public class RichTextTableCell(
 }
 
 private fun <T> List<T>.filledUp(size: Int, value: T): List<T> = List(size) { getOrElse(it) { value } }
+
+/** Whether a table of [columnCount] columns can fill up [rows] with empty cells. */
+@OptIn(ExperimentalRichTextApi::class)
+internal fun fitsRichTextTable(columnCount: Int, rows: List<List<RichTextTableCell>>): Boolean =
+    rows.sumOf { (columnCount - it.size).toLong() } <= MaxFilledUpCells

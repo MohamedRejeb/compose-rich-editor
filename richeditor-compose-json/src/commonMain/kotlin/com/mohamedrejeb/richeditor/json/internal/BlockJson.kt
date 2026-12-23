@@ -16,7 +16,6 @@ import com.mohamedrejeb.richeditor.document.RichTextTable
 import com.mohamedrejeb.richeditor.document.RichTextTableCell
 import com.mohamedrejeb.richeditor.json.MalformedRichTextJsonException
 import com.mohamedrejeb.richeditor.model.RichSpanStyleRegistry
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -27,7 +26,6 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
 /** The lowest schema version that can hold this block without a reader losing any of it. */
@@ -218,7 +216,7 @@ internal fun encodeBlock(
     if (type is RichTextBlockType.Unknown) {
         // The raw block holds everything it was read with. rawJson is a public field, so one that
         // is not a JSON object leaves only the type and the text.
-        val raw = runCatching { Json.parseToJsonElement(type.rawJson).jsonObject }.getOrNull()
+        val raw = parseRawJson(type.rawJson)
             ?: JsonObject(mapOf("text" to JsonPrimitive(block.text)))
         put("type", type.type)
         raw.forEach { (key, value) -> if (key != "id" && key != "type") put(key, value) }

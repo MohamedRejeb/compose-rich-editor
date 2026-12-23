@@ -309,7 +309,7 @@ public class RichTextConfig internal constructor(
     /**
      * Whether typing a list marker at the start of a paragraph turns it into a list:
      * `- ` or `* ` for an unordered list, a number followed by `. ` for an ordered list.
-     * `[ ] ` or `[x] ` at the start of a paragraph or a list item makes it a task.
+     * `[ ] ` or `[x] ` in an empty paragraph or list item makes it a task.
      *
      * When false the typed characters stay as text. Lists themselves are unaffected: the list
      * functions on [RichTextState] and loaded or pasted lists keep working. To remove lists

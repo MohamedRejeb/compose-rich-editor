@@ -108,6 +108,9 @@ Read when a composable, a modifier, drawing, a gesture or the clipboard changes.
   on a Mac. There the shortcut key is Cmd and not Ctrl, the square list marker is another character (`SquareMarker`),
   and the fonts have other widths. Does the test read these from the platform or the layout, and not write them
   down? (#933)
+- **U12. A test asks Compose where something is, and Compose is wrong.** Outside Android, inline content on one line of
+  right to left text is placed left to right in text order, and its reported box says the same. Compare a position with
+  the words around it, not with the box of the thing itself. (#950)
 
 ## Cost and hostile input (C)
 

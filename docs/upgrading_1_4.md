@@ -44,7 +44,7 @@ Markdown import reads backslash escapes and entities, and export writes them. Se
   `&amp;` as `&`, in text and in the addresses of links and images. Convert such content once, for example by loading it with 1.3 and storing it as JSON.
 - At the end of bold, italic or struck text, `*` and `~` are written as entities, such as `**5&#42;**`.
 - A web address in plain text that needs an escape is written as `https\://x.y/a\*b\*`. It loads as text and not as a link.
-  Links, and addresses that need no escape, are written as before.
+  Addresses that need no escape are written as before, and a link is still written as `[label](address)`.
 - 1.3 shows the escapes that 1.4 writes as they are, so update every app that reads the content first.
 - Text below a `<br>` line is read as Markdown. 1.3 read it as HTML and showed its Markdown as text. With HTML
   such as a link, `<code>` or a `style` in it, it is still read as HTML.
@@ -63,11 +63,36 @@ state.toText()     // **a**
 tags, as HTML import does. Deeper text, images and code are kept, without the formatting, links and list levels past the limit.
 Content that nests thousands of levels crashed before.
 
-Formatting with an `<img>`, `<hr>`, `<wbr>` or `<input>` in it now ends at its closing marker. In
+A single `*` behind a space no longer closes italics when text follows it directly: `*args and *more` and `*italic *text` stay text. Spaces next to
+`*` and `~` in code, link addresses and plain text such as `cp ~/a ~/b` stay where they are, where 1.3 moved them.
+
+Export writes the markers of a style once when a span and a span inside it both have it, or two spans in a row: `**abc**`, where 1.3
+wrote `**a**b**c**`. Code with backticks in it is written between more of them, and import reads such code without its outer backticks. Below a `<br>` line,
+a `<` that could start a tag is written as `&lt;`.
+
+Formatting with a comment or an element without a closing tag in it, such as `<img>` or `<hr>`, now ends at its closing marker. In
 `<u>a <img src="b.png"> c</u> d`, `d` was underlined too. `<br/>` in a line now breaks it, like `<br>`.
 
 Export writes the spaces at the edges of underlined text inside `<u>`, where 1.3 moved them out, and import keeps every
 space just inside `<u>` and `</u>`, where 1.3 read one. At the start and end of a paragraph import still drops them. Bold, italic and struck text still move them out, because Markdown reads no marker next to a space.
+
+Import reads more of what Markdown can hold:
+
+- An underlined heading, a text with a line of `===` or `---` below it, is a heading.
+- Links by reference, such as `[text][1]` with `[1]: https://example.com` on a line of its own, are links. The line with the
+  address is no longer shown. When no link uses it, it stays as text.
+- `<https://example.com>` and `<me@example.com>` are links. 1.3 dropped the address and showed `<>`.
+- Bold, italic and struck text, links, and tags such as `<u>` go on over a line end. 1.3 formatted only the first of the lines.
+- A backtick without a second one stays in the text.
+- A list item that starts with another list, a quote or code is kept as an empty item. An item with only `<br>` is one empty item.
+- The rows of a table have ` | ` between their cells.
+- Text between two `<br>` lines, and in front of a `<br>` in an HTML block such as `<p>a<br>b</p>`, is kept. 1.3 dropped it.
+- Lines of only spaces, at the start of a text or next to empty lines, count as one empty line.
+- HTML on lines of its own, such as `<p>a</p>`, no longer adds an empty paragraph above it, and a tag alone, such as `<b>` or `</div>`,
+  adds none. `<p></p>` and `<br/>` still do.
+- A custom span in Markdown is not on code, images and mentions inside it.
+- The later lines of a quote in a list item no longer start with a `>`.
+- Addresses by reference are repeated up to 100,000 characters in all, or the length of the text when that is more. Links past that stay text.
 
 Export indents a code block above a nested list item like that item, so that the item stays in the list. In 1.3 it came back
 as text. Items below a number of three or more digits are indented by its width, for the same reason.
@@ -76,7 +101,10 @@ as text. Items below a number of three or more digits are indented by its width,
 
 `CURRENT_JSON_SCHEMA_VERSION` is 3. A document that uses the new content is written as version 3,
 which a version before 1.4 rejects with `UnsupportedRichTextJsonVersionException`. Every other
-document is written as before.
+document is written as before, except for links around an image, a mention or code.
+
+An image, a mention or code inside a link is written with the link next to it, and loads with it. 1.3 lost the link of
+such content in JSON. It reads the new JSON, but shows code in a link as only a link.
 
 To show the new content, use [`RichTextViewer`](viewer.md). The editor holds tasks and quotes and has no form for the
 rest yet. `setJson` and `setRichTextDocument` load the rest as plain text, and saving the editor writes that
@@ -88,16 +116,21 @@ throws an `IllegalArgumentException`. Use a kind with a namespace, such as `"app
 keeps its text. Rename it before you load the content: `"k":"math"` marks that have `attrs` in JSON,
 and `data-richeditor-kind="math"` in HTML.
 
+`setJson` throws `MalformedRichTextJsonException` for JSON nested more than 120 deep, or with an unknown block or mark
+more than 100 deep. Before, such JSON loaded up to about a thousand levels and overflowed the stack past that. See
+[JSON](json_import_export.md#stability-guarantees).
+
 ## Tasks in the editor
 
 - A list item with a checkbox now loads as a task from HTML and Markdown, and is exported as one. In
   1.3 the checkbox was dropped. See [Task Lists](task_lists.md).
-- Typing `[ ] ` or `[x] ` at the start of a paragraph or list item starts a task. Turn off
+- Typing `[ ] ` or `[x] ` in an empty paragraph or list item starts a task. Turn off
   `config.listTypingShortcutsEnabled` to keep the typed text, together with the other list shortcuts.
 - A tap or a click on the checkbox checks or unchecks the task, unless the editor is read-only or disabled.
 - A task is not a bullet item: `isUnorderedList` is false for it, `removeUnorderedList` leaves it, and
   `toggleUnorderedList` turns it into a bullet item. Use `isTaskList`, `removeTaskList` and `toggleTaskList`.
-- `toText` has the checkbox where it had a bullet: `☐`, or `☑` for a checked item (`☒` on iOS and macOS).
+- `toText` has the checkbox where it had a bullet, and behind the number of a numbered item: `☐`, or `☑` for a checked
+  item (`☒` on iOS and macOS).
 - JSON with a task has version 3, which 1.3 rejects. A user can now make one by typing. When apps on 1.3 read
   the same JSON, remove tasks from the features until all of them are on 1.4.
 - An editor without tasks removes them from the features:
@@ -108,9 +141,9 @@ state.config.features = RichTextFeature.All - RichTextFeature.TaskList
 
 ## Quotes in the editor
 
-- A `<blockquote>` in HTML, also in HTML inside Markdown, and a quote in JSON or a `RichTextDocument`, now loads as a quote with a bar and is
-  exported as one. In 1.3 its paragraphs loaded without the quote. See [Quotes](quotes.md).
-- An alert in HTML, `<div class="markdown-alert markdown-alert-note">`, loads as an alert. Its title is no longer
+- A `<blockquote>` in HTML, a `>` quote in Markdown and a quote in JSON or a `RichTextDocument` now load as a quote with
+  a bar. HTML and JSON export write it, `toMarkdown` still writes only its text. In 1.3 its paragraphs loaded without the quote. See [Quotes](quotes.md).
+- An alert in HTML, `<div class="markdown-alert markdown-alert-note">`, or in Markdown, `> [!NOTE]`, loads as an alert. Its title is no longer
   text when it is the default one, such as `Note`. `toHtml` writes the title again, so 1.3 shows it as a paragraph.
   `toMarkdown` and `toText` do not have it any more.
 - `Enter` on an empty line of a quote leaves it, and `Backspace` at its start takes the first paragraph out.

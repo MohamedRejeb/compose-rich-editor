@@ -24,6 +24,9 @@ internal class MarkerEdits(
     /** How much longer the edited text is than the part of [source] it replaces. */
     private val growth get() = edited.length - copied
 
+    /** The length of the text before the replacements. */
+    val originalLength = value.text.length
+
     val textLength get() = source.length + growth
 
     /**

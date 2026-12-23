@@ -30,6 +30,10 @@ private const val BaseFontSize = 16f
 private fun TextUnit.isUsable(fontSize: Float = BaseFontSize): Boolean =
     abs(if (isEm) value * fontSize else value) <= MaxTextSize
 
+/** This font size for a text in one of the size [around], which a relative size is a part of. */
+internal fun TextUnit.within(around: TextUnit): TextUnit =
+    if (!isEm || around.isUnspecified) this else (around * value).takeIf { it.isUsable() } ?: around
+
 internal fun TextUnit.usableLineHeightOrUnspecified(): TextUnit {
     val limit = if (isEm) MaxRelativeLineHeight else MaxTextSize
     return if (value in 0f..limit) this else TextUnit.Unspecified

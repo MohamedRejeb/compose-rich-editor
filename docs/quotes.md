@@ -102,7 +102,7 @@ richTextState.config.features = RichTextFeature.All - RichTextFeature.Quote
 
 ## Limitations
 
-- Markdown does not have quotes yet: `>` lines load without the quote, and export writes only the text of a quote. A `<blockquote>` inside the Markdown loads as a quote. In both directions a numbered list right below a quoted one goes on with its numbers.
+- `setMarkdown` loads `>` lines and alerts such as `> [!NOTE]` as quotes, but `toMarkdown` does not write them yet: it writes only the text of a quote, and a numbered list right below a quoted one goes on with its numbers. Save HTML or JSON to keep quotes.
 - There is no function that makes an alert or adds a level to a quote. Load them from HTML or a document.
 - When a quote is the first thing in the editor, `Backspace` leaves it only if the keyboard sends a key event at the start of the text. Some on-screen keyboards may not. A toolbar button with `toggleQuote()` always works.
 - `toText()` and `toMarkdown()` have the text of a quote without a marker, and neither the kind nor the default title of an alert.

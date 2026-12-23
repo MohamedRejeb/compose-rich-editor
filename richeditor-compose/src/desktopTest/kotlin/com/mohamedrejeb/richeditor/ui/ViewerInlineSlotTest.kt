@@ -56,6 +56,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -72,9 +73,12 @@ import com.mohamedrejeb.richeditor.document.RichTextTableCell
 import com.mohamedrejeb.richeditor.model.ImageData
 import com.mohamedrejeb.richeditor.model.ImageLoader
 import com.mohamedrejeb.richeditor.ui.viewer.inlineSlotsOf
+import com.mohamedrejeb.richeditor.ui.viewer.isNumberInRightToLeft
 import com.mohamedrejeb.richeditor.ui.viewer.viewerTextContent
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.Transferable
+import java.text.Bidi
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -205,6 +209,7 @@ class ViewerInlineSlotTest {
             "$aleph one [1](cite:1) $dalet two [22](cite:2) three $zayin",
             "one [1](cite:1) $aleph [22](cite:2) $dalet [333](cite:3) $zayin two",
             "one [1](cite:1) two [22](cite:2) three",
+            "$aleph 5[1](cite:1)3 $dalet [22](cite:2) $zayin",
         )
         for (text in texts) for (direction in LayoutDirection.entries) for (width in listOf(390, 110)) {
             runDesktopComposeUiTest(width = 400, height = 400) {
@@ -231,18 +236,29 @@ class ViewerInlineSlotTest {
     @Test
     fun `content of any width stays on the line of its words in right to left text`() {
         val words = listOf("\u05D0\u05D1", "\u05D2\u05D3\u05D4", "\u05D5\u05D6", "\u05D7\u05D8\u05D9", "\u05DB\u05DC", "\u05DE\u05E0\u05E1")
-        fun source(separator: String) =
-            words.mapIndexed { index, word -> "$word$separator[${"4142133"[index]}$index](cite:$index)" }.joinToString(" ")
-        for (separator in listOf(" ", "")) for (width in 70..250 step 9) {
+        fun link(index: Int) = "[${"414213"[index]}$index](cite:$index)"
+        val texts = mapOf(
+            "a space before" to words.indices.joinToString(" ") { "${words[it]} ${link(it)}" },
+            "nothing before" to words.indices.joinToString(" ") { "${words[it]}${link(it)}" },
+            "an emoji before" to words.indices.joinToString(" ") { "${words[it]}\uD83D\uDE00${link(it)}" },
+            "a family before" to words.indices.joinToString(" ") { "${words[it]}\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67${link(it)}" },
+            "a heart before" to words.indices.joinToString(" ") { "${words[it]}\u2764\uFE0F${link(it)}" },
+            "an accent before" to words.indices.joinToString(" ") { "${words[it]}\u05B8${link(it)}" },
+            "Arabic accents before" to words.indices.joinToString(" ") { "\u0643\u062A\u0627\u0628\u0651\u064C${link(it)}" }.let { "${words[0]} $it" },
+            "two in a row" to words.indices.joinToString(" ") { if (it % 2 == 0) "${words[it]} ${link(it)}${link(it + 1)}" else words[it] },
+            "all in a row" to words[0] + words.indices.joinToString("") { link(it) } + words[1],
+            "numbers around" to words.indices.joinToString(" ") { "${words[it]} 5${link(it)}3" },
+        )
+        for ((kind, source) in texts) for (width in 70..250 step 9) {
             runDesktopComposeUiTest(width = 400, height = 600) {
-                val block = block(source(separator))
+                val block = block(source)
                 show(block, modifier = Modifier.width(width.dp), direction = LayoutDirection.Rtl) {
                     link { Box(Modifier.testTag(it.text).size((it.text.first().digitToInt() * 15).dp, 16.dp)) }
                 }
                 val first = words[0]
                 val origin = onNodeWithText(first, substring = true).getUnclippedBoundsInRoot()
                 val layout = layoutOf(first)
-                val case = "'$separator' $width"
+                val case = "$kind $width"
                 val lines = layout.layoutInput.placeholders.map { it.start }.zip(block.spans.map { block.text.substring(it.range) }).map { (start, tag) ->
                     val content = bounds(tag)
                     val line = layout.getLineForOffset(start)
@@ -253,6 +269,118 @@ class ViewerInlineSlotTest {
                 // On each line the first one is the one on the right, and they do not touch each other.
                 lines.zipWithNext { (line, content), (nextLine, next) ->
                     if (line == nextLine) assertTrue(next.right <= content.left + 1.dp, "$content $next in $case")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `content after an accent, an emoji or a number keeps its place in either direction`() {
+        val aleph = "\u05D0\u05D1"
+        // Each with whether 1 is on the left of 22.
+        val sources = listOf(
+            Triple("one $aleph [1](cite:1) \u05D2\u05D3\u05B8[22](cite:2) two", LayoutDirection.Ltr, true),
+            Triple("one $aleph [1](cite:1) \u05D2\u05D3\u05B8[22](cite:2)", LayoutDirection.Ltr, true),
+            Triple("one $aleph [1](cite:1) \u0643\u062A\u0627\u0628\u064C[22](cite:2) two", LayoutDirection.Ltr, true),
+            Triple("one $aleph [1](cite:1) $aleph\uD83D\uDE00[22](cite:2) two", LayoutDirection.Ltr, true),
+            Triple("one $aleph\u05B8[1](cite:1) \u05D2\u05D3[22](cite:2) $aleph two", LayoutDirection.Ltr, false),
+            Triple("one $aleph [1](cite:1) \u05D2\u05D35[22](cite:2) two", LayoutDirection.Ltr, true),
+            Triple("$aleph cafe\u0301[1](cite:1) $aleph [22](cite:2) \u05D2\u05D3", LayoutDirection.Rtl, false),
+            Triple("one [1](cite:1)\u0663[22](cite:2) two $aleph", LayoutDirection.Ltr, true),
+            Triple("$aleph one [1](cite:1) two[22](cite:2)\u0663", LayoutDirection.Rtl, false),
+            Triple("$aleph [1](cite:1)\u200F[22](cite:2)\u200F[3](cite:3) $aleph", LayoutDirection.Rtl, false),
+            Triple("$aleph one [1](cite:1) cafe\u0301[22](cite:2) $aleph", LayoutDirection.Rtl, false),
+            Triple("$aleph one [1](cite:1) cafe\u0301[22](cite:2) two $aleph", LayoutDirection.Rtl, true),
+        )
+        val wrong = sources.filter { (source, direction, isFirstOnLeft) ->
+            var isWrong = false
+            runDesktopComposeUiTest(width = 400, height = 200) {
+                show(block(source), direction = direction) { link { Box(Modifier.testTag(it.text).size((it.text.length * 15).dp, 16.dp)) } }
+                isWrong = (bounds("1").left < bounds("22").left) != isFirstOnLeft
+            }
+            isWrong
+        }
+        assertEquals(emptyList(), wrong)
+
+        // The word after 3 is on the next line.
+        runDesktopComposeUiTest(width = 400, height = 200) {
+            show(block("one [1](cite:1)$aleph [2](cite:2).5[3](cite:3)$aleph$aleph$aleph$aleph"), modifier = Modifier.width(150.dp)) {
+                link { Box(Modifier.testTag(it.text).size(24.dp, 16.dp)) }
+            }
+            assertTrue(bounds("1").right <= bounds("3").left + 1.dp && bounds("3").right <= bounds("2").left, "${bounds("1")} ${bounds("3")} ${bounds("2")}")
+        }
+    }
+
+    @Test
+    fun `a long run of accents or digits before content is not searched one by one`() {
+        for ((repeated, limit) in listOf("\u0301" to 1, "\u200D" to 1, "7" to 100, "." to 100)) {
+            val text = "\u05D0 5" + repeated.repeat(20_000)
+            var asked = 0
+            isNumberInRightToLeft(text, offset = text.lastIndex, lineStart = 0) { asked++; false }
+            assertTrue(asked <= limit, "$asked for ${repeated.first().code}")
+        }
+    }
+
+    /** The order in mixed text by the Unicode rules, from [java.text.Bidi], against where the content is. */
+    @Test
+    fun `content is in the order of the Unicode rules in mixed text`() {
+        val pieces = listOf(
+            "\u05D0\u05D1", "\u05D2\u05D3\u05B8", "\u0643\u062A\u0628\u064C", "one", "cafe\u0301", "5", "\u0663", "\uD83D\uDE00", "x\uD83D\uDE00", ".", "(", " ", " ", " ",
+        )
+        val random = Random(7)
+        val wrong = (0 until 200).mapNotNull { index ->
+            val count = random.nextInt(2, 5)
+            val source = buildString {
+                append(listOf("\u05D0\u05D1 ", "one ").random(random))
+                for (link in 1..count) {
+                    append("[$link](cite:$link)")
+                    repeat(random.nextInt(4)) { append(pieces.random(random)) }
+                }
+            }.trimEnd()
+            var result: String? = null
+            runDesktopComposeUiTest(width = 900, height = 100) {
+                val block = block(source)
+                show(block, direction = LayoutDirection.entries[index % 2]) {
+                    link { Box(Modifier.testTag(it.text).size((it.text.toInt() * 12).dp, 16.dp)) }
+                }
+                val layout = layoutOf(block.text.take(2))
+                val text = layout.layoutInput.text.text
+                val starts = layout.layoutInput.placeholders.map { it.start }
+                val isRtl = layout.getParagraphDirection(0) == ResolvedTextDirection.Rtl
+                val bidi = Bidi(text, if (isRtl) Bidi.DIRECTION_RIGHT_TO_LEFT else Bidi.DIRECTION_LEFT_TO_RIGHT)
+                val order = Array<Any>(text.length) { it }
+                Bidi.reorderVisually(ByteArray(text.length) { bidi.getLevelAt(it).toByte() }, 0, order, 0, text.length)
+                val expected = order.map { starts.indexOf(it) + 1 }.filter { it > 0 }
+                val actual = (1..count).sortedBy { bounds("$it").left }
+                if (expected != actual) result = "$source: $actual and not $expected"
+            }
+            result
+        }
+        assertEquals(emptyList(), wrong)
+    }
+
+    @Test
+    fun `a row of content that wraps has no hole in either direction`() {
+        fun link(index: Int) = "[${"414213"[index]}$index](cite:$index)"
+        val row = (0..5).joinToString("") { link(it) }
+        val sources = mapOf(LayoutDirection.Rtl to "\u05D0\u05D1$row\u05D2\u05D3", LayoutDirection.Ltr to "one \u05D0\u05D1$row\u05D2\u05D3 two")
+        for ((direction, source) in sources) for (width in 70..250 step 9) {
+            runDesktopComposeUiTest(width = 400, height = 600) {
+                val block = block(source)
+                show(block, modifier = Modifier.width(width.dp), direction = direction) {
+                    link { Box(Modifier.testTag(it.text).size((it.text.first().digitToInt() * 15).dp, 16.dp)) }
+                }
+                val origin = onNodeWithText(block.text.take(2), substring = true).getUnclippedBoundsInRoot()
+                val layout = layoutOf(block.text.take(2))
+                val starts = layout.layoutInput.placeholders.map { it.start }
+                val lines = starts.zip(block.spans.map { bounds(block.text.substring(it.range)) }).groupBy({ layout.getLineForOffset(it.first) }, { it.second })
+                for ((line, contents) in lines) {
+                    val case = "$direction $width line $line"
+                    contents.zipWithNext { content, next -> assertEquals(content.left.value, next.right.value, 1.5f, case) }
+                    val isOnlyContent = (layout.getLineStart(line) until layout.getLineEnd(line)).all { it in starts }
+                    if (!isOnlyContent) continue
+                    if (direction == LayoutDirection.Ltr) assertEquals(0f, (contents.last().left - origin.left).value, 1.5f, case)
+                    else assertEquals(width.toFloat(), (contents.first().right - origin.left).value, 1.5f, case)
                 }
             }
         }

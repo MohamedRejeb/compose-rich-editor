@@ -108,8 +108,9 @@ document is written as before, except for links around an image, a mention or co
 An image, a mention or code inside a link is written with the link next to it, and loads with it. 1.3 lost the link of
 such content in JSON. It reads the new JSON, but shows code in a link as only a link.
 
-To show the new content, use [`RichTextViewer`](viewer.md). The editor has no form for it yet. `setJson` and `setRichTextDocument` load it as plain
-text, and saving the editor writes that text, so `toJson` does not write version 3 yet. See [Limitations](rich_text_document.md#limitations).
+To show the new content, use [`RichTextViewer`](viewer.md). The editor holds tasks and has no form for the
+rest yet. `setJson` and `setRichTextDocument` load the rest as plain text, and saving the editor writes that
+text. See [Limitations](rich_text_document.md#limitations).
 
 The span kind `"math"` now belongs to the library. Registering a custom span style with that kind
 throws an `IllegalArgumentException`. Use a kind with a namespace, such as `"app:math"`. A custom
@@ -120,6 +121,25 @@ and `data-richeditor-kind="math"` in HTML.
 `setJson` throws `MalformedRichTextJsonException` for JSON nested more than 120 deep, or with an unknown block or mark
 more than 100 deep. Before, such JSON loaded up to about a thousand levels and overflowed the stack past that. See
 [JSON](json_import_export.md#stability-guarantees).
+
+## Tasks in the editor
+
+- A list item with a checkbox now loads as a task from HTML and Markdown, and is exported as one. In
+  1.3 the checkbox was dropped. See [Task Lists](task_lists.md).
+- Typing `[ ] ` or `[x] ` at the start of a paragraph or list item starts a task. Turn off
+  `config.listTypingShortcutsEnabled` to keep the typed text, together with the other list shortcuts.
+- A tap or a click on the checkbox checks or unchecks the task, unless the editor is read-only or disabled.
+- A task is not a bullet item: `isUnorderedList` is false for it, `removeUnorderedList` leaves it, and
+  `toggleUnorderedList` turns it into a bullet item. Use `isTaskList`, `removeTaskList` and `toggleTaskList`.
+- `toText` has the checkbox where it had a bullet, and behind the number of a numbered item: `☐`, or `☑` for a checked
+  item (`☒` on iOS and macOS).
+- JSON with a task has version 3, which 1.3 rejects. A user can now make one by typing. When apps on 1.3 read
+  the same JSON, remove tasks from the features until all of them are on 1.4.
+- An editor without tasks removes them from the features:
+
+```kotlin
+state.config.features = RichTextFeature.All - RichTextFeature.TaskList
+```
 
 ## HTML
 

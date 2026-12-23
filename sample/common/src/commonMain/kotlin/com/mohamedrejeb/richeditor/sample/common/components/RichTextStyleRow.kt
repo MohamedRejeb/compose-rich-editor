@@ -214,6 +214,16 @@ fun RichTextStyleRow(
         item {
             RichTextStyleButton(
                 onClick = {
+                    state.toggleTaskList()
+                },
+                isSelected = state.isTaskList,
+                icon = Icons.Outlined.Checklist,
+            )
+        }
+
+        item {
+            RichTextStyleButton(
+                onClick = {
                     state.increaseListLevel()
                 },
                 enabled = state.canIncreaseListLevel,

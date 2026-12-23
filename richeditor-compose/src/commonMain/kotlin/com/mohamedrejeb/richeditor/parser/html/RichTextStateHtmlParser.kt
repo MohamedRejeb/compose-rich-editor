@@ -18,6 +18,7 @@ import com.mohamedrejeb.richeditor.paragraph.type.ListStyleTypeKeywords
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
 import com.mohamedrejeb.richeditor.paragraph.type.ParagraphType
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedList
+import com.mohamedrejeb.richeditor.paragraph.type.isTask
 import com.mohamedrejeb.richeditor.parser.RichTextStateParser
 import com.mohamedrejeb.richeditor.parser.utils.*
 import com.mohamedrejeb.richeditor.utils.InlineContentPlaceholder
@@ -59,6 +60,8 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         // The open tags with a span of their own. Closing any other tag must not leave the span
         // that is open: those past MaxSpanDepth, and after a <br> those that add no formatting.
         val openedTagsWithSpan = mutableListOf<OpenedTag>()
+        // The open lists and list items, so that a checkbox does not walk every open tag.
+        val openedListTags = mutableListOf<OpenedTag>()
         var currentListLevel = 0
         // Tracks the next item number per list nesting level for ordered lists.
         // Key = list level (1-based), Value = next number to assign.
@@ -131,6 +134,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 val openedTag = OpenedTag(name, attributes)
                 openedTags.add(openedTag)
                 openedTagsWithSpan.add(openedTag)
+                if (name in ListElements) openedListTags.add(openedTag)
 
                 // Pair paragraph-like opens with their closes so an explicitly empty
                 // element can be told apart from Ksoup's browser-style normalization
@@ -157,6 +161,19 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 }
 
                 if (name in skippedHtmlElements) {
+                    return@onOpenTag
+                }
+
+                // A checkbox before the text of an item makes the item a task, the form GitHub
+                // renders: <li class="task-list-item"><input type="checkbox" checked> text</li>
+                if (name == "input" && attributes["type"]?.lowercase() == "checkbox") {
+                    openedTagsWithSpan.removeLastOrNull()
+                    val paragraph = richParagraphList.lastOrNull()
+                    val item = paragraph?.type as? ConfigurableListLevel
+                    if (item != null && item.checked == null && paragraph.isBlank() &&
+                        openedListTags.lastOrNull()?.name == "li"
+                    )
+                        paragraph.type = item.withChecked("checked" in attributes)
                     return@onOpenTag
                 }
 
@@ -385,6 +402,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 if (closedTag != null) {
                     if (hasSpan) openedTagsWithSpan.removeLastOrNull()
                     if (openedFormattingTags.lastOrNull() === closedTag) openedFormattingTags.removeLastOrNull()
+                    if (openedListTags.lastOrNull() === closedTag) openedListTags.removeLastOrNull()
                 }
 
                 val isExplicitParagraphPair =
@@ -705,6 +723,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                     val listStyleKeyword =
                         if (opensParagraphList) ListStyleTypeKeywords.keywordOf(richParagraphType) else null
                     builder.append("<$paragraphGroupTagName")
+                    if (opensParagraphList && richParagraphType.isTask) builder.append(" class=\"$TaskListClass\"")
                     if (opensParagraphList && richParagraphType is OrderedList && richParagraphType.startFrom > 1) {
                         builder.append(" start=\"${richParagraphType.startFrom}\"")
                         startWrittenOnList = true
@@ -748,8 +767,11 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             builder.append("<$paragraphTagName")
             if (richParagraphType is OrderedList && richParagraphType.startFrom != 1 && !startWrittenOnList)
                 builder.append(" value=\"${richParagraphType.startFrom}\"")
+            val checked = (richParagraphType as? ConfigurableListLevel)?.checked
+            if (checked != null) builder.append(" class=\"$TaskListItemClass\"")
             if (paragraphCss.isNotBlank()) builder.append(" style=\"$paragraphCss\"")
             builder.append(">")
+            if (checked != null) builder.append("<input type=\"checkbox\" disabled${if (checked) " checked" else ""}> ")
 
             // Append paragraph children
             val textContext = HtmlTextEmitContext(afterCollapsibleSpace = true)
@@ -1044,6 +1066,8 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 }
             }
         }
+
+    private val ListElements = setOf("li", "ul", "ol")
 
     /**
      * Encodes HTML elements to [ParagraphType].

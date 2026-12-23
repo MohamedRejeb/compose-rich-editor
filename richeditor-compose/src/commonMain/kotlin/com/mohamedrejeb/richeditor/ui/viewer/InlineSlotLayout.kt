@@ -22,6 +22,7 @@ import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -39,19 +40,28 @@ import kotlin.math.roundToInt
  * What a text draws in the place of what.
  *
  * @property swapped the id of the inline content that is drawn in the place of another, by the id of that other.
- * @property gaps the pixels added after a character, by its offset.
+ * @property gaps the pixels added after the characters in a range of the text.
+ * @property widened what is added to the room of a slot, by its id.
  */
 internal data class InlineOrder(
     val swapped: Map<String, String> = emptyMap(),
-    private val gaps: Map<Int, Float> = emptyMap(),
+    private val gaps: Map<TextRange, Float> = emptyMap(),
+    val widened: Map<String, ExtraRoom> = emptyMap(),
 ) {
     fun textOf(text: AnnotatedString, density: Density): AnnotatedString =
         if (gaps.isEmpty()) text
         else buildAnnotatedString {
             append(text)
-            gaps.forEach { (offset, gap) -> addStyle(SpanStyle(letterSpacing = with(density) { gap.toSp() }), offset, offset + 1) }
+            gaps.forEach { (range, gap) -> addStyle(SpanStyle(letterSpacing = with(density) { gap.toSp() }), range.min, range.max) }
         }
+
+    fun roomsFor(sizes: List<IntSize>): List<IntSize> =
+        if (widened.isEmpty()) sizes
+        else sizes.mapIndexed { index, size -> IntSize(size.width + (widened[inlineSlotId(index)]?.width ?: 0), size.height) }
 }
+
+/** [width] more pixels in the room of a slot, on the side where the text of the paragraph ends. */
+internal data class ExtraRoom(val width: Int, val isOnLeft: Boolean)
 
 /** What the measure pass of an [InlineSlotLayout] hands to the text in it. */
 private class InlineSlotState {
@@ -82,7 +92,7 @@ internal fun InlineSlotLayout(
     drawText: @Composable (rooms: List<Placeholder>, order: InlineOrder, onLayout: (TextLayoutResult) -> Unit) -> Unit,
 ) {
     val state = remember { InlineSlotState() }
-    val textMeasurer = rememberTextMeasurer(cacheSize = 2)
+    val textMeasurer = rememberTextMeasurer(cacheSize = 4)
     val isIndentCounted = isIndentInIntrinsicWidth()
     val measurePolicy = remember(content, textStyle, otherPlaceholders, maxSlotWidth, textMeasurer, isIndentCounted, state) {
         InlineSlotMeasurePolicy(content, textStyle, otherPlaceholders, maxSlotWidth, textMeasurer, isIndentCounted, state)
@@ -107,6 +117,41 @@ internal fun InlineSlotLayout(
 /** The most room a slot gets in height, in pixels. A layout that is as wide as [MaxContentWidth] cannot be higher. */
 private const val MaxSlotHeight = 8_000
 
+/** More characters than this do not make up one that is drawn, such as an emoji of a family. */
+private const val MaxCharactersInOne = 32
+
+/** The same for letters, such as those of a Korean syllable. The text engine is asked about each, which is slow. */
+private const val MaxLettersInOne = 4
+
+private val AttachedCategories =
+    setOf(CharCategory.NON_SPACING_MARK, CharCategory.COMBINING_SPACING_MARK, CharCategory.ENCLOSING_MARK, CharCategory.FORMAT)
+
+/** A longer number is not looked at, because the text says how far the search goes. */
+private const val MaxCharactersInNumber = 64
+
+private const val InlineContentCharacter = '\uFFFC'
+
+/** Whether the character at [offset] is drawn as one with the one before it. */
+private fun CharSequence.isInsideOne(offset: Int): Boolean =
+    this[offset].isLowSurrogate() || this[offset].category in AttachedCategories || this[offset - 1] == '\u200D'
+
+/**
+ * Whether the character at [offset] ends a number in right to left text. A number goes from left to
+ * right there too, but it is on the left of the text before it and not on the right.
+ *
+ * [isRightToLeft] asks the text engine, which is slow in the middle of a long run of accents. So it is not
+ * asked about those.
+ */
+internal fun isNumberInRightToLeft(text: CharSequence, offset: Int, lineStart: Int, isRightToLeft: (Int) -> Boolean): Boolean {
+    for (index in offset downTo maxOf(lineStart, offset - MaxCharactersInNumber + 1)) {
+        if (index > lineStart && text.isInsideOne(index)) continue
+        // Arabic digits count as right to left text wherever they are.
+        if (text[index] in '\u0660'..'\u0669' || isRightToLeft(index)) return true
+        if (text[index].isLetter() || text[index] == InlineContentCharacter) return false
+    }
+    return false
+}
+
 private fun Density.placeholderOf(size: IntSize): Placeholder = Placeholder(
     width = size.width.coerceAtMost(MaxContentWidth).toSp(),
     height = size.height.coerceAtMost(MaxSlotHeight).toSp(),
@@ -129,7 +174,7 @@ private class InlineSlotMeasurePolicy(
         val slots = measurables.dropLast(1).map { it.measure(slotConstraints) }
         val sizes = slots.map { IntSize(it.width, it.height) }
         val order = inlineOrder(sizes, constraints.maxWidth)
-        state.sizes = sizes
+        state.sizes = order.roomsFor(sizes)
         state.order = order
         val text = measurables.last().measure(constraints)
 
@@ -145,7 +190,8 @@ private class InlineSlotMeasurePolicy(
             slots.forEachIndexed { index, slot ->
                 val id = inlineSlotId(index)
                 val room = rectAt[startOf[roomOf[id] ?: id]]?.let { textLayout.placeholderRects.getOrNull(it) }
-                if (room != null) slot.place(room.left.roundToInt(), room.top.roundToInt())
+                val extra = order.widened[id]?.takeIf { it.isOnLeft }?.width ?: 0
+                if (room != null) slot.place(room.left.roundToInt() + extra, room.top.roundToInt())
             }
         }
     }
@@ -187,7 +233,7 @@ private class InlineSlotMeasurePolicy(
         order: InlineOrder = InlineOrder(),
     ): TextLayoutResult {
         val lineWidth = lineWidth(width)
-        val rooms = content.slotRanges.zip(sizes).mapIndexed { index, (range, size) ->
+        val rooms = content.slotRanges.zip(order.roomsFor(sizes)).mapIndexed { index, (range, size) ->
             AnnotatedString.Range(placeholderOf(size), range.min, range.max, inlineSlotId(index))
         }
         // In text order, because the text engines outside Android take them one after the other.
@@ -220,9 +266,9 @@ private class InlineSlotMeasurePolicy(
         val inline = layout.layoutInput.placeholders
         // The closest characters around each one that are text themselves.
         val before = HashMap<Int, Int>()
-        inline.forEach { before[it.start] = before[it.start - 1] ?: (it.start - 1) }
+        inline.forEach { before[it.start] = before[visibleFrom(it.start, step = -1)] ?: (it.start - 1) }
         val after = HashMap<Int, Int>()
-        inline.asReversed().forEach { after[it.start] = after[it.start + 1] ?: (it.start + 1) }
+        inline.asReversed().forEach { after[it.start] = after[visibleFrom(it.start, step = 1)] ?: (it.start + 1) }
 
         // Read from the layout, so nothing is swapped once a text engine gets the places right.
         val rects = inline.indices.associate { inline[it].tag to layout.placeholderRects.getOrNull(it) }
@@ -235,27 +281,61 @@ private class InlineSlotMeasurePolicy(
         }
         if (swapped.isEmpty()) return InlineOrder()
 
-        // A line that starts with something narrower than before could move that up to the end of the line
-        // above. So what is missing there is added to the end of that line, where it is not seen.
-        val gaps = HashMap<Int, Float>()
+        // Some text engines do not add a gap after a letter with accents, so there is a second way. Without
+        // one that keeps the lines, two in the wrong order are better than one on the wrong line.
+        return listOf(true, false).firstNotNullOfOrNull { isGapInText ->
+            keepLines(layout, swapped, isGapInText).takeIf { order ->
+                val result = textIn(width, sizes, layoutDirection, order)
+                inline.all { result.getLineForOffset(it.start) == layout.getLineForOffset(it.start) }
+            }
+        } ?: InlineOrder()
+    }
+
+    /**
+     * [swapped] with what keeps the lines of [layout]. A line that starts with something narrower than
+     * before could move that up to the end of the line above. So what is missing there is added to the end
+     * of that line, where it is not seen: after its last character when [isGapInText], or else to the
+     * inline content that is closest to the end. When text follows that content on its line, the space
+     * is seen between the two, which is still better than two citations in each other's place.
+     */
+    private fun MeasureScope.keepLines(layout: TextLayoutResult, swapped: Map<String, String>, isGapInText: Boolean): InlineOrder {
+        val inline = layout.layoutInput.placeholders
+        val starts = inline.mapTo(HashSet()) { it.start }
+        val rects = inline.indices.associate { inline[it].tag to layout.placeholderRects.getOrNull(it) }
+        val gaps = HashMap<TextRange, Float>()
+        val widened = HashMap<String, ExtraRoom>()
+        val firstOnLine = HashMap<Int, String>()
+        val lastOnLine = HashMap<Int, String>()
+        inline.forEach {
+            val line = layout.getLineForOffset(it.start)
+            firstOnLine.getOrPut(line) { it.tag }
+            lastOnLine[line] = it.tag
+        }
         inline.forEach { room ->
             val line = layout.getLineForOffset(room.start)
             val end = room.start - 1
             if (line == 0 || room.start != layout.getLineStart(line) || content.text[end] == '\n') return@forEach
             val narrower = (rects[room.tag]?.width ?: 0f) - (rects[swapped[room.tag] ?: room.tag]?.width ?: 0f)
             if (narrower <= 0f) return@forEach
-            val gap = if (content.text[end].isWhitespace()) narrower else {
-                // Not a space, which the line does not count. The gap has to fit in what the line has left.
-                val indent = textStyle.textIndent?.let { if (line == 1) it.firstLine else it.restLine }?.indentIn(this, textStyle) ?: 0f
-                val free = layout.size.width - (layout.getLineRight(line - 1) - layout.getLineLeft(line - 1)) - indent
-                (free - (rects[swapped[room.tag]]?.width ?: 0f) + 1f).coerceIn(0f, narrower)
+            if (content.text[end].isWhitespace()) {
+                gaps[TextRange(end, end + 1)] = narrower + ownSpacing()
+                return@forEach
             }
-            if (gap > 0f) gaps[end] = gap + (if (textStyle.letterSpacing.isSp) textStyle.letterSpacing.toPx() else 0f)
+            // Not a space, which the line does not count. The gap has to fit in what the line has left.
+            val indent = textStyle.textIndent?.let { if (line == 1) it.firstLine else it.restLine }?.indentIn(this, textStyle) ?: 0f
+            val free = layout.size.width - (layout.getLineRight(line - 1) - layout.getLineLeft(line - 1)) - indent
+            val gap = (free - (rects[swapped[room.tag]]?.width ?: 0f) + 1f).coerceIn(0f, narrower)
+            if (gap == 0f) return@forEach
+            if (end in starts || !isGapInText) {
+                // The rooms are left to right in text order, also in right to left text.
+                val isRtl = layout.getParagraphDirection(end) == ResolvedTextDirection.Rtl
+                val last = (if (isRtl) firstOnLine else lastOnLine)[line - 1] ?: return@forEach
+                widened[swapped[last] ?: last] = ExtraRoom(ceil(gap).toInt(), isOnLeft = isRtl)
+            } else {
+                gaps[TextRange(layout.visibleStart(end, layout.getLineStart(line - 1)), end + 1)] = gap + ownSpacing()
+            }
         }
-        val order = InlineOrder(swapped, gaps)
-        // Two in the wrong order are better than one on a line that it does not belong on.
-        val result = textIn(width, sizes, layoutDirection, order)
-        return if (inline.all { result.getLineForOffset(it.start) == layout.getLineForOffset(it.start) }) order else InlineOrder()
+        return InlineOrder(swapped, gaps, widened)
     }
 
     /**
@@ -266,16 +346,49 @@ private class InlineSlotMeasurePolicy(
         val direction = getBidiRunDirection(start)
         val isRtl = direction == ResolvedTextDirection.Rtl
         val offsets = getLineStart(line) until getLineEnd(line)
+        // The last characters of an emoji or a letter with accents have the direction of what comes next too.
+        val visible = if (before in offsets) visibleStart(before, offsets.first) else before
+        fun sideOfBefore() = getBoundingBox(visible).let {
+            if (isRtl) it.left to before - start else it.right to start - before
+        }
         return when {
-            before in offsets && getBidiRunDirection(before) == direction ->
-                if (isRtl) getBoundingBox(before).left to before - start else getBoundingBox(before).right to start - before
+            before in offsets && getBidiRunDirection(visible) == direction && (isRtl || !isNumberInRightToLeft(visible, offsets.first)) ->
+                sideOfBefore()
             after in offsets && getBidiRunDirection(after) == direction ->
                 if (isRtl) getBoundingBox(after).right to after - start else getBoundingBox(after).left to start - after
+            // Between two texts of the other direction. A word before it can have other content in it, a number cannot.
+            before in offsets && isRtl && isNumberInRightToLeft(visible, offsets.first) ->
+                sideOfBefore()
+            before in offsets && after in offsets ->
+                if (isRtl) getBoundingBox(after).right to after - start else sideOfBefore()
             // Between text of the other direction and an end of the line, so it is at that end.
             (before in offsets) != isRtl -> getLineRight(line) to if (isRtl) -start else start
             else -> getLineLeft(line) to if (isRtl) -start else start
         }
     }
+
+    private fun TextLayoutResult.isNumberInRightToLeft(offset: Int, lineStart: Int): Boolean =
+        isNumberInRightToLeft(content.text, offset, lineStart) { getBidiRunDirection(it) == ResolvedTextDirection.Rtl }
+
+    /** The closest offset from the one at [start], in the direction of [step], that is not an invisible character. */
+    private fun visibleFrom(start: Int, step: Int): Int {
+        var offset = start + step
+        while (content.text.getOrNull(offset)?.category == CharCategory.FORMAT) offset += step
+        return offset
+    }
+
+    /**
+     * Where what is drawn for the character at [offset], before inline content, starts. An emoji and a
+     * letter with accents are several characters, and the last ones report the box of what comes next.
+     */
+    private fun TextLayoutResult.visibleStart(offset: Int, lineStart: Int): Int {
+        val next = getBoundingBox(offset + 1)
+        var start = offset
+        while (start > lineStart && offset - start < MaxCharactersInOne && content.text[start - 1] != InlineContentCharacter && (content.text.isInsideOne(start) || offset - start < MaxLettersInOne && getBoundingBox(start) == next)) start--
+        return start
+    }
+
+    private fun Density.ownSpacing(): Float = if (textStyle.letterSpacing.isSp) textStyle.letterSpacing.toPx() else 0f
 
     private fun canHaveRightToLeft(layoutDirection: LayoutDirection): Boolean =
         layoutDirection == LayoutDirection.Rtl ||

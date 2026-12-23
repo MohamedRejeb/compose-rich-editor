@@ -81,6 +81,7 @@ an earlier version saved can load differently for that reason: the text `C:\_tmp
 ### Lists
 - `* item` or `- item` - Unordered list items
 - `1. item` - Ordered list items
+- `- [ ] item` and `- [x] item` - [Tasks](task_lists.md#markdown), also numbered as `1. [ ] item`
 - Nested lists with proper indentation
 
 ### Links

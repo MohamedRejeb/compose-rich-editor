@@ -257,6 +257,8 @@ private fun RichTextState.materializeSpaceUnderImeCaret(
     caretWasAtParagraphEnd: Boolean,
 ): Boolean {
     if (!caretWasAtParagraphEnd || !buffer.selection.collapsed) return false
+    // A typing shortcut that changed the length moved the text: the caret of the buffer is in another place.
+    if (textFieldValue.text.length != buffer.length) return false
     if (deltas.last().newText.isEmpty() || deltas.any { '\n' in it.newText }) return false
     val boundary = buffer.selection.min - 1
     if (boundary < 0 || boundary < textFieldValue.selection.min) return false

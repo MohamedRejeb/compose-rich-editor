@@ -350,6 +350,7 @@ A `Text` of your own, for example with `highlightCode`, needs
 - HTML, XML, CSS and diffs are not coloured yet.
 - Markup inside an HTML `<pre>` is read as plain code. Code copied from an IDE arrives as a
   `<pre>` with coloured spans and no language, so it is pasted as a code block without colours.
+- `toMarkdown` indents a code block between an item and a nested item, so it loads back inside the item.
 - No call turns a line of a list item into a code block. One that is loaded there, or pasted into a block of the item, [stays in the item](ordered_unordered_lists.md#more-than-one-block-in-an-item).
 - The room above and below a block comes from a taller first and last line, because a text
   layout has no space between paragraphs. When the first or last line of a block is long enough

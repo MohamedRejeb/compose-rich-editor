@@ -249,9 +249,12 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         return indents
     }
 
-    /** Whether this item is read as one right below the text of [block], a block in a list item. */
+    /**
+     * Whether this item is read as one right below the text of [block], a block in a list item. A marker without
+     * text that is indented as far as the block is read as a part of it.
+     */
     private fun RichParagraph.canFollowBlockInItem(block: RichParagraph): Boolean =
-        block.listDepth > 0 && (nesting < block.listDepth || (type as? OrderedList)?.number.let { it == null || it == 1 })
+        block.listDepth > 0 && (nesting < block.listDepth || isNotBlank() && (type as? OrderedList)?.number.let { it == null || it == 1 })
 
     /** Leaves the items open that the block is in. */
     private fun MutableList<OpenListItem>.indentOfBlock(paragraph: RichParagraph): Int {

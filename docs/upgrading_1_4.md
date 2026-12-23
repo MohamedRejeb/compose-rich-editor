@@ -187,6 +187,7 @@ state.config.features = RichTextFeature.All - RichTextFeature.Divider
   after `- ` and two or three after `1. `, now loads into the item, also with an empty
   line in between.
 - JSON with a block in an item has version 3, which 1.3 rejects. Loading HTML or Markdown with one and saving JSON is enough to get one.
+  So is `Enter` in a line below a `<br>` of an item, or a new level or kind for that item.
   No feature turns this off, so update every app that reads the JSON first.
 - An `<li>` with only code in it is an empty item with the code below it. 1.3 dropped the item.
 - `Enter` in a line below a `<br>` of an item, and a new level, kind or quote for that item, keep the lines below the `<br>` in the item,
@@ -247,6 +248,7 @@ characters.
   by typing `1. ` or `- ` still leaves the numbers below as they are.
 - When a numbered item is turned off or its marker is deleted, an item below that was loaded with its own
   number, such as `5.`, keeps it. Leaving the list with Enter still starts the items below at `1.`.
+- `Enter` above a nested list that was loaded with its own start number keeps that number. Before, the nested list started at 1.
 - Text typed again in an emptied `<br>` line of an item gives the items below their numbers back. Before, they stayed at `1.`.
 
 ## Undo

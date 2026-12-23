@@ -1,6 +1,7 @@
 package com.mohamedrejeb.richeditor.model
 
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextBlock
 import com.mohamedrejeb.richeditor.document.RichTextBlockType
@@ -252,6 +253,11 @@ class ListItemBlocksTest {
 
     private fun RichTextState.type(text: String) = text.forEach { addTextAfterSelection(it.toString()) }
 
+    private fun RichTextState.backspace() {
+        val caret = selection.min
+        onTextFieldValueChange(TextFieldValue(text().removeRange(caret - 1, caret), TextRange(caret - 1)))
+    }
+
     private fun RichTextState.caretAt(text: String, behind: Int = 0) = apply {
         selection = TextRange(text().indexOf(text) + behind)
     }
@@ -331,8 +337,66 @@ class ListItemBlocksTest {
         assertEquals(html, state.toHtml())
     }
 
+    private val listInQuote = "<ol><li>a<blockquote><p>q</p><ul><li>n</li></ul></blockquote></li><li>c</li></ol>"
+
+    private fun assertPlainInQuote(state: RichTextState, text: String) {
+        assertEquals("1. a q $text 2. c", state.text())
+        assertEquals("<ol><li>a<blockquote><p>q</p><p>$text</p></blockquote></li><li>c</li></ol>", state.toHtml())
+        assertEquals(1, state.renderedQuotes.map { it.barIndents }.distinct().size)
+    }
+
     @Test
-    fun `code or a quote as the only content of an item stays in that item`() {
+    fun `a list that ends in a quote leaves the quote in its item`() {
+        val entered = html(listInQuote).caretAt("n", 1)
+        repeat(2) { entered.type("\n") }
+        entered.type("x")
+        assertEquals(
+            "<ol><li>a<blockquote><p>q</p><ul><li>n</li></ul><p>x</p></blockquote></li><li>c</li></ol>",
+            entered.toHtml(),
+        )
+        assertEquals("1. a q ◦ n x 2. c", entered.text())
+        assertEquals(1, entered.renderedQuotes.map { it.barIndents }.distinct().size)
+
+        val first = html("<ol><li>a<blockquote><ul><li>n</li></ul></blockquote></li><li>c</li></ol>").caretAt("n", 1)
+        repeat(2) { first.type("\n") }
+        first.type("x")
+        assertEquals("<ol><li>a<blockquote><ul><li>n</li></ul><p>x</p></blockquote></li><li>c</li></ol>", first.toHtml())
+
+        assertPlainInQuote(html(listInQuote).caretAt("n").apply { toggleUnorderedList() }, "n")
+        val numbered = html(listInQuote.replace("ul>", "ol>")).caretAt("n")
+        assertPlainInQuote(numbered.apply { toggleOrderedList() }, "n")
+        assertPlainInQuote(html(listInQuote).caretAt("n").apply { backspace() }, "n")
+    }
+
+    @Test
+    fun `Backspace moves a nested item in a quote up one level at a time`() {
+        val state = html("<ol><li>a<blockquote><ul><li>n<ul><li>m</li></ul></li></ul></blockquote></li><li>c</li></ol>").caretAt("m")
+        state.backspace()
+        assertEquals("<ol><li>a<blockquote><ul><li>n</li><li>m</li></ul></blockquote></li><li>c</li></ol>", state.toHtml())
+        state.caretAt("m").backspace()
+        assertEquals("<ol><li>a<blockquote><ul><li>n</li></ul><p>m</p></blockquote></li><li>c</li></ol>", state.toHtml())
+    }
+
+    @Test
+    fun `what is put into a line below a line break stays in the item`() {
+        fun lines() = html("<ol><li>a<br>mn</li><li>c</li></ol>").caretAt("n")
+        val divided = lines().apply { insertDivider() }
+        assertEquals(listOf(0, 0, 1, 1, 0), divided.depths())
+        assertTrue(divided.text().endsWith("n 2. c"), divided.text())
+        val pasted = lines().apply { insertHtmlAfterSelection("<p>1</p><p>2</p>") }
+        assertEquals("1. a m1 2n 2. c", pasted.text())
+        val list = lines().apply { insertHtmlAfterSelection("<p>1</p><ul><li>2</li></ul>") }
+        assertTrue(list.toHtml().endsWith("<ul><li>2n</li></ul></li><li>c</li></ol>"), list.toHtml())
+    }
+
+    @Test
+    fun `an empty item below a block does not turn the block into a heading`() {
+        val blocks = listOf("<ul><li></li></ul>", "<ol><li></li></ol>").map { "<ul><li>a<p>b</p>$it</li></ul>" }
+        blocks.forEach { assertTrue("b\n\n" in html(it).toMarkdown(), html(it).toMarkdown()) }
+    }
+
+    @Test
+    fun `code as the only content of an item stays in that item`() {
         fun text(html: String) = html(html).text()
         assertEquals("1. a 2.  x 3. c", text("<ol><li>a</li><li><pre>x</pre></li><li>c</li></ol>"))
         assertEquals("1. a 2.  x b 3. c", text("<ol><li>a</li><li><div><pre>x</pre></div><p>b</p></li><li>c</li></ol>"))

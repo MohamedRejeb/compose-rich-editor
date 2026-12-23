@@ -43,6 +43,9 @@ internal class RichParagraph(
     /** The innermost item this paragraph sits in, see [updateListItemBlocks]. */
     var listItem: RichParagraph? = null
 
+    /** How many list items the innermost [quote] around this paragraph sits in, see [updateListItemBlocks]. */
+    var quoteListDepth: Int = 0
+
     /**
      * Heading level applied to this paragraph (Normal | H1..H6).
      *

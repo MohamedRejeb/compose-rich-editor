@@ -71,15 +71,14 @@ import com.mohamedrejeb.richeditor.model.history.deepCopy
 import com.mohamedrejeb.richeditor.model.trigger.Trigger
 import com.mohamedrejeb.richeditor.model.trigger.TriggerQuery
 import com.mohamedrejeb.richeditor.model.trigger.detectActiveTrigger
-import com.mohamedrejeb.richeditor.paragraph.MaxWrittenQuoteDepth
-import com.mohamedrejeb.richeditor.paragraph.QuoteGroup
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.paragraph.asCodeLinesOf
 import com.mohamedrejeb.richeditor.paragraph.baseSpanStyle
 import com.mohamedrejeb.richeditor.paragraph.codeBlockEdgeStyle
 import com.mohamedrejeb.richeditor.paragraph.isOutsideOf
 import com.mohamedrejeb.richeditor.paragraph.joinListItemsOf
-import com.mohamedrejeb.richeditor.paragraph.quoteGroups
+import com.mohamedrejeb.richeditor.paragraph.leaveList
+import com.mohamedrejeb.richeditor.paragraph.outerListDepth
 import com.mohamedrejeb.richeditor.paragraph.type.*
 import com.mohamedrejeb.richeditor.platform.currentPlatform
 import com.mohamedrejeb.richeditor.paragraph.type.ParagraphType.Companion.startText
@@ -2974,35 +2973,8 @@ public class RichTextState internal constructor(
                 return false
         }
 
-        return paragraphs.none { it.quote != null } || canDecreaseInQuotes(paragraphs)
-    }
-
-    /** An item in a quote stays in the list items that the quote is in. */
-    private fun canDecreaseInQuotes(paragraphs: List<RichParagraph>): Boolean {
-        // Every caret move asks this, so only the quoted lines around the selection count.
-        var first = richParagraphList.indexOf(paragraphs.first())
-        val last = richParagraphList.indexOf(paragraphs.last())
-        if (first == -1 || last < first) return true
-        while (first > 0 && richParagraphList[first].quote != null && richParagraphList[first - 1].quote != null) first--
-        val around = richParagraphList.subList(first, last + 1)
-        val groups = around.quoteGroups(MaxWrittenQuoteDepth)
-        // The level of the item around the innermost quote of the current paragraph, and those of the quotes around it.
-        var open = emptyList<QuoteGroup>()
-        var itemLevels = emptyList<Int>()
-        var next = 0
-        around.fastForEachIndexed { index, paragraph ->
-            val quotes = groups[index]
-            if (quotes !== open) {
-                val itemLevel = minOf(richParagraphList.getOrNull(first + index - 1)?.openListDepth ?: 0, paragraph.nesting)
-                itemLevels = quotes.mapIndexed { depth, quote -> if (open.getOrNull(depth) === quote) itemLevels[depth] else itemLevel }
-                open = quotes
-            }
-            if (paragraph === paragraphs.getOrNull(next)) {
-                next++
-                if (paragraph.nesting <= (itemLevels.lastOrNull() ?: 0)) return false
-            }
-        }
-        return true
+        // An item in a quote stays in the list items that the quote is in.
+        return paragraphs.all { it.nesting > it.outerListDepth }
     }
 
     private fun updateParagraphType(
@@ -3030,6 +3002,7 @@ public class RichTextState internal constructor(
         // Renumbering an ordered item is not a change of its kind, so its <br> lines stay with it
         val isRenumber = paragraph.type is OrderedList && newType is OrderedList
 
+        if (newType !is ConfigurableListLevel) paragraph.leaveList()
         paragraph.type = newType
 
         // A paragraph change means this and its trailing <br> continuations are independent now
@@ -4301,13 +4274,13 @@ public class RichTextState internal constructor(
                     )
 
                     // Set the paragraph type to DefaultParagraph
-                    minRichSpan.paragraph.type = DefaultParagraph()
+                    minRichSpan.paragraph.leaveList()
 
                     // Check if it's a list and handle level appropriately
                     if (
                         maxRemoveIndex - minRemoveIndex == 1 &&
                         minParagraphOldType is ConfigurableListLevel &&
-                        minParagraphOldType.level > 1
+                        minParagraphOldType.level > 1 + minRichSpan.paragraph.outerListDepth
                     ) {
                         // Decrease level instead of exiting list
                         minParagraphOldType.level -= 1
@@ -4361,7 +4334,7 @@ public class RichTextState internal constructor(
                     firstChild.text = leftoverChars + firstChild.text
                 }
             }
-            maxRichSpan.paragraph.type = DefaultParagraph()
+            maxRichSpan.paragraph.leaveList()
 
             checkOrderedListsNumbers(startParagraphIndex = maxParagraphIndex, endParagraphIndex = maxParagraphIndex)
         }

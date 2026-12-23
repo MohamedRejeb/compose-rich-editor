@@ -77,6 +77,9 @@ internal class QuoteGroup {
         private set
     private var isAlertKnown = false
 
+    /** How many list items this quote sits in, those that all of its paragraphs are in. Null until it is counted. */
+    var listDepth: Int? = null
+
     /** Whether a paragraph right in this quote can be of kind [alert]. */
     fun accepts(alert: RichTextAlert?): Boolean {
         if (isAlertKnown) return this.alert == alert

@@ -518,7 +518,7 @@ class QuoteTest {
             val state = RichTextState().setHtml("<ol><li>a$nested</li><li>c</li></ol>")
             state.selection = TextRange(state.text().indexOf("b"))
             state.toggleQuote()
-            assertTrue(state.text().endsWith("1. c"))
+            assertTrue(state.text().endsWith("2. c"))
             assertEquals(state.text(), RichTextState().setRichTextDocument(state.toRichTextDocument()).text())
         }
     }

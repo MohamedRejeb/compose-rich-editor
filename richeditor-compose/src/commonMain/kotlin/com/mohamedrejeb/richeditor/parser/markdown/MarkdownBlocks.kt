@@ -19,12 +19,45 @@ internal class ItemScope(
     val type: RichTextBlockType.ListItem,
     val number: Int?,
     val context: BlockContext,
+    /** Where the text behind the marker can start on its line. */
+    val textColumn: Int = 0,
 ) {
     var isWritten = false
 }
 
 /** Where a block is. [listDepth] is the number of list items around it. */
-internal class BlockContext(val quote: QuoteScope? = null, val item: ItemScope? = null, val listDepth: Int = 0)
+internal class BlockContext(val quote: QuoteScope? = null, val item: ItemScope? = null, val listDepth: Int = 0) {
+
+    /**
+     * Where the editor puts a line of a paragraph that starts at [column]. For Markdown a line right below the text of
+     * an item goes on in it, wherever the line starts. The editor writes a paragraph below a list like that.
+     *
+     * @param itemAround the item that all of the Markdown is in.
+     */
+    fun ofLineAt(column: Int, itemAround: ItemScope?): BlockContext {
+        var context = this
+        while (true) {
+            val item = context.item ?: return context
+            if (item === itemAround || item.textColumn <= column || item.context.quote !== context.quote) return context
+            context = item.context
+        }
+    }
+}
+
+/** The column where the text of the line at [lineStart] starts, behind the `>` of [quoteDepth] quotes. */
+internal fun String.textColumn(lineStart: Int, quoteDepth: Int): Int {
+    var index = lineStart
+    var quotesLeft = quoteDepth
+    while (index < length && (this[index] == ' ' || this[index] == '\t' || this[index] == '>' && quotesLeft-- > 0)) index++
+    return columnOf(lineStart, index)
+}
+
+/** The column of [index] on the line at [lineStart]. A tab goes to the next column that is a multiple of four. */
+internal fun String.columnOf(lineStart: Int, index: Int): Int {
+    var column = 0
+    for (i in lineStart until index) column += if (this[i] == '\t') 4 - column % 4 else 1
+    return column
+}
 
 /** Collects the blocks of a document in the order they are read. */
 @OptIn(ExperimentalRichTextApi::class)
@@ -109,7 +142,7 @@ internal class MarkdownBlocks(private val options: MarkdownReaderOptions) {
         val beforeLast = entries.getOrNull(entries.lastIndex - 1)
         // More empty lines in a row are one.
         if (endsItem || last?.isBlankText != true || beforeLast?.isBlankText == false || last.isFromBreak) {
-            entries += Entry(RichTextBlock(), context.quote, isOpen = true)
+            entries += Entry(RichTextBlock(listDepth = context.listDepth), context.quote, isOpen = true)
         }
     }
 
@@ -132,7 +165,7 @@ internal class MarkdownBlocks(private val options: MarkdownReaderOptions) {
             return
         }
         last?.isOpen = false
-        entries += Entry(RichTextBlock(quote = quote), context.quote, isOpen = true, isFromBreak = true)
+        entries += Entry(RichTextBlock(quote = quote, listDepth = context.listDepth), context.quote, isOpen = true, isFromBreak = true)
     }
 
     private fun put(entry: Entry) {

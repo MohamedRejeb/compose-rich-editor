@@ -86,7 +86,8 @@ Export writes some formatting in another way:
 - A `[` or `]` without its other half in formatted text is escaped: `**a \[b**`.
 - Code with backticks in it is written between more of them, and import reads such code without its outer backticks.
 - Below a `<br>` line, a `<` that could start a tag is written as `&lt;`. When a tag other than `<u>` and `<br>` is in code or a label, an empty line
-  goes below the `<br>` instead, or other apps would read it as HTML. Import adds no paragraph for that line.
+  goes below the `<br>` instead, or other apps would read it as HTML. Import adds no paragraph for that line,
+  except in rare cases with an empty heading below it.
 - The language of a code block is written only up to a line end or a backtick in it.
 
 In return, a few texts do not load back that did in 1.3: with punctuation at the edge of a style that touches a letter or another
@@ -130,8 +131,8 @@ document is written as before, except for links around an image, a mention or co
 An image, a mention or code inside a link is written with the link next to it, and loads with it. 1.3 lost the link of
 such content in JSON. It reads the new JSON, but shows code in a link as only a link.
 
-To show the new content, use [`RichTextViewer`](viewer.md). The editor holds tasks, quotes and dividers and has no form for the
-rest yet. `setJson` and `setRichTextDocument` load the rest as plain text, and saving the editor writes that
+To show the new content, use [`RichTextViewer`](viewer.md). The editor holds tasks, quotes, dividers and blocks inside list items, and
+has no form for the rest yet. `setJson` and `setRichTextDocument` load the rest as plain text, and saving the editor writes that
 text. See [Limitations](rich_text_document.md#limitations).
 
 The span kind `"math"` now belongs to the library. Registering a custom span style with that kind
@@ -197,6 +198,29 @@ state.config.features = RichTextFeature.All - RichTextFeature.Quote
 state.config.features = RichTextFeature.All - RichTextFeature.Divider
 ```
 
+## Blocks inside list items
+
+- A second paragraph, a heading below the text of the item, text below an empty `<br>` line, a code block, a quote or a divider inside an `<li>`, indented below an item or behind a `<br>` in it in Markdown, or with a `listDepth` in JSON
+  or a `RichTextDocument`, now stays in its item. It is drawn under the text of the item, and the numbers go on below it. In 1.3
+  such a block left the list. See [Lists](ordered_unordered_lists.md#more-than-one-block-in-an-item).
+- `toHtml` writes these blocks inside the `<li>`, and `toMarkdown` indents them below the item.
+- A line right below an item in Markdown stays a paragraph below the list, as in 1.3, when it is not indented as far as the text of
+  the item. 1.3 did not indent such a line, but it did write spaces that a paragraph
+  started with. So a paragraph right below a list that 1.3 saved with at least as many spaces in front as the marker takes, two
+  after `- ` and two or three after `1. `, now loads into the item, also with an empty
+  line in between.
+- JSON with a block in an item has version 3, which 1.3 rejects. Loading HTML or Markdown with one and saving JSON is enough to get one. `copy()` and the exports of a range also write a line below a `<br>` of an item as such a block.
+  Editing the lines below a `<br>` of an item can also make one, for example with `Enter`, by emptying a line, by pasting several paragraphs, or
+  with a new level or kind for the item.
+  No feature turns this off, so update every app that reads the JSON first.
+- `setOrderedListStyleType` and `setUnorderedListStyleType` also change the items below a `<br>` line or a block in an item, because these are one list.
+  In 1.3 they stopped there.
+- A line below a `<br>` of a nested item that is turned into a list item gets the level of that item. In 1.3 it went to the first level.
+- An `<li>` with only code in it is an empty item with the code below it. 1.3 dropped the item.
+- `Enter` in a line below a `<br>` of an item, and a new level or kind for that item, keep the lines below the `<br>` in the item,
+  so the numbers go on. In 1.3 those lines left the list and the numbers started again.
+- List items in HTML, JSON or a `RichTextDocument` are nested 100 deep at most, as in Markdown.
+
 ## HTML
 
 `toHtml` writes the size of a heading inside a list item as an inline style and its weight as `<b>`,
@@ -254,7 +278,8 @@ characters.
   by typing `1. ` or `- ` still leaves the numbers below as they are.
 - When a numbered item is turned off or its marker is deleted, an item below that was loaded with its own
   number, such as `5.`, keeps it. Leaving the list with Enter still starts the items below at `1.`.
-- Text typed again in an emptied `<br>` line of an item gives the items below their numbers back. Before, they stayed at `1.`.
+- `Enter` above a nested list that was loaded with its own start number keeps that number. Before, the nested list started at 1.
+- Emptying a `<br>` line of an item does not change the numbers below. Before, they started again at `1.`.
 
 ## Undo
 

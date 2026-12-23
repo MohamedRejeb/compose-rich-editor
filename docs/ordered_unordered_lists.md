@@ -7,6 +7,7 @@
   - [Ordered Lists](#ordered-lists)
   - [Unordered Lists](#unordered-lists)
   - [Per-List Style Types](#per-list-style-types)
+- [More Than One Block in an Item](#more-than-one-block-in-an-item)
 - [List Indentation](#list-indentation)
 - [List Prefix Alignment](#list-prefix-alignment)
 - [List Marker Style](#list-marker-style)
@@ -116,7 +117,7 @@ richTextState.setUnorderedListStyleType(UnorderedListStyleType.Square)
 richTextState.setOrderedListStyleType(null)
 ```
 
-The style applies to every item of the list each selected item belongs to: the items at its nesting level, up to the previous and next paragraph that is not a list item, is nested less deeply, is on the other side of the edge of a quote, or is a list of the other kind. A nested list is a list of its own and keeps or sets its style independently. New items created with `Enter`, with the typing shortcuts, or by toggling a paragraph right below the list inherit its style. Changing the config afterwards does not affect a list with a style type of its own. Each call is one undo step.
+The style applies to every item of the list each selected item belongs to: the items at its nesting level, up to the previous and next paragraph that is neither a list item nor a [block in one](#more-than-one-block-in-an-item), is nested less deeply, or is a list of the other kind. A quote inside an item does not end the list, any other edge of a quote does. A nested list is a list of its own and keeps or sets its style independently. New items created with `Enter`, with the typing shortcuts, or by toggling a paragraph right below the list inherit its style. Changing the config afterwards does not affect a list with a style type of its own. Each call is one undo step.
 
 For a toolbar, read the style type of the list at the selection. It is `null` when the selection is not in a list of that kind, when the list follows the config, or when the selected items carry different style types:
 
@@ -141,6 +142,28 @@ A per-list style type is part of the content: `toHtml()` writes it as `style="li
 | `UnorderedListStyleType.Square` | `square` |
 
 A custom style type (an own `OrderedListStyleType` implementation, an `OrderedListStyleType.Multiple`, or `UnorderedListStyleType.from(...)` with other prefixes) renders in the editor but is not written to HTML, the document or JSON. An unknown keyword in HTML leaves the list following the config. Markdown has no list style types.
+
+## More Than One Block in an Item
+
+An item can have more below its first line: another paragraph, a code block, a quote or a divider. HTML, Markdown, JSON and a [document](rich_text_document.md) load such an item, the editor draws the blocks under the text of the item, and the numbers go on below them:
+
+```kotlin
+richTextState.setMarkdown(
+    """
+    1. Install the package
+
+        Restart the app after that.
+    2. Open the settings
+    """.trimIndent()
+)
+```
+
+- `Enter` in such a paragraph starts another one in the item. `Enter` in an empty one starts the next item.
+- `increaseListLevel()` and `decreaseListLevel()` move an item together with its blocks.
+- When an item stops being one, its blocks leave the list too, or join the item above it.
+- Toggling a list on and off again in such a paragraph takes it out of the item, with the blocks below it. Undo brings them back.
+- `isList`, `isOrderedList` and `isUnorderedList` are `false` in these blocks, because they have no marker.
+- There is no call yet that puts a paragraph into an item.
 
 ## List Indentation
 

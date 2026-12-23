@@ -103,7 +103,8 @@ class RichTextEditCorruptionFuzzTest {
                     }
                     opLog += "init plain shape"
                 } else {
-                    when (random.nextInt(4)) {
+                    when (random.nextInt(5)) {
+                        4 -> state.setHtml("<ol><li>one<p>two</p><ul><li>three<p>four</p></li></ul></li><li>five<hr><p>six</p></li></ol>")
                         0 -> state.setMarkdown("- item one\n- item two\n- item three")
                         1 -> state.setMarkdown("1. first entry\n2. second entry\n3. third entry")
                         2 -> state.setHtml("<p><b>Bold start</b> middle <i>italic end</i></p><ul><li>alpha</li><li>beta</li></ul>")

@@ -69,12 +69,11 @@ class MarkdownListItemAfterCodeTest {
     }
 
     @Test
-    fun `code below text or a heading that ended the list stays code`() {
+    fun `code below text or a heading in an item stays in the item`() {
         assertRoundTrip(
             markdown = "- A\n\n    ```\n    x\n    ```\n\n    text\n\n    ```\n    y\n    ```\n\n    - B",
             shape = listOf("1 A", "c x", "- text", "c y", "2 B"),
-            exported = "- A\n\n```\nx\n```\n\ntext\n\n```\ny\n```\n\n- B",
-            shapeAfter = listOf("1 A", "c x", "- text", "c y", "1 B"),
+            exported = "- A\n\n    ```\n    x\n    ```\n\n    text\n\n    ```\n    y\n    ```\n\n    - B",
         )
         val heading = RichTextState().apply {
             setHtml("<ul><li>A<h3>H</h3><pre>y</pre><ul><li>B</li></ul></li></ul>")

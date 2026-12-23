@@ -612,6 +612,17 @@ class MarkdownEscapesTest {
         assertEquals("a\n\n<br>\n\nb\n`<img>`\n\n<br>\n\n`<img>`", exported("a", "", "", "b", code, "", "", code))
         assertEquals("a\n\n<br>\n<u>b</u> `a < b`", exported("a", "", "", "<u>b</u> <code>a &lt; b</code>"))
         assertEquals("a\n\n`<img>`", exported("a", "", code))
+        val image = "<img src=\"u\" alt=\"&lt;img>\">"
+        val mention = "<span data-trigger=\"t\" data-id=\"x\">&lt;img></span>"
+        listOf(image, mention).forEach { label ->
+            val markdown = exported("a", "", "", label, loadsBack = false)
+            assertTrue(markdown.startsWith("a\n\n<br>\n\n") && "](" in markdown, markdown)
+        }
+        // In an item, right behind its marker and below it.
+        val item = RichTextState().also { it.setHtml("<ul><li><p></p><p>$code</p><p></p><p></p><p>$code</p></li></ul>") }
+        val markdown = item.toMarkdown()
+        assertEquals("- <br>\n\n    `<img>`\n\n    <br>\n\n    `<img>`", markdown)
+        assertEquals(item.toHtml(), RichTextState().also { it.setMarkdown(markdown) }.toHtml())
         // Text below an empty heading is still in the block, and the empty line for a divider is none in the content.
         assertEquals("a\n\n<br>\n\nb\n## \n`<img>`", exported("a", "", "", "b</p><h2></h2><p>$code"))
         // Import drops an empty heading right above a code block and reads the space of another kind as none, also without the <br>.

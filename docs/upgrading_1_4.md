@@ -110,7 +110,7 @@ document is written as before, except for links around an image, a mention or co
 An image, a mention or code inside a link is written with the link next to it, and loads with it. 1.3 lost the link of
 such content in JSON. It reads the new JSON, but shows code in a link as only a link.
 
-To show the new content, use [`RichTextViewer`](viewer.md). The editor holds tasks and quotes and has no form for the
+To show the new content, use [`RichTextViewer`](viewer.md). The editor holds tasks, quotes and dividers and has no form for the
 rest yet. `setJson` and `setRichTextDocument` load the rest as plain text, and saving the editor writes that
 text. See [Limitations](rich_text_document.md#limitations).
 
@@ -159,6 +159,22 @@ state.config.features = RichTextFeature.All - RichTextFeature.TaskList
 
 ```kotlin
 state.config.features = RichTextFeature.All - RichTextFeature.Quote
+```
+
+## Dividers in the editor
+
+- An `<hr>` in HTML, a `---` line in Markdown, and a divider in JSON or a `RichTextDocument` now load as a line and are
+  exported as one. In 1.3 an `<hr>` and a `---` line loaded as an empty line. See [Dividers](dividers.md).
+- `toMarkdown()` writes a divider as `---`, and as `***` right below a line of text.
+- The text of a divider is `---`: `annotatedString.text` and `toText()` have it.
+- JSON with a divider has version 3, which 1.3 rejects. When apps on 1.3 read the same JSON, remove dividers from the
+  features until all of them are on 1.4.
+- An editor without dividers removes them from the features. Then an `<hr>` or a `---` line is removed, also the empty line that 1.3
+  had for it, and numbered lists above and below it become one list. This is also so for an app that already sets its
+  own `config.features`:
+
+```kotlin
+state.config.features = RichTextFeature.All - RichTextFeature.Divider
 ```
 
 ## HTML

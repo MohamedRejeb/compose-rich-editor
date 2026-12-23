@@ -46,6 +46,7 @@ Options marked E are experimental.
 | `exitListOnEmptyItem` | `true` | Enter on an empty item leaves the list |
 | `quoteTypingShortcutsEnabled` (E) | `false` | `> ` starts a quote, since 1.4.0 |
 | `quoteStyle` (E) | grey bar | The bar and text color of quotes, since 1.4.0 |
+| `dividerColor` (E) | translucent grey | The line of a divider, since 1.4.0 |
 | `listTypingShortcutsEnabled` | `true` | `- `, `* ` and `1. ` start a list, and since 1.4.0 `[ ] ` and `[x] ` a task |
 | `headingTypingShortcutsEnabled` (E) | `false` | `# ` to `###### ` start a heading |
 | `inlineTypingShortcutsEnabled` (E) | `false` | `**bold**`, `*italic*`, `` `code` ``, `~~strike~~` format while typing |

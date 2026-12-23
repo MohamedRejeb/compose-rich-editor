@@ -66,7 +66,9 @@ internal fun RichTextState.autoLinkInsertedText(at: Int, inserted: String) {
 
     val isTrigger = inserted == " " || inserted == "\n"
     val word = if (isTrigger) text.substring(text.indexOfLast(before = at) { it.isWhitespace() } + 1, at) else inserted.trim()
-    val wordStart = if (isTrigger) at - word.length else at + inserted.indexOf(word)
+    var wordStart = if (isTrigger) at - word.length else at + inserted.indexOf(word)
+    // Text pasted behind a divider moves to a line of its own.
+    if (!isTrigger && !text.startsWith(word, wordStart)) wordStart++
     val match = findAutoLinkUrl(word) ?: return
     if (!isTrigger) {
         val wholeTextIsUrl = match.start == 0 && match.end == word.length && word.none { it.isWhitespace() }

@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.richeditor.ui.QuoteStyle
+import com.mohamedrejeb.richeditor.ui.RichTextStyle
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.highlight.CodeBlockColors
 import com.mohamedrejeb.richeditor.highlight.CodeTokenizer
@@ -118,6 +119,19 @@ public class RichTextConfig internal constructor(
      */
     @ExperimentalRichTextApi
     public var quoteStyle: QuoteStyle = QuoteStyle()
+        set(value) {
+            if (field == value) return
+            field = value
+            updateText()
+        }
+
+    /**
+     * The color of the line of a divider.
+     *
+     * Default is a translucent grey. It is not part of the document.
+     */
+    @ExperimentalRichTextApi
+    public var dividerColor: Color = RichTextStyle().dividerColor
         set(value) {
             if (field == value) return
             field = value

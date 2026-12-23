@@ -6,6 +6,8 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.paragraph.isDivider
+import com.mohamedrejeb.richeditor.paragraph.type.DefaultParagraph
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.fail
@@ -44,7 +46,8 @@ class RichTextHtmlRoundTripFuzzTest {
                 )
 
             try {
-                when (random.nextInt(9)) {
+                when (random.nextInt(10)) {
+                    9 -> state.setHtml("<p>aa</p><hr><hr><ul><li>bb</li></ul><hr><blockquote><p>cc</p><hr></blockquote><h2>dd</h2>")
                     8 -> state.setHtml(
                         "<ol><li>aa</li></ol><blockquote><ol><li>bb<br>cc</li><li>dd</li></ol><blockquote><p>ee</p></blockquote>" +
                             "<p>ff</p></blockquote><blockquote><p>gg</p></blockquote><ol><li>hh</li></ol>",
@@ -129,7 +132,15 @@ class RichTextHtmlRoundTripFuzzTest {
                         }
 
                         8 -> {
-                            when (random.nextInt(8)) {
+                            when (random.nextInt(10)) {
+                                9 -> {
+                                    opLog += "insertHtml@$caret"
+                                    state.insertHtml(if (random.nextBoolean()) "<hr>" else "<p>xx</p><hr><p>yy</p>", caret)
+                                }
+                                8 -> {
+                                    opLog += "insertDivider"
+                                    state.insertDivider()
+                                }
                                 6, 7 -> {
                                     opLog += "toggleQuote"
                                     state.toggleQuote()
@@ -177,6 +188,13 @@ class RichTextHtmlRoundTripFuzzTest {
 
                 val text0 = state.textFieldValue.text
                 val html1 = state.toHtml()
+                val dividers = state.richParagraphList.count { it.isDivider }
+                if (state.styledRichSpanList.count { it.richSpanStyle is DividerSpanStyle } != dividers)
+                    finding("a divider is drawn where none is:\n  $html1")
+                state.richParagraphList.forEach {
+                    if (it.isDivider && (it.children.size != 1 || it.children[0].text != "---" || it.type !is DefaultParagraph))
+                        finding("a divider is not alone in its paragraph:\n  $html1")
+                }
 
                 val state2 = RichTextState()
                 state2.setHtml(html1)

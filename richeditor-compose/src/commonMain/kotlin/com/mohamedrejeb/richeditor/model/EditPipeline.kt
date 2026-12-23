@@ -382,6 +382,9 @@ internal fun RichTextState.applyRichTextStyles(buffer: TextFieldBuffer) {
     highlights.toSpanStyleRanges(textLength = modelLength, selection = selection).forEach { range ->
         buffer.addStyle(range.item, range.start, range.end)
     }
+    if (highlights.isNotEmpty() && annotated.length == modelLength) {
+        annotated.dividerTextStyles().forEach { buffer.addStyle(it.item, it.start, it.end) }
+    }
     paragraphRanges.forEach { range ->
         if (range.start != range.end && range.start in 0..modelLength && range.end in 0..modelLength) {
             buffer.addStyle(range.item, range.start, range.end)

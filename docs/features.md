@@ -59,7 +59,7 @@ if (RichTextFeature.Link in state.config.features) {
 | `Heading` | Heading levels 1 to 6 |
 | `CodeBlock` | Multi-line code blocks |
 | `Quote` | Quotes and alerts, see [Quotes](quotes.md) |
-| `Divider` | Horizontal dividers |
+| `Divider` | Horizontal dividers, see [Dividers](dividers.md) |
 | `Table` | Tables |
 | `Math` | Formulas, inside text and on a line of their own |
 | `ParagraphStyle` | Paragraph alignment, direction, first-line indent and line height |
@@ -78,7 +78,7 @@ Each feature corresponds to one `RichTextSpanMark` or one block attribute of the
 - A disallowed paragraph style (alignment, direction, indent, line height) is reset.
 - A disallowed image is removed together with its placeholder character. A paragraph that held only an image is dropped, and a paste that held only images inserts nothing.
 
-**Formatting calls.** `toggleSpanStyle` and `addSpanStyle` apply only the fields of allowed features, so a `SpanStyle(fontWeight = Bold, color = Red)` under a bold-only set applies bold. `addRichSpan`, `addLinkToSelection`, `addLinkToTextRange`, `addCodeSpan`, `setHeadingStyle`, `addParagraphStyle`, `addOrderedList`, `addUnorderedList`, `addTaskList` and `addQuote` are no-ops for a disallowed feature. The toggles never switch a disallowed feature on, but still switch it off where it is already applied. `addLink(text, url)` inserts the plain text. `insertToken` cancels the active trigger query. Every `remove*` call keeps working, so a toolbar can always clear formatting that was allowed when it was applied. `addTaskList` needs `UnorderedList` as well as `TaskList`.
+**Formatting calls.** `toggleSpanStyle` and `addSpanStyle` apply only the fields of allowed features, so a `SpanStyle(fontWeight = Bold, color = Red)` under a bold-only set applies bold. `addRichSpan`, `addLinkToSelection`, `addLinkToTextRange`, `addCodeSpan`, `setHeadingStyle`, `addParagraphStyle`, `addOrderedList`, `addUnorderedList`, `addTaskList`, `addQuote` and `insertDivider` are no-ops for a disallowed feature. The toggles never switch a disallowed feature on, but still switch it off where it is already applied. `addLink(text, url)` inserts the plain text. `insertToken` cancels the active trigger query. Every `remove*` call keeps working, so a toolbar can always clear formatting that was allowed when it was applied. `addTaskList` needs `UnorderedList` as well as `TaskList`.
 
 **Typing shortcuts.** `- `, `* ` or a number followed by `. ` at the start of a paragraph convert it to a list only when that list kind is allowed, and a box (`[ ] ` or `[x] `) makes a task only when tasks are. To keep lists and turn off only these shortcuts, set `config.listTypingShortcutsEnabled = false`. The heading shortcut (`# ` at a paragraph start), the quote shortcut (`> `) and the inline shortcuts (`**bold**`, `*italic*`, `` `code` ``, `~~strike~~`) follow the same rule: a mark whose feature is not allowed stays as text. These are off by default, see `config.headingTypingShortcutsEnabled`, `config.quoteTypingShortcutsEnabled` and `config.inlineTypingShortcutsEnabled`. With `config.autoLinkEnabled` set, a typed or pasted URL becomes a link only when links are allowed.
 

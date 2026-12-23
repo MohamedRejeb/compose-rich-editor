@@ -77,6 +77,11 @@ import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.paragraph.asCodeLinesOf
 import com.mohamedrejeb.richeditor.paragraph.baseSpanStyle
 import com.mohamedrejeb.richeditor.paragraph.codeBlockEdgeStyle
+import com.mohamedrejeb.richeditor.paragraph.passUnknownBlockTo
+import com.mohamedrejeb.richeditor.paragraph.restoreUnknownBlocks
+import com.mohamedrejeb.richeditor.paragraph.saveUnknownBlocks
+import com.mohamedrejeb.richeditor.paragraph.takeUnknownBlockOf
+import com.mohamedrejeb.richeditor.paragraph.withReadSources
 import com.mohamedrejeb.richeditor.paragraph.isOutsideOf
 import com.mohamedrejeb.richeditor.paragraph.joinListItemsOf
 import com.mohamedrejeb.richeditor.paragraph.leaveList
@@ -4253,6 +4258,8 @@ public class RichTextState internal constructor(
         val maxParagraphIndex = richParagraphList.indexOf(maxRichSpan.paragraph)
         val minParagraph = minRichSpan.paragraph
         val firstQuote = minParagraph.quote
+        val isOneCharacter = maxRemoveIndex - minRemoveIndex == 1
+        val isOneParagraph = richParagraphList.size == 1
 
         // Remove paragraphs between the min and max paragraphs
         if (minParagraphIndex < maxParagraphIndex - 1 && !singleParagraphMode) {
@@ -4414,6 +4421,7 @@ public class RichTextState internal constructor(
                     // unless the separator before it is inside the range.
                     val minParagraphPrefixStart =
                         minParagraphFirstChildMinIndex - minParagraphStartTextLength
+                    minRichSpan.paragraph.takeUnknownBlockOf(maxRichSpan.paragraph, keepsEmptyLine = isOneCharacter)
                     richParagraphList.remove(maxRichSpan.paragraph)
                     if (minRemoveIndex < minParagraphPrefixStart) {
                         richParagraphList.remove(minRichSpan.paragraph)
@@ -4482,6 +4490,7 @@ public class RichTextState internal constructor(
                 }
 
                 richParagraphList.getOrNull(minParagraphIndex - 1)?.let { previousParagraph ->
+                    previousParagraph.takeUnknownBlockOf(maxRichSpan.paragraph, keepsEmptyLine = isOneCharacter)
                     // Merge the two paragraphs if the line break is removed
                     mergeTwoRichParagraphs(
                         firstParagraph = previousParagraph,
@@ -4490,6 +4499,9 @@ public class RichTextState internal constructor(
                 }
             }
         }
+
+        // With all lines deleted nothing is left of a block that had no text. No key could remove it from the empty line.
+        if (!isOneCharacter && !isOneParagraph) richParagraphList.singleOrNull()?.takeIf { it.isEmpty() }?.unknownBlock = null
 
         // Set current applied style to min rich span if the paragraph is empty
         if (
@@ -5979,6 +5991,7 @@ public class RichTextState internal constructor(
         // An empty line is not one below a `<br>` any more.
         if (!isLineBreakLine && type !is ConfigurableListLevel) listDepth = depthInItem
 
+        passUnknownBlockTo(newRichParagraph)
         return newRichParagraph
     }
 
@@ -6991,6 +7004,7 @@ public class RichTextState internal constructor(
         try {
             // The new text takes the place of the first paragraph, and is in no quote.
             if (renderedQuotes.isNotEmpty()) changeQuotes(richParagraphList.toList()) { null }
+            richParagraphList.fastForEach { it.unknownBlock = null }
             onTextFieldValueChange(
                 newTextFieldValue = textFieldValue
             )
@@ -7315,6 +7329,7 @@ public class RichTextState internal constructor(
             firstNewParagraph.updateChildrenParagraph(targetParagraphFirstHalf)
             targetParagraphSecondHalf.updateChildrenParagraph(targetParagraphFirstHalf)
             targetParagraphFirstHalf.children.addAll(firstNewParagraph.children)
+            targetParagraphSecondHalf.unknownBlock?.let { targetParagraphFirstHalf.unknownBlock = it }
             targetParagraphFirstHalf.children.addAll(targetParagraphSecondHalf.children)
             targetParagraphFirstHalf.removeEmptyChildren()
         } else {
@@ -7354,6 +7369,7 @@ public class RichTextState internal constructor(
                 richParagraphList.add(lastIndex + 1, targetParagraphSecondHalf)
             } else {
                 targetParagraphSecondHalf.updateChildrenParagraph(lastNewParagraph)
+                targetParagraphSecondHalf.unknownBlock?.let { lastNewParagraph.unknownBlock = it }
                 lastNewParagraph.children.addAll(targetParagraphSecondHalf.children)
                 lastNewParagraph.removeEmptyChildren()
                 richParagraphList.add(lastIndex, lastNewParagraph)
@@ -7590,19 +7606,24 @@ public class RichTextState internal constructor(
             val paragraphEndWithSep = contentEnd + if (hasSeparator) 1 else 0
 
             // Skip paragraphs that are entirely outside the range (including separator)
-            if (paragraphEndWithSep <= rangeStart || contentStart >= rangeEnd) {
+            // An unknown block without text is an empty line, which counts when the range reaches the end of the text.
+            val isUnknownBlock = contentStart == contentEnd && paragraph.unknownBlock != null && contentStart >= rangeStart
+            val isLastUnknownBlock = isUnknownBlock && contentStart == rangeEnd && rangeEnd == textLength
+            if (!isLastUnknownBlock && (paragraphEndWithSep <= rangeStart || contentStart >= rangeEnd)) {
                 return@fastForEachIndexed
             }
 
             // If only the trailing separator is in range (content itself is before range),
             // include an empty paragraph to represent the line break
-            if (rangeStart in contentEnd..<paragraphEndWithSep) {
+            if (!isUnknownBlock && rangeStart in contentEnd..<paragraphEndWithSep) {
                 resultParagraphs.add(RichParagraph(quote = paragraph.quote, listDepth = paragraph.listDepth))
                 return@fastForEachIndexed
             }
 
             // This paragraph has content within the range, copy and trim
             val newParagraph = paragraph.copy()
+            // A block without text is in front of the text on its line.
+            if (rangeStart > contentStart && newParagraph.unknownBlock?.isWithoutText == true) newParagraph.unknownBlock = null
 
             // Document snapshots pin the visible number as the copy's start value, since
             // the extracted state renumbers first-at-level items from startFrom. Clipboard
@@ -7742,9 +7763,11 @@ public class RichTextState internal constructor(
      * Returns an immutable, structural snapshot of the editor content.
      *
      * Two states with the same visible content and styling return equal documents, which makes
-     * this the right value for test assertions and change detection. Like [toHtml], this is a
+     * this the right value for test assertions and change detection. A block of an unknown type is only equal to one
+     * with the same content, also when that is not shown. Like [toHtml], this is a
      * plain conversion; to observe content changes, observe [annotatedString] and convert:
-     * `snapshotFlow { state.annotatedString }.map { state.toRichTextDocument() }`.
+     * `snapshotFlow { state.annotatedString }.map { state.toRichTextDocument() }`. That does not emit for a load that
+     * only changes what is not shown of an unknown block.
      */
     @ExperimentalRichTextApi
     public fun toRichTextDocument(): RichTextDocument {
@@ -7766,8 +7789,9 @@ public class RichTextState internal constructor(
     /**
      * Replaces the editor content with [document]. Undo history is cleared, matching [setHtml].
      *
-     * A table and a formula are shown as their source. The editor has no form for unknown blocks yet and loads
-     * them as plain paragraphs, so [toRichTextDocument] does not give them back. Keep [document] when it has such content.
+     * A table and a formula are shown as their source, and an unknown block as a paragraph with its text.
+     * [toRichTextDocument] gives an unknown block back as long as its text and formatting did not change. Unknown marks
+     * are not kept.
      *
      * @param document The [RichTextDocument] to load.
      * @param selection The selection to apply after the load, coerced into the new text bounds.
@@ -7869,6 +7893,11 @@ public class RichTextState internal constructor(
         updateTextFieldValue(TextFieldValue())
     }
 
+    /** With the paragraphs that [toHtml] writes, where an edited formula or table can have other lines than here. */
+    private fun savedUnknownBlocks(): List<String> =
+        if (richParagraphList.none { it.unknownBlock != null }) emptyList()
+        else richParagraphList.withReadSources().saveUnknownBlocks()
+
     public companion object {
         public val Saver: Saver<RichTextState, *> = listSaver(
             save = {
@@ -7877,7 +7906,7 @@ public class RichTextState internal constructor(
                     it.selection.start.toString(),
                     it.selection.end.toString(),
                     it.history.limit.toString(),
-                )
+                ) + it.savedUnknownBlocks()
             },
             restore = {
                 val html = it[0]
@@ -7888,6 +7917,7 @@ public class RichTextState internal constructor(
                 // Missing in what an older version of the library saved.
                 it.getOrNull(3)?.let { limit -> richTextState.history.limit = limit.toInt() }
                 richTextState.setHtml(html)
+                if (richTextState.richParagraphList.restoreUnknownBlocks(it.drop(4))) richTextState.updateRichParagraphList()
                 richTextState.updateTextFieldValue(
                     richTextState.textFieldValue.copy(
                         selection = selection

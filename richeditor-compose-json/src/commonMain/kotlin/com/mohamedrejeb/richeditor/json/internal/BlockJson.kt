@@ -134,13 +134,18 @@ private fun unknownBlock(typeName: String, json: JsonObject): RichTextBlock = Ri
         // The type goes first, as it is written, so a block reads the same after it was saved.
         rawJson = JsonObject(mapOf("type" to JsonPrimitive(typeName)) + (json - "id" - "type")).toRawJson(),
     ),
-    quote = try {
-        json.decodeQuote()
-    } catch (_: IllegalArgumentException) {
-        null
-    },
-    listDepth = (json["listDepth"] as? JsonPrimitive)?.content?.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+    quote = json.quoteOrNull(),
+    listDepth = json.listDepthOrZero(),
 )
+
+private fun JsonObject.quoteOrNull(): RichTextQuote? = try {
+    decodeQuote()
+} catch (_: IllegalArgumentException) {
+    null
+}
+
+private fun JsonObject.listDepthOrZero(): Int =
+    (this["listDepth"] as? JsonPrimitive)?.content?.toIntOrNull()?.coerceAtLeast(0) ?: 0
 
 private fun JsonObject.requireText(owner: String): String =
     (this["text"] as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -218,7 +223,21 @@ internal fun encodeBlock(
         val raw = parseRawJson(type.rawJson)
             ?: JsonObject(mapOf("text" to JsonPrimitive(block.text)))
         put("type", type.type)
-        raw.forEach { (key, value) -> if (key != "id" && key != "type") put(key, value) }
+        // The editor can move the block into a quote or out of a list item. A place that did not change stays as it was
+        // written, also when it was not understood.
+        val isQuoteKept = raw.quoteOrNull() == block.quote
+        val isListDepthKept = raw.listDepthOrZero() == block.listDepth
+        raw.forEach { (key, value) ->
+            val isKept = when (key) {
+                "id", "type" -> false
+                "quote" -> isQuoteKept
+                "listDepth" -> isListDepthKept
+                else -> true
+            }
+            if (isKept) put(key, value)
+        }
+        if (!isQuoteKept) putQuote(block.quote)
+        if (!isListDepthKept && block.listDepth > 0) put("listDepth", block.listDepth)
         return@buildJsonObject
     }
     when {
@@ -264,19 +283,22 @@ internal fun encodeBlock(
         )
     }
     if (block.isLineBreak) put("br", true)
-    block.quote?.let { quote ->
-        put(
-            "quote",
-            buildJsonObject {
-                if (quote.depth > 1) put("depth", quote.depth)
-                quote.alert?.let { put("alert", it.name) }
-                if (quote.isQuoteStart) put("start", true)
-            },
-        )
-    }
+    putQuote(block.quote)
     if (block.listDepth > 0) put("listDepth", block.listDepth)
     val hasText = type !is RichTextBlockType.Table && type !is RichTextBlockType.Math && type !is RichTextBlockType.Divider
     if (hasText) putContent(block.text, block.spans, registry)
+}
+
+private fun JsonObjectBuilder.putQuote(quote: RichTextQuote?) {
+    if (quote == null) return
+    put(
+        "quote",
+        buildJsonObject {
+            if (quote.depth > 1) put("depth", quote.depth)
+            quote.alert?.let { put("alert", it.name) }
+            if (quote.isQuoteStart) put("start", true)
+        },
+    )
 }
 
 private fun JsonObjectBuilder.putContent(

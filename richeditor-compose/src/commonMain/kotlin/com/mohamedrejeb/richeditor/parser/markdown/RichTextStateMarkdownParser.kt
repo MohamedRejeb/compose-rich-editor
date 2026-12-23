@@ -75,7 +75,11 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         write(
             RichTextDocumentDecoder.decode(
                 document = RichTextDocument(
-                    RichTextDocumentEncoder.encode(richTextState.richParagraphList, keepLinksOfCustomStyles = true).blocks
+                    RichTextDocumentEncoder.encode(
+                        paragraphs = richTextState.richParagraphList,
+                        keepLinksOfCustomStyles = true,
+                        keepUnknownBlocks = false,
+                    ).blocks
                         .map { it.copy(spans = MarkdownInlineWriter.writableMarks(it.text, it.spans, isHeading = it.headingLevel > 0)) },
                 ),
                 nestSpans = true,

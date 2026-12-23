@@ -73,7 +73,8 @@ public sealed interface RichTextBlockType {
     /**
      * A block of a [type] this library version does not know, preserved by the JSON codec.
      * [rawJson] is the whole block as it was read, without its id. The [RichTextBlock.text] is its text, when it
-     * has one. JSON writes [rawJson] as the block, so changes to its other properties are not saved.
+     * has one. JSON writes [rawJson] as the block, in the [RichTextBlock.quote] and [RichTextBlock.listDepth] it has now.
+     * Changes to its other properties are not saved.
      */
     @Immutable
     public class Unknown(

@@ -7,6 +7,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.document.RichTextBlock
+import com.mohamedrejeb.richeditor.document.RichTextBlockType
+import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.rememberRichTextState
 import kotlin.test.Test
@@ -113,5 +116,24 @@ class Issue224AutoLinkUrlsEditorTest {
         waitForIdle()
 
         assertEquals("<p>$url </p>", state.toHtml())
+    }
+
+    @Test
+    fun `Enter behind the url of an unknown block keeps the block`() = runDesktopComposeUiTest {
+        val bookmark = RichTextBlock(url, RichTextBlockType.Unknown("bookmark", "{}"))
+        val state = RichTextState().setRichTextDocument(RichTextDocument(listOf(bookmark)))
+        state.config.autoLinkEnabled = true
+        setContent { BasicRichTextEditor(state = state, modifier = Modifier.testTag("editor")) }
+
+        onNodeWithTag("editor").performTextInput("\n")
+        waitForIdle()
+        assertEquals(listOf(bookmark, RichTextBlock("")), state.toRichTextDocument().blocks)
+
+        // Text the user typed on is no part of the block any more.
+        runOnIdle { state.history.undo() }
+        onNodeWithTag("editor").performTextInput("/a")
+        onNodeWithTag("editor").performTextInput(" ")
+        waitForIdle()
+        assertEquals("<p><a href=\"$url/a\" target=\"_blank\">$url/a</a> </p>", state.toHtml())
     }
 }

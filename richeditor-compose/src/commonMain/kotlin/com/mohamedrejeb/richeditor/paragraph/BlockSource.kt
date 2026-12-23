@@ -193,7 +193,11 @@ internal fun List<RichParagraph>.withReadSources(): List<RichParagraph> {
         subList(index, group.first).mapTo(result) { it.withWholeFormulas() }
         val paragraphs = slice(group)
         if (paragraphs.map { it.plainText() } == source.lines) result += paragraphs
-        else result += RichTextDocumentDecoder.decode(RichTextDocument(readSource(group, source)))
+        else {
+            val read = RichTextDocumentDecoder.decode(RichTextDocument(readSource(group, source)))
+            read.firstOrNull()?.unknownBlock = this[group.first].unknownBlock
+            result += read
+        }
         index = group.last + 1
     }
     subList(index, size).mapTo(result) { it.withWholeFormulas() }
@@ -204,7 +208,8 @@ internal fun List<RichParagraph>.withReadSources(): List<RichParagraph> {
 private fun RichParagraph.withWholeFormulas(): RichParagraph {
     // Code is written as it is.
     if (type is CodeBlock || !hasPartOfFormula()) return this
-    val block = RichTextDocumentEncoder.encode(listOf(this), keepLinksOfCustomStyles = true).blocks.single().withWholeFormulas()
+    val block = RichTextDocumentEncoder.encode(listOf(this), keepLinksOfCustomStyles = true, keepUnknownBlocks = false)
+        .blocks.single().withWholeFormulas()
     val decoded = RichTextDocumentDecoder.decode(RichTextDocument(listOf(block)), nestSpans = true).single()
     return RichParagraph(
         paragraphStyle = paragraphStyle,
@@ -213,6 +218,7 @@ private fun RichParagraph.withWholeFormulas(): RichParagraph {
         headingStyle = headingStyle,
         quote = quote,
         listDepth = listDepth,
+        unknownBlock = unknownBlock,
     ).also {
         decoded.updateChildrenParagraph(it)
         it.children += decoded.children

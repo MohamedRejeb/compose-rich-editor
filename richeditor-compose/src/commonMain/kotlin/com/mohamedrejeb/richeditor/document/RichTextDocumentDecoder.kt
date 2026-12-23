@@ -23,6 +23,7 @@ import com.mohamedrejeb.richeditor.model.HeadingStyle
 import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
+import com.mohamedrejeb.richeditor.paragraph.UnknownBlock
 import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
 import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import com.mohamedrejeb.richeditor.paragraph.type.ListStyleTypeKeywords
@@ -62,6 +63,13 @@ internal object RichTextDocumentDecoder {
                     blocks += block
                 }
                 paragraphs += lines
+                return@fastForEach
+            }
+            if (block.type is RichTextBlockType.Unknown) {
+                val unknownBlock = UnknownBlock(block)
+                val shown = unknownBlock.shown.withUsableLevel()
+                blocks += shown
+                paragraphs += decodeBlock(shown, nestSpans).also { it.unknownBlock = unknownBlock }
                 return@fastForEach
             }
             val textBlocks = if (block.type is RichTextBlockType.Divider) listOf(block) else block.toTextBlocks()

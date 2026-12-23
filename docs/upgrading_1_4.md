@@ -134,8 +134,9 @@ document is written as before, except for links around an image, a mention or co
 An image, a mention or code inside a link is written with the link next to it, and loads with it. 1.3 lost the link of
 such content in JSON. It reads the new JSON, but shows code in a link as only a link.
 
-To show the new content, use [`RichTextViewer`](viewer.md). The editor holds all of it, except that
-`setJson` and `setRichTextDocument` load an unknown block as a paragraph with its text. See [Limitations](rich_text_document.md#limitations).
+To show the new content, use [`RichTextViewer`](viewer.md). The editor holds all of it. `setJson` and `setRichTextDocument`
+load a block of an unknown type as a paragraph with its text, and `toJson` and `toRichTextDocument` give the block back until
+its text or formatting is edited. See [Limitations](rich_text_document.md#limitations).
 
 The span kind `"math"` now belongs to the library. Registering a custom span style with that kind
 throws an `IllegalArgumentException`. Use a kind with a namespace, such as `"app:math"`. A custom

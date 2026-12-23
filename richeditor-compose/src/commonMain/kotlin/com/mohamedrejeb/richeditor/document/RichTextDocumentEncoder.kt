@@ -10,6 +10,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.isSpecified
 import com.mohamedrejeb.richeditor.paragraph.nesting
+import com.mohamedrejeb.richeditor.paragraph.openItems
 import com.mohamedrejeb.richeditor.paragraph.openListDepth
 import com.mohamedrejeb.richeditor.paragraph.isOnlyDivider
 import com.mohamedrejeb.richeditor.paragraph.isQuoteEdge
@@ -42,8 +43,13 @@ internal object RichTextDocumentEncoder {
     /**
      * @param keepLinksOfCustomStyles also marks a link where the text has a custom style. [RichTextDocumentDecoder]
      * only loads both when it nests the spans, so without that the custom style would be lost.
+     * @param keepUnknownBlocks false for a format that has no form for them, which gets the paragraph that shows one.
      */
-    fun encode(paragraphs: List<RichParagraph>, keepLinksOfCustomStyles: Boolean = false): RichTextDocument {
+    fun encode(
+        paragraphs: List<RichParagraph>,
+        keepLinksOfCustomStyles: Boolean = false,
+        keepUnknownBlocks: Boolean = true,
+    ): RichTextDocument {
         val quoteCounters = QuoteCounters()
         // How many items are around the start of the open quote. The viewer counts an item of the quote on one of
         // these levels with the deeper ones, so the first such item says its number.
@@ -71,17 +77,23 @@ internal object RichTextDocumentEncoder {
                     if (source != null && group != null) {
                         sourceEnd = group.last
                         quoteCounters.counters.endAt(paragraph.listDepth)
-                        return@flatMapIndexed paragraphs.readSource(group, source)
+                        val blocks = paragraphs.readSource(group, source)
+                        val unknownBlock = paragraph.unknownBlock?.takeIf { keepUnknownBlocks && blocks.isNotEmpty() }
+                        return@flatMapIndexed if (unknownBlock == null) blocks else unknownBlock.read(blocks.first(), paragraph.listDepth) + blocks.drop(1)
                     }
+                    val unknownBlock = paragraph.unknownBlock?.takeIf { keepUnknownBlocks }
+                    // A block without text goes above the item on its line.
+                    val depthAbove = minOf(paragraph.nesting, previous?.openItems ?: 0)
+                    if (unknownBlock?.isWithoutText == true) quoteCounters.counters.endAt(depthAbove)
                     val block = encodeParagraph(paragraph, quoteCounters.counters, keepLinksOfCustomStyles)
                     val item = block.type as? RichTextBlockType.ListItem
                     val type = paragraph.type
                     if (item != null && type is OrderedList && type.level <= itemsAroundQuote) {
                         itemsAroundQuote = 0
-                        listOf(block.copy(type = item.copy(startNumber = type.number)))
+                        block.copy(type = item.copy(startNumber = type.number))
                     } else {
-                        listOf(block)
-                    }
+                        block
+                    }.let { unknownBlock?.read(it, depthAbove) ?: listOf(it) }
                 }
                 .ifEmpty { listOf(RichTextBlock(text = "")) },
         )

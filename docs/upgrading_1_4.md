@@ -183,7 +183,8 @@ state.config.features = RichTextFeature.All - RichTextFeature.Divider
 - `toHtml` writes these blocks inside the `<li>`, and `toMarkdown` indents them below the item.
 - A line right below an item in Markdown stays a paragraph below the list, as in 1.3, when it is not indented as far as the text of
   the item. 1.3 did not indent such a line, but it did write spaces that a paragraph
-  started with. So a paragraph right below a list that 1.3 saved with two or more spaces in front now loads into the item.
+  started with. So a paragraph right below a list that 1.3 saved with as many spaces in front as the marker takes, two
+  after `- ` and two or three after `1. `, now loads into the item.
 - JSON with a block in an item has version 3, which 1.3 rejects. Loading HTML or Markdown with one and saving JSON is enough to get one.
   No feature turns this off, so update every app that reads the JSON first.
 - List items in JSON or a `RichTextDocument` are nested 100 deep at most, as in Markdown.

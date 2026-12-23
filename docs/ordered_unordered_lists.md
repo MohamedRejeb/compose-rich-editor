@@ -162,7 +162,6 @@ richTextState.setMarkdown(
 - When an item stops being one, its blocks leave the list too, or join the item above it.
 - `isList`, `isOrderedList` and `isUnorderedList` are `false` in these blocks, because they have no marker.
 - There is no call yet that puts a paragraph into an item.
-- The number of an item right below a quote in the item above it does not follow edits above that quote.
 
 ## List Indentation
 

@@ -17,7 +17,9 @@ import com.mohamedrejeb.richeditor.paragraph.isDivider
 import com.mohamedrejeb.richeditor.paragraph.isOnlyDivider
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.paragraph.codeBlockGroups
+import com.mohamedrejeb.richeditor.paragraph.isLineBreakLine
 import com.mohamedrejeb.richeditor.paragraph.nesting
+import com.mohamedrejeb.richeditor.paragraph.openListDepth
 import com.mohamedrejeb.richeditor.paragraph.plainText
 import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
 import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
@@ -152,8 +154,14 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 builder.append("<br>")
             }
 
+            // The first paragraph below the marker is the text of the item, so an empty item has to say that it is empty.
+            val below = richTextState.richParagraphList.getOrNull(index + 1)
+            val isEmptyItem = isBlank && richParagraph.type.isList() && below != null &&
+                !below.type.isList() && !below.isLineBreakLine && below.nesting >= richParagraph.openListDepth
+            if (isEmptyItem) builder.append("<br>")
+
             useLineBreak = isBlank
-            isInHtmlBlock = isLineBreak || (isInHtmlBlock && !isBlank)
+            isInHtmlBlock = isLineBreak || isEmptyItem || (isInHtmlBlock && !isBlank)
 
             if (index < richTextState.richParagraphList.lastIndex) {
                 // Append new line
@@ -177,7 +185,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                     isInHtmlBlock = false
                 }
                 // A <br> line is an HTML block that would run on into the fence or the list without a blank line.
-                if ((!isBlank || isLineBreak) && nextParagraph.type is CodeBlock || isBreakAboveList) {
+                if ((!isBlank || isLineBreak || isEmptyItem) && nextParagraph.type is CodeBlock || isBreakAboveList) {
                     builder.appendLine()
                     isInHtmlBlock = false
                 }

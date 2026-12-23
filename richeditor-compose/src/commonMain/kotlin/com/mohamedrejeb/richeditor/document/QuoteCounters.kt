@@ -2,6 +2,13 @@ package com.mohamedrejeb.richeditor.document
 
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.paragraph.MaxWrittenQuoteDepth
+import com.mohamedrejeb.richeditor.paragraph.RichParagraph
+import com.mohamedrejeb.richeditor.paragraph.isLineBreakLine
+import com.mohamedrejeb.richeditor.paragraph.isQuoteEdge
+import com.mohamedrejeb.richeditor.paragraph.nesting
+import com.mohamedrejeb.richeditor.paragraph.openListDepth
+import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
+import com.mohamedrejeb.richeditor.paragraph.type.UnorderedList
 
 /**
  * The last number of each list level, kept apart for each open quote: a quote numbers its own lists, and
@@ -17,11 +24,44 @@ internal class QuoteCounters {
     /** The counters around each open quote, outermost first. */
     private val outerCounters = mutableListOf<Map<Int, Int>>()
 
+    /** The smallest nesting since the last edge. */
+    private var minNesting = Int.MAX_VALUE
+
+    /** Goes to the paragraph at [index] of [paragraphs] from the one above it, or from the start of a text. */
+    fun crossEdge(paragraphs: List<RichParagraph>, index: Int, isStart: Boolean = index == 0) {
+        val paragraph = paragraphs[index]
+        if (isStart) {
+            if (paragraph.quote != null) crossEdge(previous = null, paragraph.quote, openItems = 0, paragraph.nesting)
+        } else if (paragraphs.isQuoteEdge(index)) {
+            val previous = paragraphs[index - 1]
+            crossEdge(previous.quote, paragraph.quote, previous.openListDepth, paragraph.nesting)
+        }
+    }
+
+    /** Ends the lists that [paragraph] is not in, and those of the other kind on its level. */
+    fun endLists(paragraph: RichParagraph) {
+        val type = paragraph.type
+        if (type !is ConfigurableListLevel && paragraph.isLineBreakLine) return
+        // A quote is only in the items that all of its paragraphs are in, as in HTML.
+        if (outerCounters.isNotEmpty() && paragraph.nesting < minNesting) {
+            minNesting = paragraph.nesting
+            outerCounters.forEachIndexed { depth, outer ->
+                if (outer.keys.any { it > minNesting }) outerCounters[depth] = outer.filterKeys { it <= minNesting }
+            }
+        }
+        when {
+            type is UnorderedList -> counters.keys.retainAll { it < type.level }
+            type is ConfigurableListLevel -> counters.keys.retainAll { it <= type.level }
+            else -> counters.keys.retainAll { it <= paragraph.listDepth }
+        }
+    }
+
     /**
      * Goes from a block in [previous] to one in [quote]. [openItems] is how many list items are open at the end of
      * the first one, and [nesting] how many the second one is in.
      */
     fun crossEdge(previous: RichTextQuote?, quote: RichTextQuote?, openItems: Int, nesting: Int) {
+        minNesting = Int.MAX_VALUE
         val quoteDepth = minOf(quote?.depth ?: 0, MaxWrittenQuoteDepth)
         val previousDepth = previous?.depth ?: 0
         val isNewQuote = quote != null &&
@@ -37,6 +77,8 @@ internal class QuoteCounters {
             // One copy for all of them: a stored document can open many quotes in many levels, many times.
             val outer = counters.toMap()
             while (outerCounters.size < quoteDepth) outerCounters += outer
+            // An item of a list around the quote cannot be in it, so one on that level starts a list of the quote.
+            counters.clear()
         }
     }
 }

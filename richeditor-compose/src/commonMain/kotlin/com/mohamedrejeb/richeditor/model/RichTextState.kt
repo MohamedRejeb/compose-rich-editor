@@ -58,6 +58,7 @@ import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.fastForEachIndexed
 import androidx.compose.ui.util.fastForEachReversed
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.document.QuoteCounters
 import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.document.RichTextDocumentDecoder
 import com.mohamedrejeb.richeditor.document.RichTextDocumentEncoder
@@ -69,12 +70,15 @@ import com.mohamedrejeb.richeditor.model.history.deepCopy
 import com.mohamedrejeb.richeditor.model.trigger.Trigger
 import com.mohamedrejeb.richeditor.model.trigger.TriggerQuery
 import com.mohamedrejeb.richeditor.model.trigger.detectActiveTrigger
+import com.mohamedrejeb.richeditor.paragraph.MaxWrittenQuoteDepth
+import com.mohamedrejeb.richeditor.paragraph.QuoteGroup
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.paragraph.asCodeLinesOf
 import com.mohamedrejeb.richeditor.paragraph.baseSpanStyle
 import com.mohamedrejeb.richeditor.paragraph.codeBlockEdgeStyle
 import com.mohamedrejeb.richeditor.paragraph.isOutsideOf
 import com.mohamedrejeb.richeditor.paragraph.joinListItemsOf
+import com.mohamedrejeb.richeditor.paragraph.quoteGroups
 import com.mohamedrejeb.richeditor.paragraph.type.*
 import com.mohamedrejeb.richeditor.platform.currentPlatform
 import com.mohamedrejeb.richeditor.paragraph.type.ParagraphType.Companion.startText
@@ -2349,7 +2353,7 @@ public class RichTextState internal constructor(
         if (lastChangedIndex == -1) return
 
         tempTextFieldValue = textFieldValue
-        // Lists start again at the edges of a quote.
+        // Lists start again at the edges of a quote that is not in one of their items.
         checkOrderedListsNumbers(startParagraphIndex = firstIndex - 1, endParagraphIndex = lastChangedIndex + 1)
         updateTextFieldValue()
     }
@@ -2966,6 +2970,28 @@ public class RichTextState internal constructor(
                 return false
         }
 
+        return paragraphs.none { it.quote != null } || canDecreaseInQuotes(paragraphs)
+    }
+
+    /** An item in a quote stays in the list items that the quote is in. */
+    private fun canDecreaseInQuotes(paragraphs: List<RichParagraph>): Boolean {
+        val groups = richParagraphList.quoteGroups(MaxWrittenQuoteDepth)
+        // The level of the item around the innermost quote of the current paragraph, and those of the quotes around it.
+        var open = emptyList<QuoteGroup>()
+        var itemLevels = emptyList<Int>()
+        var next = 0
+        richParagraphList.fastForEachIndexed { index, paragraph ->
+            val quotes = groups[index]
+            if (quotes !== open) {
+                val itemLevel = minOf(richParagraphList.getOrNull(index - 1)?.openListDepth ?: 0, paragraph.nesting)
+                itemLevels = quotes.mapIndexed { depth, quote -> if (open.getOrNull(depth) === quote) itemLevels[depth] else itemLevel }
+                open = quotes
+            }
+            if (paragraph === paragraphs.getOrNull(next)) {
+                next++
+                if (paragraph.nesting <= (itemLevels.lastOrNull() ?: 0)) return false
+            }
+        }
         return true
     }
 
@@ -4695,15 +4721,19 @@ public class RichTextState internal constructor(
         startNumber: Int,
         edits: MarkerEdits,
     ): Int {
-        // The map to store the list number of each list level, level -> number
-        val levelNumberMap = mutableMapOf<Int, Int>()
+        // The list number of each list level, level -> number
+        val quoteCounters = QuoteCounters()
+        val levelNumberMap = quoteCounters.counters
+        val quote = richParagraphList[startParagraphIndex].quote
 
         // Update the paragraph type of the paragraphs after the new paragraph
         for (i in startParagraphIndex..richParagraphList.lastIndex) {
             val currentParagraph = richParagraphList[i]
             val currentParagraphType = currentParagraph.type
 
-            if (i > startParagraphIndex && richParagraphList.isQuoteEdge(i)) break
+            // A quote in an item does not end the list.
+            if (i > startParagraphIndex && currentParagraph.isOutsideOf(quote)) break
+            quoteCounters.crossEdge(richParagraphList, i, isStart = i == startParagraphIndex)
 
             if (currentParagraphType !is ConfigurableListLevel) {
                 if (currentParagraph.isLineBreakLine) continue
@@ -4725,6 +4755,7 @@ public class RichTextState internal constructor(
             if (currentParagraphType !is OrderedList)
                 return i
 
+            val isFirst = i > startParagraphIndex && currentParagraphType.level !in levelNumberMap
             val restartNumber =
                 if (i == startParagraphIndex) null
                 else levelNumberMap[currentParagraphType.level]?.let(currentParagraphType::restartNumberAfter)
@@ -4737,7 +4768,7 @@ public class RichTextState internal constructor(
                         ?.plus(1)
                         ?: run {
                             if (levelNumberMap.containsKey(currentParagraphType.level - 1))
-                                1
+                                currentParagraphType.startFrom
                             else
                                 currentParagraphType.number
                         }
@@ -4751,7 +4782,7 @@ public class RichTextState internal constructor(
                     config = config,
                     startTextWidth = currentParagraphType.startTextWidth,
                     initialLevel = currentParagraphType.level,
-                    startFrom = restartNumber ?: 1,
+                    startFrom = restartNumber ?: currentParagraphType.startFrom.takeIf { isFirst } ?: 1,
                     styleTypeOverride = currentParagraphType.styleTypeOverride,
                     checked = currentParagraphType.checked,
                 ),
@@ -4799,66 +4830,33 @@ public class RichTextState internal constructor(
         endParagraphIndex: Int,
         changeStart: Int = tempTextFieldValue.selection.min,
     ) {
-        // List number per level. Seed it by walking back through the list run so a
-        // window starting at a deep level still knows the shallower levels' numbers.
-        val levelNumberMap = mutableMapOf<Int, Int>()
-        run {
-            val blockedLevels = mutableSetOf<Int>()
-            // Levels deeper than the shallowest item seen are completed runs; don't seed them.
-            var maxSeedableLevel = Int.MAX_VALUE
-            var seedIndex = startParagraphIndex
-            while (seedIndex >= 0) {
-                val seedParagraph = richParagraphList.getOrNull(seedIndex) ?: break
-                val seedType = seedParagraph.type
-                if (seedType !is ConfigurableListLevel) {
-                    if (!seedParagraph.isLineBreakLine) {
-                        if (seedParagraph.listDepth == 0) break
-                        maxSeedableLevel = minOf(maxSeedableLevel, seedParagraph.listDepth)
-                    }
-                    if (richParagraphList.isQuoteEdge(seedIndex)) break
-                    seedIndex--
-                    continue
-                }
-                if (seedType.level <= maxSeedableLevel) {
-                    if (
-                        seedType is OrderedList &&
-                        seedType.level !in levelNumberMap &&
-                        seedType.level !in blockedLevels
-                    ) {
-                        levelNumberMap[seedType.level] = seedType.number
-                    }
-                    if (seedType is UnorderedList && seedType.level !in levelNumberMap) {
-                        blockedLevels.add(seedType.level)
-                    }
-                    maxSeedableLevel = seedType.level
-                }
-                if (richParagraphList.isQuoteEdge(seedIndex)) break
-                seedIndex--
-            }
+        // The numbers above the window, counted from the last paragraph above it that no list goes on around.
+        val quoteCounters = QuoteCounters()
+        val levelNumberMap = quoteCounters.counters
+        val firstIndex = (startParagraphIndex + 1).coerceAtLeast(0)
+        var seedIndex = minOf(firstIndex, richParagraphList.size) - 1
+        while (seedIndex > 0) {
+            val paragraph = richParagraphList[seedIndex]
+            if (paragraph.openListDepth == 0 && !paragraph.isLineBreakLine) break
+            seedIndex--
+        }
+        seedIndex = maxOf(seedIndex, 0)
+        for (i in seedIndex until minOf(firstIndex, richParagraphList.size)) {
+            val paragraph = richParagraphList[i]
+            quoteCounters.crossEdge(richParagraphList, i, isStart = i == seedIndex)
+            quoteCounters.endLists(paragraph)
+            (paragraph.type as? OrderedList)?.let { levelNumberMap[it.level] = it.number }
         }
 
         // Update the paragraph type of the paragraphs after the new paragraph;
         // a negative start means "renumber from the beginning".
         val edits = MarkerEdits(tempTextFieldValue, changeStart)
-        for (i in (startParagraphIndex + 1).coerceAtLeast(0)..richParagraphList.lastIndex) {
+        for (i in firstIndex..richParagraphList.lastIndex) {
             val currentParagraph = richParagraphList[i]
             val currentParagraphType = currentParagraph.type
 
-            if (richParagraphList.isQuoteEdge(i)) levelNumberMap.clear()
-
-            if (currentParagraphType is ConfigurableListLevel) {
-                // Clear the completed list levels: a shallower item ends all deeper runs.
-                levelNumberMap.keys.retainAll { level ->
-                    level <= currentParagraphType.level
-                }
-            } else if (!currentParagraph.isLineBreakLine) {
-                // The lists that the current paragraph is not in end here
-                levelNumberMap.keys.retainAll { it <= currentParagraph.listDepth }
-            }
-
-            // Remove current list level from map if the current paragraph is an unordered list
-            if (currentParagraphType is UnorderedList)
-                levelNumberMap.remove(currentParagraphType.level)
+            quoteCounters.crossEdge(richParagraphList, i)
+            quoteCounters.endLists(currentParagraph)
 
             if (currentParagraphType is OrderedList) {
                 // The first item of a run starts at its startFrom; following items count up
@@ -4997,18 +4995,7 @@ public class RichTextState internal constructor(
                         selection = TextRange(tempTextFieldValue.selection.min - 1),
                     )
                     val nextType = richSpan.paragraph.itemInSameQuote()?.type?.getNextParagraphType() ?: DefaultParagraph()
-                    // Below a quote in the item the numbers start again, so the number has to be the start. The item
-                    // that had it goes on from the new one.
-                    val level = richSpan.paragraph.nesting
-                    for (i in paragraphIndex + 1..richParagraphList.lastIndex) {
-                        val below = richParagraphList[i]
-                        if (richParagraphList.isQuoteEdge(i) || below.nesting < level - 1) break
-                        if (below.openListDepth > level || below.type !is ConfigurableListLevel) continue
-                        (below.type as? OrderedList)?.takeIf { it.startFrom == (nextType as? OrderedList)?.number }
-                            ?.let { below.type = it.copy(startFrom = 1) }
-                        break
-                    }
-                    changeListTypes(listOf(richSpan.paragraph)) { (nextType as? OrderedList)?.copy(startFrom = nextType.number) ?: nextType }
+                    changeListTypes(listOf(richSpan.paragraph)) { nextType }
                     if (nextType.startText.isNotEmpty()) justInsertedListParagraph = true
                     index--
                     continue
@@ -7365,27 +7352,14 @@ public class RichTextState internal constructor(
         // Todo: It's not the best way to set start text span style, try to set it from parser
         var orderedListStartTextSpanStyle = SpanStyle()
 
-        val levelNumberMap = hashMapOf<Int, Int>()
+        val quoteCounters = QuoteCounters()
+        val levelNumberMap = quoteCounters.counters
 
         richParagraphList.fastForEachIndexed { index, richParagraph ->
             val type = richParagraph.type
 
-            if (richParagraphList.isQuoteEdge(index)) levelNumberMap.clear()
-
-            if (type is ConfigurableListLevel) {
-                // Clear the completed list levels
-                levelNumberMap.keys.toList().fastForEach { level ->
-                    if (level > type.level)
-                        levelNumberMap.remove(level)
-                }
-            } else if (!richParagraph.isLineBreakLine) {
-                // The lists that the current paragraph is not in end here
-                levelNumberMap.keys.retainAll { it <= richParagraph.listDepth }
-            }
-
-            // Remove current list level from map if the current paragraph is an unordered list
-            if (type is UnorderedList)
-                levelNumberMap.remove(type.level)
+            quoteCounters.crossEdge(richParagraphList, index)
+            quoteCounters.endLists(richParagraph)
 
             if (type is OrderedList) {
                 // The first item starts at its startFrom (from <ol start="N">, default 1);

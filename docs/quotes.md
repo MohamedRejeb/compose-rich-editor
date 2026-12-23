@@ -22,7 +22,7 @@ val isQuote = richTextState.isQuote
 
 The functions act on every paragraph that the selection touches, or on the paragraph of the caret. The paragraphs keep their own type, so a list stays a list inside the quote. Paragraphs below a quote join it, also when it is an alert. `removeQuote` takes the paragraphs out of every quote they are in, and the parts of the quote above and below them stay quotes.
 
-An ordered list starts again at 1 at the edges of a quote, as it does in HTML.
+An ordered list starts again at 1 at the edges of a quote, as it does in HTML. It goes on around a quote in one of its items.
 
 ## Keyboard and Typing
 

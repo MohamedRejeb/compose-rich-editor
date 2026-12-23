@@ -8,6 +8,7 @@ import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.document.RichTextQuote
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalRichTextApi::class)
@@ -206,6 +207,7 @@ class ListItemBlocksTest {
             RichTextBlock("u", type = RichTextBlockType.ListItem(ordered = false)),
             RichTextBlock("p"),
             RichTextBlock("b", listDepth = 1),
+            RichTextBlock(type = ordered),
             RichTextBlock(listDepth = 1),
             RichTextBlock("d", listDepth = 2),
             RichTextBlock("c", type = RichTextBlockType.CodeBlock(isBlockStart = true), listDepth = 1),
@@ -289,6 +291,44 @@ class ListItemBlocksTest {
         val fromQuote = html("<ol><li>a<blockquote><p>q</p></blockquote></li></ol>").caretAt("q", 1)
         fromQuote.type("\n\n\nx")
         assertEquals("1. a q 2. x", fromQuote.text())
+    }
+
+    @Test
+    fun `the numbers follow every edit around a quote in an item`() {
+        val list = "<ol><li>a<p>b</p></li><li>c</li><li>d</li></ol>"
+        val quoted = "<ol><li>a<blockquote><p>b</p></blockquote></li><li>c</li><li>d</li></ol>"
+        val state = html(list).caretAt("b")
+        state.toggleQuote()
+        assertEquals("1. a b 2. c 3. d", state.text())
+        assertEquals(quoted, state.toHtml())
+        state.toggleQuote()
+        assertEquals("1. a b 2. c 3. d", state.text())
+        assertEquals(list, state.toHtml())
+        state.history.undo()
+        assertEquals(quoted, state.toHtml())
+
+        val inserted = html(quoted).caretAt("a", 1)
+        inserted.type("\nx")
+        assertEquals("1. a 2. x b 3. c 4. d", inserted.text())
+        inserted.increaseListLevel()
+        assertEquals("1. a i. x b 2. c 3. d", inserted.text())
+
+        val pasted = html(list)
+        pasted.insertHtml("<p>1</p><blockquote><p>2</p></blockquote><p>3</p>", pasted.text().indexOf('b'))
+        assertEquals("1. a 1 2 3b 2. c 3. d", pasted.text())
+
+        val start = html("<ol><li>a<blockquote><ol start=\"5\"><li>q</li></ol></blockquote></li><li>c</li></ol>").caretAt("a", 1)
+        start.type("\nx")
+        assertEquals("1. a 2. x v. q 3. c", start.text())
+    }
+
+    @Test
+    fun `an item in a quote does not move out of the item around the quote`() {
+        val html = "<ul><li>a<blockquote><p>q</p><ul><li>n</li></ul></blockquote></li></ul>"
+        val state = html(html).caretAt("n")
+        assertFalse(state.canDecreaseListLevel)
+        state.decreaseListLevel()
+        assertEquals(html, state.toHtml())
     }
 
     @Test

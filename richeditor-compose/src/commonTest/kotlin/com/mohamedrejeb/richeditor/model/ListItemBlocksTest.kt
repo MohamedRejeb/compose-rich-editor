@@ -511,6 +511,24 @@ class ListItemBlocksTest {
     }
 
     @Test
+    fun `formatting below an empty line of an item is kept in Markdown`() {
+        val failures = mutableListOf<String>()
+        val blocks = listOf("<p>x <b>b</b> \\* &amp;</p>", "<h2>t</h2>", "<p><a href=\"https://a.b\">l</a></p>", "<p><i>c</i> d</p>", "<pre><code>k\n  k</code></pre>")
+        val starts = listOf("<br>", "a<p><br></p><p><br></p>", "a<p>b</p><p><br></p>", "<input type=\"checkbox\"> <p></p>")
+        for (list in listOf("ul", "ol")) for (start in starts) for (first in blocks) for (second in blocks) {
+            // Markdown has no place for an empty line between a text and code, also outside of a list.
+            if ("<p>b</p>" in start && "<pre>" in first) continue
+            val item = "<$list><li>$start$first$second</li><li>z</li></$list>"
+            listOf(item, "<ol><li>o$item</li></ol>", "<ul><li>o<ul><li>o$item</li></ul></li></ul>").forEach { source ->
+                val state = html(source)
+                val back = RichTextState().setMarkdown(state.toMarkdown())
+                if (state.toHtml() != back.toHtml()) failures += "${state.toMarkdown()}\n${state.toHtml()}\n${back.toHtml()}"
+            }
+        }
+        assertEquals("", failures.take(6).joinToString("\n\n", prefix = if (failures.isEmpty()) "" else "${failures.size}\n"))
+    }
+
+    @Test
     fun `a copy keeps a block behind a line break in its item`() {
         val html = "<ol><li>a<br>m<p>x</p></li><li>c</li></ol>"
         val state = html(html)

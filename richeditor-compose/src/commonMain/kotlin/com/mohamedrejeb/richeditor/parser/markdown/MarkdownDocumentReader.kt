@@ -87,7 +87,11 @@ private class MarkdownBlockReader(
     // Not recursive: quotes and lists can nest as deep as the text is long.
     private val steps = mutableListOf<Step>()
 
+    /** The item around the HTML block that the Markdown is in. */
+    private var itemAround: ItemScope? = null
+
     fun read(nodes: List<ASTNode>, context: BlockContext) {
+        itemAround = context.item
         readLater(nodes, context)
         while (steps.isNotEmpty()) {
             val step = steps.removeAt(steps.lastIndex)
@@ -154,7 +158,7 @@ private class MarkdownBlockReader(
             hasFormulaLines = headingLevel == 0,
         )
         lines.forEachIndexed { index, line ->
-            val context = if (options.keepBlankLines && line.column != null) context.ofLineAt(line.column) else context
+            val context = if (options.keepBlankLines && line.column != null) context.ofLineAt(line.column, itemAround) else context
             when {
                 index == 0 -> Unit
                 line.above == LineEnd.Break && options.keepBlankLines -> blocks.addEmptyParagraph(context)
@@ -291,8 +295,19 @@ private class MarkdownBlockReader(
         val html = buildString {
             node.children.fastForEach { if (it.type != MarkdownTokenTypes.BLOCK_QUOTE) append(it.source()) }
         }
-        if (html.lineBreakEnd() > 0 && htmlDepth < MaxSpanDepth) readLineBreaks(html, context)
-        else readHtml(html, context)
+        if (html.lineBreakEnd() > 0 && htmlDepth < MaxSpanDepth) {
+            readLineBreaks(if (context.item != null) withoutIndentation(html) else html, context)
+        } else {
+            readHtml(html, context)
+        }
+    }
+
+    /** [html] without the indentation of the lines below its first one, which would make code of them. */
+    private fun withoutIndentation(html: String): String {
+        val lines = html.split('\n')
+        val indent = lines.drop(1).filter { it.isNotBlank() }.minOfOrNull { line -> line.indexOfFirst { it != ' ' && it != '\t' } }
+        if (indent == null || indent == 0) return html
+        return lines.mapIndexed { index, line -> if (index == 0) line else line.drop(indent) }.joinToString("\n")
     }
 
     /**

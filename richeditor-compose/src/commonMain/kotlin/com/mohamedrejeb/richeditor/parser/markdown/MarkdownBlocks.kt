@@ -19,7 +19,7 @@ internal class ItemScope(
     val type: RichTextBlockType.ListItem,
     val number: Int?,
     val context: BlockContext,
-    /** Where the text behind the marker can start on its line. It is 0 for an item in the Markdown around the one that is read. */
+    /** Where the text behind the marker can start on its line. */
     val textColumn: Int = 0,
 ) {
     var isWritten = false
@@ -31,12 +31,14 @@ internal class BlockContext(val quote: QuoteScope? = null, val item: ItemScope? 
     /**
      * Where the editor puts a line of a paragraph that starts at [column]. For Markdown a line right below the text of
      * an item goes on in it, wherever the line starts. The editor writes a paragraph below a list like that.
+     *
+     * @param itemAround the item that all of the Markdown is in.
      */
-    fun ofLineAt(column: Int): BlockContext {
+    fun ofLineAt(column: Int, itemAround: ItemScope?): BlockContext {
         var context = this
         while (true) {
             val item = context.item ?: return context
-            if (item.textColumn <= column || item.context.quote !== context.quote) return context
+            if (item === itemAround || item.textColumn <= column || item.context.quote !== context.quote) return context
             context = item.context
         }
     }

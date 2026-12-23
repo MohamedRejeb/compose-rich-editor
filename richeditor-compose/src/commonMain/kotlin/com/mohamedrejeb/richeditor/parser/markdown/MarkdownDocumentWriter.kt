@@ -48,6 +48,24 @@ internal fun RichTextAlert.markdownTitle(): String? = if (this in KnownAlerts) "
 /** Text such as `[!NOTE]` at the start of a quote would make it an alert. */
 internal fun escapeAlertTitle(firstLine: String): String = if (AlertTitle.matches(firstLine)) "\\" + firstLine else firstLine
 
+/** What stands for a column with this [alignment] below the header of a table. */
+internal fun columnMarkdown(alignment: TextAlign): String = when (alignment) {
+    TextAlign.Start, TextAlign.Left -> ":---"
+    TextAlign.Center -> ":---:"
+    TextAlign.End, TextAlign.Right -> "---:"
+    else -> "---"
+}
+
+internal fun columnAlignmentOf(markdown: String): TextAlign {
+    val column = markdown.trim()
+    return when {
+        column.length > 1 && column.startsWith(':') && column.endsWith(':') -> TextAlign.Center
+        column.startsWith(':') -> TextAlign.Start
+        column.endsWith(':') -> TextAlign.End
+        else -> TextAlign.Unspecified
+    }
+}
+
 /** Writes a document as Markdown that [MarkdownDocumentReader] reads as the same document. */
 @OptIn(ExperimentalRichTextApi::class)
 internal object MarkdownDocumentWriter {
@@ -59,14 +77,7 @@ internal object MarkdownDocumentWriter {
         table: RichTextTable,
         repeats: RepeatedAddresses = RepeatedAddresses((table.header + table.rows.flatten()).sumOf { it.text.length }),
     ): List<String> {
-        val alignments = table.columnAlignments.map { alignment ->
-            when (alignment) {
-                TextAlign.Start, TextAlign.Left -> ":---"
-                TextAlign.Center -> ":---:"
-                TextAlign.End, TextAlign.Right -> "---:"
-                else -> "---"
-            }
-        }
+        val alignments = table.columnAlignments.map(::columnMarkdown)
         val cells = table.header + table.rows.flatten()
         // A reader without tables takes all of it for one paragraph.
         val hasCode = cells.any { cell -> cell.spans.any { it is RichTextSpanMark.CodeSpan } }
@@ -110,7 +121,7 @@ internal object MarkdownDocumentWriter {
      * An image or a mention over several lines is only in the first of them. The text of a link has no link on
      * the lines for which there are no [repeats] left.
      */
-    private fun marksByLine(
+    fun marksByLine(
         lines: List<String>,
         marks: List<RichTextSpanMark>,
         repeats: RepeatedAddresses,

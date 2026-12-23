@@ -84,5 +84,5 @@ private fun <T> List<T>.filledUp(size: Int, value: T): List<T> = List(size) { ge
 
 /** Whether a table of [columnCount] columns can fill up [rows] with empty cells. */
 @OptIn(ExperimentalRichTextApi::class)
-internal fun fitsRichTextTable(columnCount: Int, rows: List<List<RichTextTableCell>>): Boolean =
+internal fun fitsRichTextTable(columnCount: Int, rows: List<List<*>>): Boolean =
     rows.sumOf { (columnCount - it.size).toLong() } <= MaxFilledUpCells

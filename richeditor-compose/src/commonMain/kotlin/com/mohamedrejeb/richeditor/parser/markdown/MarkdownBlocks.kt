@@ -67,7 +67,7 @@ internal class MarkdownBlocks(private val options: MarkdownReaderOptions) {
      * @property number the number the list item is written with.
      * @property isOpen the paragraph is empty because a line ended, so the next block takes its place.
      * @property isFromBreak a `<br>` made the paragraph.
-     * @property isBelowBlock the paragraph is only there when something else than an empty line is written below code, a formula or a quote.
+     * @property isBelowBlock the paragraph is only there when something else than an empty line is written below code, a formula, a table or a quote.
      */
     private class Entry(
         val block: RichTextBlock,
@@ -105,7 +105,7 @@ internal class MarkdownBlocks(private val options: MarkdownReaderOptions) {
             writeEmptyItem(item)
         }
         // The editor shows its source, a block that needs the empty lines around it.
-        if (options.keepBlankLines && block.type is RichTextBlockType.Math) {
+        if (options.keepBlankLines && (block.type is RichTextBlockType.Math || block.type is RichTextBlockType.Table && options.keepsTables)) {
             startBlock(context)
             entries += Entry(block.inList(context.listDepth), context.quote)
             removeEmptyLinesBelowBlock(context)

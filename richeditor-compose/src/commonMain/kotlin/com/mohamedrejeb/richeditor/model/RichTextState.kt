@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.richeditor.paragraph.itemInSameQuote
 import com.mohamedrejeb.richeditor.paragraph.itemTextIndent
+import com.mohamedrejeb.richeditor.paragraph.readSourcesWith
 import com.mohamedrejeb.richeditor.paragraph.updateListItemBlocks
 import com.mohamedrejeb.richeditor.paragraph.listIndent
 import com.mohamedrejeb.richeditor.paragraph.depthInItem
@@ -3947,6 +3948,7 @@ public class RichTextState internal constructor(
         // / paste path renders one frame at `firstLine = base` before the layout pass
         // measures the prefix and corrects it.
         richParagraphList.updateListItemBlocks()
+        richParagraphList.readSourcesWith(config.features, spanStyleRegistry)
         applyCachedStartTextWidths()
 
         annotatedString = buildAnnotatedString {
@@ -7009,7 +7011,12 @@ public class RichTextState internal constructor(
     /** Without quotes the title is all that is left of an alert, so it stays as text. */
     private fun paragraphsOfHtml(html: String): List<RichParagraph> =
         RichTextStateHtmlParser
-            .encode(html, spanStyleRegistry, keepAlertTitles = RichTextFeature.Quote !in config.features)
+            .encode(
+                input = html,
+                registry = spanStyleRegistry,
+                keepAlertTitles = RichTextFeature.Quote !in config.features,
+                readTables = RichTextFeature.Table in config.features,
+            )
             .richParagraphList
 
     private fun paragraphsOfMarkdown(markdown: String): List<RichParagraph> =
@@ -7388,6 +7395,7 @@ public class RichTextState internal constructor(
             richParagraphList.add(RichParagraph())
         if (singleParagraphMode) richParagraphList.removeDividers() else richParagraphList.separateDividers()
         richParagraphList.updateListItemBlocks()
+        richParagraphList.readSourcesWith(config.features, spanStyleRegistry)
 
         val beforeTextLength = annotatedString.text.length
         // Read before the rebuild below replaces `annotatedString`: after it, the computed

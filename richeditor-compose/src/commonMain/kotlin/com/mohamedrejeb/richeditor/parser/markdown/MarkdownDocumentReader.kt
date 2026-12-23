@@ -1,6 +1,5 @@
 package com.mohamedrejeb.richeditor.parser.markdown
 
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.util.fastForEach
@@ -355,7 +354,7 @@ internal class MarkdownBlockReader(
     }
 
     private fun readHtml(html: String, context: BlockContext) {
-        val paragraphs = RichTextStateHtmlParser.encode(html, registry, options.keepAlertTitles).richParagraphList
+        val paragraphs = RichTextStateHtmlParser.encode(html, registry, options.keepAlertTitles, readTables = options.keepsTables).richParagraphList
         paragraphs.fastForEach { paragraph ->
             // The size of a heading is not one of its text.
             val headingSize = paragraph.headingStyle.defaultSpanStyle.fontSize
@@ -422,15 +421,7 @@ internal class MarkdownBlockReader(
         val rows = node.children.filter { it.type == GFMElementTypes.ROW }.map { it.cells().take(header.size) }
         val alignments = node.children.firstOrNull { it.type == GFMTokenTypes.TABLE_SEPARATOR }?.source().orEmpty()
             .trim().trim('|').split('|').take(header.size)
-            .map { column ->
-                val line = column.trim()
-                when {
-                    line.length > 1 && line.startsWith(':') && line.endsWith(':') -> TextAlign.Center
-                    line.startsWith(':') -> TextAlign.Start
-                    line.endsWith(':') -> TextAlign.End
-                    else -> TextAlign.Unspecified
-                }
-            }
+            .map(::columnAlignmentOf)
         if (header.isNotEmpty() && fitsRichTextTable(header.size, rows)) {
             blocks.add(RichTextBlock(type = RichTextBlockType.Table(RichTextTable(header, rows, alignments))), context)
             return

@@ -12,7 +12,10 @@ import com.mohamedrejeb.richeditor.document.withStart
 import com.mohamedrejeb.richeditor.document.RichTextDocumentEncoder
 import com.mohamedrejeb.richeditor.model.FormulaSource
 import com.mohamedrejeb.richeditor.model.RichSpan
+import com.mohamedrejeb.richeditor.model.RichSpanStyleRegistry
+import com.mohamedrejeb.richeditor.model.RichTextFeature
 import com.mohamedrejeb.richeditor.model.latexOfSource
+import com.mohamedrejeb.richeditor.model.restrictedTo
 import com.mohamedrejeb.richeditor.model.sourceText
 import com.mohamedrejeb.richeditor.model.withRange
 import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
@@ -28,14 +31,37 @@ import com.mohamedrejeb.richeditor.parser.markdown.trimFormula
 @OptIn(ExperimentalRichTextApi::class)
 internal class BlockSource private constructor(val block: RichTextBlock, val lines: List<String>) {
 
+    /** What changed lines can be read as. */
+    private var features: Set<RichTextFeature> = RichTextFeature.All
+    private var registry: RichSpanStyleRegistry = RichSpanStyleRegistry()
+
     // Every export reads the changed lines, so what the last ones were is kept.
     private var lastRead: Pair<List<String>, List<RichTextBlock>> = lines to listOf(block)
+
+    /** The language of [lines] for what shows them as code. */
+    val language: String get() = if (block.type is RichTextBlockType.Math) "math" else "markdown"
 
     /** What [lines] are now. */
     fun read(lines: List<String>): List<RichTextBlock> {
         if (lines == this.lines) return listOf(block)
         val last = lastRead
-        return if (lines == last.first) last.second else readSourceLines(lines).also { lastRead = lines to it }
+        return if (lines == last.first) last.second else readChanged(lines).also { lastRead = lines to it }
+    }
+
+    private fun readChanged(lines: List<String>): List<RichTextBlock> {
+        val table = (block.type as? RichTextBlockType.Table)?.table ?: return readFormulas(lines)
+        val options = MarkdownReaderOptions.forEditor(features)
+        return TableSource(original = table, originalLines = this.lines, lines = lines) { markdown ->
+            val block = MarkdownDocumentReader.read(markdown, options, registry).restrictedTo(features).blocks.singleOrNull()
+            (block?.type as? RichTextBlockType.Table)?.table
+        }.read()
+    }
+
+    /** Changed lines are read as an editor with these [features] reads Markdown. */
+    fun readWith(features: Set<RichTextFeature>, registry: RichSpanStyleRegistry) {
+        if (this.features != features) lastRead = lines to listOf(block)
+        this.features = features
+        this.registry = registry
     }
 
     /** The formula in [code], the lines of this source joined by a line feed. */
@@ -52,6 +78,7 @@ internal class BlockSource private constructor(val block: RichTextBlock, val lin
         fun of(block: RichTextBlock): BlockSource? = when (val type = block.type) {
             // A paragraph has no line breaks, and a formula can come with any kind of them.
             is RichTextBlockType.Math -> BlockSource(block, formulaLines(type.latex))
+            is RichTextBlockType.Table -> BlockSource(block, MarkdownDocumentWriter.tableLines(type.table))
             else -> null
         }
     }
@@ -61,6 +88,10 @@ internal class BlockSource private constructor(val block: RichTextBlock, val lin
 private fun formulaLines(latex: String): List<String> =
     if (BlockFormulaDelimiter in latex) MarkdownDocumentWriter.formulaLines(latex)
     else listOf(BlockFormulaDelimiter) + latex.lines() + BlockFormulaDelimiter
+
+internal fun List<RichParagraph>.readSourcesWith(features: Set<RichTextFeature>, registry: RichSpanStyleRegistry) {
+    fastForEach { (it.type as? CodeBlock)?.source?.readWith(features, registry) }
+}
 
 /** What the paragraphs of [group], a code block with a source, are in a document. */
 @OptIn(ExperimentalRichTextApi::class)
@@ -74,7 +105,7 @@ internal fun List<RichParagraph>.readSource(group: IntRange, source: BlockSource
 
 /** The formulas in [lines], and each line around them as it was typed: it is no Markdown, as anywhere else in the editor. */
 @OptIn(ExperimentalRichTextApi::class)
-private fun readSourceLines(lines: List<String>): List<RichTextBlock> {
+private fun readFormulas(lines: List<String>): List<RichTextBlock> {
     val blocks = mutableListOf<RichTextBlock>()
     val ends = FormulaEnds(lines)
     var index = 0

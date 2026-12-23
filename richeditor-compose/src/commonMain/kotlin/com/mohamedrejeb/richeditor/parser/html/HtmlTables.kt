@@ -1,0 +1,267 @@
+package com.mohamedrejeb.richeditor.parser.html
+
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.util.fastForEach
+import androidx.compose.ui.util.fastForEachIndexed
+import com.mohamedrejeb.ksoup.html.parser.KsoupHtmlHandler
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.document.RichTextBlock
+import com.mohamedrejeb.richeditor.document.RichTextBlockType
+import com.mohamedrejeb.richeditor.document.RichTextDocumentEncoder
+import com.mohamedrejeb.richeditor.document.RichTextSpanMark
+import com.mohamedrejeb.richeditor.document.RichTextTable
+import com.mohamedrejeb.richeditor.document.RichTextTableCell
+import com.mohamedrejeb.richeditor.document.fitsRichTextTable
+import com.mohamedrejeb.richeditor.document.withShiftedRange
+import com.mohamedrejeb.richeditor.model.RichSpan
+import com.mohamedrejeb.richeditor.model.withRange
+import com.mohamedrejeb.richeditor.paragraph.RichParagraph
+
+/** What the parser found in a table, kept to be read later. */
+internal sealed class HtmlEvent {
+    abstract fun sendTo(handler: KsoupHtmlHandler)
+
+    internal class Text(val text: String) : HtmlEvent() {
+        override fun sendTo(handler: KsoupHtmlHandler) = handler.onText(text)
+    }
+
+    internal class Open(val name: String, val attributes: Map<String, String>, val isImplied: Boolean) : HtmlEvent() {
+        override fun sendTo(handler: KsoupHtmlHandler) = handler.onOpenTag(name, attributes, isImplied)
+    }
+
+    internal class Close(val name: String, val isImplied: Boolean) : HtmlEvent() {
+        override fun sendTo(handler: KsoupHtmlHandler) = handler.onCloseTag(name, isImplied)
+    }
+}
+
+/** A `<table>` that is still open, with all that is in it. A table in it would make it a layout, so it has none. */
+internal class OpenHtmlTable(val open: HtmlEvent.Open) {
+    val events: MutableList<HtmlEvent> = mutableListOf()
+}
+
+/**
+ * The table of an [OpenHtmlTable].
+ *
+ * @property above what is in the element and in no cell, such as its caption.
+ */
+@OptIn(ExperimentalRichTextApi::class)
+internal class HtmlTable(val above: List<HtmlEvent>, val table: RichTextTable)
+
+/**
+ * Reads the events of one table.
+ *
+ * @param readCell the paragraphs of the content of a cell.
+ */
+@OptIn(ExperimentalRichTextApi::class)
+internal class HtmlTableReader(
+    private val source: OpenHtmlTable,
+    private val readCell: (List<HtmlEvent>) -> List<RichParagraph>,
+) {
+    private class Cell(val open: HtmlEvent.Open) {
+        val events = mutableListOf<HtmlEvent>()
+    }
+
+    private val rows = mutableListOf<MutableList<Cell>>()
+    private val above = mutableListOf<HtmlEvent>()
+    private var hasHeader = false
+    private var hasBlocks = false
+
+    /** The table, or null when the element is only there to place its content, as many emails have it. */
+    fun read(): HtmlTable? {
+        if (source.open.attributes["role"]?.lowercase() in LayoutRoles) return null
+        collectCells()
+        // Without a header cell it can still be one, such as a table of Google Docs.
+        if (!hasHeader && (hasBlocks || rows.maxOfOrNull { row -> row.sumOf { it.span("colspan") } } == 1)) return null
+        // A cell of a row above can go on in a row without cells, so these count up to here.
+        val grid = grid()?.filter { row -> row.any { it != null } } ?: return null
+        val columns = grid.maxOfOrNull { it.size } ?: return null
+        if (columns == 0 || !fitsRichTextTable(columns, grid)) return null
+
+        val cells = grid.map { row -> row.map { cell -> if (cell == null) RichTextTableCell.Empty to TextAlign.Unspecified else read(cell) } }
+        return HtmlTable(
+            above = above.takeIf { events -> events.any { it is HtmlEvent.Text && it.text.isNotBlank() || it is HtmlEvent.Open && it.name == "img" } }.orEmpty(),
+            table = RichTextTable(
+                header = cells.first().map { it.first },
+                rows = cells.drop(1).map { row -> row.map { it.first } },
+                columnAlignments = List(columns) { column ->
+                    cells.take(2).firstNotNullOfOrNull { row -> row.getOrNull(column)?.second?.takeIf { it != TextAlign.Unspecified } }
+                        ?: TextAlign.Unspecified
+                },
+            ),
+        )
+    }
+
+    private fun collectCells() {
+        var cell: Cell? = null
+        source.events.fastForEach { event ->
+            val name = (event as? HtmlEvent.Open)?.name ?: (event as? HtmlEvent.Close)?.name
+            when {
+                name == "td" || name == "th" -> {
+                    cell = null
+                    if (event is HtmlEvent.Open) {
+                        if (rows.isEmpty()) rows += mutableListOf<Cell>()
+                        rows.last() += Cell(event).also { cell = it }
+                        if (name == "th") hasHeader = true
+                    }
+                }
+                name == "tr" -> {
+                    cell = null
+                    if (event is HtmlEvent.Open) rows += mutableListOf<Cell>()
+                }
+                name in TableParts -> cell = null
+                else -> {
+                    if (event is HtmlEvent.Open && name in TextBlocks) hasBlocks = true
+                    (cell?.events ?: above) += event
+                }
+            }
+        }
+    }
+
+    /**
+     * The cells of each row, null where a cell of another row or column goes on: its text is only in its first place.
+     * Null when these are more than a table can be filled up with.
+     */
+    private fun grid(): List<List<Cell?>>? {
+        var room = MaxSpannedCells
+        // For each column, in how many rows from here on a cell from above goes on.
+        var rowsLeft = IntArray(0)
+        var open = 0
+        return rows.map { cells ->
+            val row = mutableListOf<Cell?>()
+            fun skipOpenColumns() {
+                while (row.size < rowsLeft.size && rowsLeft[row.size] > 0) {
+                    if (--rowsLeft[row.size] == 0) open--
+                    row += null
+                    room--
+                }
+            }
+            cells.fastForEach { cell ->
+                skipOpenColumns()
+                val columns = cell.span("colspan")
+                val rowsBelow = cell.span("rowspan") - 1
+                room -= columns - 1
+                if (room < 0) return null
+                repeat(columns) { index ->
+                    // Two cells can be in the same place, and then the one from above is over.
+                    if (row.size < rowsLeft.size && rowsLeft[row.size] > 0) open--
+                    if (rowsBelow > 0) {
+                        if (row.size >= rowsLeft.size) rowsLeft = rowsLeft.copyOf(maxOf(row.size + 1, rowsLeft.size * 2))
+                        rowsLeft[row.size] = rowsBelow
+                        open++
+                    } else if (row.size < rowsLeft.size) {
+                        rowsLeft[row.size] = 0
+                    }
+                    row += if (index == 0) cell else null
+                }
+            }
+            // Those behind the last cell of the row, with the gaps between them.
+            val lastOpen = if (open > 0) rowsLeft.indexOfLast { it > 0 } else -1
+            while (row.size <= lastOpen && room >= 0) {
+                if (rowsLeft[row.size] > 0 && --rowsLeft[row.size] == 0) open--
+                row += null
+                room--
+            }
+            if (room < 0) return null
+            row
+        }
+    }
+
+    private fun Cell.span(attribute: String): Int =
+        open.attributes[attribute]?.trim()?.toIntOrNull()?.coerceIn(1, MaxSpannedCells) ?: 1
+
+    private fun read(cell: Cell): Pair<RichTextTableCell, TextAlign> {
+        val css = cell.open.attributes["style"]?.let { CssEncoder.parseCssStyle(it) } ?: emptyMap()
+        val style = CssEncoder.parseCssStyleMapToSpanStyle(css).let { if (it.fontWeight == FontWeight.Normal) it.copy(fontWeight = null) else it }
+        val paragraphs = readCell(cell.events)
+        if (style != SpanStyle()) paragraphs.fastForEach { it.wrapIn(style) }
+        val blocks = RichTextDocumentEncoder.encode(paragraphs).blocks
+
+        val text = StringBuilder()
+        val spans = mutableListOf<RichTextSpanMark>()
+        // Where in the list the marks are that end with the line above.
+        var open = emptyList<Int>()
+        blocks.fastForEachIndexed { index, block ->
+            if (index > 0) text.append('\n')
+            val (line, marks) = lineOf(block)
+            open = spans.addLine(marks, start = text.length, length = line.length, open = open)
+            text.append(line)
+        }
+
+        val alignment = columnAlignment(cell.open.attributes["align"] ?: css["text-align"])
+        val textAlign = blocks.firstOrNull { it.text.isNotEmpty() }?.textAlign ?: TextAlign.Unspecified
+        return RichTextTableCell(text.toString(), spans) to if (alignment != TextAlign.Unspecified) alignment else columnAlignment(textAlign)
+    }
+
+    private fun RichParagraph.wrapIn(style: SpanStyle) {
+        val wrapper = RichSpan(paragraph = this, spanStyle = style)
+        children.fastForEach { it.parent = wrapper }
+        wrapper.children += children
+        children.clear()
+        children += wrapper
+    }
+
+    /** A cell has only text, so what else is in it becomes that. */
+    private fun lineOf(block: RichTextBlock): Pair<String, List<RichTextSpanMark>> = when (val type = block.type) {
+        is RichTextBlockType.ListItem -> {
+            val marker = if (type.ordered) "${type.startNumber ?: 1}. " else "• "
+            marker + block.text to block.spans.map { it.withShiftedRange(marker.length) }
+        }
+        is RichTextBlockType.CodeBlock ->
+            block.text to if (block.text.isEmpty()) emptyList() else listOf(RichTextSpanMark.CodeSpan(block.text.indices))
+        is RichTextBlockType.Math -> type.latex.lines().joinToString(" ").trim().let { latex ->
+            latex to if (latex.isEmpty()) emptyList() else listOf(RichTextSpanMark.Math(latex.indices))
+        }
+        else -> block.text to block.spans
+    }
+
+    /**
+     * Adds the marks of the line that starts at [start]. One that goes on from the line above, where it is in [open], is
+     * one mark. Returns where the marks are that end with this line.
+     */
+    private fun MutableList<RichTextSpanMark>.addLine(marks: List<RichTextSpanMark>, start: Int, length: Int, open: List<Int>): List<Int> {
+        val openBelow = mutableListOf<Int>()
+        marks.fastForEach { mark ->
+            val moved = mark.withShiftedRange(start)
+            val above = if (mark.range.first == 0 && mark.canGoOn()) open.firstOrNull { this[it].withRange(moved.range) == moved } else null
+            if (above == null) add(moved) else set(above, moved.withRange(this[above].range.first..moved.range.last))
+            if (mark.range.last == length - 1) openBelow += above ?: lastIndex
+        }
+        return openBelow
+    }
+
+    private fun RichTextSpanMark.canGoOn(): Boolean =
+        this !is RichTextSpanMark.Image && this !is RichTextSpanMark.Token && this !is RichTextSpanMark.Math
+
+    private companion object {
+        /** As many as a table can be filled up with, see [RichTextTable]. */
+        const val MaxSpannedCells = 10_000
+        val LayoutRoles = setOf("presentation", "none")
+        val TableParts = setOf("thead", "tbody", "tfoot", "colgroup", "col", "caption")
+        val TextBlocks = setOf("h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "pre", "blockquote", "hr")
+    }
+}
+
+/** The alignment that Markdown has for a column with this `align` attribute or `text-align` property. */
+private fun columnAlignment(value: String?): TextAlign = when (value?.trim()?.lowercase()) {
+    "left", "start" -> TextAlign.Start
+    "center" -> TextAlign.Center
+    "right", "end" -> TextAlign.End
+    else -> TextAlign.Unspecified
+}
+
+private fun columnAlignment(textAlign: TextAlign): TextAlign = when (textAlign) {
+    TextAlign.Left, TextAlign.Start -> TextAlign.Start
+    TextAlign.Center -> TextAlign.Center
+    TextAlign.Right, TextAlign.End -> TextAlign.End
+    else -> TextAlign.Unspecified
+}
+
+/** The `align` attribute of a cell in a column with [alignment], or null when it needs none. */
+internal fun alignAttribute(alignment: TextAlign): String? = when (alignment) {
+    TextAlign.Left, TextAlign.Start -> "left"
+    TextAlign.Center -> "center"
+    TextAlign.Right, TextAlign.End -> "right"
+    else -> null
+}

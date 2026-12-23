@@ -58,7 +58,6 @@ internal object RichTextDocumentDecoder {
                 paragraphs += lines
                 return@fastForEach
             }
-            // The editor has no paragraph for a table: it shows its text.
             val textBlocks = if (block.type is RichTextBlockType.Divider) listOf(block) else block.toTextBlocks()
             textBlocks.fastForEach {
                 val usable = it.withUsableLevel().withFormulaSources()

@@ -141,7 +141,7 @@ internal fun renderCodeBlocks(
             if (separator in chars.indices && chars[separator] == ' ') chars[separator] = '\n'
         }
         val type = paragraphs[group.first].type as? CodeBlock
-        val language = if (type?.source != null) MathLanguage else type?.language
+        val language = type?.source?.language ?: type?.language
         val lastLine = ranges[group.last]
         RenderedCodeBlock(
             range = TextRange(start, end),
@@ -158,9 +158,6 @@ internal fun renderCodeBlocks(
     cache.keepOnlyUsed()
     return blocks
 }
-
-/** The language of the source of a formula, the one a code block with a formula has in Markdown. */
-private const val MathLanguage = "math"
 
 /** The id of the inline content that stands for the code block at [index]. */
 internal fun codeBlockInlineId(index: Int): String = "richeditor-code-block-$index"

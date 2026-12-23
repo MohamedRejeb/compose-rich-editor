@@ -20,8 +20,8 @@ import kotlin.math.min
  * and [endOffset] represent the extreme ends of those paragraph.
  *
  * The indent of a left to right paragraph, such as the space in front of a list item, is not part of the bounds.
- * Bounds of whole lines within one paragraph leave out the smallest indent of its lines, in both directions.
- * With [flattenForFullParagraphs], the bounds of several entire paragraphs include their indents.
+ * With [flattenForFullParagraphs], the bounds of whole lines within one paragraph leave out the smallest indent of
+ * its lines, and the bounds of several entire paragraphs include their indents.
  *
  * @param startOffset the start offset of the range to read bounds for.
  * @param endOffset the end offset of the range to read bounds for.
@@ -74,14 +74,12 @@ public fun TextLayoutResult.getBoundingBoxes(
                 && multiParagraph.getLineEnd(endLineNum, visibleEnd = true) == end
 
         if (isFullParagraph) {
-            val indent = getIndent(start, end)
-
             return listOf(
                 Rect(
                     top = getLineTop(startLineNum),
                     bottom = getLineBottom(endLineNum),
-                    left = if (isLtr) indent else 0f,
-                    right = if (isLtr) size.width.toFloat() else size.width - indent
+                    left = if (isLtr) getIndent(start, end) else 0f,
+                    right = size.width.toFloat()
                 )
             )
         }
@@ -148,5 +146,7 @@ private fun TextLayoutResult.getIndent(start: Int, end: Int): Float {
     }
 
     val restLine = textIndent.restLine.toIndentPx()
-    return if (start == paragraphStart) min(textIndent.firstLine.toIndentPx(), restLine) else restLine
+    // Android gives each line after a line break the indent of a first line.
+    val isFirstLine = start == paragraphStart || layoutInput.text[start - 1] == '\n'
+    return if (isFirstLine) min(textIndent.firstLine.toIndentPx(), restLine) else restLine
 }

@@ -71,8 +71,8 @@ class CodeSpanInListTest {
 
     @Test
     fun `a line that starts with right to left text is covered`() {
-        val hebrew = "\u05D0".repeat(14)
-        val code = "${"b".repeat(14)} $hebrew ${"c".repeat(14)}"
+        val hebrew = "\u05D0".repeat(16)
+        val code = "${"b".repeat(16)} $hebrew ${"c".repeat(16)}"
         layoutsOf("<ul><li>Text <code>$code</code> end</li></ul>") { state, layout ->
             val start = state.annotatedString.text.indexOf(code)
             val offset = start + code.indexOf(hebrew)
@@ -96,7 +96,7 @@ class CodeSpanInListTest {
         listOf("ul", "ol", "blockquote").forEach { tag ->
             val item = if (tag == "blockquote") "p" else "li"
             // Only one of the words fits on a line, so the code has the second and the third.
-            val words = listOf("a", "b", "c").map { it.repeat(14) }
+            val words = listOf("a", "b", "c").map { it.repeat(16) }
             val code = "${words[1]} ${words[2]}"
             layoutsOf("<p>Above</p><$tag><$item>Above</$item><$item>${words[0]} <code>$code</code></$item></$tag><p>Below</p>") { state, layout ->
                 val start = state.annotatedString.text.indexOf(code)
@@ -116,7 +116,7 @@ class CodeSpanInListTest {
             Triple(latin, TextIndent(10.sp, 30.sp), 10f to 220f),
             Triple(latin, TextIndent(30.sp, 1.em), 20f to 220f),
             Triple(latin, null, 0f to 220f),
-            Triple(hebrew, TextIndent(10.sp, 30.sp), 0f to 210f),
+            Triple(hebrew, TextIndent(10.sp, 30.sp), 0f to 220f),
         ).forEach { (text, indent, expected) ->
             runDesktopComposeUiTest {
                 var layout: TextLayoutResult? = null

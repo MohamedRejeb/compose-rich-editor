@@ -517,6 +517,32 @@ class MarkdownEscapesTest {
     }
 
     @Test
+    fun `a block marker in a nested span is escaped`() {
+        val state = RichTextState().apply {
+            setHtml("<p><span style=\"font-size:20px\"><span style=\"color:red\">1</span>. Intro</span></p>")
+        }
+        assertEquals("1\\. Intro", state.toMarkdown())
+        assertEquals("1. Intro", textOf("1\\. Intro"))
+    }
+
+    @Test
+    fun `markers in front of punctuation at the end of an address stay text`() {
+        assertRoundTrip("\"https://a.b/*\" and \"https://c.d/*\"", "\"https\\://a.b/\\*\" and \"https\\://c.d/\\*\"")
+        assertRoundTrip("(https://a.b/*) and (https://c.d/*)", "(https\\://a.b/\\*) and (https\\://c.d/\\*)")
+        // The address opens this parenthesis, so it goes on behind it.
+        assertRoundTrip("https://a.b/x_(y_z)", "https://a.b/x_(y_z)")
+    }
+
+    @Test
+    fun `a tag that is text below a line break is safe in apps that read it as HTML`() {
+        val markdown = "a\n\n<br>\n&lt;img src=x&gt;"
+        val exported = imported(markdown).toMarkdown()
+        assertTrue(exported.endsWith("<br>\n&lt;img src=x>"), exported)
+        assertEquals(textOf(markdown), textOf(exported))
+        assertTrue(imported("$markdown\n\n&lt;b>").toMarkdown().endsWith("\\<b>"))
+    }
+
+    @Test
     fun `any formatted text survives export and import`() {
         val parts = listOf(
             "$$", "$", "*", "**", "_", "~", "~~", "`", "\\", "\\_", "&amp;", "[", "](u)", "<b>", "<", ">", "a", "b", " ", " ",

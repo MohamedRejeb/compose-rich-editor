@@ -189,7 +189,7 @@ internal object CssEncoder {
         return color.takeUnless { it.isNeutralBackground() }
     }
 
-    private fun Color.isNeutralBackground(): Boolean =
+    internal fun Color.isNeutralBackground(): Boolean =
         alpha == 0f || (red == 1f && green == 1f && blue == 1f)
 
     /**

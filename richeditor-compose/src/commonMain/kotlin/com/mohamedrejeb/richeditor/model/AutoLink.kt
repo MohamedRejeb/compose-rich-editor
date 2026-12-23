@@ -81,7 +81,7 @@ internal fun RichTextState.autoLinkInsertedText(at: Int, inserted: String) {
     // A URL inside a code block is code, and one in an unknown block belongs to it until the user edits that text.
     if (paragraph?.type is CodeBlock || paragraph?.isUneditedUnknownBlock == true) return
     val isPlainText = (range.min until range.max).all {
-        getRichSpanByTextIndex(it, ignoreCustomFiltering = true)?.storedStyle is RichSpanStyle.Default
+        getRichSpanByTextIndex(it, ignoreCustomFiltering = true)?.fullStyle is RichSpanStyle.Default
     }
     if (isPlainText) addLinkToTextRange(url = match.url, textRange = range)
 }

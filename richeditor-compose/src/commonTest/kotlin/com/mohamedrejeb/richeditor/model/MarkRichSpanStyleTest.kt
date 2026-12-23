@@ -1,5 +1,6 @@
 package com.mohamedrejeb.richeditor.model
 
+import androidx.compose.foundation.text.input.toTextFieldBuffer
 import androidx.compose.ui.text.TextRange
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextSpanMark
@@ -94,6 +95,74 @@ class MarkRichSpanStyleTest {
     @Test
     fun `Enter inside a mark in code keeps the code span and the mark color on both lines`() {
         assertSplitKeepsStyles(inCode, "<code")
+    }
+
+    @Test
+    fun `a URL typed inside a colored mark becomes a link`() {
+        val state = stateOf(alone, caret = 5)
+
+        state.type(" $url ")
+
+        assertTrue(state.toHtml().contains("<a href=\"$url\""), state.toHtml())
+    }
+
+    @Test
+    fun `bold typed inside a colored mark is converted`() {
+        val state = stateOf(alone, caret = 5)
+        state.config.inlineTypingShortcutsEnabled = true
+
+        state.type(" **bold**")
+
+        assertEquals("hello bold", state.annotatedString.text, state.toHtml())
+    }
+
+    @Test
+    fun `replacing a selection in a mark inside a link keeps the link`() {
+        val state = stateOf("<p><a href=\"$url\">$aroundMark</a></p>")
+
+        state.replace(TextRange(2, 4), "x")
+
+        assertEquals("abxef", state.annotatedString.text)
+        val style = state.getRichSpanByTextIndex(2)!!.fullStyle
+        assertTrue(style is RichSpanStyle.Link, "$style in ${state.toHtml()}")
+    }
+
+    @Test
+    fun `replacing a selection in a mark inside inline code keeps the code span`() {
+        val state = stateOf("<p><code>$aroundMark</code></p>")
+
+        state.replace(TextRange(2, 4), "x")
+
+        assertEquals("abxef", state.annotatedString.text)
+        val style = state.getRichSpanByTextIndex(2)!!.fullStyle
+        assertTrue(style is RichSpanStyle.Code, "$style in ${state.toHtml()}")
+    }
+
+    @Test
+    fun `Enter at the end of a mark in code keeps the code span`() {
+        val state = stateOf(inCode, caret = 5)
+
+        state.addTextAfterSelection("\n")
+        state.addTextAfterSelection("x")
+
+        assertTrue(state.styleAtCaret() is RichSpanStyle.Code, state.toHtml())
+    }
+
+    private val aroundMark = "ab<mark style=\"background-color:#bbf7d0\">cd</mark>ef"
+
+    /** One user edit through the pipeline, then the write-back the editor does after it. */
+    private fun RichTextState.replace(range: TextRange, text: String) {
+        val buffer = textFieldState.toTextFieldBuffer()
+        buffer.replace(range.min, range.max, text)
+        buffer.selection = TextRange(range.min + text.length)
+        applyChangeList(buffer)
+        val caret = pendingSelectionDuringSync ?: buffer.selection
+        pendingSelectionDuringSync = null
+        setTextFieldStateFromValue(text = annotatedString.text, selection = caret)
+    }
+
+    private fun RichTextState.type(text: String) {
+        text.forEach { replace(selection, it.toString()) }
     }
 
     private fun assertSplitKeepsStyles(source: String, outerTag: String) {

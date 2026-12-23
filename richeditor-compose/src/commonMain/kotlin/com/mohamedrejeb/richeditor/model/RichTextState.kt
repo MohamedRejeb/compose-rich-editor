@@ -3294,11 +3294,15 @@ public class RichTextState internal constructor(
             insertedRange = TextRange(selMin, selMin + insertedLength),
             expectedTextLength = textFieldValue.text.length - replacedRange.length + insertedLength,
             spanStyle = selectionStartSpan.fullSpanStyle,
-            richSpanStyle = selectionStartSpan.storedStyle,
+            richSpanStyle = selectionStartSpan.inheritableStyle,
             separatorParagraph =
                 selectionStartSpan.paragraph.takeIf { isParagraphSeparatorIndex(selMin) },
         )
     }
+
+    /** The link, code or other style around a span, or its mark when there is none. */
+    private val RichSpan.inheritableStyle: RichSpanStyle
+        get() = fullStyle.takeUnless { it is RichSpanStyle.Default } ?: storedStyle
 
     /**
      * Restyles the text that replaced a selection to the captured selection-start styles.
@@ -3314,7 +3318,7 @@ public class RichTextState internal constructor(
         val separatorParagraph = replaced.separatorParagraph
         if (separatorParagraph != null && insertedSpan.paragraph !== separatorParagraph) return
         val currentSpanStyle = insertedSpan.fullSpanStyle
-        val currentRichSpanStyle = insertedSpan.storedStyle
+        val currentRichSpanStyle = insertedSpan.inheritableStyle
 
         val inheritRich = replaced.richSpanStyle.acceptsNewTextAtEdges && !replaced.richSpanStyle.isAtomic
         val spanDiffers = currentSpanStyle != replaced.spanStyle
@@ -5120,7 +5124,7 @@ public class RichTextState internal constructor(
                 ) {
                     newParagraphFirstRichSpan.spanStyle = currentSpanStyle
                     newParagraphFirstRichSpan.richSpanStyle =
-                        if (toAddRichSpanStyle === RichSpanStyle.Default && richSpan.storedStyle is MarkRichSpanStyle)
+                        if (currentRichSpanStyle === RichSpanStyle.Default && richSpan.storedStyle is MarkRichSpanStyle)
                             MarkRichSpanStyle
                         else
                             currentRichSpanStyle

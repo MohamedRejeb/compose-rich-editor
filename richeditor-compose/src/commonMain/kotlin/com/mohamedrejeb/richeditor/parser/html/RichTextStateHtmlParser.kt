@@ -1264,7 +1264,8 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             else decodeHtmlElementFromRichSpanStyle(richSpan.richSpanStyle, registry)
         // A mark with its own color exports as its own <mark> element (#885).
         val markColor = richSpan.spanStyle.background.takeIf {
-            richSpan.richSpanStyle is MarkRichSpanStyle && it.isSpecified && it != MarkBackgroundColor
+            richSpan.richSpanStyle is MarkRichSpanStyle && it.isSpecified && it != MarkBackgroundColor &&
+                !with(CssEncoder) { it.isNeutralBackground() }
         }
         val tagName = if (markColor != null) "mark" else spanHtml.first
         val tagAttributes =

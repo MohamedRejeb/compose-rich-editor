@@ -1,6 +1,8 @@
 package com.mohamedrejeb.richeditor.parser.html
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import com.mohamedrejeb.richeditor.model.RichTextState
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -101,6 +103,19 @@ class Issue885MarkColorHtmlTest {
             val state = stateOf("<p>$mark</p>")
             assertEquals(setOf(Color.Yellow), backgrounds(state), mark)
             assertEquals("<p><mark>x</mark></p>", state.toHtml(), mark)
+        }
+    }
+
+    @Test
+    fun `cleared highlight does not come back yellow`() {
+        listOf(Color.White, Color.Transparent).forEach { cleared ->
+            val state = stateOf("<p><mark style=\"background-color:#bbf7d0\">x</mark></p>")
+            state.addSpanStyle(SpanStyle(background = cleared), TextRange(0, 1))
+
+            val html = state.toHtml()
+
+            assertFalse(html.contains("<mark"), html)
+            assertFalse(Color.Yellow in backgrounds(stateOf(html)), html)
         }
     }
 

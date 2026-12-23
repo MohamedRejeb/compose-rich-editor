@@ -333,6 +333,42 @@ class FormulaSourceTest {
     }
 
     @Test
+    fun anythingInsertedOutsideOfAFormulaLeavesItAlone() {
+        val inserts = listOf<RichTextState.(Int) -> Unit>(
+            { type("q", it) },
+            { insertHtml("<b>q</b>", it) },
+            { insertHtml("<p>q</p><p>r</p>", it) },
+            { selection = TextRange(it); addLink("LINK", "https://l.k"); type(" ", it + 4) },
+            {
+                type("@m", it)
+                if (it == 0) assertTrue(activeTriggerQuery != null)
+                if (activeTriggerQuery != null) insertToken("user", "1", "@mo")
+                type("q", selection.min)
+            },
+        )
+        val markdown = "\\(v\\)\\(w\\) a\n\n1. **\\(x\\)**\n2. b \\(y\\)\n\n\\(z\\)"
+        val text = RichTextState().setMarkdown(markdown).textFieldValue.text
+        for (at in 0..text.length) inserts.forEachIndexed { index, insert ->
+            val state = RichTextState().setMarkdown(markdown)
+            state.registerTrigger(Trigger(id = "user", char = '@'))
+            state.insert(at)
+            val kept = state.toRichTextDocument().blocks.flatMap { block ->
+                block.spans.filterIsInstance<RichTextSpanMark.Math>().map { block.text.substring(it.range) }
+            }
+            Regex("[$][a-z][$]").findAll(text).forEach { formula ->
+                if (at !in formula.range.first + 1..formula.range.last)
+                    assertEquals(1, kept.count { it == formula.value.trim('$') }, "insert $index at $at: $kept")
+            }
+        }
+    }
+
+    @Test
+    fun aFormulaInATextIsOnOneLine() {
+        val state = RichTextState().setRichTextDocument(document(text("a\n```\nb", RichTextSpanMark.Math(0..6))))
+        assertTrue('\n' !in state.toMarkdown(), state.toMarkdown())
+    }
+
+    @Test
     fun theEndOfAFormulaCanBeCorrected() {
         val state = RichTextState().setMarkdown("a \$x^2\$ b")
         state.type("", at = 6, replacing = 1)

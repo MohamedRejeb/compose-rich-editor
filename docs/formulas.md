@@ -20,7 +20,7 @@ richTextState.setMarkdown(
 )
 ```
 
-A formula inside a text is shown between dollar signs, `$\pi r^2$`. One on a line of its own is shown with a line of `$$` above and below it, or as a `math` code block when its source has an empty line, `$$` or something that looks like a tag, an image or a code fence in it.
+A formula inside a text is shown between dollar signs, `$\pi r^2$`. One on a line of its own is shown with a line of `$$` above and below it, or as a `math` code block when its source has an empty line, `$$` or something that looks like a tag, an image, a link or a code fence in it.
 
 ## Editing
 
@@ -49,7 +49,7 @@ In `RichText`, a `codeBlockAction` also gets the formulas on a line of their own
 
 ## Markdown
 
-`setMarkdown` reads `$x$`, `\(x\)`, `$$x$$`, `\[x\]` and a code block with the language `math`. Prices such as `$5 and $10` stay text. `toMarkdown` writes a formula in a text as `$x$`, or as `\(x\)` where dollar signs would not be read again, and one on a line of its own with `$$` or as a `math` code block. In a formula in a text, a `<` that could start a tag and the `!` of a `![` get a space behind them, and a backtick near inline code becomes `\lq`. LaTeX draws the same. The empty lines around a formula on a line of its own are syntax, not paragraphs. A `$$x$$` with text on the same line is a formula in that text and is written as `$x$`.
+`setMarkdown` reads `$x$`, `\(x\)`, `$$x$$`, `\[x\]` and a code block with the language `math`. Prices such as `$5 and $10` stay text. `toMarkdown` writes a formula in a text as `$x$`, or as `\(x\)` where dollar signs would not be read again, and one on a line of its own with `$$` or as a `math` code block. In a formula in a text, a `<` that could start a tag the `!` of a `![` and the `]` of a `](` get a space behind them, and a backtick near inline code becomes `\lq`. LaTeX draws the same. The empty lines around a formula on a line of its own are syntax, not paragraphs. A `$$x$$` with text on the same line is a formula in that text and is written as `$x$`.
 
 A `$x$` that a user types is text, and is written as `\$x$`. Two `$$` around a text are written as they are typed, so they are a formula when the Markdown is loaded again.
 

@@ -133,7 +133,8 @@ internal fun List<RichParagraph>.withReadSources(): List<RichParagraph> {
 
 @OptIn(ExperimentalRichTextApi::class)
 private fun RichParagraph.withWholeFormulas(): RichParagraph {
-    if (!hasPartOfFormula()) return this
+    // Code is written as it is.
+    if (type is CodeBlock || !hasPartOfFormula()) return this
     val block = RichTextDocumentEncoder.encode(listOf(this)).blocks.single().withWholeFormulas()
     val decoded = RichTextDocumentDecoder.decode(RichTextDocument(listOf(block))).single()
     return RichParagraph(

@@ -23,6 +23,9 @@ internal val TagStart = Regex("<(?=[A-Za-z/!?])")
 
 internal const val ImageStart = "!["
 
+/** What is between the label and the address of a link or an image in Markdown. */
+internal const val LinkMiddle = "]("
+
 /** Writes the formatted text of one paragraph as Markdown. */
 @OptIn(ExperimentalRichTextApi::class)
 internal object MarkdownInlineWriter {
@@ -223,8 +226,8 @@ internal object MarkdownInlineWriter {
      * @param hasCode a reader without formulas could pair a backtick with one of the code, whose text is not escaped.
      */
     private fun formulaFor(source: String, isAlone: Boolean, hasCode: Boolean, isInCell: Boolean): String {
-        // Without formulas a reader would also load an image, whose end can be in the text behind the formula. LaTeX draws the same with a space.
-        val withoutTags = source.replace(TagStart, "< ").replace(ImageStart, "! [")
+        // Without formulas a reader would also load an image, whose end can be in the text behind the formula, or show a link. LaTeX draws the same with a space.
+        val withoutTags = source.replace(TagStart, "< ").replace(ImageStart, "! [").replace(LinkMiddle, "] (")
         val latex = withOtherCommands(withoutTags, backticks = hasCode, bars = isInCell)
         // A backslash at the end would escape what ends the formula.
         if (latex.endsWith('\\')) return "\\($latex \\)"

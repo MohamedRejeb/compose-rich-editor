@@ -4188,7 +4188,7 @@ public class RichTextState internal constructor(
      * with the formula, so that its end can be corrected.
      */
     private fun spanOfOpenFormula(textIndex: Int): RichSpan? {
-        if (textIndex < 0) return null
+        if (textIndex < 0 || styledRichSpanList.none { it.richSpanStyle is FormulaSource }) return null
         val richSpan = getRichSpanByTextIndex(textIndex, ignoreCustomFiltering = true) ?: return null
         val formula = richSpan.formulaSpans() ?: return null
         return richSpan.takeIf { !formula.isClosed && textIndex == formula.start + formula.text.length - 1 }
@@ -5256,18 +5256,26 @@ public class RichTextState internal constructor(
      */
     private fun linkFormulas(richSpans: List<RichSpan>, link: RichSpanStyle.Link): List<RichSpan> {
         val (inFormulas, others) = richSpans.partition { it.formula() != null }
-        inFormulas.flatMapTo(linkedSetOf()) { it.formulaSpans()?.spans.orEmpty() }.forEach { formula ->
-            val siblings = formula.parent?.children ?: formula.paragraph.children
-            val linkSpan = RichSpan(
-                paragraph = formula.paragraph,
-                parent = formula.parent,
-                textRange = TextRange(formula.textRange.min),
-                richSpanStyle = link,
-            )
-            siblings[siblings.indexOf(formula)] = linkSpan
-            linkSpan.children += formula
-            formula.parent = linkSpan
+        val formulas = inFormulas.mapNotNullTo(hashSetOf<RichSpanStyle>()) { it.formula()?.richSpanStyle }
+        fun visit(spans: MutableList<RichSpan>) {
+            for (index in spans.indices) {
+                val span = spans[index]
+                if (span.richSpanStyle !is FormulaSource) {
+                    visit(span.children)
+                } else if (span.richSpanStyle in formulas) {
+                    val linkSpan = RichSpan(
+                        paragraph = span.paragraph,
+                        parent = span.parent,
+                        textRange = TextRange(span.textRange.min),
+                        richSpanStyle = link,
+                    )
+                    spans[index] = linkSpan
+                    linkSpan.children += span
+                    span.parent = linkSpan
+                }
+            }
         }
+        inFormulas.mapTo(linkedSetOf()) { it.paragraph }.forEach { visit(it.children) }
         return others
     }
 
@@ -5689,7 +5697,7 @@ public class RichTextState internal constructor(
     ) {
         val previousIndex = index - 1
 
-        val activeRichSpan = getRichSpanByTextIndex(previousIndex)
+        val activeRichSpan = getRichSpanByTextIndex(previousIndex)?.let { spanInFrontOfFormula(it, index) ?: it }
 
         // A divider takes nothing in, so the spans go beside it. They get a line of their own later.
         val divider = (activeRichSpan ?: getRichSpanByTextIndex(previousIndex, ignoreCustomFiltering = true))

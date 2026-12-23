@@ -103,7 +103,8 @@ internal fun RichTextBlock.withFormulaSources(): RichTextBlock {
         val formula = formulas.getOrNull(next)
         starts[index] = source.length
         if (index == formula?.first) source.append(FormulaDelimiter)
-        source.append(char)
+        // The formulas are in order, so this one is around the character when it has started. It is on one line.
+        source.append(if (formula != null && index in formula && (char == '\n' || char == '\r')) ' ' else char)
         if (index == formula?.last) {
             source.append(FormulaDelimiter)
             next++

@@ -85,14 +85,19 @@ private fun <T> List<T>.filledUp(size: Int, value: T): List<T> = List(size) { ge
 
 /**
  * The rows as they are written. Rows can be filled up with thousands of cells from a few characters, so when there are many
- * empty ones at their ends, those are left out. A reader fills them up again.
+ * empty ones at their ends, those are left out, as many as a reader can fill up again:
+ * [maxLeftOut] at most.
  */
 @OptIn(ExperimentalRichTextApi::class)
-internal fun RichTextTable.writtenRows(): List<List<RichTextTableCell>> {
-    val emptyCells = rows.sumOf { row -> row.size - 1 - row.indexOfLast { it.text.isNotEmpty() } }
-    // More than can be filled up again were all there.
-    if (emptyCells <= MaxWrittenEmptyCells || emptyCells > MaxFilledUpCells) return rows
-    return rows.map { row -> row.take(maxOf(row.indexOfLast { it.text.isNotEmpty() } + 1, 1)) }
+internal fun RichTextTable.writtenRows(maxLeftOut: Int = MaxFilledUpCells.toInt()): List<List<RichTextTableCell>> {
+    val trimmed = rows.map { row -> maxOf(row.indexOfLast { it.text.isNotEmpty() } + 1, 1) }
+    if (trimmed.sumOf { columnCount - it } <= MaxWrittenEmptyCells) return rows
+    var left = maxLeftOut
+    return rows.mapIndexed { index, row ->
+        val dropped = minOf(columnCount - trimmed[index], left)
+        left -= dropped
+        row.take(columnCount - dropped)
+    }
 }
 
 /** Whether a table of [columnCount] columns can fill up [rows] with empty cells. */

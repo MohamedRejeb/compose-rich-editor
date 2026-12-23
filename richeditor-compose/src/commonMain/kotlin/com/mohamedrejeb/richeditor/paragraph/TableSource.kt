@@ -8,7 +8,6 @@ import com.mohamedrejeb.richeditor.document.RichTextTable
 import com.mohamedrejeb.richeditor.document.RichTextTableCell
 import com.mohamedrejeb.richeditor.document.fitsRichTextTable
 import com.mohamedrejeb.richeditor.parser.markdown.columnAlignmentOf
-import com.mohamedrejeb.richeditor.parser.markdown.columnMarkdown
 
 /**
  * Reads the changed lines of a table again. The [original] table was shown as [originalLines], and a cell that still has
@@ -51,30 +50,31 @@ internal class TableSource(
     private fun tableAt(start: Int, end: Int): RichTextTable? {
         val rows = (start until end).filter { it != start + 1 }.map { index -> index to cellsOf(lines[index]) }
         val columns = rows.maxOf { (_, cells) -> cells.size }
+        if (columns == 0) return null
         // A few short rows below a very wide one would be a very large table.
         if (!fitsRichTextTable(columns, rows.map { (_, cells) -> cells })) return null
         val alignments = cellsOf(lines[start + 1]).take(columns).map(::columnAlignmentOf)
-        val markdown = buildString {
-            rows.forEachIndexed { row, (_, cells) ->
-                appendRow(List(columns) { cells.getOrElse(it) { "" } })
-                if (row == 0) appendRow(List(columns) { columnMarkdown(TextAlign.Unspecified) })
-            }
+        val kept = rows.map { (index, sources) ->
+            val (originalSources, cells) = originalRowOf(index) ?: return@map emptyList()
+            sources.mapIndexed { column, source -> if (source == originalSources.getOrNull(column)) cells.getOrNull(column) else null }
         }
-        val table = readTable(markdown.trimEnd('\n'))?.takeIf { it.columnCount == columns && it.rows.size == rows.size - 1 } ?: return null
-        val read = (listOf(table.header) + table.rows).mapIndexed { row, cells ->
-            val (index, sources) = rows[row]
-            val originalRow = originalRowOf(index)
-            cells.mapIndexed { column, cell ->
-                val source = sources.getOrNull(column)
-                if (source != null && source == originalRow?.first?.getOrNull(column)) originalRow.second.getOrElse(column) { cell }
-                else cell
+        // Each in a row of its own, because a formula could go on from one cell to the next.
+        val changed = rows.flatMapIndexed { row, (_, sources) ->
+            sources.filterIndexed { column, source -> source.isNotEmpty() && kept[row].getOrNull(column) == null }
+        }
+        val changedCells = if (changed.isEmpty()) emptyList() else readCells(changed) ?: return null
+        var next = 0
+        val read = rows.mapIndexed { row, (_, sources) ->
+            sources.mapIndexed { column, source ->
+                kept[row].getOrNull(column) ?: if (source.isEmpty()) RichTextTableCell.Empty else changedCells[next++]
             }
         }
         return RichTextTable(header = read.first(), rows = read.drop(1), columnAlignments = alignments)
     }
 
-    private fun StringBuilder.appendRow(cells: List<String>) {
-        cells.joinTo(this, separator = " | ", prefix = "| ", postfix = " |\n")
+    private fun readCells(sources: List<String>): List<RichTextTableCell>? {
+        val markdown = sources.joinToString(separator = "\n", prefix = "| |\n| --- |\n") { "| $it |" }
+        return readTable(markdown)?.takeIf { it.columnCount == 1 && it.rows.size == sources.size }?.rows?.map { it.single() }
     }
 
     /** The Markdown and the cells of the row of the original table that the line at [index] was, or null for a new row. */

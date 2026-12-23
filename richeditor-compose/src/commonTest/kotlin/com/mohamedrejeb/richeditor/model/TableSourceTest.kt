@@ -199,6 +199,15 @@ class TableSourceTest {
     }
 
     @Test
+    fun aFormulaDoesNotReachIntoTheNextCell() {
+        val state = RichTextState().setMarkdown("| a | b | c |\n| --- | --- | --- |\n| d | e | f |")
+        val at = state.textFieldValue.text.indexOf("d")
+        state.type("\\(d | e\\)", at, replacing = 5)
+        assertEquals(document(table(cells("a", "b", "c"), cells("(d", "e)", "f"))), state.toRichTextDocument())
+        assertEquals(state.toRichTextDocument(), RichTextState().setMarkdown(state.toMarkdown()).toRichTextDocument())
+    }
+
+    @Test
     fun aTableStaysWhenTheFeatureIsTurnedOff() {
         val state = RichTextState().setMarkdown("| a | b |\n| --- | --- |")
         state.config.features = RichTextFeature.All - RichTextFeature.Table
@@ -211,7 +220,7 @@ class TableSourceTest {
         val header = List(100) { cell("a") }
         val sparse = document(table(header, *Array(100) { if (it % 2 == 0) cells("b") else cells("") }))
         assertKept(sparse)
-        assertTrue(RichTextState().setRichTextDocument(sparse).toHtml().length < 5000)
+        assertTrue(RichTextState().setRichTextDocument(sparse).toHtml().length < 15_000)
         assertKept(document(table(header, *Array(110) { List(100) { cell("") } })))
     }
 

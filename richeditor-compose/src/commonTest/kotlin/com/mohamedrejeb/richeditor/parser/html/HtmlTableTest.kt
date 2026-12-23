@@ -115,6 +115,9 @@ class HtmlTableTest {
         assertTrue(length("<table><th colspan=10000>a</table>".repeat(100)) < 5000)
         assertTrue(length("<table><th colspan=10000>a<th>b</table>".repeat(100)) < 5000)
         assertTrue(length("<table><tr>" + "<th>a".repeat(100) + "<tr><td>b".repeat(99) + "</table>") < 5000)
+        assertTrue(length(("<table><tr><th colspan=500>a<th>" + "<tr><td>".repeat(20) + "</table>").repeat(100)) < 5000)
+        val filledUp = "<table><tr>" + "<th>a".repeat(501) + "<tr><td>".repeat(20) + "<tr>" + "<td>".repeat(501) + "</table>"
+        assertTrue(length(filledUp) < 10_000)
         assertEquals(listOf(listOf("t", "", ""), listOf("a", "b", "c")), texts("<table><tr><th colspan=100>t</th></tr><tr><td>a<td>b<td>c</table>"))
     }
 

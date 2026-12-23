@@ -45,7 +45,6 @@ import com.mohamedrejeb.richeditor.document.RichTextDocumentEncoder
 import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 import com.mohamedrejeb.richeditor.document.RichTextTable
 import com.mohamedrejeb.richeditor.document.RichTextTableCell
-import com.mohamedrejeb.richeditor.document.writtenRows
 import com.mohamedrejeb.richeditor.parser.markdown.MarkdownDocumentWriter
 import com.mohamedrejeb.richeditor.parser.markdown.MarkdownDocumentWriter.withoutCarriageReturns
 import com.mohamedrejeb.richeditor.parser.markdown.RepeatedAddresses
@@ -1166,7 +1165,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         append("</thead>")
         if (table.rows.isNotEmpty()) {
             append("<tbody>")
-            table.writtenRows().fastForEach { appendRow(it, tag = "td") }
+            table.writtenHtmlRows().fastForEach { appendRow(it, tag = "td") }
             append("</tbody>")
         }
         append("</$TableTagName>")

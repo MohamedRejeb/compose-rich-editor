@@ -15,6 +15,7 @@ import com.mohamedrejeb.richeditor.document.RichTextTable
 import com.mohamedrejeb.richeditor.document.RichTextTableCell
 import com.mohamedrejeb.richeditor.document.fitsRichTextTable
 import com.mohamedrejeb.richeditor.document.withShiftedRange
+import com.mohamedrejeb.richeditor.document.writtenRows
 import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.withRange
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
@@ -100,7 +101,7 @@ internal class HtmlTableReader(
         // A cell of a row above can go on in a row without cells, so these count up to here.
         val grid = grid()?.filter { row -> row.any { it != null } } ?: return null
         val columns = grid.maxOfOrNull { it.size } ?: return null
-        if (columns == 0 || !fitsRichTextTable(columns, grid)) return null
+        if (columns == 0 || !fitsRichTextTable(columns, grid) || grid.sumOf { columns - it.size } > maxEmptyCells()) return null
 
         val cells = grid.map { row -> row.map { cell -> if (cell == null) RichTextTableCell.Empty to TextAlign.Unspecified else read(cell) } }
         return HtmlTable(
@@ -168,7 +169,7 @@ internal class HtmlTableReader(
      * Null when these are many more than the cells, as a few characters could ask for thousands of columns.
      */
     private fun grid(): List<List<Cell?>>? {
-        var room = minOf(100 + 20 * rows.sumOf { it.size }, MaxSpannedCells)
+        var room = maxEmptyCells()
         // For each column, in how many rows from here on a cell from above goes on.
         var rowsLeft = IntArray(0)
         // No column behind this one has any.
@@ -212,6 +213,8 @@ internal class HtmlTableReader(
             row
         }
     }
+
+    private fun maxEmptyCells(): Int = maxFilledUpHtmlCells(rows.sumOf { it.size })
 
     private fun Cell.span(attribute: String): Int =
         open.attributes[attribute]?.trim()?.toIntOrNull()?.coerceIn(1, MaxSpannedCells) ?: 1
@@ -297,13 +300,25 @@ internal class HtmlTableReader(
         this !is RichTextSpanMark.Image && this !is RichTextSpanMark.Token && this !is RichTextSpanMark.Math
 
     private companion object {
-        /** As many as a table can be filled up with, see [RichTextTable]. */
-        const val MaxSpannedCells = 10_000
         val LayoutRoles = setOf("presentation", "none")
         val TableParts = setOf("thead", "tbody", "tfoot", "colgroup", "col", "caption")
         /** Without a header cell, a table with one of these in it is a layout, such as an email signature with a logo. */
         val LayoutElements = setOf("img", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "pre", "blockquote", "hr")
     }
+}
+
+/** As many as a table can be filled up with, see [RichTextTable]. */
+private const val MaxSpannedCells = 10_000
+private const val MaxFilledUpPerCell = 20
+
+/** How many cells without a text of their own a table with this many [cells] can get when it is read. */
+private fun maxFilledUpHtmlCells(cells: Int): Int = minOf(cells.toLong() * MaxFilledUpPerCell, MaxSpannedCells.toLong()).toInt()
+
+/** The rows as they are written in HTML, where the reader fills up fewer cells the fewer there are. */
+@OptIn(ExperimentalRichTextApi::class)
+internal fun RichTextTable.writtenHtmlRows(): List<List<RichTextTableCell>> {
+    val cells = (rows.size + 1L) * columnCount
+    return writtenRows(maxLeftOut = minOf(cells * MaxFilledUpPerCell / (MaxFilledUpPerCell + 1), MaxSpannedCells.toLong()).toInt())
 }
 
 /** The alignment that Markdown has for a column with this `align` attribute or `text-align` property. */

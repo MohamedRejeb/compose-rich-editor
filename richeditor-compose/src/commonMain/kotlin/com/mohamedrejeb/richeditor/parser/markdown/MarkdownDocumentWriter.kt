@@ -15,6 +15,20 @@ import com.mohamedrejeb.richeditor.parser.markdown.MarkdownDocumentWriter.trimme
 import com.mohamedrejeb.richeditor.parser.markdown.MarkdownDocumentWriter.withoutCarriageReturns
 import com.mohamedrejeb.richeditor.parser.utils.MaxSpanDepth
 
+/**
+ * How many characters of addresses can still be repeated. A link in a cell repeats its address on each line, so
+ * without a limit for all of them together a small document could fill the memory.
+ */
+internal class RepeatedAddresses(textLength: Int) {
+    private var left = maxOf(100_000, textLength)
+
+    fun canRepeat(address: String): Boolean {
+        if (address.length > left) return false
+        left -= address.length
+        return true
+    }
+}
+
 /** Writes a document as Markdown that [MarkdownDocumentReader] reads as the same document. */
 @OptIn(ExperimentalRichTextApi::class)
 internal object MarkdownDocumentWriter {
@@ -40,20 +54,6 @@ internal object MarkdownDocumentWriter {
         fun cell(cell: RichTextTableCell) = cell(cell, hasCode, repeats)
         return (listOf(table.header.map(::cell), alignments) + table.rows.map { it.map(::cell) })
             .map { cells -> cells.joinToString(separator = " | ", prefix = "| ", postfix = " |") }
-    }
-
-    /**
-     * How many characters of addresses can still be repeated. A link in a cell repeats its address on each line, so
-     * without a limit for all of them together a small document could fill the memory.
-     */
-    class RepeatedAddresses(textLength: Int) {
-        private var left = maxOf(100_000, textLength)
-
-        fun canRepeat(address: String): Boolean {
-            if (address.length > left) return false
-            left -= address.length
-            return true
-        }
     }
 
     private fun cell(cell: RichTextTableCell, hasCode: Boolean, repeats: RepeatedAddresses): String {
@@ -179,7 +179,7 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
 
     // Each line starts with the markers of all quotes and lists it is in. For many short lines that are deep in them,
     // that would be a thousand times the text. Past the limit the rest of the document is written without them.
-    private val repeats = MarkdownDocumentWriter.RepeatedAddresses(blocks.sumOf { it.text.length })
+    private val repeats = RepeatedAddresses(blocks.sumOf { it.text.length })
     private var isFlat = false
     private var room = 1_000_000
 

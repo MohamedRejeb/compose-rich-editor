@@ -10,6 +10,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mohamedrejeb.richeditor.ui.QuoteStyle
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.highlight.CodeBlockColors
 import com.mohamedrejeb.richeditor.highlight.CodeTokenizer
@@ -102,6 +103,21 @@ public class RichTextConfig internal constructor(
      */
     @ExperimentalRichTextApi
     public var codeBlockTextStyle: SpanStyle = SpanStyle(fontFamily = FontFamily.Monospace)
+        set(value) {
+            if (field == value) return
+            field = value
+            updateText()
+        }
+
+    /**
+     * How a quote looks: its bar, the room around the bar, and the color of its text. The bar of an
+     * alert has the color of its kind, and its title is not shown. The room is measured like text, so
+     * it grows with the font size the user sets for the device.
+     *
+     * Default is `QuoteStyle()`. It is not part of the document.
+     */
+    @ExperimentalRichTextApi
+    public var quoteStyle: QuoteStyle = QuoteStyle()
         set(value) {
             if (field == value) return
             field = value
@@ -293,7 +309,7 @@ public class RichTextConfig internal constructor(
     /**
      * Whether typing a list marker at the start of a paragraph turns it into a list:
      * `- ` or `* ` for an unordered list, a number followed by `. ` for an ordered list.
-     * `[ ] ` or `[x] ` at the start of a paragraph or a list item makes it a task.
+     * `[ ] ` or `[x] ` in an empty paragraph or list item makes it a task.
      *
      * When false the typed characters stay as text. Lists themselves are unaffected: the list
      * functions on [RichTextState] and loaded or pasted lists keep working. To remove lists
@@ -331,6 +347,18 @@ public class RichTextConfig internal constructor(
      */
     @ExperimentalRichTextApi
     public var headingTypingShortcutsEnabled: Boolean = false
+
+    /**
+     * Whether typing `> ` at the start of a paragraph puts it in a quote and removes the marker. A
+     * marker typed in a list item or in a quote stays as text.
+     *
+     * The conversion is its own undo step: one undo restores the typed marker. Nothing is
+     * converted while quotes are left out of [features].
+     *
+     * Default is `false`. It is not part of the document.
+     */
+    @ExperimentalRichTextApi
+    public var quoteTypingShortcutsEnabled: Boolean = false
 
     /**
      * Whether Markdown marks typed around text format it: `**bold**` or `__bold__`,

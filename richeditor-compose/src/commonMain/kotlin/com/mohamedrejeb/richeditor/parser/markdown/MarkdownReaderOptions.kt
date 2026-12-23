@@ -1,5 +1,7 @@
 package com.mohamedrejeb.richeditor.parser.markdown
 
+import com.mohamedrejeb.richeditor.parser.html.RichTextStateHtmlParser
+
 /**
  * What [MarkdownDocumentReader] makes of Markdown that a document and the editor see differently.
  *
@@ -12,6 +14,7 @@ package com.mohamedrejeb.richeditor.parser.markdown
  * @property readIndentedCode text behind four spaces is code. Otherwise the spaces are dropped.
  * @property keepUnusedReferences the address of a link that no link uses, such as `[a]: b`, stays as text.
  * @property readDividers horizontal lines are read. Otherwise they are left out.
+ * @property keepAlertTitles the title of an alert in HTML stays as text, see [RichTextStateHtmlParser.encode].
  */
 internal class MarkdownReaderOptions private constructor(
     val keepBlankLines: Boolean,
@@ -20,6 +23,7 @@ internal class MarkdownReaderOptions private constructor(
     val readIndentedCode: Boolean,
     val readDividers: Boolean,
     val keepUnusedReferences: Boolean,
+    val keepAlertTitles: Boolean = false,
 ) {
     companion object {
         val Document = MarkdownReaderOptions(
@@ -32,13 +36,18 @@ internal class MarkdownReaderOptions private constructor(
         )
 
         /** The editor has no form for formulas and dividers yet. */
-        val Editor = MarkdownReaderOptions(
+        val Editor = editor(keepAlertTitles = false)
+
+        val EditorWithoutQuotes = editor(keepAlertTitles = true)
+
+        private fun editor(keepAlertTitles: Boolean) = MarkdownReaderOptions(
             keepBlankLines = true,
             keepNumbers = true,
             readMath = false,
             readIndentedCode = false,
             readDividers = false,
             keepUnusedReferences = true,
+            keepAlertTitles = keepAlertTitles,
         )
     }
 }

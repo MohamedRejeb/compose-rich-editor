@@ -99,6 +99,7 @@ To show the content of a `RichTextState`, use `RichText`. Do not use an editor w
 | Alignment, line height, direction | `toggleParagraphStyle(ParagraphStyle(...))` | `currentParagraphStyle` |
 | Heading | `setHeadingStyle(HeadingStyle.H2)`, back with `HeadingStyle.Normal` | `currentHeadingStyle` |
 | Bulleted, numbered list | `toggleUnorderedList()`, `toggleOrderedList()` | `isUnorderedList`, `isOrderedList` |
+| Quote (since 1.4.0, experimental) | `toggleQuote()` | `isQuote` |
 | Task list, a checkbox per item (since 1.4.0, experimental) | `toggleTaskList()`, `toggleTaskListItemChecked()` | `isTaskList`, `isTaskListItemChecked` |
 | List nesting | `increaseListLevel()`, `decreaseListLevel()` | `canIncreaseListLevel`, `canDecreaseListLevel` |
 | Inline code | `toggleCodeSpan()` | `isCodeSpan` |

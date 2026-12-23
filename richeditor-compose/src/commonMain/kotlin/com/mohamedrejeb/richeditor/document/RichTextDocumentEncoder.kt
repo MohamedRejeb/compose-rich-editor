@@ -9,6 +9,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.isSpecified
+import com.mohamedrejeb.richeditor.paragraph.isQuoteEdge
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.HeadingStyle
 import com.mohamedrejeb.richeditor.model.RichSpan
@@ -16,6 +17,7 @@ import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
+import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import com.mohamedrejeb.richeditor.paragraph.type.ListStyleTypeKeywords
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
 import com.mohamedrejeb.richeditor.paragraph.type.UnorderedList
@@ -34,10 +36,21 @@ internal object RichTextDocumentEncoder {
      * only loads both when it nests the spans, so without that the custom style would be lost.
      */
     fun encode(paragraphs: List<RichParagraph>, keepLinksOfCustomStyles: Boolean = false): RichTextDocument {
-        val orderedCounters = mutableMapOf<Int, Int>()
+        val quoteCounters = QuoteCounters()
         return RichTextDocument(
             blocks = paragraphs
-                .map { paragraph -> encodeParagraph(paragraph, orderedCounters, keepLinksOfCustomStyles) }
+                .mapIndexed { index, paragraph ->
+                    val previous = paragraphs.getOrNull(index - 1)
+                    if (paragraph.quote != null && previous == null || paragraphs.isQuoteEdge(index)) {
+                        quoteCounters.crossEdge(
+                            previous = previous?.quote,
+                            quote = paragraph.quote,
+                            openItems = (previous?.type as? ConfigurableListLevel)?.level ?: 0,
+                            nesting = (paragraph.type as? ConfigurableListLevel)?.let { it.level - 1 } ?: 0,
+                        )
+                    }
+                    encodeParagraph(paragraph, quoteCounters.counters, keepLinksOfCustomStyles)
+                }
                 .ifEmpty { listOf(RichTextBlock(text = "")) },
         )
     }
@@ -108,6 +121,7 @@ internal object RichTextDocumentEncoder {
             // for non-list paragraphs (mirror RichTextStateHtmlParser.decode).
             textIndent = style.textIndent.takeIf { type is RichTextBlockType.Paragraph },
             isLineBreak = paragraph.isFromLineBreak,
+            quote = paragraph.quote,
         )
     }
 

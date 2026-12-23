@@ -84,6 +84,10 @@ an earlier version saved can load differently for that reason: the text `C:\_tmp
 - `- [ ] item` and `- [x] item` - [Tasks](task_lists.md#markdown), also numbered as `1. [ ] item`
 - Nested lists with proper indentation
 
+### Quotes
+- `> text` - [Quotes](quotes.md), from 1.4. Export does not write them yet
+- `> [!NOTE]` - Alerts, also not written by export yet
+
 ### Links
 - `[text](url)` - Hyperlinks
 - `[text][name]`, with `[name]: url` on a line of its own - Links by reference, from 1.4. Export writes them as `[text](url)`

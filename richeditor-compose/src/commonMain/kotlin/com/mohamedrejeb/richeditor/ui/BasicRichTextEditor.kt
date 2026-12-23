@@ -410,6 +410,7 @@ public fun BasicRichTextEditor(
                                 awaitPointerEventScope {
                                     // A secondary mouse button opens the context menu.
                                     var isPrimaryPress = false
+                                    var extendsSelection = false
                                     var stopsScroll = false
                                     // A parent that scrolls moves the editor along with the finger,
                                     // so only the position on the screen tells a swipe from a tap.
@@ -439,6 +440,7 @@ public fun BasicRichTextEditor(
                                             leftPress = false
                                             isPrimaryPress =
                                                 change.type != PointerType.Mouse || event.buttons.isPrimaryPressed
+                                            extendsSelection = event.keyboardModifiers.isShiftPressed
                                             // A press that stops a moving scroll is not a tap. The scroll
                                             // of a parent has consumed it, the one of the editor still runs.
                                             stopsScroll = change.isConsumed || state.scrollState.isScrollInProgress
@@ -458,7 +460,7 @@ public fun BasicRichTextEditor(
                                             // Every caret placement the press causes is made by
                                             // the time its release has been dispatched.
                                             awaitPointerEvent(PointerEventPass.Final)
-                                            if (canToggleTasks && isPrimaryPress && !stopsScroll && !leftPress) {
+                                            if (canToggleTasks && isPrimaryPress && !extendsSelection && !stopsScroll && !leftPress) {
                                                 state.toggleTaskOnTap(
                                                     releasePosition = change.position,
                                                     uptimeMillis = change.uptimeMillis,

@@ -1,7 +1,5 @@
 package com.mohamedrejeb.richeditor.sample.common.notion
 
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.font.FontStyle
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.HeadingStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
@@ -10,7 +8,7 @@ import com.mohamedrejeb.richeditor.model.RichTextState
  * The set of block transformations exposed in the Notion-style slash menu.
  *
  * Every command here maps onto public `RichTextState` APIs. A couple of blocks
- * (Quote, Divider, Code) are visual approximations because the core library
+ * (Divider, Code) are visual approximations because the core library
  * doesn't yet model those as first-class paragraph types - the sample makes
  * the compromise explicit rather than hiding it.
  */
@@ -111,6 +109,7 @@ internal fun applyNotionBlockCommand(
             state.removeUnorderedList()
             state.removeOrderedList()
             state.removeTaskList()
+            state.removeQuote()
         }
         NotionBlockCommand.Heading1 -> {
             state.removeUnorderedList()
@@ -143,12 +142,7 @@ internal fun applyNotionBlockCommand(
             state.removeUnorderedList()
             state.removeOrderedList()
             state.removeTaskList()
-            state.toggleSpanStyle(
-                SpanStyle(
-                    fontStyle = FontStyle.Italic,
-                    color = NotionColors.TextSecondary,
-                )
-            )
+            state.addQuote()
         }
         NotionBlockCommand.Divider -> {
             state.addTextAfterSelection("$DIVIDER_TEXT\n")

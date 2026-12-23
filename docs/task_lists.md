@@ -71,7 +71,7 @@ Task list items follow the [list behavior](ordered_unordered_lists.md#list-behav
 - `Backspace` at the start of an item lifts a nested item one level and keeps its state, and turns a first-level item into a paragraph.
 - `Tab` and `Shift + Tab` indent and outdent.
 
-Typing a box at the start of a paragraph or of a list item turns it into a task:
+Typing a box in an empty paragraph or list item turns it into a task:
 
 - `[ ] `: an unchecked item
 - `[x] ` or `[X] `: a checked item

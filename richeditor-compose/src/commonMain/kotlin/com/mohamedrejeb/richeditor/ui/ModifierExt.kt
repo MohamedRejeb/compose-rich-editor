@@ -1,5 +1,10 @@
 package com.mohamedrejeb.richeditor.ui
 
+import androidx.compose.ui.util.fastForEachIndexed
+import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
@@ -9,6 +14,9 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.mohamedrejeb.richeditor.paragraph.indent
+import com.mohamedrejeb.richeditor.paragraph.RenderedQuote
+import com.mohamedrejeb.richeditor.paragraph.between
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
@@ -62,12 +70,22 @@ internal fun Modifier.drawRichSpanStyle(
                 translate(top = -scrolledBy) {
                     source.layoutResult?.let { textLayoutResult ->
                         if (textLayoutResult.isForModelText(richTextState.annotatedString.length)) {
+                            translate(left = leftPadding, top = topPadding) {
+                                drawQuoteBars(
+                                    layout = textLayoutResult,
+                                    quotes = richTextState.renderedQuotes,
+                                    style = richTextState.config.quoteStyle,
+                                    width = this@drawBehind.size.width - leftPadding - rightPadding,
+                                    visible = scrolledBy - topPadding..scrolledBy + this@drawBehind.size.height,
+                                )
+                            }
                             richTextState.renderedCodeBlocks.fastForEach { block ->
                                 val bounds = textLayoutResult.verticalBoundsOf(block) ?: return@fastForEach
                                 val gap = CodeBlockVerticalGap.toPx()
                                 val top = bounds.start + gap
+                                val indent = block.indent.toPx()
                                 val blockSize = Size(
-                                    width = size.width - leftPadding - rightPadding,
+                                    width = size.width - leftPadding - rightPadding - indent,
                                     height = bounds.endInclusive - gap - top,
                                 )
                                 // A shape may reject a size that is not positive.
@@ -77,7 +95,7 @@ internal fun Modifier.drawRichSpanStyle(
                                     layoutDirection = layoutDirection,
                                     density = this,
                                 )
-                                translate(left = leftPadding, top = top + topPadding) {
+                                translate(left = leftPadding + indent, top = top + topPadding) {
                                     drawOutline(outline, richTextState.config.codeBlockBackgroundColor)
                                 }
                             }
@@ -108,3 +126,59 @@ internal fun Modifier.drawRichSpanStyle(
 
 /** Left clear above and below a block's background, inside the room its first and last line make. */
 internal val CodeBlockVerticalGap = 2.dp
+
+/** The bars before each paragraph of [quotes] in the [visible] part, on the side its lines start. */
+@OptIn(ExperimentalRichTextApi::class)
+private fun DrawScope.drawQuoteBars(
+    layout: TextLayoutResult,
+    quotes: List<RenderedQuote>,
+    style: QuoteStyle,
+    width: Float,
+    visible: ClosedFloatingPointRange<Float>,
+) {
+    if (quotes.isEmpty() || layout.lineCount == 0) return
+    val barWidth = style.barWidth.toPx()
+    val indent = style.indent.toPx()
+    val laidOutEnd = layout.getLineEnd(layout.lineCount - 1)
+    val placeholders = layout.layoutInput.placeholders
+    // Like the quotes, in the order of the text.
+    val placeholderOrder = placeholders.indices.sortedBy { placeholders[it].start }
+    var nextPlaceholder = 0
+    // A placeholder is higher than its line. Only an editor scrolls here, and it has none.
+    val drawn = if (placeholders.isEmpty()) {
+        val firstLine = layout.getLineForVerticalPosition(visible.start)
+        val lastLine = layout.getLineForVerticalPosition(visible.endInclusive)
+        quotes.between(layout.getLineStart(firstLine), layout.getLineEnd(lastLine))
+    } else {
+        quotes
+    }
+    drawn.fastForEach { quote ->
+        // Text below maxLines has no line, and asking for one throws.
+        if (quote.start > laidOutEnd || (quote.start == laidOutEnd && laidOutEnd < layout.layoutInput.text.length)) return@fastForEach
+        while (nextPlaceholder < placeholderOrder.size && placeholders[placeholderOrder[nextPlaceholder]].end <= quote.start)
+            nextPlaceholder++
+        // A code block that scrolls is one placeholder for all its lines, and its first line has the bar.
+        if (nextPlaceholder < placeholderOrder.size && placeholders[placeholderOrder[nextPlaceholder]].start < quote.start)
+            return@fastForEach
+        var top = layout.getLineTop(layout.getLineForOffset(quote.start))
+        var bottom = layout.getLineBottom(layout.getLineForOffset(quote.lastOffset.coerceAtMost(laidOutEnd)))
+        for (i in nextPlaceholder until placeholderOrder.size) {
+            val index = placeholderOrder[i]
+            if (placeholders[index].start > quote.lastOffset) break
+            // The metrics of the line around a placeholder only cover the font.
+            layout.placeholderRects.getOrNull(index)?.let {
+                top = minOf(top, it.top)
+                bottom = maxOf(bottom, it.bottom)
+            }
+        }
+        val isRtl = layout.getParagraphDirection(quote.start) == ResolvedTextDirection.Rtl
+        quote.barColors.fastForEachIndexed { index, color ->
+            val start = index * indent
+            drawRect(
+                color = color,
+                topLeft = Offset(if (isRtl) width - start - barWidth else start, top),
+                size = Size(barWidth, bottom - top),
+            )
+        }
+    }
+}

@@ -58,7 +58,7 @@ if (RichTextFeature.Link in state.config.features) {
 | `TaskList` | The checked state of a list item, see [Task Lists](task_lists.md) |
 | `Heading` | Heading levels 1 to 6 |
 | `CodeBlock` | Multi-line code blocks |
-| `Quote` | Quotes and alerts |
+| `Quote` | Quotes and alerts, see [Quotes](quotes.md) |
 | `Divider` | Horizontal dividers |
 | `Table` | Tables |
 | `Math` | Formulas, inside text and on a line of their own |
@@ -78,9 +78,9 @@ Each feature corresponds to one `RichTextSpanMark` or one block attribute of the
 - A disallowed paragraph style (alignment, direction, indent, line height) is reset.
 - A disallowed image is removed together with its placeholder character. A paragraph that held only an image is dropped, and a paste that held only images inserts nothing.
 
-**Formatting calls.** `toggleSpanStyle` and `addSpanStyle` apply only the fields of allowed features, so a `SpanStyle(fontWeight = Bold, color = Red)` under a bold-only set applies bold. `addRichSpan`, `addLinkToSelection`, `addLinkToTextRange`, `addCodeSpan`, `setHeadingStyle`, `addParagraphStyle`, `addOrderedList`, `addUnorderedList` and `addTaskList` are no-ops for a disallowed feature. The toggles never switch a disallowed feature on, but still switch it off where it is already applied. `addLink(text, url)` inserts the plain text. `insertToken` cancels the active trigger query. Every `remove*` call keeps working, so a toolbar can always clear formatting that was allowed when it was applied. `addTaskList` needs `UnorderedList` as well as `TaskList`.
+**Formatting calls.** `toggleSpanStyle` and `addSpanStyle` apply only the fields of allowed features, so a `SpanStyle(fontWeight = Bold, color = Red)` under a bold-only set applies bold. `addRichSpan`, `addLinkToSelection`, `addLinkToTextRange`, `addCodeSpan`, `setHeadingStyle`, `addParagraphStyle`, `addOrderedList`, `addUnorderedList`, `addTaskList` and `addQuote` are no-ops for a disallowed feature. The toggles never switch a disallowed feature on, but still switch it off where it is already applied. `addLink(text, url)` inserts the plain text. `insertToken` cancels the active trigger query. Every `remove*` call keeps working, so a toolbar can always clear formatting that was allowed when it was applied. `addTaskList` needs `UnorderedList` as well as `TaskList`.
 
-**Typing shortcuts.** `- `, `* ` or a number followed by `. ` at the start of a paragraph convert it to a list only when that list kind is allowed, and a box (`[ ] ` or `[x] `) makes a task only when tasks are. To keep lists and turn off only these shortcuts, set `config.listTypingShortcutsEnabled = false`. The heading shortcut (`# ` at a paragraph start) and the inline shortcuts (`**bold**`, `*italic*`, `` `code` ``, `~~strike~~`) follow the same rule: a mark whose feature is not allowed stays as text. Both are off by default, see `config.headingTypingShortcutsEnabled` and `config.inlineTypingShortcutsEnabled`. With `config.autoLinkEnabled` set, a typed or pasted URL becomes a link only when links are allowed.
+**Typing shortcuts.** `- `, `* ` or a number followed by `. ` at the start of a paragraph convert it to a list only when that list kind is allowed, and a box (`[ ] ` or `[x] `) makes a task only when tasks are. To keep lists and turn off only these shortcuts, set `config.listTypingShortcutsEnabled = false`. The heading shortcut (`# ` at a paragraph start), the quote shortcut (`> `) and the inline shortcuts (`**bold**`, `*italic*`, `` `code` ``, `~~strike~~`) follow the same rule: a mark whose feature is not allowed stays as text. These are off by default, see `config.headingTypingShortcutsEnabled`, `config.quoteTypingShortcutsEnabled` and `config.inlineTypingShortcutsEnabled`. With `config.autoLinkEnabled` set, a typed or pasted URL becomes a link only when links are allowed.
 
 **Paste with no features.** With an empty set the clipboard's HTML is ignored and the pasted text flows through the plain text path: it inherits the style at the caret, exactly like typed text, and keeps its paragraph breaks. This is the same path `richClipboardEnabled = false` uses for paste.
 

@@ -37,7 +37,7 @@ class RichTextJsonRoundTripFuzzTest {
 
     private fun applyRandomOperation(state: RichTextState, random: Random) {
         val length = state.annotatedString.text.length
-        when (random.nextInt(14)) {
+        when (random.nextInt(18)) {
             0 -> state.setText(state.annotatedString.text + " word${random.nextInt(100)}")
             1 -> if (length > 1) {
                 state.selection = randomRange(random, length)
@@ -51,6 +51,23 @@ class RichTextJsonRoundTripFuzzTest {
             4 -> state.toggleUnorderedList()
             12 -> state.toggleTaskList()
             13 -> state.toggleTaskListItemChecked()
+            14 -> if (length > 1) {
+                state.selection = randomRange(random, length)
+                state.toggleQuote()
+            }
+            15 -> {
+                state.selection = TextRange(random.nextInt(length + 1))
+                state.addTextAfterSelection("\n")
+                state.addTextAfterSelection("line")
+            }
+            16 -> {
+                state.selection = TextRange(random.nextInt(length + 1))
+                state.toggleOrderedList()
+            }
+            17 -> {
+                state.selection = TextRange(random.nextInt(length + 1))
+                state.increaseListLevel()
+            }
             5 -> if (length > 1) {
                 state.selection = randomRange(random, length)
                 state.addLinkToSelection("https://example.com/${random.nextInt(10)}")

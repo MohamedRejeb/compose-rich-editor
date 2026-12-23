@@ -327,7 +327,7 @@ private class MarkdownBlockReader(
     }
 
     private fun readHtml(html: String, context: BlockContext) {
-        val paragraphs = RichTextStateHtmlParser.encode(html, registry).richParagraphList
+        val paragraphs = RichTextStateHtmlParser.encode(html, registry, options.keepAlertTitles).richParagraphList
         paragraphs.fastForEach { paragraph ->
             // The size of a heading is not one of its text.
             if (paragraph.headingStyle == HeadingStyle.Normal) resolveRelativeSizes(paragraph.children, TextUnit.Unspecified)
@@ -338,7 +338,7 @@ private class MarkdownBlockReader(
         val startedLists = mutableSetOf<Int>()
         blocksOfHtml.fastForEachIndexed { index, block ->
             when {
-                block.isEmptyParagraph() -> blocks.addEmptyParagraph(context)
+                block.isEmptyParagraph() -> blocks.addEmptyParagraph(context, block.quote)
                 else -> {
                     if (index > 0) blocks.endLine(context, endsItem = true)
                     blocks.add(block.trimmed().withLimitedDepth().withListStart(startedLists), context)

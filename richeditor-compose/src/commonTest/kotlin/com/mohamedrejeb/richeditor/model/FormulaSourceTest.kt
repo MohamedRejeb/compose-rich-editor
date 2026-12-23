@@ -634,4 +634,21 @@ class FormulaSourceTest {
         val html = "<p>a <span data-latex=\"x\"><b>any</b><br>thing</span> b</p><div data-type=\"block-math\" data-latex=\"y\nz\"></div><p>c</p>"
         assertEquals(expected, RichTextState().setHtml(html).toRichTextDocument())
     }
+
+    @Test
+    fun aFormulaThatLooksLikeTheAddressOfALinkIsWrittenAsCode() {
+        val state = RichTextState().setRichTextDocument(document(math("[a]: b")))
+        assertEquals("```math\n[a]: b\n```", state.toMarkdown())
+        assertKept(document(math("[a]: b")))
+    }
+
+    @Test
+    fun removeLinkRemovesTheLinkOfAFormula() {
+        val state = RichTextState().setRichTextDocument(
+            document(text("x", RichTextSpanMark.Link(0..0, "https://a.b"), RichTextSpanMark.Math(0..0))),
+        )
+        state.selection = TextRange(1, 2)
+        state.removeLink()
+        assertEquals(document(text("x", RichTextSpanMark.Math(0..0))), state.toRichTextDocument())
+    }
 }

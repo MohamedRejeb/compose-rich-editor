@@ -26,7 +26,7 @@ A formula inside a text is shown between dollar signs, `$\pi r^2$`. One on a lin
 
 - The text between the dollar signs is the formula. A formula that loses one of them is saved as the text that is left. Text typed at the end of a formula whose closing dollar sign was deleted goes on with the formula. Typing a deleted dollar sign again in its old place brings the formula back.
 - Several lines of `$$` formula work like a [code block](code_blocks.md): `Enter` adds a line, and pasted text becomes plain lines. Text added above or below the formula in the same block is saved as it was typed, in paragraphs around the formula.
-- A link on a part of a formula in a text is put on all of it, and `addLink` with the caret in a formula puts the link behind it. Bold, a color or another style can be on a part. HTML and Markdown have it on the whole formula. A formula on a line of its own has no formatting.
+- A link on a part of a formula in a text is put on all of it, and `addLink` with the caret in a formula puts the link behind it. `removeLink` removes the link of a formula, and `clearRichSpans` does not. Bold, a color or another style can be on a part. HTML and Markdown have it on the whole formula. A formula on a line of its own has no formatting.
 - Inline code or a custom span style on a formula takes its place, so the source is saved as text.
 - There is no function to insert a formula yet. Insert it as Markdown or HTML:
 

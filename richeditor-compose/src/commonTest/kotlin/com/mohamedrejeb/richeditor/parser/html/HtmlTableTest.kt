@@ -64,6 +64,10 @@ class HtmlTableTest {
                     "<th><ul><li><input type=checkbox checked> t</li><li><input type=checkbox> u</li></ul></th></tr></table>",
             ).single(),
         )
+        assertEquals(
+            "• x\n1. a\n2. b\nt\n1. c",
+            texts("<table><tr><th><ul><li>x<ol><li>a</li><li>b</li></ol><p>t</p><ol><li>c</li></ol></li></ul></th></tr></table>").single().single(),
+        )
         assertEquals(listOf("a\nb", "• c\n• d", "e\nf", "g\nh i"), cells.map { it.text })
         assertEquals(listOf<RichTextSpanMark>(RichTextSpanMark.TextColor(0..2, 0xFFFF0000)), cells[0].spans)
         assertEquals(listOf<RichTextSpanMark>(RichTextSpanMark.CodeSpan(0..2)), cells[2].spans)

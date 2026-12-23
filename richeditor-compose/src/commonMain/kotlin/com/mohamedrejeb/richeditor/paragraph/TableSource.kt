@@ -26,6 +26,28 @@ internal class TableSource(
             .take(minOf(lines.size, originalLines.size) - sameAbove)
             .takeWhile { (line, original) -> line == original }.size
 
+    /** For each line the original one it is, or -1 for a new one. */
+    private val originalIndexes: IntArray by lazy {
+        val indexes = IntArray(lines.size) { -1 }
+        for (index in 0 until sameAbove) indexes[index] = index
+        for (index in lines.size - sameBelow until lines.size) indexes[index] = index - lines.size + originalLines.size
+        // Between them, a line that is still the same can be in another place, because one above it is new or gone.
+        val left = mutableMapOf<String, ArrayDeque<Int>>()
+        val changedOriginals = sameAbove until originalLines.size - sameBelow
+        for (index in changedOriginals) left.getOrPut(originalLines[index]) { ArrayDeque() } += index
+        val taken = BooleanArray(originalLines.size)
+        val changed = sameAbove until lines.size - sameBelow
+        for (index in changed) {
+            val original = left[lines[index]]?.removeFirstOrNull() ?: continue
+            indexes[index] = original
+            taken[original] = true
+        }
+        // The others were edited in their place.
+        if (lines.size == originalLines.size)
+            for (index in changed) if (indexes[index] < 0 && !taken[index]) indexes[index] = index
+        indexes
+    }
+
     /** The tables in the lines, and each line around them as it was typed. */
     fun read(): List<RichTextBlock> {
         val blocks = mutableListOf<RichTextBlock>()
@@ -79,14 +101,10 @@ internal class TableSource(
 
     /** The Markdown and the cells of the row of the original table that the line at [index] was, or null for a new row. */
     private fun originalRowOf(index: Int): Pair<List<String>, List<RichTextTableCell>>? {
-        val originalIndex = when {
-            index < sameAbove -> index
-            index >= lines.size - sameBelow -> index - lines.size + originalLines.size
-            lines.size == originalLines.size -> index
-            else -> return null
-        }
+        val originalIndex = originalIndexes[index]
         // Below the header is the line with the dashes.
         val cells = when (originalIndex) {
+            -1 -> return null
             0 -> original.header
             1 -> return null
             else -> original.rows[originalIndex - 2]

@@ -208,6 +208,21 @@ class TableSourceTest {
     }
 
     @Test
+    fun aRowKeepsItsOwnColorsWhenOthersAreAddedAndRemoved() {
+        fun row(name: String, status: String, color: Long) = listOf(cell(name), cell(status, RichTextSpanMark.TextColor(status.indices, color)))
+        val header = cells("n", "s")
+        val red = 0xFFFF0000
+        val green = 0xFF00FF00
+        val state = RichTextState().setRichTextDocument(document(table(header, row("x", "Done", green), row("y", "Done", red), row("z", "Open", green))))
+        state.type("", at = state.textFieldValue.text.indexOf("| x"), replacing = "| x | Done | ".length)
+        state.type("\n| w | Done |", at = state.textFieldValue.text.length)
+        val rows = state.tables.single().rows
+        assertEquals(listOf(row("y", "Done", red), row("z", "Open", green), cells("w", "Done")), rows)
+        state.type("k", at = state.textFieldValue.text.indexOf("y"))
+        assertEquals("ky", state.tables.single().rows[0][0].text)
+    }
+
+    @Test
     fun aTableStaysWhenTheFeatureIsTurnedOff() {
         val state = RichTextState().setMarkdown("| a | b |\n| --- | --- |")
         state.config.features = RichTextFeature.All - RichTextFeature.Table

@@ -279,7 +279,9 @@ internal class HtmlTableReader(
             latex to if (latex.isEmpty()) emptyList() else listOf(RichTextSpanMark.Math(latex.indices))
         }
         else -> block.text to block.spans
-    }.also { if (block.type !is RichTextBlockType.ListItem && block.listDepth == 0) numbers.clear() }
+    }.also {
+        if (block.type !is RichTextBlockType.ListItem) while (numbers.size > block.listDepth) numbers.removeAt(numbers.lastIndex)
+    }
 
     /**
      * Adds the marks of the line that starts at [start]. One that goes on from the line above, where it is in [open], is

@@ -55,10 +55,12 @@ internal object MarkdownInlineWriter {
                 else -> Unit
             }
         }
-        // Half of one of these means nothing, so what overlaps the one before is left out.
+        // Half of one of these means nothing, so what overlaps the one before is left out. Code has no formula in it.
+        val codeRanges = code.joinedRanges()
         var atomEnd = -1
         atoms.sortedWith(outerFirst).fastForEach { atom ->
             if (atom.range.isEmpty() || atom.range.first <= atomEnd) return@fastForEach
+            if (atom is RichTextSpanMark.Custom && codeRanges.touches(atom.range)) return@fastForEach
             writable += atom
             atomEnd = atom.range.last
         }
@@ -92,6 +94,12 @@ internal object MarkdownInlineWriter {
     private fun List<IntRange>.around(position: Int): IntRange? {
         val index = binarySearch { if (it.last < position) -1 else if (it.first > position) 1 else 0 }
         return getOrNull(index)
+    }
+
+    /** Whether a character is in [range] and in one of these ranges, which are in order and do not overlap. */
+    private fun List<IntRange>.touches(range: IntRange): Boolean {
+        val next = binarySearch { if (it.last < range.first) -1 else 1 }.inv()
+        return next < size && this[next].first <= range.last
     }
 
     /** The ranges in order, with those that touch or overlap as one. */
@@ -190,7 +198,8 @@ internal object MarkdownInlineWriter {
         val latex = if (hasTagEnd) source.replace(TagStart, "< ") else source
         // A backslash at the end would escape what ends the formula.
         if (latex.endsWith('\\')) return "\\($latex \\)"
-        val canHaveDollars = isAlone && latex.none { it in "`$<[]" } && "://" !in latex && "www." !in latex
+        val hasSpaces = latex.firstOrNull()?.isWhitespace() == true || latex.lastOrNull()?.isWhitespace() == true
+        val canHaveDollars = isAlone && !hasSpaces && latex.none { it in "`$<[]" } && "://" !in latex && "www." !in latex
         return if (canHaveDollars || "\\)" in latex) "$$latex$" else "\\($latex\\)"
     }
 

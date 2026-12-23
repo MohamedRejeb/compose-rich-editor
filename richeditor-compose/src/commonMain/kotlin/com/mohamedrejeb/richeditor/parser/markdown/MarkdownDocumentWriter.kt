@@ -11,6 +11,7 @@ import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 import com.mohamedrejeb.richeditor.document.RichTextTable
 import com.mohamedrejeb.richeditor.document.RichTextTableCell
 import com.mohamedrejeb.richeditor.model.withRange
+import com.mohamedrejeb.richeditor.parser.markdown.MarkdownDocumentWriter.trimmed
 import com.mohamedrejeb.richeditor.parser.markdown.MarkdownDocumentWriter.withoutCarriageReturns
 import com.mohamedrejeb.richeditor.parser.utils.MaxSpanDepth
 
@@ -43,9 +44,10 @@ internal object MarkdownDocumentWriter {
         val lastMath = maxOf(cell.text.lastIndexOf('$'), cell.spans.maxOfOrNull { if (it is RichTextSpanMark.Math) it.range.last else -1 } ?: -1)
         var start = 0
         return lines.mapIndexed { index, line ->
+            val (text, marksOfText) = trimmed(line, marks[index])
             val markdown = MarkdownInlineWriter.write(
-                text = line,
-                marks = marks[index],
+                text = text,
+                marks = marksOfText,
                 startsLine = false,
                 isBelowBreak = index > 0,
                 isAboveBreak = index < lines.lastIndex,
@@ -59,23 +61,52 @@ internal object MarkdownDocumentWriter {
         }.joinToString("<br>")
     }
 
-    /** The part of each of [marks] that is in each of [lines]. */
+    /**
+     * The part of each of [marks] that is in each of [lines].
+     *
+     * An image or a mention over several lines is only in the first of them. A link repeats its address on each line,
+     * so without a limit a small cell could fill the memory. Past the limit its text has no link.
+     */
     private fun marksByLine(lines: List<String>, marks: List<RichTextSpanMark>): List<List<RichTextSpanMark>> {
         if (lines.size == 1) return listOf(marks)
         val starts = lines.runningFold(0) { start, line -> start + line.length + 1 }
         val result = List(lines.size) { mutableListOf<RichTextSpanMark>() }
+        var repeatable = maxOf(MinRepeatedAddresses, starts.last())
         marks.fastForEach { mark ->
             if (mark.range.isEmpty()) return@fastForEach
             var index = starts.binarySearch(mark.range.first).let { if (it < 0) -it - 2 else it }.coerceAtLeast(0)
             while (index < lines.size && starts[index] <= mark.range.last) {
                 val first = maxOf(mark.range.first - starts[index], 0)
                 val last = minOf(mark.range.last - starts[index], lines[index].length - 1)
-                if (first <= last) result[index] += mark.withRange(first..last)
                 index++
+                if (first > last) continue
+                result[index - 1] += mark.withRange(first..last)
+                if (mark is RichTextSpanMark.Image || mark is RichTextSpanMark.Token) break
+                if (mark is RichTextSpanMark.Link) {
+                    if (mark.url.length > repeatable) break
+                    repeatable -= mark.url.length
+                }
             }
         }
         return result
     }
+
+    /**
+     * The [text] without the spaces at its edges, and its [marks]. Markdown drops them, so they have to be gone before
+     * the text is escaped: behind them can be what starts a block, and in front of them a backslash.
+     */
+    fun trimmed(text: String, marks: List<RichTextSpanMark>): Pair<String, List<RichTextSpanMark>> {
+        val start = text.indexOfFirst { !it.isWhitespace() }
+        if (start < 0) return "" to emptyList()
+        val end = text.indexOfLast { !it.isWhitespace() }
+        if (start == 0 && end == text.lastIndex) return text to marks
+        return text.substring(start, end + 1) to marks.mapNotNull { mark ->
+            val range = maxOf(mark.range.first, start) - start..minOf(mark.range.last, end) - start
+            if (range.isEmpty()) null else mark.withRange(range)
+        }
+    }
+
+    private const val MinRepeatedAddresses = 100_000
 
     /** Markdown reads a carriage return alone as a line end. The text stays as long as it is, so that the marks still fit. */
     fun String.withoutCarriageReturns(): String = replace('\r', ' ')
@@ -92,7 +123,7 @@ internal object MarkdownDocumentWriter {
 }
 
 @OptIn(ExperimentalRichTextApi::class)
-private class MarkdownBlockWriter(private val blocks: List<RichTextBlock>) {
+private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
 
     /** What a block is in. [prefix] starts each of its lines but the first one of an item. */
     private sealed class Container(val prefix: String)
@@ -113,12 +144,38 @@ private class MarkdownBlockWriter(private val blocks: List<RichTextBlock>) {
         if (blocks.singleOrNull() == RichTextBlock()) return ""
         var index = 0
         while (index < blocks.size) {
-            val end = groupEnd(index)
+            var end = groupEnd(index)
+            if (!isFlat && !hasRoomFor(index, end)) {
+                isFlat = true
+                blocks = blocks.mapIndexed { i, block -> if (i < index) block else block.flat() }
+                end = groupEnd(index)
+            }
             writeGroup(start = index, end)
             index = end
         }
         return result.toString()
     }
+
+    // Each line starts with the markers of all quotes and lists it is in. For many short lines that are deep in them,
+    // that would be a thousand times the text. Past the limit the rest of the document is written without them.
+    private var isFlat = false
+    private var room = 1_000_000
+
+    private fun hasRoomFor(start: Int, end: Int): Boolean {
+        val first = blocks[start]
+        val width = minOf(first.quote?.depth ?: 0, MaxQuoteDepth) * 2 + first.depthInLists * ListIndent
+        val lines = (start until end).sumOf { index ->
+            val block = blocks[index]
+            1 + ((block.type as? RichTextBlockType.Math)?.latex ?: block.text).count { it == '\n' || it == '\r' }
+        }
+        val needed = (width - 40L) * lines
+        if (needed > room) return false
+        if (needed > 0) room -= needed.toInt()
+        return true
+    }
+
+    private fun RichTextBlock.flat(): RichTextBlock =
+        copy(type = (type as? RichTextBlockType.ListItem)?.copy(indent = 0) ?: type, quote = null, listDepth = 0)
 
     /** Where the blocks end that are written as one: the lines of a paragraph, or of a code block. */
     private fun groupEnd(start: Int): Int {
@@ -293,9 +350,10 @@ private class MarkdownBlockWriter(private val blocks: List<RichTextBlock>) {
         var hasTagEndBelow = false
         val isInOneLine = block.headingLevel > 0
         val lines = group.asReversed().map { line ->
+            val (text, marks) = trimmed(line.text.withoutCarriageReturns().replace('\n', ' '), MarkdownInlineWriter.writableMarks(line.spans))
             MarkdownInlineWriter.write(
-                text = line.text.withoutCarriageReturns().replace('\n', ' '),
-                marks = MarkdownInlineWriter.writableMarks(line.spans),
+                text = text,
+                marks = marks,
                 isHeading = line.headingLevel > 0,
                 isListItem = isItem,
                 hasTagEndBelow = hasTagEndBelow,

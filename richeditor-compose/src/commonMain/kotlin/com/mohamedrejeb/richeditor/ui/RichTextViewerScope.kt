@@ -82,7 +82,8 @@ public sealed interface RichTextViewerScope {
 
     /**
      * Replaces the links that [matches] accepts, such as citations, in every text of the document.
-     * The other links stay as they are, and without [matches] every link is replaced. When several entries match a link, the last one counts.
+     * The other links stay as they are, and without [matches] every link is replaced. When several entries match a link, the last one counts,
+     * so an entry without [matches] goes first.
      * [matches] can run more than once for a link, so it should only look at it. It may read a state.
      *
      * The content takes the place of the whole link and is laid out like the one of [inlineMath]. It
@@ -143,6 +144,8 @@ public class MathBlockInfo internal constructor(
  * list item.
  * @property textStyle the style of the text around the formula, with marks such as bold, a color or a size
  * that cover all of it. It does not have the look of inline code.
+ * What the viewer was not given is unspecified, such as the color, and outside headings also the
+ * size, with the default `textStyle` of [BasicRichTextViewer].
  */
 @ExperimentalRichTextApi
 @Immutable
@@ -166,6 +169,8 @@ public class InlineMathInfo internal constructor(
  * @property text the text of the link. An image in it is its description.
  * @property textStyle the style of the text around the link, with marks such as bold, a color or a size that
  * cover all of it. It does not have the look of a link or of inline code.
+ * What the viewer was not given is unspecified, such as the color, and outside headings also the
+ * size, with the default `textStyle` of [BasicRichTextViewer].
  */
 @ExperimentalRichTextApi
 @Immutable

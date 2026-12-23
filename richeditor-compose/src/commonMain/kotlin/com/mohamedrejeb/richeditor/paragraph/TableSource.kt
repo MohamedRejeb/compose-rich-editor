@@ -31,20 +31,33 @@ internal class TableSource(
         val indexes = IntArray(lines.size) { -1 }
         for (index in 0 until sameAbove) indexes[index] = index
         for (index in lines.size - sameBelow until lines.size) indexes[index] = index - lines.size + originalLines.size
-        // Between them, a line that is still the same can be in another place, because one above it is new or gone.
-        val left = mutableMapOf<String, ArrayDeque<Int>>()
-        val changedOriginals = sameAbove until originalLines.size - sameBelow
-        for (index in changedOriginals) left.getOrPut(originalLines[index]) { ArrayDeque() } += index
-        val taken = BooleanArray(originalLines.size)
         val changed = sameAbove until lines.size - sameBelow
-        for (index in changed) {
-            val original = left[lines[index]]?.removeFirstOrNull() ?: continue
+        val left = (sameAbove until originalLines.size - sameBelow).toMutableSet()
+        fun match(index: Int, original: Int) {
             indexes[index] = original
-            taken[original] = true
+            left -= original
         }
-        // The others were edited in their place.
         if (lines.size == originalLines.size)
-            for (index in changed) if (indexes[index] < 0 && !taken[index]) indexes[index] = index
+            for (index in changed) if (lines[index] == originalLines[index]) match(index, index)
+        // A line that is still the same can be in another place, because one above it is new or gone. When some of several equal
+        // ones are gone, it is not known which.
+        val originalsByText = left.groupBy { originalLines[it] }
+        changed.filter { indexes[it] < 0 }.groupBy { lines[it] }.forEach { (text, same) ->
+            val originals = originalsByText[text].orEmpty()
+            if (same.size == originals.size) same.forEachIndexed { at, index -> match(index, originals[at]) }
+        }
+        // As many lines as there were between two that are still there were edited in their place.
+        var above = sameAbove - 1
+        for (index in sameAbove..changed.last + 1) {
+            val isEnd = index == changed.last + 1
+            if (!isEnd && indexes[index] < 0) continue
+            val originalAbove = if (above < 0) -1 else indexes[above]
+            val original = if (isEnd) originalLines.size - sameBelow else indexes[index]
+            val between = originalAbove + 1 until original
+            if (index - above == original - originalAbove && between.all { it in left })
+                for (line in above + 1 until index) match(line, line - above + originalAbove)
+            above = index
+        }
         indexes
     }
 

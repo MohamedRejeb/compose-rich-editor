@@ -219,7 +219,32 @@ class TableSourceTest {
         val rows = state.tables.single().rows
         assertEquals(listOf(row("y", "Done", red), row("z", "Open", green), cells("w", "Done")), rows)
         state.type("k", at = state.textFieldValue.text.indexOf("y"))
-        assertEquals("ky", state.tables.single().rows[0][0].text)
+        // It is not known which row this one was, so it has no color rather than the one of another row.
+        assertEquals(listOf(cells("ky", "Done"), row("z", "Open", green), cells("w", "Done")), state.tables.single().rows)
+    }
+
+    @Test
+    fun rowsWithTheSameTextKeepTheirOwnColors() {
+        fun row(text: String, color: Long) = listOf(cell(text, RichTextSpanMark.TextColor(text.indices, color)), cell("x", RichTextSpanMark.TextColor(0..0, color)))
+        val colors = listOf(0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFF123456)
+        val rows = listOf("Done", "Open", "Done", "Late").zip(colors) { text, color -> row(text, color) }
+        fun state() = RichTextState().setRichTextDocument(document(table(cells("h", "i"), *rows.toTypedArray())))
+        fun RichTextState.colors() = tables.single().rows.map { row -> (row[1].spans.singleOrNull() as? RichTextSpanMark.TextColor)?.argb }
+
+        val edited = state()
+        edited.type("!", at = edited.textFieldValue.text.indexOf("Done"))
+        edited.type("!", at = edited.textFieldValue.text.indexOf("Late"))
+        assertEquals<List<Long?>>(colors, edited.colors())
+
+        val removed = state()
+        removed.type("", at = removed.textFieldValue.text.indexOf("| Done"), replacing = "| Done | x | ".length)
+        removed.type("!", at = removed.textFieldValue.text.indexOf("Late"))
+        assertEquals<List<Long?>>(colors.drop(1), removed.colors())
+
+        val added = state()
+        added.type("| n | x |\n", at = added.textFieldValue.text.indexOf("| Done"))
+        added.type("!", at = added.textFieldValue.text.indexOf("Late"))
+        assertEquals(listOf(null) + colors, added.colors())
     }
 
     @Test

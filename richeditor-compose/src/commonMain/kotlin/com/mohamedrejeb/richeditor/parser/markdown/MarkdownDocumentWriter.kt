@@ -59,7 +59,11 @@ internal object MarkdownDocumentWriter {
     private fun cell(cell: RichTextTableCell, hasCode: Boolean, repeats: RepeatedAddresses): String {
         val lines = cell.text.withoutCarriageReturns().split('\n')
         // Before they are split, or a mark for every line on every line would be too many.
-        val marks = marksByLine(lines, MarkdownInlineWriter.writableMarks(cell.text, cell.spans), repeats)
+        val writable = MarkdownInlineWriter.writableMarks(cell.text, cell.spans).filterNot { mark ->
+            // Some readers end the cell at the bar in `\\|`, and the rest of the code would be Markdown. As text it is `\\\|`.
+            mark is RichTextSpanMark.CodeSpan && "\\|" in cell.text.substring(mark.range)
+        }
+        val marks = marksByLine(lines, writable, repeats)
         val lastMath = maxOf(cell.text.lastIndexOf('$'), cell.spans.maxOfOrNull { if (it is RichTextSpanMark.Math) it.range.last else -1 } ?: -1)
         var start = 0
         return lines.mapIndexed { index, line ->

@@ -217,6 +217,14 @@ class MarkdownDocumentWriterTest {
     }
 
     @Test
+    fun `code with a backslash in front of a bar cannot end its cell`() {
+        fun cell(text: String) = RichTextTableCell(text, listOf(RichTextSpanMark.CodeSpan(text.indices)))
+        val table = RichTextTable(header = listOf(cell("\\|<img src=x>"), cell("a|b")), rows = emptyList(), columnAlignments = emptyList())
+
+        assertEquals("| \\\\\\|\\<img src=x> | `a\\|b` |", MarkdownDocumentWriter.tableLines(table).first())
+    }
+
+    @Test
     fun `a weight in a heading does not cut its code`() {
         val block = RichTextBlock(
             text = "ab",

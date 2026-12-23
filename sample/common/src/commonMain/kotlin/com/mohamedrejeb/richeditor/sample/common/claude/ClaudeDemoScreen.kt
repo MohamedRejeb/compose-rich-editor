@@ -107,8 +107,8 @@ fun ClaudeDemoScreen(
     }
 
     // While the current Claude reply is streaming, its body grows but `messages.size`
-    // doesn't change, so the effect above never re-fires. Observe the last message's
-    // length and keep the list pinned to the bottom-pad item on every chunk.
+    // doesn't change, so the effect above never re-fires. Observe the reply's
+    // document and keep the list pinned to the bottom-pad item on every chunk.
     LaunchedEffect(isStreaming, messages.size) {
         val reply = messages.lastOrNull() as? ClaudeChatMessage.Reply
         if (!isStreaming || reply == null) return@LaunchedEffect

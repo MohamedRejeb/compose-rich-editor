@@ -64,7 +64,8 @@ class AiChatViewModel(private val model: ChatModel = FakeChatModel) : ViewModel(
                 turn.answer.appendAll(model.stream(turn.prompt))
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // Not only Exception: on web, a failed request can be an Error.
                 turn.hasFailed = true
             } finally {
                 turn.isAnswering = false

@@ -21,7 +21,7 @@ private fun TextUnit.unlessTooLarge(fontSize: Float): TextUnit =
     if (abs(inSp(fontSize)) > MaxFontSp) TextUnit.Unspecified else this
 
 /** This size in sp for a text of [fontSize] sp. */
-private fun TextUnit.inSp(fontSize: Float): Float = if (isEm) value * fontSize else value
+internal fun TextUnit.inSp(fontSize: Float): Float = if (isEm) value * fontSize else value
 
 /** A line height for a paragraph whose largest text is [fontSize] sp. */
 internal fun TextUnit.drawableLineHeightOrUnspecified(fontSize: Float): TextUnit =

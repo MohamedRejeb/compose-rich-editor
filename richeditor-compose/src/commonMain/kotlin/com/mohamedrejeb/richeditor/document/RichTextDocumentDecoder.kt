@@ -31,16 +31,21 @@ import com.mohamedrejeb.richeditor.utils.customMerge
 @OptIn(ExperimentalRichTextApi::class)
 internal object RichTextDocumentDecoder {
 
-    fun decode(document: RichTextDocument): List<RichParagraph> {
+    /**
+     * @param nestSpans the marks that cover less of the text are in the spans of those that cover more, so bold text
+     * with a word in italics is one bold span with a span in it, as Markdown writes it. Otherwise the spans are in a row.
+     */
+    fun decode(document: RichTextDocument, nestSpans: Boolean = false): List<RichParagraph> {
         // The editor has no paragraph for a table or a formula: it shows their text.
         val blocks = document.blocks.flatMap { if (it.type is RichTextBlockType.Divider) listOf(it) else it.toTextBlocks() }
-        val paragraphs = blocks.map { decodeBlock(it) }
+        val paragraphs = blocks.map { decodeBlock(it, nestSpans) }
         applyOrderedNumbers(paragraphs, blocks)
         return paragraphs
     }
 
-    private fun decodeBlock(block: RichTextBlock): RichParagraph {
+    private fun decodeBlock(block: RichTextBlock, nestSpans: Boolean): RichParagraph {
         if (block.type is RichTextBlockType.Divider) return dividerParagraph(block.quote)
+
         val paragraph = RichParagraph()
         paragraph.paragraphStyle = ParagraphStyle(
             textAlign = block.textAlign,
@@ -75,29 +80,12 @@ internal object RichTextDocumentDecoder {
             paragraph.type = CodeBlock(language = type.language, isBlockStart = type.isBlockStart)
         }
 
-        val cuts = buildSet {
-            add(0)
-            add(block.text.length)
-            block.spans.forEach { mark ->
-                add(mark.range.first)
-                add(mark.range.last + 1)
-            }
-        }.sorted()
-        cuts.zipWithNext().forEach { (segStart, segEnd) ->
-            if (segStart >= segEnd) return@forEach
-            val covering = block.spans.filter { it.range.first <= segStart && segEnd - 1 <= it.range.last }
-            val richStyle = covering.richSpanStyleWithPrecedence()
-            paragraph.children += RichSpan(
-                paragraph = paragraph,
-                // Image spans own a single inline-content placeholder char in the raw text
-                // so span textRanges line up with the rendered annotated string (see #466
-                // and RichTextStateHtmlParser's img handling).
-                text = if (richStyle is RichSpanStyle.Image) InlineContentPlaceholder
-                       else block.text.substring(segStart, segEnd),
-                spanStyle = covering.mergedSpanStyle(),
-                richSpanStyle = richStyle,
-            )
-        }
+        val marks = block.spans
+            .map { SpanMark(it, start = maxOf(it.range.first, 0), end = minOf(it.range.last + 1, block.text.length)) }
+            .filter { it.start < it.end }
+        paragraph.children +=
+            if (nestSpans) nestedSpans(block.text, start = 0, end = block.text.length, marks, paragraph, parent = null)
+            else spansInRow(block.text, marks, paragraph)
         if (paragraph.children.isEmpty()) {
             paragraph.children += RichSpan(paragraph = paragraph)
         }
@@ -108,13 +96,150 @@ internal object RichTextDocumentDecoder {
         if (block.headingLevel > 0) {
             val headingStyle = HeadingStyle.fromLevel(block.headingLevel)
             paragraph.headingStyle = headingStyle
-            paragraph.children.forEach { span ->
-                span.spanStyle = headingStyle.defaultSpanStyle.customMerge(span.spanStyle)
+            if (nestSpans && paragraph.children.any { it.spanStyle.fontSize.isEm }) {
+                // Such a size is relative to the one of the heading, so it has to be in a span that has it.
+                val spans = paragraph.children.toList()
+                val first = spans.first()
+                val isTextFirst = first.children.isEmpty() && first.spanStyle == SpanStyle() && first.richSpanStyle is RichSpanStyle.Default
+                val heading = if (isTextFirst) first else RichSpan(paragraph = paragraph)
+                heading.spanStyle = headingStyle.defaultSpanStyle
+                spans.drop(if (isTextFirst) 1 else 0).forEach {
+                    it.parent = heading
+                    heading.children += it
+                }
+                paragraph.children.clear()
+                paragraph.children += heading
+            } else {
+                paragraph.children.forEach { span ->
+                    span.spanStyle = headingStyle.defaultSpanStyle.customMerge(span.spanStyle)
+                }
             }
             paragraph.paragraphStyle = headingStyle.defaultParagraphStyle.merge(paragraph.paragraphStyle)
         }
         return paragraph
     }
+
+    /** A [mark] in the part of the text that it is still needed for. */
+    private class SpanMark(val mark: RichTextSpanMark, val start: Int, val end: Int) {
+        fun with(start: Int = this.start, end: Int = this.end) = SpanMark(mark, start, end)
+    }
+
+    private fun spansInRow(text: String, marks: List<SpanMark>, paragraph: RichParagraph): List<RichSpan> {
+        val cuts = buildSet {
+            add(0)
+            add(text.length)
+            marks.forEach {
+                add(it.start)
+                add(it.end)
+            }
+        }.sorted()
+        return cuts.zipWithNext { start, end ->
+            val all = marks.filter { it.start <= start && end <= it.end }
+            // A link wins over a custom style.
+            val hasLink = all.any { it.mark is RichTextSpanMark.Link }
+            val covering = if (hasLink) all.filter { it.mark !is RichTextSpanMark.Custom } else all
+            spanOf(text, start, end, outer = covering, inner = emptyList(), paragraph, parent = null)
+        }
+    }
+
+    /**
+     * The spans of [text] from [start] to [end]. What covers more of the text is around what covers less. Of two marks
+     * that overlap, one is cut in two, but never a link: that would make two links of it. Code is always the innermost
+     * span, because nothing in it can have a style of its own in Markdown and a link in it would end it.
+     */
+    private fun nestedSpans(
+        text: String,
+        start: Int,
+        end: Int,
+        marks: List<SpanMark>,
+        paragraph: RichParagraph,
+        parent: RichSpan?,
+    ): List<RichSpan> {
+        val spans = mutableListOf<RichSpan>()
+        val sorted = marks.sortedBy { it.start }
+        val links = sorted.filter { it.mark is RichTextSpanMark.Link }
+        var next = 0
+        // The marks that start here, or that go on here.
+        var open = mutableListOf<SpanMark>()
+        var position = start
+        while (position < end) {
+            while (next < sorted.size && sorted[next].start <= position) open += sorted[next++]
+            if (open.isEmpty()) {
+                val textEnd = sorted.getOrNull(next)?.start ?: end
+                spans += RichSpan(paragraph = paragraph, parent = parent, text = text.substring(position, textEnd))
+                position = textEnd
+                continue
+            }
+
+            val code = open.filter { it.mark is RichTextSpanMark.CodeSpan }
+            val around = if (code.size == open.size) code else open - code.toSet()
+            val openEnd =
+                if (around === code) minOf(code.maxOf { it.end }, sorted.getOrNull(next)?.start ?: end)
+                else around.maxOf { it.end }
+            val lastLink = links.getOrNull(links.binarySearch { if (it.start < openEnd) -1 else 1 }.inv() - 1)
+            val spanEnd = if (lastLink != null && lastLink.start > position && lastLink.end > openEnd) lastLink.start else openEnd
+            val outer = around.filterTo(mutableListOf()) { it.end >= spanEnd }
+            val inner = around.filterTo(mutableListOf()) { it.end < spanEnd }
+            if (around !== code) code.mapTo(inner) { it.with(end = minOf(it.end, spanEnd)) }
+            open = open.mapNotNullTo(mutableListOf()) { if (it.end > spanEnd) it.with(start = spanEnd) else null }
+            while (next < sorted.size && sorted[next].start < spanEnd) {
+                val mark = sorted[next++]
+                inner += mark.with(end = minOf(mark.end, spanEnd))
+                if (mark.end > spanEnd) open += mark.with(start = spanEnd)
+            }
+            if (inner.all { it.mark is RichTextSpanMark.CodeSpan && it.start == position && it.end == spanEnd }) {
+                outer += inner
+                inner.clear()
+            }
+            spans += spanOf(text, position, spanEnd, outer, inner, paragraph, parent)
+            position = spanEnd
+        }
+        return spans
+    }
+
+    /** The span of [text] from [start] to [end] that has all of the [outer] marks, with the [inner] ones in it. */
+    private fun spanOf(
+        text: String,
+        start: Int,
+        end: Int,
+        outer: List<SpanMark>,
+        inner: List<SpanMark>,
+        paragraph: RichParagraph,
+        parent: RichSpan?,
+    ): RichSpan {
+        val marks = outer.map { it.mark }
+        val richStyle = marks.richSpanStyleWithPrecedence()
+        val link = marks.firstOrNull { it is RichTextSpanMark.Link } as? RichTextSpanMark.Link
+        // A span has one rich style, so a link around an image, a token or code is a span of its own.
+        val isInLink = link != null && richStyle !is RichSpanStyle.Default
+        val span = RichSpan(
+            paragraph = paragraph,
+            parent = parent,
+            spanStyle = marks.mergedSpanStyle(),
+            richSpanStyle = if (link != null) RichSpanStyle.Link(url = link.url) else richStyle,
+        )
+        if (isInLink) {
+            span.children += spanOf(text, start, end, outer.filter { it.mark.isInLink() }, inner, paragraph, span)
+            return span
+        }
+        // Image spans own a single inline-content placeholder char in the raw text
+        // so span textRanges line up with the rendered annotated string (see #466
+        // and RichTextStateHtmlParser's img handling).
+        if (richStyle is RichSpanStyle.Image) {
+            span.text = InlineContentPlaceholder
+            return span
+        }
+        val children = nestedSpans(text, start, end, inner, paragraph, span)
+        // The text of a span is in front of its children.
+        val isTextFirst = (inner.minOfOrNull { it.start } ?: end) > start
+        if (isTextFirst) span.text = children.first().text
+        span.children += if (isTextFirst) children.drop(1) else children
+        return span
+    }
+
+    private fun RichTextSpanMark.isInLink(): Boolean =
+        this is RichTextSpanMark.CodeSpan || this is RichTextSpanMark.Image ||
+            this is RichTextSpanMark.Token || this is RichTextSpanMark.Custom
 
     internal fun List<RichTextSpanMark>.mergedSpanStyle(): SpanStyle {
         var style = SpanStyle()
@@ -151,7 +276,7 @@ internal object RichTextDocumentDecoder {
         return style.withUsableValues()
     }
 
-    /** Precedence when several rich-span marks cover one segment: Image, Token, Link, CodeSpan, Custom. */
+    /** Precedence when several rich-span marks cover one segment: Image, Token, CodeSpan, Custom. */
     private fun List<RichTextSpanMark>.richSpanStyleWithPrecedence(): RichSpanStyle {
         (firstOrNull { it is RichTextSpanMark.Image } as? RichTextSpanMark.Image)?.let { image ->
             return RichSpanStyle.Image(
@@ -163,9 +288,6 @@ internal object RichTextDocumentDecoder {
         }
         (firstOrNull { it is RichTextSpanMark.Token } as? RichTextSpanMark.Token)?.let { token ->
             return RichSpanStyle.Token(triggerId = token.trigger, id = token.id, label = token.label)
-        }
-        (firstOrNull { it is RichTextSpanMark.Link } as? RichTextSpanMark.Link)?.let { link ->
-            return RichSpanStyle.Link(url = link.url)
         }
         if (any { it is RichTextSpanMark.CodeSpan }) return RichSpanStyle.Code()
         (firstOrNull { it is RichTextSpanMark.Custom } as? RichTextSpanMark.Custom)?.let { custom ->
@@ -195,6 +317,7 @@ internal object RichTextDocumentDecoder {
                     nesting = (blocks[index].type as? RichTextBlockType.ListItem)?.indent ?: blocks[index].listDepth,
                 )
                 interruptedLevels += counters.keys
+                interruptedDepth = null
             }
             when (val type = paragraph.type) {
                 is OrderedList -> {

@@ -38,10 +38,14 @@ private fun RichTextBlock.rowBlock(cells: List<RichTextTableCell>): RichTextBloc
         if (index > 0) text.append(CellSeparator)
         val offset = text.length
         text.append(cell.text.withoutLineBreaks())
-        cell.spans.mapTo(spans) { it.withRange(it.range.first + offset..it.range.last + offset) }
+        cell.spans.mapTo(spans) { it.withShiftedRange(offset) }
     }
     return asParagraph(text = text.toString(), spans = spans)
 }
+
+@OptIn(ExperimentalRichTextApi::class)
+internal fun RichTextSpanMark.withShiftedRange(offset: Int): RichTextSpanMark =
+    withRange(range.first + offset..range.last + offset)
 
 /** A paragraph has no line breaks. The length stays the same, so marks still fit. */
 private fun String.withoutLineBreaks(): String = replace('\n', ' ').replace('\r', ' ')

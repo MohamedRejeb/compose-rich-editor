@@ -23,7 +23,9 @@ internal class QuoteCounters {
      */
     fun crossEdge(previous: RichTextQuote?, quote: RichTextQuote?, openItems: Int, nesting: Int) {
         val quoteDepth = minOf(quote?.depth ?: 0, MaxWrittenQuoteDepth)
-        val isNewQuote = quote != null && previous?.depth == quote.depth
+        val previousDepth = previous?.depth ?: 0
+        val isNewQuote = quote != null &&
+                (previousDepth == quote.depth || previousDepth > quote.depth && quote.isQuoteStart)
         val keptDepth = if (isNewQuote) quoteDepth - 1 else quoteDepth
         if (outerCounters.size > keptDepth) {
             counters.clear()

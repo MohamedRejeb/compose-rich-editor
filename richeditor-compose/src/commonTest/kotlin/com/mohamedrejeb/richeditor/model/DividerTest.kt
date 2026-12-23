@@ -435,10 +435,31 @@ class DividerTest {
     }
 
     @Test
-    fun `Markdown keeps the line and the text around it`() {
-        val state = html("<p>a</p><hr><p>b</p>")
-        val back = RichTextState().setMarkdown(state.toMarkdown())
-        assertTrue(back.toHtml().startsWith("<p>a</p>"), state.toMarkdown() + " => " + back.toHtml())
+    fun `Markdown loads and keeps dividers`() {
+        val loaded = RichTextState().setMarkdown("a\n***\nb\n***\n- c\n- d\n***\n# e")
+        val html = "<p>a</p><hr><p>b</p><hr><ul><li>c</li><li>d</li></ul><hr><h1>e</h1>"
+        assertEquals(html, loaded.toHtml())
+        assertEquals(html, RichTextState().setMarkdown(loaded.toMarkdown()).toHtml(), loaded.toMarkdown())
+        // Blank lines are empty lines in the editor, so none are added.
+        assertEquals("a\n***\nb", html("<p>a</p><hr><p>b</p>").toMarkdown())
+        assertEquals("a\n\n---\n\nb", RichTextState().setMarkdown("a\n\n---\n\nb").toMarkdown())
+        assertEquals("---", RichTextState().setMarkdown("---").toMarkdown())
+        listOf(
+            "<hr><p>a</p>", "<p>a</p><hr>", "<p>a</p><hr><hr><p>b</p>", "<ol><li>a</li></ol><hr><ol><li>b</li></ol>",
+            "<pre><code>a</code></pre><hr><pre><code>b</code></pre>", "<h2>a</h2><hr><h2>b</h2>",
+        ).forEach {
+            val state = html(it)
+            assertEquals(state.toHtml(), RichTextState().setMarkdown(state.toMarkdown()).toHtml(), state.toMarkdown())
+        }
+    }
+
+    @Test
+    fun `blank lines beside a divider do not grow in Markdown`() {
+        var state = html("<p>a</p><br><hr><br><br><p>b</p>")
+        val first = state.toMarkdown()
+        repeat(3) { state = RichTextState().setMarkdown(state.toMarkdown()) }
+        assertEquals(1, Regex("<hr>").findAll(state.toHtml()).count(), first)
+        assertEquals(RichTextState().setMarkdown(first).toHtml(), state.toHtml(), first)
     }
 
     @Test

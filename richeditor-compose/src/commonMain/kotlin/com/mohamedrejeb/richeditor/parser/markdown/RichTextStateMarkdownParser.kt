@@ -3,18 +3,20 @@ package com.mohamedrejeb.richeditor.parser.markdown
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.fastForEachIndexed
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.document.RichTextDocumentDecoder
 import com.mohamedrejeb.richeditor.model.HeadingStyle
 import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichSpanStyleRegistry
 import com.mohamedrejeb.richeditor.model.RichTextState
+import com.mohamedrejeb.richeditor.paragraph.DividerText
+import com.mohamedrejeb.richeditor.paragraph.isDivider
+import com.mohamedrejeb.richeditor.paragraph.isOnlyDivider
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.paragraph.codeBlockGroups
-import com.mohamedrejeb.richeditor.paragraph.codeBlockOf
 import com.mohamedrejeb.richeditor.paragraph.plainText
 import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
 import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
@@ -25,21 +27,6 @@ import com.mohamedrejeb.richeditor.paragraph.type.UnorderedList
 import com.mohamedrejeb.richeditor.parser.RichTextStateParser
 import com.mohamedrejeb.richeditor.parser.html.htmlBlockElements
 import com.mohamedrejeb.richeditor.parser.html.skippedHtmlElements
-import com.mohamedrejeb.richeditor.parser.html.BrElement
-import com.mohamedrejeb.richeditor.parser.html.CustomSpanAttrsAttr
-import com.mohamedrejeb.richeditor.parser.html.CustomSpanKindAttr
-import com.mohamedrejeb.richeditor.parser.html.RichTextStateHtmlParser
-import com.mohamedrejeb.richeditor.parser.html.decodeHtmlEntities
-import com.mohamedrejeb.richeditor.parser.html.htmlElementsSpanStyleEncodeMap
-import com.mohamedrejeb.richeditor.parser.utils.*
-import com.mohamedrejeb.richeditor.utils.InlineContentPlaceholder
-import org.intellij.markdown.MarkdownElementTypes
-import org.intellij.markdown.MarkdownTokenTypes
-import org.intellij.markdown.ast.ASTNode
-import org.intellij.markdown.ast.findChildOfType
-import org.intellij.markdown.ast.getTextInNode
-import org.intellij.markdown.flavours.gfm.GFMElementTypes
-import org.intellij.markdown.flavours.gfm.GFMTokenTypes
 
 internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
@@ -57,469 +44,24 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         input: String,
         registry: RichSpanStyleRegistry,
         keepAlertTitles: Boolean = false,
-    ): RichTextState {
-        val openedNodes = mutableListOf<ASTNode>()
-        // Whether each open tag has a span: those past MaxSpanDepth have none.
-        val openedHtmlTags = mutableListOf<Boolean>()
-        val richParagraphList = mutableListOf(RichParagraph())
-        val paragraphsAfterCodeBlocks = mutableListOf<RichParagraph>()
-        var brParagraphIndices = mutableListOf<Int>()
-        var currentRichSpan: RichSpan? = null
-        var currentRichParagraphType: ParagraphType = DefaultParagraph()
-        var currentListLevel = 0
-
-        fun onAddLineBreak() {
-            val lastParagraph = richParagraphList.lastOrNull()
-            val beforeLastParagraph = richParagraphList.getOrNull(richParagraphList.lastIndex - 1)
-            val lastBrIndex = brParagraphIndices.lastOrNull()
-            val beforeLastBrIndex = brParagraphIndices.getOrNull(brParagraphIndices.lastIndex - 1)
-
-            // We need this for line break to work fine with EOL
-            if (
-                lastParagraph?.isEmpty() != true ||
-                beforeLastParagraph?.isEmpty() != true ||
-                lastBrIndex == richParagraphList.lastIndex ||
-                beforeLastBrIndex == richParagraphList.lastIndex - 1
-            )
-                richParagraphList.add(RichParagraph())
-
-            brParagraphIndices.add(richParagraphList.lastIndex)
-
-            currentRichSpan = null
-        }
-
-        fun onText(text: String) {
-            val text = text.replace('\n', ' ')
-
-            if (text.isEmpty()) return
-
-            if (richParagraphList.isEmpty())
-                richParagraphList.add(RichParagraph())
-
-            val currentRichParagraph = richParagraphList.last()
-            val safeCurrentRichSpan = currentRichSpan ?: RichSpan(paragraph = currentRichParagraph)
-
-            if (safeCurrentRichSpan.children.isEmpty()) {
-                safeCurrentRichSpan.text += text
-            } else {
-                val newRichSpan = RichSpan(
-                    paragraph = currentRichParagraph,
-                    parent = safeCurrentRichSpan,
-                )
-                newRichSpan.text = text
-                safeCurrentRichSpan.children.add(newRichSpan)
-            }
-
-            if (currentRichSpan == null) {
-                currentRichSpan = safeCurrentRichSpan
-                currentRichParagraph.children.add(safeCurrentRichSpan)
-            }
-
-            val currentRichSpanRichSpanStyle = currentRichSpan?.richSpanStyle
-            val lastOpenedNode = openedNodes.lastOrNull()
-
-            if (lastOpenedNode?.type == MarkdownElementTypes.IMAGE && text == "!") {
-                currentRichSpan?.text = ""
-            }
-
-            if (currentRichSpanRichSpanStyle is RichSpanStyle.Image) {
-                currentRichSpan?.richSpanStyle =
-                    RichSpanStyle.Image(
-                        model = currentRichSpanRichSpanStyle.model,
-                        width = currentRichSpanRichSpanStyle.width,
-                        height = currentRichSpanRichSpanStyle.height,
-                        contentDescription = text
-                    )
-
-                // Image owns a single placeholder char in the raw text so span
-                // textRanges line up with the rendered annotated string. See #466.
-                currentRichSpan?.text = InlineContentPlaceholder
-            }
-        }
-
-        // Correct the markdown text first so we can use it in callbacks
-        // intellij-markdown only reads LF line ends reliably, so normalise CRLF before parsing.
-        val document = parseLenientMarkdown(input.replace("\r\n", "\n"))
-        val correctedMarkdown = document.text
-
-        encodeMarkdownToRichText(
-            document = document,
-            onText = { text ->
-                onText(text)
-            },
-            onCodeBlock = { language, lines ->
-                // The blank lines before a fence are syntax, not content: each EOL opened a paragraph.
-                // A paragraph made by <br> is content the author asked for, so stop there.
-                while (
-                    richParagraphList.lastIndex !in brParagraphIndices &&
-                    richParagraphList.lastOrNull()?.let { it.isBlank() && it.type is DefaultParagraph } == true
-                )
-                    richParagraphList.removeAt(richParagraphList.lastIndex)
-                richParagraphList.addAll(codeBlockOf(language, lines))
-                // Text after the block must start a paragraph of its own, never join the last code line.
-                val after = RichParagraph()
-                richParagraphList.add(after)
-                paragraphsAfterCodeBlocks.add(after)
-                currentRichSpan = null
-            },
-            onOpenNode = { node ->
-                val lastOpenedNode = openedNodes.lastOrNull()
-
-                openedNodes.add(node)
-
-                if (node.type == MarkdownElementTypes.LIST_ITEM) {
-                    currentListLevel++
-                }
-
-                val tagSpanStyle = markdownElementsSpanStyleEncodeMap[node.type]
-                val tagParagraphStyle = markdownElementsParagraphStyleEncodeMap[node.type]
-
-                if (node.type in markdownBlockElements) {
-                    val currentRichParagraph = richParagraphList.last()
-
-                    val isList =
-                        lastOpenedNode?.type == MarkdownElementTypes.ORDERED_LIST ||
-                                lastOpenedNode?.type == MarkdownElementTypes.UNORDERED_LIST
-
-                    // Get paragraph type from markdown element
-                    if (currentRichParagraphType is DefaultParagraph || isList) {
-                        val paragraphType = encodeRichParagraphTypeFromMarkdownElement(lastOpenedNode ?: node)
-                        currentRichParagraphType = paragraphType
-                    }
-
-                    // Set paragraph type if an element is a list item
-                    if (node.type == MarkdownElementTypes.LIST_ITEM) {
-                        currentRichParagraphType = currentRichParagraphType.getNextParagraphType()
-
-                        if (currentRichParagraphType is ConfigurableListLevel) {
-                            (currentRichParagraphType as ConfigurableListLevel).level = currentListLevel
-                        }
-
-                        // Interrupted lists parse as separate list nodes; seed the item
-                        // with the literal source number so the author's numbering
-                        // survives renumbering (#734).
-                        val literalNumber = node.children
-                            .firstOrNull { it.type == MarkdownTokenTypes.LIST_NUMBER }
-                            ?.getTextInNode(correctedMarkdown)
-                            ?.toString()
-                            ?.takeWhile { char -> char.isDigit() }
-                            ?.toIntOrNull()
-                        if (literalNumber != null) {
-                            currentRichParagraphType = OrderedList(
-                                number = literalNumber,
-                                initialLevel = currentListLevel,
-                                startFrom = literalNumber,
-                            )
-                        }
-
-                        // "- [ ] " and "1. [x] ": the box is a token of the item, not part of its text.
-                        val checkBox = node.children
-                            .firstOrNull { it.type == GFMTokenTypes.CHECK_BOX }
-                            ?.getTextInNode(correctedMarkdown)
-                        val item = currentRichParagraphType
-                        if (checkBox != null && item is ConfigurableListLevel)
-                            currentRichParagraphType = item.withChecked(checkBox.contains('x', ignoreCase = true))
-
-                        currentRichParagraph.type = currentRichParagraphType
-                    }
-
-                    // Apply paragraph style (if applicable)
-                    tagParagraphStyle?.let {
-                        currentRichParagraph.paragraphStyle = currentRichParagraph.paragraphStyle.merge(it)
-                    }
-                    // Record heading level so encoding stays semantic instead of fingerprinting.
-                    if (node.type in HeadingStyle.markdownHeadingNodes) {
-                        currentRichParagraph.headingStyle = when (node.type) {
-                            MarkdownElementTypes.ATX_1 -> HeadingStyle.H1
-                            MarkdownElementTypes.ATX_2 -> HeadingStyle.H2
-                            MarkdownElementTypes.ATX_3 -> HeadingStyle.H3
-                            MarkdownElementTypes.ATX_4 -> HeadingStyle.H4
-                            MarkdownElementTypes.ATX_5 -> HeadingStyle.H5
-                            MarkdownElementTypes.ATX_6 -> HeadingStyle.H6
-                            else -> HeadingStyle.Normal
-                        }
-                    }
-
-                    val newRichSpan = RichSpan(paragraph = currentRichParagraph)
-                    newRichSpan.spanStyle =
-                        (tagSpanStyle ?: SpanStyle()).withUsableValues(parent = currentRichSpan)
-
-                    if (newRichSpan.spanStyle != SpanStyle()) {
-                        currentRichSpan = newRichSpan
-                        currentRichParagraph.children.add(newRichSpan)
-                    } else {
-                        currentRichSpan = null
-                    }
-                } else if (node.type != MarkdownTokenTypes.EOL) {
-                    val richSpanStyle = encodeMarkdownElementToRichSpanStyle(node, correctedMarkdown)
-
-                    if (richParagraphList.isEmpty())
-                        richParagraphList.add(RichParagraph())
-
-                    val currentRichParagraph = richParagraphList.last()
-                    val newRichSpan = RichSpan(paragraph = currentRichParagraph)
-                    newRichSpan.spanStyle =
-                        (tagSpanStyle ?: SpanStyle()).withUsableValues(parent = currentRichSpan)
-                    newRichSpan.richSpanStyle = richSpanStyle
-
-                    val currentRichSpanParent = currentRichSpan?.parent
-
-                    // Avoid nesting if the current rich span doesn't add a styling
-                    if (
-                        currentRichSpan?.fullSpanStyle == SpanStyle() &&
-                        currentRichSpan?.fullStyle is RichSpanStyle.Default
-                    ) {
-                        if (currentRichSpan?.isEmpty() == true) {
-                            if (currentRichSpanParent != null)
-                                currentRichSpanParent.children.removeAt(currentRichSpanParent.children.lastIndex)
-                            else
-                                currentRichParagraph.children.removeAt(currentRichParagraph.children.lastIndex)
-                        }
-
-                        currentRichSpan = null
-                    }
-
-                    val newRichSpanParent = currentRichSpan ?: currentRichSpanParent
-
-                    if (newRichSpanParent != null) {
-                        newRichSpan.parent = newRichSpanParent
-                        newRichSpanParent.children.add(newRichSpan)
-                        currentRichSpan = newRichSpan
-                    } else {
-                        currentRichParagraph.children.add(newRichSpan)
-                        currentRichSpan = newRichSpan
-                    }
-
-                    if (
-                        openedNodes.getOrNull(openedNodes.lastIndex - 1)?.type != GFMElementTypes.INLINE_MATH &&
-                        node.type == GFMTokenTypes.DOLLAR
-                    )
-                        newRichSpan.text = "$".repeat(node.endOffset - node.startOffset)
-                }
-
-                if (
-                    node.type == GFMTokenTypes.GFM_AUTOLINK ||
-                    node.type == MarkdownTokenTypes.CODE_LINE
-                ) {
-                    onText(node.getTextInNode(correctedMarkdown).toString())
-                }
-            },
-            onCloseNode = { node ->
-                openedNodes.removeLastOrNull()
-
-                if (node.type == MarkdownElementTypes.LIST_ITEM) {
-                    currentListLevel--
-                }
-
-                // Remove empty spans
-                if (currentRichSpan?.isEmpty() == true) {
-                    val parent = currentRichSpan?.parent
-                    if (parent != null)
-                        currentRichSpan?.parent?.children?.remove(currentRichSpan)
-                    else
-                        currentRichSpan?.paragraph?.children?.remove(currentRichSpan)
-                }
-
-                // Merge spans with only one child. A span holds one rich span style, so a
-                // link around an image or a code span has to stay two nested spans.
-                val onlyChild = currentRichSpan?.children?.singleOrNull()
-                if (
-                    currentRichSpan?.text?.isEmpty() == true &&
-                    onlyChild != null &&
-                    (currentRichSpan?.richSpanStyle is RichSpanStyle.Default || onlyChild.richSpanStyle is RichSpanStyle.Default)
-                ) {
-                    onlyChild.let { child ->
-                        currentRichSpan?.text = child.text
-                        currentRichSpan?.spanStyle =
-                            currentRichSpan?.spanStyle?.merge(child.spanStyle) ?: child.spanStyle
-                        if (child.richSpanStyle !is RichSpanStyle.Default)
-                            currentRichSpan?.richSpanStyle = child.richSpanStyle
-                        currentRichSpan?.children?.clear()
-                        currentRichSpan?.children?.addAll(child.children)
-                        // The grandchildren now belong to the surviving span.
-                        currentRichSpan?.children?.fastForEach { it.parent = currentRichSpan }
-                    }
-                }
-
-                // Add new line if needed.
-                // Prevent adding two consecutive new lines
-                if (node.type == MarkdownTokenTypes.EOL) {
-                    val lastParagraph = richParagraphList.lastOrNull()
-                    val beforeLastParagraph = richParagraphList.getOrNull(richParagraphList.lastIndex - 1)
-                    val lastBrParagraphIndex = brParagraphIndices.lastOrNull()
-                    val beforeLastBrParagraphIndex = brParagraphIndices.getOrNull(brParagraphIndices.lastIndex - 1)
-                    // A line end between two list items ends the item above it even when it is empty
-                    val parentType = openedNodes.lastOrNull()?.type
-                    val endsListItem = lastParagraph?.type is ConfigurableListLevel &&
-                        (parentType == MarkdownElementTypes.ORDERED_LIST || parentType == MarkdownElementTypes.UNORDERED_LIST)
-
-                    if (
-                        endsListItem ||
-                        lastParagraph?.isNotEmpty() == true ||
-                        beforeLastParagraph?.isNotEmpty() == true ||
-                        lastBrParagraphIndex == richParagraphList.lastIndex ||
-                        beforeLastBrParagraphIndex == richParagraphList.lastIndex - 1
-                    ) {
-                        richParagraphList.add(RichParagraph())
-                    }
-
-                    currentRichSpan = null
-                }
-
-                val lastOpenedNode = openedNodes.lastOrNull()
-
-                val isList =
-                    node.type == MarkdownElementTypes.ORDERED_LIST ||
-                            node.type == MarkdownElementTypes.UNORDERED_LIST
-
-                val isLastList =
-                    lastOpenedNode != null &&
-                            (lastOpenedNode.type == MarkdownElementTypes.ORDERED_LIST ||
-                                    lastOpenedNode.type == MarkdownElementTypes.UNORDERED_LIST ||
-                                    lastOpenedNode.type == MarkdownElementTypes.LIST_ITEM)
-
-                // Reset paragraph type
-                if (isList && !isLastList) {
-                    currentRichParagraphType = DefaultParagraph()
-                }
-
-                currentRichSpan = currentRichSpan?.parent
-            },
-            onHtmlTag = { tag ->
-                val tagName = tag
-                    .substringAfter("</")
-                    .substringAfter("<")
-                    .substringBefore(">")
-                    .substringBefore(" ")
-                    .trim()
-                    .lowercase()
-                    .let { name -> name.removeSuffix("/").takeIf { it == BrElement || it in voidHtmlElements } ?: name }
-
-                // It holds no text, so it opens no span and has none to close.
-                if (tagName in voidHtmlElements) return@encodeMarkdownToRichText
-
-                val isClosingTag = tag.startsWith("</")
-
-                if (isClosingTag) {
-                    val hasSpan = tagName == BrElement || openedHtmlTags.removeLastOrNull() != false
-
-                    if (tagName != BrElement && hasSpan)
-                        currentRichSpan = currentRichSpan?.parent
-                } else {
-                    val isTooDeep = (currentRichSpan?.depth() ?: 0) >= MaxSpanDepth
-                    if (tagName != BrElement) {
-                        openedHtmlTags.add(!isTooDeep)
-                        if (isTooDeep) return@encodeMarkdownToRichText
-                    }
-
-                    val tagSpanStyle = htmlElementsSpanStyleEncodeMap[tagName]
-
-                    if (tagName != BrElement) {
-                        val currentRichParagraph = richParagraphList.last()
-                        val newRichSpan = RichSpan(paragraph = currentRichParagraph)
-                        newRichSpan.spanStyle =
-                            (tagSpanStyle ?: SpanStyle()).withUsableValues(parent = currentRichSpan)
-
-                        // Inline HTML spans carry custom styles the same way full HTML does.
-                        val customKind =
-                            if (tagName == "span") inlineHtmlTagAttribute(tag, CustomSpanKindAttr)
-                            else null
-                        if (customKind != null) {
-                            newRichSpan.richSpanStyle = RichTextStateHtmlParser.decodeCustomSpanStyle(
-                                kind = customKind,
-                                attrsPayload = inlineHtmlTagAttribute(tag, CustomSpanAttrsAttr),
-                                registry = registry,
-                            )
-                        }
-
-                        if (currentRichSpan != null) {
-                            newRichSpan.parent = currentRichSpan
-                            currentRichSpan?.children?.add(newRichSpan)
-                        } else {
-                            currentRichParagraph.children.add(newRichSpan)
-                        }
-                        currentRichSpan = newRichSpan
-                    } else {
-                        // name == "br"
-                        onAddLineBreak()
-                    }
-                }
-            },
-            onHtmlBlock = {
-                var html = it
-
-                // Export writes an empty paragraph as a line of its own with <br>. The lines below it
-                // belong to the HTML block for the parser, but they are Markdown.
-                val isLineBreakFirst = html.trimStart().startsWith("<br>")
-
-                while (true) {
-                    // `\<br>` is text.
-                    var brIndex = html.indexOf("<br>")
-                    while (brIndex > 0 && html[brIndex - 1] == '\\') brIndex = html.indexOf("<br>", brIndex + 1)
-
-                    if (brIndex == -1)
-                        break
-
-                    html = html.substring(brIndex + 4)
-
-                    onAddLineBreak()
-                }
-
-                if (html.isNotBlank())
-                    richParagraphList.addAll(
-                        if (isLineBreakFirst && !needsHtmlParser(html))
-                            encode(html.trim('\n'), registry, keepAlertTitles).richParagraphList.dropWhile { it.type is DefaultParagraph && it.isBlank() }
-                        else RichTextStateHtmlParser.encode(html, registry, keepAlertTitles).richParagraphList
-                    )
-
-                // Todo: support HTML Block in markdown
-            }
+    ): RichTextState =
+        RichTextState(
+            initialRichParagraphList = RichTextDocumentDecoder.decode(
+                document = MarkdownDocumentReader.read(
+                    markdown = input,
+                    options = if (keepAlertTitles) MarkdownReaderOptions.EditorWithoutQuotes else MarkdownReaderOptions.Editor,
+                    registry = registry,
+                ),
+                nestSpans = true,
+            ),
         )
-
-        val toDeleteParagraphIndices = mutableListOf<Int>()
-        var lastNonEmptyParagraphIndex = -1
-        var lastBrParagraphIndex = -1
-
-        richParagraphList.forEachIndexed { i, paragraph ->
-            if (paragraph.type !is CodeBlock) paragraph.trim()
-
-            // A blank code line is content, never a gap between line breaks.
-            val isEmpty = paragraph.type !is CodeBlock && paragraph.isEmpty()
-            val isBr = i in brParagraphIndices
-
-            // Delete empty paragraphs between line breaks to match Markdown rendering
-            if (isBr && lastNonEmptyParagraphIndex < lastBrParagraphIndex) {
-                val range = (lastBrParagraphIndex + 1)..(i - 1)
-
-                if (!range.isEmpty())
-                    toDeleteParagraphIndices.addAll(range)
-            }
-
-            if (!isEmpty)
-                lastNonEmptyParagraphIndex = i
-
-            if (isBr)
-                lastBrParagraphIndex = i
-        }
-
-        toDeleteParagraphIndices.reversed().forEach { i ->
-            richParagraphList.removeAt(i)
-        }
-
-        // A paragraph opened after a code block is only kept when something was written to it.
-        richParagraphList.removeAll { paragraph ->
-            paragraph.isBlank() && paragraphsAfterCodeBlocks.any { it === paragraph }
-        }
-
-        return RichTextState(
-            initialRichParagraphList = richParagraphList,
-        )
-    }
 
     override fun decode(richTextState: RichTextState): String {
         val builder = StringBuilder()
 
         var useLineBreak = false
+        // A line with only <br> starts an HTML block, which goes on up to an empty line.
+        var isInHtmlBlock = false
 
         val codeGroups = richTextState.richParagraphList.toList().codeBlockGroups()
         val tagEndsBelow = tagEndsBelow(richTextState.richParagraphList)
@@ -547,6 +89,20 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                     }
                 }
                 useLineBreak = false
+                isInHtmlBlock = false
+                return@fastForEachIndexed
+            }
+
+            if (richParagraph.isOnlyDivider) {
+                val above = richTextState.richParagraphList.getOrNull(index - 1)
+                // Right below a line of text, dashes would make it a heading. A line that is only a <br> starts an
+                // HTML block, which would run on into the divider without a blank line.
+                if (isInHtmlBlock) builder.appendLine()
+                val isBelowText = above != null && !above.isBlank() && !above.isDivider && above.type !is CodeBlock
+                builder.append(if (isBelowText) "***" else DividerText)
+                if (index < richTextState.richParagraphList.lastIndex) builder.appendLine()
+                useLineBreak = false
+                isInHtmlBlock = false
                 return@fastForEachIndexed
             }
 
@@ -569,14 +125,16 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 isListItem = richParagraph.type.isList(),
                 isMath = index in mathParagraphs,
                 hasTagEndBelow = tagEndsBelow[index],
+                isInHtmlBlock = isInHtmlBlock,
                 isOneSpan = richParagraph.children.size == 1 && richParagraph.children[0].children.isEmpty(),
             )
             val isBlank = richParagraph.isBlank()
-            val content = StringBuilder()
+            val spans = MarkdownSpans()
             richParagraph.children.fastForEach { richSpan ->
-                val isLineStart = escaper.isPlainSoFar(content)
-                content.append(decodeRichSpanToMarkdown(richSpan, escaper, isHeading = isHeading, isLineStart = isLineStart, isParagraphBlank = isBlank))
+                val isLineStart = escaper.isPlainSoFar(spans.text)
+                spans.append(decodeRichSpanToMarkdown(richSpan, escaper, isHeading = isHeading, isLineStart = isLineStart, isParagraphBlank = isBlank))
             }
+            val content = spans.text
             val text = content.trimStart(' ', '\t')
             // Import drops the spaces a paragraph starts with, but reads four of them as code. Below
             // the first line it can also double two of them. In front of the text of an item they count
@@ -592,6 +150,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 builder.append("<br>")
 
             useLineBreak = isBlank
+            isInHtmlBlock = isLineBreak || (isInHtmlBlock && !isBlank)
 
             if (index < richTextState.richParagraphList.lastIndex) {
                 // Append new line
@@ -608,10 +167,12 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                     nextParagraph.type.isList()
                 ) {
                     builder.appendLine()
+                    isInHtmlBlock = false
                 }
                 // A <br> line is an HTML block that would run on into the fence or the list without a blank line.
                 if ((!isBlank || isLineBreak) && nextParagraph.type is CodeBlock || isLineBreak && nextParagraph.type.isList()) {
                     builder.appendLine()
+                    isInHtmlBlock = false
                 }
             }
         }
@@ -681,7 +242,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         this is OrderedList || this is UnorderedList
 
     /** Whether [html] has something the Markdown parser drops: a link, an image, code, a token or a style. */
-    private fun needsHtmlParser(html: String): Boolean {
+    internal fun needsHtmlParser(html: String): Boolean {
         val unpairedBackticks = mutableSetOf<Int>()
         var isLineStart = true
         var index = 0
@@ -718,18 +279,6 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             index++
         }
         return false
-    }
-
-    /** The next run of exactly [length] backticks, or -1. */
-    private fun String.backtickRunIndex(length: Int, start: Int): Int {
-        var index = indexOf('`', start)
-        while (index >= 0) {
-            var end = index
-            while (end < this.length && this[end] == '`') end++
-            if (end - index == length) return index
-            index = indexOf('`', end)
-        }
-        return -1
     }
 
     private val HtmlOnlyTag = Regex("^<(a|img)\\s|^<code|\\s(style|data-trigger)=", RegexOption.IGNORE_CASE)
@@ -776,7 +325,42 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
     }
 
     /**
-     * @param isLineStart nothing is written in front of the span on its line.
+     * @property opens the markers that [text] starts with, the outer one first.
+     * @property closes the markers that [text] ends with, also the outer one first.
+     */
+    private class SpanMarkdown(
+        val text: String,
+        val opens: List<String> = emptyList(),
+        val closes: List<String> = emptyList(),
+    )
+
+    /** Spans in a row. `**a****b**` is not read as bold, so the same markers do not close and open again between two of them. */
+    private class MarkdownSpans(first: String = "") {
+        val text = StringBuilder(first)
+        var opens = emptyList<String>()
+            private set
+        var closes = emptyList<String>()
+            private set
+
+        fun append(span: SpanMarkdown) {
+            if (span.text.isEmpty()) return
+            if (text.isEmpty()) opens = span.opens
+            var length = 0
+            for (i in 0 until minOf(closes.size, span.opens.size)) {
+                if (closes[i] != span.opens[i]) break
+                length += closes[i].length
+            }
+            // Two code spans would become one.
+            if (length > 0 && text[text.length - length - 1] == '`' && span.text[length] == '`') length = 0
+            text.setLength(text.length - length)
+            text.append(span.text, length, span.text.length)
+            closes = span.closes
+        }
+    }
+
+    /**
+     * @param isLineStart only plain text is written in front of the span on its line.
+     * @param openMarkers the markers around the span, which have to end before they can open again.
      */
     @OptIn(ExperimentalRichTextApi::class)
     private fun decodeRichSpanToMarkdown(
@@ -785,42 +369,40 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         isHeading: Boolean = false,
         isLineStart: Boolean = false,
         escapeBrackets: Boolean = false,
-        isFormatted: Boolean = false,
+        openMarkers: List<String> = emptyList(),
         isParentUnderlined: Boolean = false,
         isParagraphBlank: Boolean = false,
-    ): String {
-        val stringBuilder = StringBuilder()
+    ): SpanMarkdown {
+        val start = escaper.position
 
         // Check if span is empty
         if (richSpan.isEmpty()) {
             escaper.skip(buildString { appendSpanText(richSpan) }.length)
-            return ""
+            return SpanMarkdown("")
         }
 
         // Check if span is blank
         val isBlank = richSpan.isBlank()
 
         // Convert span style to CSS string
-        val markdownOpen = mutableListOf<String>()
-        val markdownClose = mutableListOf<String>()
+        val markers = mutableListOf<String>()
 
         // Bold is based off fontWeight. Skip the ** markers inside headings since headings
         // already imply bold; emitting ** would produce `# **Title**` which round-trips back to
         // a double-bold span.
         if (!isHeading && (richSpan.spanStyle.fontWeight?.weight ?: 400) > 400) {
-            markdownOpen += "**"
-            markdownClose += "**"
+            markers += "**"
         }
 
         if (richSpan.spanStyle.fontStyle == FontStyle.Italic) {
-            markdownOpen += "*"
-            markdownClose += "*"
+            markers += "*"
         }
 
         if (richSpan.spanStyle.textDecoration?.contains(TextDecoration.LineThrough) == true) {
-            markdownOpen += "~~"
-            markdownClose += "~~"
+            markers += "~~"
         }
+
+        markers -= openMarkers
 
         // The tags of a parent already underline its children.
         val isUnderlined = !isParentUnderlined &&
@@ -828,7 +410,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
         val richSpanStyle = richSpan.richSpanStyle
         val isLink = richSpanStyle is RichSpanStyle.Link
-        val isInMarkers = isFormatted || markdownOpen.isNotEmpty() || isUnderlined
+        val isInMarkers = openMarkers.isNotEmpty() || markers.isNotEmpty() || isUnderlined || isParentUnderlined
         val isTextFirst = isLineStart && !isInMarkers && !isLink
         val hasUnsafeBrackets = escapeBrackets ||
             (isLink && hasUnsafeBrackets(buildString { appendSpanText(richSpan) }))
@@ -844,51 +426,55 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 escaper.escapeNext(richSpan.text.length, isLineStart = isTextFirst, escapeBrackets = hasUnsafeBrackets, isFormatted = isInMarkers)
             }
 
-        val childrenMarkdown = buildString {
-            richSpan.children.fastForEachIndexed { index, child ->
-                append(
-                    decodeRichSpanToMarkdown(
-                        richSpan = child,
-                        escaper = escaper,
-                        isHeading = isHeading,
-                        isLineStart = isTextFirst && index == 0 && richSpan.text.isEmpty(),
-                        escapeBrackets = hasUnsafeBrackets,
-                        isFormatted = isInMarkers,
-                        isParentUnderlined = isParentUnderlined || isUnderlined,
-                        isParagraphBlank = isParagraphBlank,
-                    )
+        // A link's label is everything inside it, so its children go between the brackets.
+        val spans = MarkdownSpans(if (isLink) text else decodeMarkdownElementFromRichSpan(text, richSpanStyle))
+        richSpan.children.fastForEach { child ->
+            spans.append(
+                decodeRichSpanToMarkdown(
+                    richSpan = child,
+                    escaper = escaper,
+                    isHeading = isHeading,
+                    isLineStart = isTextFirst && escaper.isPlainSoFar(spans.text, start),
+                    escapeBrackets = hasUnsafeBrackets,
+                    openMarkers = openMarkers + markers,
+                    isParentUnderlined = isParentUnderlined || isUnderlined,
+                    isParagraphBlank = isParagraphBlank,
                 )
-            }
+            )
         }
 
         if (isLink) escaper.endLink()
 
-        // A link's label is everything inside it, so its children go between the brackets.
-        if (isLink) {
-            stringBuilder.append(decodeMarkdownElementFromRichSpan(text + childrenMarkdown, richSpanStyle))
-        } else {
-            stringBuilder.append(decodeMarkdownElementFromRichSpan(text, richSpanStyle))
-            stringBuilder.append(childrenMarkdown)
-        }
-
-        val content = stringBuilder.toString()
+        val content = spans.text.toString().let { if (isLink) decodeMarkdownElementFromRichSpan(it, richSpanStyle) else it }
         // An image without an address has no Markdown.
-        if (content.isEmpty()) return ""
+        if (content.isEmpty()) return SpanMarkdown("")
         if (isBlank) {
             // A line that only holds underlined spaces is written as an empty line.
             val isVisible = isUnderlined && !isParagraphBlank
-            return if (isVisible) "<u>$content</u>" else content
+            return SpanMarkdown(if (isVisible) "<u>$content</u>" else content)
         }
 
         // An underline is visible on spaces, so the ones at the edges stay inside of its tags.
         val hasEdgeSpaces = content.first().isWhitespace() || content.last().isWhitespace()
-        val open = markdownOpen.joinToString(separator = "")
-        val close = markdownClose.reversed().joinToString(separator = "")
-        return when {
+        val open = markers.joinToString(separator = "")
+        val close = markers.reversed().joinToString(separator = "")
+        val markdown = when {
+            !isUnderlined && markers.isEmpty() ->
+                return if (isLink) SpanMarkdown(content) else SpanMarkdown(content, spans.opens, spans.closes)
             !isUnderlined -> wrapInMarkers(content, open, close)
             hasEdgeSpaces -> "<u>" + wrapInMarkers(content, open, close) + "</u>"
             else -> "$open<u>$content</u>$close"
         }
+        // The markers in a link or an underline are behind its bracket or tag, and not at the edge.
+        val areInnerAtEdge = !isLink && !isUnderlined
+        val opens = if (areInnerAtEdge) markers + spans.opens else markers
+        val closes = if (areInnerAtEdge) markers + spans.closes else markers
+        return SpanMarkdown(
+            text = markdown,
+            // Spaces at the edges are outside the markers.
+            opens = if (markdown.startsWith(opens.joinToString(""))) opens else emptyList(),
+            closes = if (markdown.endsWith(closes.reversed().joinToString(""))) closes else emptyList(),
+        )
     }
 
     /**
@@ -926,6 +512,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 inner = inner.trimEnd()
             }
         }
+        if (inner.isEmpty()) return before + after
         return before + open + inner + close + after
     }
 
@@ -948,114 +535,6 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
     }
 
     /**
-     * Encodes Markdown elements to [SpanStyle].
-     * Some Markdown elements have both an associated SpanStyle and ParagraphStyle.
-     * Ensure both the [SpanStyle] (via [markdownElementsSpanStyleEncodeMap] - if applicable) and
-     * [androidx.compose.ui.text.ParagraphStyle] (via [markdownElementsParagraphStyleEncodeMap] - if applicable)
-     * are applied to the text.
-     * @see <a href="https://www.w3schools.com/html/html_formatting.asp">HTML formatting</a>
-     */
-    private val markdownElementsSpanStyleEncodeMap = mapOf(
-        MarkdownElementTypes.STRONG to BoldSpanStyle,
-        MarkdownElementTypes.EMPH to ItalicSpanStyle,
-        GFMElementTypes.STRIKETHROUGH to StrikethroughSpanStyle,
-        MarkdownElementTypes.ATX_1 to H1SpanStyle,
-        MarkdownElementTypes.ATX_2 to H2SpanStyle,
-        MarkdownElementTypes.ATX_3 to H3SpanStyle,
-        MarkdownElementTypes.ATX_4 to H4SpanStyle,
-        MarkdownElementTypes.ATX_5 to H5SpanStyle,
-        MarkdownElementTypes.ATX_6 to H6SpanStyle,
-    )
-
-    /**
-     * Encodes the Markdown elements to [androidx.compose.ui.text.ParagraphStyle].
-     * Some Markdown elements have both an associated SpanStyle and ParagraphStyle.
-     * Ensure both the [SpanStyle] (via [markdownElementsSpanStyleEncodeMap] - if applicable) and
-     * [androidx.compose.ui.text.ParagraphStyle] (via [markdownElementsParagraphStyleEncodeMap] if applicable)
-     * are applied to the text.
-     * @see <a href="https://github.com/chrisalley/markdown-garden/blob/master/source/guides/headers/atx-headers.md">ATX Header formatting</a>
-     */
-    private val markdownElementsParagraphStyleEncodeMap = mapOf(
-        MarkdownElementTypes.ATX_1 to H1ParagraphStyle,
-        MarkdownElementTypes.ATX_2 to H2ParagraphStyle,
-        MarkdownElementTypes.ATX_3 to H3ParagraphStyle,
-        MarkdownElementTypes.ATX_4 to H4ParagraphStyle,
-        MarkdownElementTypes.ATX_5 to H5ParagraphStyle,
-        MarkdownElementTypes.ATX_6 to H6ParagraphStyle,
-    )
-
-    /**
-     * Encodes Markdown elements to [RichSpanStyle].
-     */
-    @OptIn(ExperimentalRichTextApi::class)
-    private fun encodeMarkdownElementToRichSpanStyle(
-        node: ASTNode,
-        markdown: String,
-    ): RichSpanStyle {
-        val isImage = node.parent?.type == MarkdownElementTypes.IMAGE
-
-        return when (node.type) {
-            GFMTokenTypes.GFM_AUTOLINK -> {
-                // In `[https://a.b](https://a.b)` the label is no link of its own.
-                val isInLabel = generateSequence(node.parent) { it.parent }.take(MaxSpanDepth)
-                    .any { it.type == MarkdownElementTypes.LINK_TEXT && it.parent?.type == MarkdownElementTypes.INLINE_LINK }
-                if (isInLabel) RichSpanStyle.Default
-                else RichSpanStyle.Link(url = node.getTextInNode(markdown).toString())
-            }
-
-            MarkdownElementTypes.INLINE_LINK -> {
-                val destination = node
-                    .findChildOfType(MarkdownElementTypes.LINK_DESTINATION)
-                    ?.getTextInNode(markdown)
-                    ?.toString()
-                    ?.let(::readMarkdownDestination)
-                    .orEmpty()
-
-                val linkLabel = node
-                    .findChildOfType(MarkdownElementTypes.LINK_TEXT)
-                    ?.getTextInNode(markdown)
-                    ?.toString()
-                    ?.removeSurrounding("[", "]")
-                    ?.let(::unescapeMarkdown)
-                    .orEmpty()
-
-                val token = parseTokenDestination(destination, linkLabel)
-
-                when {
-                    token != null -> token
-                    isImage ->
-                        RichSpanStyle.Image(
-                            model = destination,
-                            width = 0.sp,
-                            height = 0.sp,
-                        )
-                    else ->
-                        RichSpanStyle.Link(url = destination)
-                }
-            }
-
-            MarkdownElementTypes.CODE_SPAN ->
-                RichSpanStyle.Code()
-
-            else ->
-                RichSpanStyle.Default
-        }
-    }
-
-    /**
-     * Encode [ParagraphType] from Markdown [ASTNode].
-     */
-    private fun encodeRichParagraphTypeFromMarkdownElement(
-        node: ASTNode,
-    ): ParagraphType {
-        return when (node.type) {
-            MarkdownElementTypes.UNORDERED_LIST -> UnorderedList()
-            MarkdownElementTypes.ORDERED_LIST -> OrderedList(0)
-            else -> DefaultParagraph()
-        }
-    }
-
-    /**
      * Decodes Markdown elements from [RichSpan].
      */
     @OptIn(ExperimentalRichTextApi::class)
@@ -1065,7 +544,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
     ): String {
         return when (richSpanStyle) {
             is RichSpanStyle.Link -> "[$text](${escapeMarkdownDestination(richSpanStyle.url)})"
-            is RichSpanStyle.Code -> "`$text`"
+            is RichSpanStyle.Code -> codeSpanFor(text)
             is RichSpanStyle.Token -> {
                 // Pseudo-link syntax: [label](trigger:triggerId:id)
                 val label = escapeMarkdownLabel(richSpanStyle.label.ifEmpty { text })
@@ -1096,7 +575,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
      * Returns `null` if the destination doesn't match the token shape.
      */
     @OptIn(ExperimentalRichTextApi::class)
-    private fun parseTokenDestination(
+    internal fun parseTokenDestination(
         destination: String,
         label: String,
     ): RichSpanStyle.Token? {
@@ -1115,32 +594,4 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
     }
 
     private const val TokenDestinationPrefix = "trigger:"
-
-    /** HTML elements without a closing tag. */
-    private val voidHtmlElements = setOf("img", "hr", "wbr", "input")
-
-    /**
-     * Markdown block elements.
-     *
-     * @see <a href="https://www.w3schools.com/html/html_blocks.asp">HTML blocks</a>
-     */
-    private val markdownBlockElements = setOf(
-        MarkdownElementTypes.ATX_1,
-        MarkdownElementTypes.ATX_2,
-        MarkdownElementTypes.ATX_3,
-        MarkdownElementTypes.ATX_4,
-        MarkdownElementTypes.ATX_5,
-        MarkdownElementTypes.ATX_6,
-        MarkdownElementTypes.ORDERED_LIST,
-        MarkdownElementTypes.UNORDERED_LIST,
-        MarkdownElementTypes.LIST_ITEM,
-    )
-
-    /** Extracts a double-quoted attribute value from a raw inline HTML tag string. */
-    private fun inlineHtmlTagAttribute(tag: String, name: String): String? =
-        Regex("""$name\s*=\s*"([^"]*)"""", RegexOption.IGNORE_CASE)
-            .find(tag)
-            ?.groupValues
-            ?.getOrNull(1)
-            ?.let(::decodeHtmlEntities)
 }

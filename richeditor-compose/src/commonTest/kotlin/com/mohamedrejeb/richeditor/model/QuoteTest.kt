@@ -11,6 +11,7 @@ import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.document.RichTextQuote
 import com.mohamedrejeb.richeditor.paragraph.RenderedQuote
 import com.mohamedrejeb.richeditor.paragraph.between
+import com.mohamedrejeb.richeditor.paragraph.type.ListMarkerStyleBehavior
 import com.mohamedrejeb.richeditor.ui.QuoteStyle
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -34,6 +35,121 @@ class QuoteTest {
         onTextFieldValueChange(
             TextFieldValue(text().removeRange(caret - 1, caret), TextRange(caret - 1)),
         )
+    }
+
+    @Test
+    fun `a code block goes into a quote and out of it as a whole`() {
+        val state = RichTextState().setHtml("<p>x</p><pre><code>a\nb\nc</code></pre><pre><code>d</code></pre>")
+        state.selection = TextRange(state.text().indexOf('b'))
+
+        state.toggleQuote()
+        assertEquals(listOf(0, 1, 1, 1, 0), state.depths())
+        state.toggleQuote()
+        assertEquals(listOf(0, 0, 0, 0, 0), state.depths())
+
+        state.addQuote()
+        state.selection = TextRange(state.text().indexOf('a'))
+        state.backspace()
+        assertEquals(listOf(0, 0, 0, 0, 0), state.depths())
+    }
+
+    @Test
+    fun `adding or removing a quote that changes nothing is no undo step`() {
+        val state = quoted(">a", "b")
+        state.history.clear()
+
+        state.selection = TextRange(0)
+        state.addQuote()
+        state.selection = TextRange(state.text().length)
+        state.removeQuote()
+
+        assertFalse(state.history.canUndo)
+        assertEquals(listOf(1, 0), state.depths())
+    }
+
+    @Test
+    fun `the marker of a quoted item has the color of the quote`() {
+        val state = RichTextState()
+        state.config.quoteStyle = QuoteStyle(textColor = Color.Red)
+        val html = "<blockquote><ul><li>a</li></ul></blockquote><ul><li>b</li></ul>"
+        fun colors() = listOf("a", "b").map { text ->
+            val marker = state.text().indexOf(text) - 2
+            state.annotatedString.spanStyles.filter { marker >= it.start && marker < it.end }
+                .mapNotNull { style -> style.item.color.takeIf { it != Color.Unspecified } }.lastOrNull()
+        }
+
+        state.setHtml(html)
+        assertEquals(listOf(Color.Red, null), colors())
+        state.config.listMarkerStyleBehavior = ListMarkerStyleBehavior.AlwaysDefault
+        assertEquals(listOf(null, null), colors())
+    }
+
+    @Test
+    fun `without the feature an item below a quote keeps its number`() {
+        val html = "<ol><li>a<blockquote><ol><li>q</li></ol><p>x</p></blockquote></li><li>b</li></ol>"
+        val withQuotes = RichTextState().setHtml(html)
+        assertEquals("2", withQuotes.text().substringBefore(". b").last().toString())
+
+        val state = RichTextState()
+        state.config.features = RichTextFeature.All - RichTextFeature.Quote
+        assertEquals("2", state.setHtml(html).text().substringBefore(". b").last().toString())
+        assertEquals("2", state.setRichTextDocument(withQuotes.toRichTextDocument()).text().substringBefore(". b").last().toString())
+    }
+
+    /** Lists count on, start again or go on around a quote. What reads and what writes have to agree on it. */
+    @Test
+    fun `numbers stay the same in every short mix of lists and quotes`() {
+        val item = RichTextBlockType.ListItem(ordered = true)
+        val nested = RichTextBlockType.ListItem(ordered = true, indent = 1)
+        val kinds = listOf(
+            RichTextBlock("p"),
+            RichTextBlock("i", item),
+            RichTextBlock("p", quote = RichTextQuote()),
+            RichTextBlock("i", item, quote = RichTextQuote()),
+            RichTextBlock("n", nested, quote = RichTextQuote()),
+        )
+        val failures = mutableListOf<String>()
+
+        fun check(blocks: List<RichTextBlock>) {
+            val state = RichTextState().setRichTextDocument(RichTextDocument(blocks))
+            val text = state.text()
+            val other = mapOf(
+                "document" to RichTextState().setRichTextDocument(state.toRichTextDocument()).text(),
+                "HTML" to RichTextState().setHtml(state.toHtml()).text(),
+            )
+            other.forEach { (name, otherText) -> if (otherText != text) failures += "$name: $text -> $otherText for ${state.depths()}" }
+        }
+
+        fun build(blocks: List<RichTextBlock>, length: Int) {
+            if (blocks.size == length) check(blocks) else kinds.forEach { build(blocks + it, length) }
+        }
+        build(emptyList(), length = 5)
+
+        assertEquals(emptyList(), failures.take(10), "${failures.size} failures")
+    }
+
+    @Test
+    fun `a list below a paragraph below a quoted list starts again`() {
+        val html = "<ol><li>a<blockquote><ol><li>b</li></ol><p>p</p></blockquote></li></ol><p>P</p><ol><li>c</li></ol>"
+        val state = RichTextState().setHtml(html)
+        assertTrue(state.text().endsWith("1. c"), state.text())
+
+        assertEquals(state.text(), RichTextState().setRichTextDocument(state.toRichTextDocument()).text())
+    }
+
+    @Test
+    fun `a quote that starts below a nested one numbers its own list`() {
+        val item = RichTextBlockType.ListItem(ordered = true)
+        val state = RichTextState().setRichTextDocument(
+            RichTextDocument(
+                listOf(
+                    RichTextBlock("a", item, quote = RichTextQuote()),
+                    RichTextBlock("x", item.copy(indent = 1), quote = RichTextQuote(depth = 2)),
+                    RichTextBlock("c", item, quote = RichTextQuote(isQuoteStart = true)),
+                ),
+            ),
+        )
+        assertTrue(state.text().endsWith("1. c"), state.text())
     }
 
     @Test
@@ -467,5 +583,28 @@ class QuoteTest {
     private companion object {
         const val alertHtml =
             "<div class=\"markdown-alert markdown-alert-note\"><p class=\"markdown-alert-title\">Note</p><p>a</p></div>"
+    }
+
+    @Test
+    fun `a new line that code adds to an empty quoted line removes the bar`() {
+        val state = RichTextState().setHtml("<p>a</p><blockquote><p>b</p><p></p></blockquote>")
+        state.selection = TextRange(0)
+        val lineEnd = state.annotatedString.text.length
+        state.addTextAtIndex(lineEnd, "\n")
+        assertEquals(1, state.richParagraphList.count { it.quote != null })
+        assertEquals(state.copy().renderedQuotes, state.renderedQuotes)
+    }
+
+    @Test
+    fun `items on both sides of a quote edge are not nested together`() {
+        val state = RichTextState().setHtml("<ol><li>a</li><li>b</li></ol><blockquote><ol><li>c</li></ol></blockquote>")
+        val html = state.toHtml()
+        val text = state.annotatedString.text
+        state.selection = TextRange(text.indexOf('b'), text.indexOf('c') + 1)
+        assertFalse(state.canIncreaseListLevel)
+        state.increaseListLevel()
+        assertEquals(html, state.toHtml())
+        state.selection = TextRange(text.indexOf('b'))
+        assertTrue(state.canIncreaseListLevel)
     }
 }

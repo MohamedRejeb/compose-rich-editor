@@ -1,6 +1,6 @@
 # Dividers
 
-A divider is a line across the text between two paragraphs, the `<hr>` of HTML. It is part of the content: it is saved in HTML, the document model and JSON.
+A divider is a line across the text between two paragraphs, the `<hr>` of HTML. It is part of the content: it is saved in HTML, Markdown, the document model and JSON.
 
 !!! note
 
@@ -54,7 +54,6 @@ richTextState.config.features = RichTextFeature.All - RichTextFeature.Divider
 
 ## Limitations
 
-- Markdown does not have dividers yet: `---` loads as an empty line. An `<hr>` on a line of its own in it loads as a divider. Export writes every divider as the text `---`, which loads as that text and not as a line.
 - Typing `---` does not make a divider.
 - `ExpandableBasicRichText` shows a divider as a gap, because it puts the text in one paragraph.
 - A divider inside a list item moves out of the list.

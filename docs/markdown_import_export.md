@@ -58,7 +58,7 @@ val markdown = document.toMarkdown()
 
 | Markdown | In the document |
 |---|---|
-| `\| a \| b \|` with `\|---\|---\|` below it | A table, with the alignment of its columns |
+| Rows of cells between bars, with a line of dashes below the first row | A table, with the alignment of its columns |
 | `> text`, `> [!NOTE]` | A quote, an alert |
 | `- [ ] text`, `- [x] text` | A task |
 | `---` | A divider |

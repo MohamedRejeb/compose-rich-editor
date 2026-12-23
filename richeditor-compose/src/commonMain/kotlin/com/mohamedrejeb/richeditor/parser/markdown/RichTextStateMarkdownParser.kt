@@ -133,6 +133,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         var useLineBreak = false
         // A line with only <br> starts an HTML block, which goes on up to an empty line.
         var isInHtmlBlock = false
+        var htmlBlockTextStart = 0
         // How far the line that started it is indented, and so the items it can be in.
         var htmlBlockIndent = 0
 
@@ -146,10 +147,11 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             if (codeBlock != null) {
                 val group = codeGroups.first { index in it }
                 if (index == group.first) {
+                    if (isInHtmlBlock) builder.insert(htmlBlockTextStart, "\n")
                     val code = group.joinToString("\n") { paragraphs[it].plainText() }
                     val fence = fenceFor(code)
                     val indent = " ".repeat(listIndents[index])
-                    builder.append(indent).append(fence).append(codeBlock.language.orEmpty()).append('\n')
+                    builder.append(indent).append(fence).append(codeBlock.language.asFenceLanguage()).append('\n')
                     code.split('\n').fastForEach { line ->
                         if (line.isNotEmpty()) builder.append(indent)
                         builder.append(line).append('\n')
@@ -181,7 +183,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 val above = paragraphs.getOrNull(index - 1)
                 // Right below a line of text, dashes would make it a heading. A line that is only a <br> starts an
                 // HTML block, which would run on into the divider without a blank line.
-                if (isInHtmlBlock) builder.appendLine()
+                if (isInHtmlBlock) builder.insert(htmlBlockTextStart, "\n")
                 val isBelowText = above != null && !above.isBlank() && !above.isDivider && above.type !is CodeBlock
                 builder.append(" ".repeat(listIndents[index])).append(if (isBelowText) "***" else DividerText)
                 if (index < paragraphs.lastIndex) builder.appendLine()
@@ -190,6 +192,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 return@fastForEachIndexed
             }
 
+            val lineStart = builder.length
             // Append paragraph start text
             builder.appendParagraphStartText(richParagraph, indent = listIndents[index])
 
@@ -209,6 +212,12 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 hasTagEndBelow = tagEndsBelow[index],
                 isInHtmlBlock = isInHtmlBlock,
             )
+            // Code, labels and addresses are not escaped, so a tag in one would be live in an HTML block. Import reads
+            // an empty line right below the <br> as nothing, and it ends the block.
+            if (isInHtmlBlock && LiveTagStart.containsMatchIn(content)) {
+                builder.insert(htmlBlockTextStart, "\n")
+                isInHtmlBlock = false
+            }
             val text = content.trimStart(' ', '\t')
             // Import drops the spaces a paragraph starts with, but reads four of them as code. Below
             // the first line it can also double two of them. In front of the text of an item they count
@@ -240,11 +249,15 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             }
 
             useLineBreak = isEmptyLine
-            isInHtmlBlock = isLineBreak || isEmptyItem || (isInHtmlBlock && !isEmptyLine)
+            val startsHtmlBlock = (isLineBreak || isEmptyItem) && !isHeading
+            // Only spaces and tabs make an empty line, not the marker of an empty item or another kind of space.
+            isInHtmlBlock = startsHtmlBlock ||
+                (isInHtmlBlock && (lineStart until builder.length).any { builder[it] != ' ' && builder[it] != '\t' })
 
             if (index < paragraphs.lastIndex) {
                 // Append new line
                 builder.appendLine()
+                if (startsHtmlBlock) htmlBlockTextStart = builder.length
 
                 // CommonMark requires a list block to be preceded by a blank line when it
                 // follows a non-list paragraph; otherwise a lone `-` underneath a non-empty
@@ -276,6 +289,9 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
         return builder.toString()
     }
+
+    /** A tag other than the ones that export writes itself. */
+    private val LiveTagStart = Regex("<(?!/?u>|br>)(?=[A-Za-z/!?])")
 
     /**
      * How many spaces go in front of each paragraph. A code block between list items is indented like

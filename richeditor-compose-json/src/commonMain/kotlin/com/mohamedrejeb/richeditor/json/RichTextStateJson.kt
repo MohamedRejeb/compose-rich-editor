@@ -6,7 +6,7 @@ import com.mohamedrejeb.richeditor.model.RichTextState
 /**
  * Serializes the editor content to versioned rich text JSON. Custom span styles
  * are carried when a matching descriptor on [RichTextState.spanStyleRegistry] opts into the
- * JSON format.
+ * JSON format. A size that is not finite, and a mark with such a number, is left out.
  */
 @ExperimentalRichTextApi
 public fun RichTextState.toJson(): String =

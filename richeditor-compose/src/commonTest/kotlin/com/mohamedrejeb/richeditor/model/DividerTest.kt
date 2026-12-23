@@ -613,4 +613,49 @@ class DividerTest {
         state.onTextFieldValueChange(TextFieldValue("baaac", TextRange(3)))
         assertEquals("<p><b>baa</b>ac</p>", state.toHtml())
     }
+
+    @Test
+    fun `blocks inserted beside a divider keep their format`() {
+        listOf(
+            "<ul><li>x</li><li>y</li></ul>", "<ul><li>x</li></ul>", "<h2>x</h2>", "<h2>x</h2><p>y</p>",
+            "<pre><code>x</code></pre>", "<blockquote><p>x</p></blockquote>", "<p>x</p>", "<ol start=\"3\"><li>x</li><li>y</li></ol>",
+        ).forEach { block ->
+            for (isAbove in listOf(true, false)) {
+                val state = html("<p>a</p><hr><p>b</p>", caret = if (isAbove) 2 else 5)
+                state.insertHtmlAfterSelection(block)
+                val expected = if (isAbove) "<p>a</p>$block<hr><p>b</p>" else "<p>a</p><hr>$block<p>b</p>"
+                assertEquals(RichTextState().setHtml(expected).toHtml(), state.toHtml())
+                assertConsistent(state)
+                val last = if ('y' in block) 'y' else 'x'
+                assertEquals(TextRange(state.text().indexOf(last) + 1), state.selection, "$block $isAbove")
+
+                state.addTextAfterSelection("z")
+                assertTrue("${last}z" in state.text(), state.text())
+                state.history.undo()
+                state.history.undo()
+                assertEquals("<p>a</p><hr><p>b</p>", state.toHtml())
+            }
+        }
+    }
+
+    @Test
+    fun `a paste beside the divider that starts a quote stays in the quote`() {
+        for (caret in listOf(2, 5)) {
+            val state = html("<p>a</p><blockquote><hr><p>b</p></blockquote>", caret = caret)
+            state.insertHtmlAfterSelection("<h2>x</h2>")
+            val quote = if (caret == 2) "<h2>x</h2><hr><p>b</p>" else "<hr><h2>x</h2><p>b</p>"
+            assertEquals("<p>a</p><blockquote>$quote</blockquote>", state.toHtml())
+            assertConsistent(state)
+        }
+    }
+
+    @Test
+    fun `a divider inserted beside a divider adds only that line`() {
+        for (caret in listOf(2, 5)) {
+            val state = html("<p>a</p><hr><p>b</p>", caret = caret)
+            state.insertHtmlAfterSelection("<hr>")
+            assertEquals("<p>a</p><hr><hr><p>b</p>", state.toHtml())
+            assertConsistent(state)
+        }
+    }
 }

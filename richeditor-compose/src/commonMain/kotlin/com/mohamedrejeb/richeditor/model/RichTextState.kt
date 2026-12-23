@@ -6998,6 +6998,39 @@ public class RichTextState internal constructor(
      * @param newParagraphs The new paragraphs to insert.
      * @param position The position at which to insert the new paragraphs.
      */
+    /** There is no text to join on the line of a divider, so the new paragraphs go above or below it as they are. */
+    private fun insertParagraphsBesideDivider(newParagraphs: List<RichParagraph>, position: Int, dividerIndex: Int) {
+        val divider = richParagraphList[dividerIndex]
+        val quote = divider.quote
+        if (quote != null) newParagraphs.joinQuote(quote)
+
+        val isAbove = position <= (divider.getFirstNonEmptyChild()?.textRange?.min ?: 0)
+        val isPlainEmpty = { paragraph: RichParagraph -> paragraph.type is DefaultParagraph && paragraph.isEmpty() }
+        // An empty paragraph on the side of the divider stands for the text next to the insertion, which is the divider.
+        val isJoinedEmpty = isPlainEmpty(if (isAbove) newParagraphs.last() else newParagraphs.first())
+        val paragraphs = when {
+            !isJoinedEmpty -> newParagraphs
+            isAbove -> newParagraphs.dropLast(1)
+            else -> newParagraphs.drop(1)
+        }
+        if (paragraphs.isEmpty()) return
+
+        paragraphs.first().isFromLineBreak = false
+        if (isAbove && quote?.isQuoteStart == true) {
+            paragraphs.first().quote = quote
+            divider.quote = quote.next()
+        }
+        richParagraphList.addAll(if (isAbove) dividerIndex else dividerIndex + 1, paragraphs)
+
+        // Above the divider the caret stays behind the new text, in front of the line break to the divider.
+        val isCaretAbove = isAbove && !isJoinedEmpty && !paragraphs.last().isDivider && textFieldValue.selection.min == position
+        updateRichParagraphList(
+            newSelection =
+                if (isCaretAbove) TextRange(position + computeTextFromTree().length - annotatedString.text.length - 1)
+                else null,
+        )
+    }
+
     internal fun insertParagraphs(
         newParagraphs: List<RichParagraph>,
         position: Int
@@ -7024,6 +7057,11 @@ public class RichTextState internal constructor(
 
         val targetParagraph = richSpan.paragraph
         val paragraphIndex = richParagraphList.indexOf(targetParagraph)
+
+        if (targetParagraph.isDivider && !singleParagraphMode) {
+            insertParagraphsBesideDivider(newParagraphs, position, paragraphIndex)
+            return
+        }
 
         // Whatever lands inside a code block becomes plain lines of that block.
         val targetCodeBlock = targetParagraph.type as? CodeBlock

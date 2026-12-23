@@ -62,7 +62,11 @@ public class RichTextStreamState internal constructor(initialMarkdown: String, i
     public var markdown: String by mutableStateOf(initialMarkdown)
         private set
 
-    /** Whether more text is expected: true from the call of [appendAll] or the first [append] until [finish] or [setMarkdown]. */
+    /**
+     * Whether more text is expected: true from the call of [appendAll] or the first [append] until [finish] or
+     * [setMarkdown]. It turns false before [document] has the final text, so to save the document, read it after
+     * [appendAll] or [finish] returned.
+     */
     public var isStreaming: Boolean by mutableStateOf(isStreaming)
         private set
 

@@ -64,7 +64,7 @@ RichTextViewer(
 )
 ```
 
-The first text is read during composition, so a finished message has its size at once in a chat list. Later ones are read in the background, except on web, which has one thread.
+The first text is read during composition, so a finished message has its size at once in a chat list. Later ones are read in the background, except on web, which has one thread. In a list, give each message its own `key`, or a place that gets another message shows the old one until the new one is read. For very long answers, keep a `RichTextStreamState` outside of the list and fill it with `setMarkdown`, which reads in the background.
 
 `RichTextStreamState` keeps the stream outside of the composable, in a view model for example:
 
@@ -98,7 +98,7 @@ fun Answer(viewModel: ChatViewModel) {
 | `setMarkdown(markdown)` | Replaces the text with one that is whole. Cancel a running `appendAll` first |
 | `markdown` | The text exactly as it was received |
 | `document` | What it makes so far, for `editorState.setRichTextDocument(answer.document)` |
-| `isStreaming` | Whether more is expected |
+| `isStreaming` | Whether more is expected. It turns false before `document` has the final text, so save the document after `appendAll` or `finish` returned |
 
 Both read only the end of the text again when more arrives, and only the blocks that change are drawn again. The end is usually the last block. A long list or a long code block is one block, so all of it is read again.
 

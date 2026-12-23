@@ -14,9 +14,12 @@ internal class CompletedMarkdown(val text: String, val isBlockOpen: Boolean = fa
  * - A link without the end of its address is its text, and an image is nothing.
  * - The first line of a table is nothing until the line below it is there.
  * - Characters at the end that only start something, such as `**`, `- ` or `##`, are left out.
+ * - Half of an emoji is left out.
  * - A formula without an end is closed, and [CompletedMarkdown.isBlockOpen] says so.
  */
 internal fun completeMarkdown(text: String): CompletedMarkdown {
+    // The other half of the emoji is still to come.
+    if (text.lastOrNull()?.isHighSurrogate() == true) return completeMarkdown(text.dropLastWhile { it.isHighSurrogate() })
     val lines = text.split('\n')
     val ending = MarkdownEnding.of(lines)
 
@@ -204,13 +207,11 @@ internal class InlineCompletion(private val text: CharSequence) {
     private val lineEnds = NextIndex { text[it] == '\n' }
     private val wordEnds = NextIndex { text[it].isWhitespace() }
     private val tagEnds = NextIndex { text[it] == '>' || text[it] == '\n' }
-    private val titleEnds = mapOf(
-        '"' to NextIndex { text[it] == '"' && !isEscaped(it) },
-        '\'' to NextIndex { text[it] == '\'' && !isEscaped(it) },
-        ')' to NextIndex { text[it] == ')' && !isEscaped(it) },
-    )
     private val addressEnds by lazy(LazyThreadSafetyMode.NONE) { findAddressEnds() }
-    private val wordStarts by lazy(LazyThreadSafetyMode.NONE) { findWordStarts() }
+    private val wordStarts by lazy(LazyThreadSafetyMode.NONE) { findNext { !text[it].isWhitespace() } }
+    private val titleEnds = "\"')".associateWith { quote ->
+        lazy(LazyThreadSafetyMode.NONE) { findNext { text[it] == quote && !isEscaped(it) } }
+    }
     private val dollarEnds by lazy(LazyThreadSafetyMode.NONE) { findDollarEnds() }
 
     // Before which offset there is no `\)` on the line.
@@ -219,7 +220,10 @@ internal class InlineCompletion(private val text: CharSequence) {
     // The characters that would start a list or a heading now that the bracket in front of them is gone.
     private val escaped = mutableSetOf<Int>()
 
-    /** Finds the first offset from another one on that [matches], or the length of the text. */
+    /**
+     * Finds the first offset from another one on that [matches], or the length of the text. It remembers one place, so
+     * it is only for offsets that go up. The others use [findNext].
+     */
     private inner class NextIndex(private val matches: (Int) -> Boolean) {
         private var from = 0
         private var found = -1
@@ -453,7 +457,8 @@ internal class InlineCompletion(private val text: CharSequence) {
             else -> return NoLink
         }
         index++
-        index = titleEnds.getValue(quote).from(index) + 1
+        if (index >= end) return OpenEnd
+        index = titleEnds.getValue(quote).value[index] + 1
         if (index < end) index = wordStarts[index]
         if (index >= end) return OpenEnd
         return if (text[index] == ')') index + 1 else NoLink
@@ -480,15 +485,15 @@ internal class InlineCompletion(private val text: CharSequence) {
         return ends
     }
 
-    /** For each offset, the first one from there on that is no space, or the length of the text. */
-    private fun findWordStarts(): IntArray {
-        val starts = IntArray(text.length)
+    /** For each offset, the first one from there on that [matches], or the length of the text. */
+    private inline fun findNext(matches: (Int) -> Boolean): IntArray {
+        val found = IntArray(text.length)
         var next = text.length
         for (index in text.indices.reversed()) {
-            if (!text[index].isWhitespace()) next = index
-            starts[index] = next
+            if (matches(index)) next = index
+            found[index] = next
         }
-        return starts
+        return found
     }
 
     /** For each `$`, where the next run of them starts that is at least as long as the rest of its own run, or -1. */

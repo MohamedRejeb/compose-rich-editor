@@ -172,6 +172,15 @@ class MarkdownCompletionTest {
     }
 
     @Test
+    fun `half of an emoji is left out`() {
+        val half = "\uD83D"
+        assertShown("a", "a $half")
+        assertShown("**a**", "**a $half")
+        for (block in listOf("```\na", "$$\na")) assertEquals(read(block).document, read(block + half).document)
+        assertShown("a \uD83D\uDE00", "a \uD83D\uDE00")
+    }
+
+    @Test
     fun `the title of an alert waits for its end`() {
         assertShown("a", "a\n\n> [!NO")
         assertShown("a", "a\n\n> [!NOTE]")
@@ -202,6 +211,7 @@ class MarkdownCompletionTest {
         val texts = parts.map { it.repeat(20_000 / it.length) } + ("_a ".repeat(4_000) + "b* ".repeat(4_000)) +
             ("[a](b".repeat(2_000) + " ".repeat(10_000) + "x") +
             ("[a](b \"c' d) ".repeat(500) + "\"" + " ".repeat(5_000) + "'" + " ".repeat(5_000) + ")" + " ".repeat(5_000) + "x") +
+            ("[[](< ](b \"".repeat(900) + "> \"" + "a".repeat(10_000)) +
             (200 downTo 1).joinToString(" a ") { "$".repeat(it) }
         for (text in texts) for (end in listOf("", "\nx", " x", ")", "\n)")) {
             val counted = CountedText(text + end)

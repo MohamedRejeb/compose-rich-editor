@@ -1,7 +1,7 @@
 package com.mohamedrejeb.richeditor.parser.markdown
 
 import com.mohamedrejeb.ksoup.entities.KsoupEntities
-import com.mohamedrejeb.richeditor.document.InlineImagePlaceholder
+import com.mohamedrejeb.richeditor.utils.InlineContentPlaceholder
 
 /** The characters a backslash can escape in Markdown. */
 private const val Punctuation = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
@@ -136,7 +136,7 @@ internal class MarkdownTextEscaper(
         if (index > 0) index else -1
     }
 
-    /** The last place where a tag could end, also when it starts in a formula. */
+    /** The last place where a tag could end. */
     private val lastTagEnd = if (hasTagEndBelow) text.length else text.lastIndexOf('>')
 
     // The word read last, and the last place in it where an address could end or that has to be
@@ -180,9 +180,6 @@ internal class MarkdownTextEscaper(
     /** Whether spaces, or the end of a sentence, are around the text from [start] to [end]. */
     fun isWord(start: Int, end: Int): Boolean =
         text.getOrNull(start - 1)?.isWhitespace() != false && text.getOrNull(end)?.let { it.isWhitespace() || it in ".,;:!?" } != false
-
-    /** Whether a `>` behind [index], also one in the lines below, could end a tag. */
-    fun hasTagEndBehind(index: Int): Boolean = lastTagEnd > index
 
     /** Passes over text that is written in another way. */
     fun skip(length: Int) {
@@ -255,7 +252,7 @@ internal class MarkdownTextEscaper(
                     '*', '_', '~' -> (char == '~' && index == blockMarker) || isFormatting(index, runEnd, start, end, markerStart, markerEnd)
                     '\\' -> index + 1 >= end || text[index + 1] in Punctuation || index + 1 >= markerEnd
                     '&' -> text.entityAt(index) != null
-                    '<' -> text.getOrNull(index + 1)?.let { it.isAsciiLetterOrDigit() || it in "/!?" || it == InlineImagePlaceholder } == true
+                    '<' -> text.getOrNull(index + 1)?.let { it.isAsciiLetterOrDigit() || it in "/!?" || it == InlineContentPlaceholder[0] } == true
                     // A link can follow this piece, and `![` starts an image.
                     '!' -> index + 1 < text.length && (index + 1 == end || text[index + 1] == '[')
                     '$' -> if (readsMath) index < lastMathEnd || hasMathBelow else index < lastMathEnd && (text[index + 1] != ' ' || index + 1 >= markerEnd)

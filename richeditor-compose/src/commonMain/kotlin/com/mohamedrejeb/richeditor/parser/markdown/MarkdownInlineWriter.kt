@@ -18,7 +18,7 @@ internal object FormulaStyle : RichSpanStyle {
     override fun getSpanStyle(config: RichTextConfig): SpanStyle = SpanStyle()
 }
 
-/** What a reader without formulas takes for the start of an HTML tag when a `>` is behind it. It is no tag in `x < y` and `x<y`. */
+/** What a reader without formulas can take for the start of an HTML tag. It is no tag in `x < y` and `x<y`. */
 internal val TagStart = Regex("<(?=/?[A-Za-z][A-Za-z0-9-]*(?:[\\s/>]|$)|[!?])")
 
 /** Writes the formatted text of one paragraph as Markdown. */
@@ -63,8 +63,10 @@ internal object MarkdownInlineWriter {
         atoms.sortedWith(outerFirst).fastForEach { atom ->
             if (atom.range.isEmpty() || atom.range.first <= atomEnd) return@fastForEach
             if (atom is RichTextSpanMark.Custom && codeRanges.touches(atom.range)) return@fastForEach
-            writable += atom
             atomEnd = atom.range.last
+            // A formula of only spaces is none.
+            if (atom is RichTextSpanMark.Custom && atom.range.all { text.getOrNull(it)?.isWhitespace() != false }) return@fastForEach
+            writable += atom
         }
         // Markdown that starts or ends in one of them would write it twice, so it goes around all of it.
         val whole = writable.map { it.range }
@@ -139,7 +141,6 @@ internal object MarkdownInlineWriter {
         isHeading: Boolean = false,
         isListItem: Boolean = false,
         startsLine: Boolean = true,
-        hasTagEndBelow: Boolean = false,
         readsMath: Boolean = false,
         hasMathBelow: Boolean = false,
         isBelowBreak: Boolean = false,
@@ -150,7 +151,6 @@ internal object MarkdownInlineWriter {
         isHeading = isHeading,
         isListItem = isListItem,
         startsLine = startsLine,
-        hasTagEndBelow = hasTagEndBelow,
         readsMath = readsMath,
         hasMathBelow = hasMathBelow || marks.any { it is RichTextSpanMark.Custom },
         isBelowBreak = isBelowBreak,
@@ -204,21 +204,34 @@ internal object MarkdownInlineWriter {
     }
 
     /**
+     * A reader without formulas reads what is in it as Markdown. So a tag in it gets a space, which LaTeX ignores, also
+     * when nothing seems to end the tag: a `>` can come from another cell or address.
+     *
      * A formula that has `\)` in it, which LaTeX does not allow there, cannot always be read again.
      *
      * @param isAlone nothing touches the formula, or the parser would read the dollar signs as text.
-     * @param hasTagEnd a `>` in the formula or behind it could end a tag that starts in it. LaTeX ignores a space there.
      * @param hasCode a reader without formulas could pair a backtick with one of the code, whose text is not escaped.
      */
-    private fun formulaFor(source: String, isAlone: Boolean, hasTagEnd: Boolean, hasCode: Boolean): String {
-        val withoutTags = if (hasTagEnd) source.replace(TagStart, "< ") else source
-        // LaTeX draws `\lq` as a backtick.
-        val latex = if (hasCode) withoutTags.replace("`", "\\lq ").trimEnd() else withoutTags
+    private fun formulaFor(source: String, isAlone: Boolean, hasCode: Boolean): String {
+        val withoutTags = source.replace(TagStart, "< ")
+        val latex = if (hasCode) withoutBackticks(withoutTags) else withoutTags
         // A backslash at the end would escape what ends the formula.
         if (latex.endsWith('\\')) return "\\($latex \\)"
         val hasSpaces = latex.firstOrNull()?.isWhitespace() == true || latex.lastOrNull()?.isWhitespace() == true
         val canHaveDollars = isAlone && !hasSpaces && latex.none { it in "`$<[]" } && "://" !in latex && "www." !in latex
         return if (canHaveDollars || "\\)" in latex) "$$latex$" else "\\($latex\\)"
+    }
+
+    /** LaTeX draws `\lq` as a backtick. The accent in ``\`a`` stays, because Markdown reads a backtick behind a backslash as text. */
+    private fun withoutBackticks(latex: String): String {
+        if ('`' !in latex) return latex
+        var isEscaped = false
+        return buildString {
+            latex.forEach { char ->
+                if (char == '`' && !isEscaped) append("\\lq ") else append(char)
+                isEscaped = char == '\\' && !isEscaped
+            }
+        }.trimEnd()
     }
 
     private fun StringBuilder.appendSpanText(richSpan: RichSpan) {
@@ -336,7 +349,6 @@ internal object MarkdownInlineWriter {
                 richSpanStyle === FormulaStyle -> formulaFor(
                     source = text,
                     isAlone = !isInMarkers && !isLink && !escapeBrackets && escaper.isWord(start, escaper.position),
-                    hasTagEnd = escaper.hasTagEndBehind(start),
                     hasCode = escaper.hasCodeAround,
                 )
                 else -> decodeMarkdownElementFromRichSpan(text, richSpanStyle)

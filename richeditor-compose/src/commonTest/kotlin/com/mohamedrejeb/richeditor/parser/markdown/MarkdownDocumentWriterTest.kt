@@ -156,8 +156,52 @@ class MarkdownDocumentWriterTest {
         assertEquals("| $\\lq$ | `$tag` |", MarkdownDocumentWriter.tableLines(codeTable).first())
         assertEquals("\\(`\\)", written("`", latex = "`"))
 
-        assertEquals("\\(0<x \\le 1\\)", written("0<x \\le 1", latex = "0<x \\le 1"))
-        assertEquals("$$\n0<x \\le 1\n$$", written(RichTextBlock(type = RichTextBlockType.Math("0<x \\le 1"))))
+        // LaTeX draws the same with the space, and a reader of documents gets the lines of a block as they are.
+        assertEquals("\\(0< x \\le 1\\)", written("0<x \\le 1", latex = "0<x \\le 1"))
+        assertEquals("\\(0<1\\)", written("0<1", latex = "0<1"))
+        assertEquals("```math\n0<x \\le 1\n```", written(RichTextBlock(type = RichTextBlockType.Math("0<x \\le 1"))))
+        assertEquals("```math\n- <details open\n```", written(RichTextBlock(type = RichTextBlockType.Math("- <details open"))))
+
+        // The end of the tag can be in another cell.
+        val open = "<img src=x title=\""
+        val twoCells = RichTextTable(header = listOf(marked(open, open), RichTextTableCell("\">")), rows = emptyList(), columnAlignments = emptyList())
+        assertEquals("| \\(< img src=x title=\"\\) | \"> |", MarkdownDocumentWriter.tableLines(twoCells).first())
+    }
+
+    @Test
+    fun `a fence in a formula does not free the code below it`() {
+        listOf("```" to "````", "~~~" to "```").forEach { (latex, fence) ->
+            val blocks = listOf(RichTextBlock(type = RichTextBlockType.Math(latex)), RichTextBlock("<img>", type = RichTextBlockType.CodeBlock(null)))
+
+            assertEquals("${fence}math\n$latex\n$fence\n\n```\n<img>\n```", written(*blocks.toTypedArray()))
+        }
+    }
+
+    @Test
+    fun `an accent in a formula stays next to code`() {
+        val block = RichTextBlock("\\`a x", spans = listOf(RichTextSpanMark.Math(0..2), RichTextSpanMark.CodeSpan(4..4)))
+        assertEquals("\\(\\`a\\) `x`", written(block))
+
+        val other = RichTextBlock("\\\\`a x", spans = listOf(RichTextSpanMark.Math(0..3), RichTextSpanMark.CodeSpan(5..5)))
+        assertEquals("\$\\\\\\lq a\$ `x`", written(other))
+    }
+
+    @Test
+    fun `a formula of only spaces is text`() {
+        assertEquals("a   b", written(RichTextBlock("a   b", spans = listOf(RichTextSpanMark.Math(2..2)))))
+    }
+
+    @Test
+    fun `items that skip a list level are next to each other`() {
+        assertEquals("- a\n- b\n    - c", written(item("a", 1), item("b", 1), item("c", 3)))
+        assertEquals("- a\n    - b\n    - c\n- d", written(item("a", 0), item("b", 2), item("c", 2), item("d", 0)))
+    }
+
+    @Test
+    fun `a bracket in front of an image is text`() {
+        val image = RichTextSpanMark.Image(1..1, url = "u", description = "a")
+
+        assertEquals("\\<![a](u)", written(RichTextBlock("<\uFFFC", spans = listOf(image))))
     }
 
     @Test

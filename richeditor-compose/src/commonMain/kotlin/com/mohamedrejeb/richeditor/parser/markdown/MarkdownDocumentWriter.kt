@@ -60,7 +60,6 @@ internal object MarkdownDocumentWriter {
         val lines = cell.text.withoutCarriageReturns().split('\n')
         // Before they are split, or a mark for every line on every line would be too many.
         val marks = marksByLine(lines, MarkdownInlineWriter.writableMarks(cell.text, cell.spans), repeats)
-        val lastTagEnd = cell.text.lastIndexOf('>')
         val lastMath = maxOf(cell.text.lastIndexOf('$'), cell.spans.maxOfOrNull { if (it is RichTextSpanMark.Math) it.range.last else -1 } ?: -1)
         var start = 0
         return lines.mapIndexed { index, line ->
@@ -71,7 +70,6 @@ internal object MarkdownDocumentWriter {
                 startsLine = false,
                 isBelowBreak = index > 0,
                 isAboveBreak = index < lines.lastIndex,
-                hasTagEndBelow = lastTagEnd >= start + line.length,
                 readsMath = true,
                 hasMathBelow = lastMath >= start + line.length,
                 hasCodeAround = hasCode,
@@ -135,9 +133,10 @@ internal object MarkdownDocumentWriter {
     /** The lines of the formula [latex] on lines of its own. */
     fun formulaLines(latex: String): List<String> {
         val lines = latex.lines()
-        // An empty line or the delimiter would end it, and a reader without formulas would read a tag.
-        val hasTag = TagStart.containsMatchIn(latex) && ('>' in latex || lines.any { it.trimStart().startsWith('<') })
-        if (!hasTag && lines.none { it.isBlank() || "$$" in it }) return listOf("$$") + lines + "$$"
+        // An empty line or the delimiter would end it. A reader without formulas would read a tag, or take a fence in it
+        // for the start of code, and the code below would be text.
+        val hasSyntax = TagStart.containsMatchIn(latex) || "```" in latex || "~~~" in latex
+        if (!hasSyntax && lines.none { it.isBlank() || "$$" in it }) return listOf("$$") + lines + "$$"
         val fence = fenceFor(latex)
         return listOf(fence + "math") + lines + fence
     }
@@ -152,10 +151,11 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
     private class Quote(val alert: RichTextAlert?) : Container("> ")
 
     /**
+     * @property indent how many lists the item is in. There can be fewer around it here, when the document leaves out a level.
      * @property number the number of the item, or null for a bullet.
      * @property delimiter what is behind the number. Another one starts another list.
      */
-    private class Item(val number: Int?, val delimiter: Char, prefix: String) : Container(prefix)
+    private class Item(val indent: Int, val number: Int?, val delimiter: Char, prefix: String) : Container(prefix)
 
     private val result = StringBuilder()
     private val containers = mutableListOf<Container>()
@@ -296,11 +296,10 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
     /** How many of the open containers the block is in. */
     private fun keptContainers(block: RichTextBlock): Int {
         val quoteDepth = block.quote?.depth ?: 0
-        var items = 0
         var quotes = 0
         containers.forEachIndexed { index, container ->
             val isAround = when (container) {
-                is Item -> items++ < block.depthInLists
+                is Item -> container.indent < block.depthInLists
                 is Quote -> {
                     quotes++
                     quotes < quoteDepth || (quotes == quoteDepth && block.quote?.isQuoteStart != true && container.alert == block.quote?.alert)
@@ -337,12 +336,13 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
 
     /** @param sibling the item above it in the same place. */
     private fun itemBelow(item: RichTextBlockType.ListItem, sibling: Item?): Item {
-        if (!item.ordered) return Item(number = null, delimiter = '-', prefix = " ".repeat(ListIndent))
+        val indent = minOf(item.indent, MaxListDepth)
+        if (!item.ordered) return Item(indent, number = null, delimiter = '-', prefix = " ".repeat(ListIndent))
         val next = sibling?.number?.plus(1)
         val number = (item.startNumber ?: next ?: 1).coerceIn(0, MaxListNumber)
         val isOtherList = next != null && number != next
         val delimiter = if (isOtherList && sibling.delimiter == '.') ')' else if (isOtherList) '.' else sibling?.takeIf { it.number != null }?.delimiter ?: '.'
-        return Item(number, delimiter, prefix = " ".repeat(maxOf(ListIndent, "$number. ".length)))
+        return Item(indent, number, delimiter, prefix = " ".repeat(maxOf(ListIndent, "$number. ".length)))
     }
 
     private fun Item.continues(sibling: Item?): Boolean =
@@ -378,7 +378,6 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
             }
         }
         var hasMathBelow = false
-        var hasTagEndBelow = false
         val isInOneLine = block.headingLevel > 0
         val hasCode = group.any { line -> line.spans.any { it is RichTextSpanMark.CodeSpan } }
         val lines = group.asReversed().map { line ->
@@ -389,7 +388,6 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
                 marks = marks,
                 isHeading = line.headingLevel > 0,
                 isListItem = isItem,
-                hasTagEndBelow = hasTagEndBelow,
                 readsMath = true,
                 hasMathBelow = hasMathBelow,
                 isBelowBreak = isInOneLine && line !== group.first(),
@@ -397,7 +395,6 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
                 hasCodeAround = hasCode,
             ).trim().also {
                 hasMathBelow = hasMathBelow || '$' in line.text || line.spans.any { it is RichTextSpanMark.Math }
-                hasTagEndBelow = hasTagEndBelow || '>' in line.text
             }
         }.asReversed()
         return if (block.headingLevel > 0) listOf("#".repeat(block.headingLevel) + " " + lines.joinToString("<br>")) else lines

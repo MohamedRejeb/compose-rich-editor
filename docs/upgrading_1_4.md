@@ -230,7 +230,7 @@ text. In 1.3 it threw a `SerializationException`.
 
 - `toHtml` writes image sizes as whole pixels, leaves out an unknown size, and writes `alt`. `setHtml` also
   reads sizes such as `600.0` and `600px`.
-- HTML that ends inside a closing tag, such as `text</b `, loads without the tag. In 1.3 it threw an exception.
+- HTML that ends inside a closing tag, such as `text</b `, loads without the tag and what follows it. In 1.3 it threw an exception.
 - `setHtml` nests inline tags 100 deep. Deeper text and images are kept, deeper formatting is dropped. See
   [Notes](html_import_export.md#notes).
 

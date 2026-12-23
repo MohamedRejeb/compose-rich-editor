@@ -69,7 +69,8 @@ private fun String.isOnlyStart(): Boolean {
     return content.all { it in "#>*+-=_~`|$\\<" } ||
         content.isListNumberStart() ||
         (start > 0 && content in checkBoxStarts) ||
-        content.isAddressStart()
+        content.isAddressStart() ||
+        ('>' in take(start) && content.isAlertTitle(isWhole = false))
 }
 
 private const val MaxNumberLength = 9
@@ -79,6 +80,10 @@ private fun String.isListNumberStart(): Boolean {
     val number = removeSuffix(".").removeSuffix(")")
     return length - number.length <= 1 && number.length in 1..MaxNumberLength && number.all { it in '0'..'9' }
 }
+
+/** Whether this is `[!NOTE]` or the start of it. */
+private fun String.isAlertTitle(isWhole: Boolean): Boolean =
+    startsWith("[!") && (!isWhole || endsWith(']')) && substring(2).removeSuffix("]").all { it.isLetter() }
 
 /** Whether this is the start of `[name]: https://example.com`. */
 private fun String.isAddressStart(): Boolean = startsWith('[') && indexOf(']').let { it > 1 && startsWith(':', it + 1) }
@@ -152,6 +157,8 @@ private class MarkdownEnding(
                 isBelowEmptyLine = false
                 val isBelowHeading = index > 0 && lines[index - 1].startsWith('#', lines[index - 1].contentStart())
                 if (hasMarker || isBelowHeading || line.startsWith('#', contentStart)) textLine = index
+                val isTitle = !isLast && '>' in line.take(contentStart) && line.substring(contentStart).trim().isAlertTitle(isWhole = true)
+                if (isTitle) textLine = index + 1
             }
             return MarkdownEnding(fence, fenceLine, close, formulaLine, if (isIndentedCode && fence == null) lines.size else textLine)
         }
@@ -173,7 +180,7 @@ private fun completeFormula(lines: List<String>, start: Int, close: String): Com
 }
 
 /** Closes what is open in the last [text] of a document, which is one paragraph, heading, list item or cell. */
-private class InlineCompletion(private val text: String) {
+internal class InlineCompletion(private val text: CharSequence) {
 
     /** Markers that can still be closed: [count] times [char] at [index]. */
     private class Opener(val char: Char, val index: Int, var count: Int)
@@ -192,9 +199,36 @@ private class InlineCompletion(private val text: String) {
     // The text from here on is shown as it is written.
     private var literalStart = text.length
 
-    // Before which offset there is no `>` or `$` on the line.
-    private var noTagEndBefore = 0
+    // Each of these remembers what it found, so that a long text of openers is not searched again for each of them.
+    private val lineEnds = NextIndex { text[it] == '\n' }
+    private val wordEnds = NextIndex { text[it].isWhitespace() }
+    private val tagEnds = NextIndex { text[it] == '>' || text[it] == '\n' }
+    private val titleEnds = mapOf(
+        '"' to NextIndex { text[it] == '"' && !isEscaped(it) },
+        '\'' to NextIndex { text[it] == '\'' && !isEscaped(it) },
+        ')' to NextIndex { text[it] == ')' && !isEscaped(it) },
+    )
+    private val addressEnds by lazy(LazyThreadSafetyMode.NONE) { findAddressEnds() }
+
+    // Before which offset there is no `\)` or `$` on the line.
+    private var noFormulaEndBefore = 0
     private var noDollarBefore = 0
+
+    /** Finds the first offset from another one on that [matches], or the length of the text. */
+    private inner class NextIndex(private val matches: (Int) -> Boolean) {
+        private var from = 0
+        private var found = -1
+
+        fun from(index: Int): Int {
+            if (index in from..found) return found
+            from = index
+            found = index
+            while (found < text.length && !matches(found)) found++
+            return found
+        }
+    }
+
+    private fun isEscaped(index: Int): Boolean = index > 0 && text[index - 1] == '\\'
 
     fun complete(): String {
         var index = 0
@@ -268,10 +302,14 @@ private class InlineCompletion(private val text: String) {
             return end
         }
         if (text[index + 1] != '(') return index + 2
-        val lineEnd = text.indexOf('\n', index).let { if (it < 0) text.length else it }
-        val close = inlineEnd(text.substring(index, lineEnd), 2)
-        if (close >= 0) return index + close + 2
-        if (index < lastLineStart) return index + 2
+        if (index < noFormulaEndBefore) return index + 2
+        val lineEnd = lineEnds.from(index)
+        val close = inlineEnd(text, index + 2, lineEnd)
+        if (close >= 0) return close + 2
+        if (index < lastLineStart) {
+            noFormulaEndBefore = lineEnd
+            return index + 2
+        }
         // The source of a formula has characters that are formatting elsewhere.
         literalStart = index
         return end
@@ -300,7 +338,7 @@ private class InlineCompletion(private val text: String) {
         val start = runEnd(index)
         if (start < noDollarBefore) return start
         val delimiter = text.substring(index, start)
-        val lineEnd = text.indexOf('\n', start).let { if (it < 0) text.length else it }
+        val lineEnd = lineEnds.from(start)
         val close = text.indexOf(delimiter, start)
         if (close < 0 || close > lineEnd) {
             if (delimiter.length == 1) noDollarBefore = lineEnd
@@ -314,12 +352,8 @@ private class InlineCompletion(private val text: String) {
     private fun readTag(index: Int, end: Int): Int {
         val next = text.getOrNull(index + 1)
         if (index < end - 1 && next != '/' && next != '!' && next?.isLetter() != true) return index + 1
-        if (index >= noTagEndBefore) {
-            val lineEnd = text.indexOf('\n', index).let { if (it < 0) text.length else it }
-            val close = text.indexOf('>', index)
-            if (close in 0..lineEnd) return close + 1
-            noTagEndBefore = lineEnd
-        }
+        val close = tagEnds.from(index)
+        if (close < text.length && text[close] == '>') return close + 1
         var nameEnd = if (next == '/') index + 2 else index + 1
         while (nameEnd < end && text[nameEnd].isLetterOrDigit()) nameEnd++
         if (nameEnd < end) return index + 1
@@ -395,18 +429,12 @@ private class InlineCompletion(private val text: String) {
         var index = start
         while (index < end && text[index] == ' ') index++
         if (index < end && text[index] == '<') {
-            while (index < end && text[index] != '>' && text[index] != '\n') index++
-            if (index < end) index++
+            index = minOf(tagEnds.from(index) + 1, end)
         } else {
-            var depth = 0
-            while (index < end && !text[index].isWhitespace()) {
-                when (text[index]) {
-                    '\\' -> index++
-                    '(' -> depth++
-                    ')' -> if (depth-- == 0) return index + 1
-                }
-                index++
-            }
+            // Spaces in front of the address do not change where the bracket closes.
+            val addressEnd = if (index < end) addressEnds[index] else NoLink
+            if (addressEnd >= 0) return addressEnd + 1
+            index = minOf(wordEnds.from(index), end)
         }
         while (index < end && text[index].isWhitespace()) index++
         if (index >= end) return OpenEnd
@@ -417,11 +445,31 @@ private class InlineCompletion(private val text: String) {
             else -> return NoLink
         }
         index++
-        while (index < end && text[index] != quote) index += if (text[index] == '\\') 2 else 1
-        index++
+        index = titleEnds.getValue(quote).from(index) + 1
         while (index < end && text[index].isWhitespace()) index++
         if (index >= end) return OpenEnd
         return if (text[index] == ')') index + 1 else NoLink
+    }
+
+    /**
+     * For each offset, where the address that starts there ends: at the first `)` without a `(` in front of it. It is
+     * negative when the address goes on up to a space.
+     */
+    private fun findAddressEnds(): IntArray {
+        val ends = IntArray(text.length)
+        // The first `)` that closes nothing behind the offset, for each bracket that is open around it.
+        val closing = mutableListOf<Int>()
+        for (index in text.indices.reversed()) {
+            val char = text[index]
+            when {
+                char.isWhitespace() -> closing.clear()
+                isEscaped(index) -> Unit
+                char == ')' -> closing += index
+                char == '(' -> closing.removeLastOrNull()
+            }
+            ends[index] = closing.lastOrNull() ?: NoLink
+        }
+        return ends
     }
 
     private companion object {

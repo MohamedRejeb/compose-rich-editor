@@ -1,13 +1,13 @@
 package com.mohamedrejeb.richeditor.parser.markdown
 
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.document.RichTextAlert
 import com.mohamedrejeb.richeditor.document.RichTextBlock
 import com.mohamedrejeb.richeditor.document.RichTextBlockType
 import com.mohamedrejeb.richeditor.document.toMarkdown
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** What is shown of a text that is still being written. */
@@ -157,11 +157,38 @@ class MarkdownCompletionTest {
     }
 
     @Test
-    fun `long texts of markers are completed without repeating the work`() {
-        for (part in listOf("[", "](", "*a _b ", "_a ", "`a``", "<a ", "$ a", "![", "\\(", "[a](b", "~~a", "a* ", "[a]( (")) {
-            val markdown = part.repeat(200_000 / part.length)
-            assertFalse(completeMarkdown(markdown).text.isEmpty() && part == "a* ")
+    fun `the title of an alert waits for its end`() {
+        assertShown("a", "a\n\n> [!NO")
+        assertShown("a", "a\n\n> [!NOTE]")
+        for (soFar in listOf("> [!NOTE]\n", "> [!NOTE]\n> ", "> [!NOTE]\n> **")) {
+            assertEquals(RichTextAlert.Note, read(soFar).document.blocks.single().quote?.alert, soFar)
         }
-        assertTrue(completeMarkdown("_a ".repeat(40_000) + "b* ".repeat(40_000)).text.isNotEmpty())
+        assertShown("> [!NOTE]\n> **a**", "> [!NOTE]\n> **a")
+    }
+
+    /** Counts how often a character is read. */
+    private class CountedText(private val text: String) : CharSequence {
+        var reads = 0
+        override val length get() = text.length
+        override fun get(index: Int): Char = text[index].also { reads++ }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence {
+            reads += endIndex - startIndex
+            return text.subSequence(startIndex, endIndex)
+        }
+        override fun toString() = text
+    }
+
+    @Test
+    fun `long texts of markers are completed without repeating the work`() {
+        val parts = listOf(
+            "[", "](", "*a _b ", "_a ", "`a``", "<a ", "<a\n", "$ a", "\$a\$ ", "![", "\\(", "\\(a\\) ", "[a](b", "~~a", "a* ", "[a]( (",
+            "[a](b (", "[a](b (c", "[a](b \"", "[a](b '", "[a](<", "[a](b(", "[a]((b)", "[a][", "[a](", "<b> ", "`", "a`", "\\",
+        )
+        val texts = parts.map { it.repeat(20_000 / it.length) } + ("_a ".repeat(4_000) + "b* ".repeat(4_000))
+        for (text in texts) for (end in listOf("", "\nx", " x", ")", "\n)")) {
+            val counted = CountedText(text + end)
+            InlineCompletion(counted).complete()
+            assertTrue(counted.reads < 40 * counted.length, "${counted.reads} reads for ${text.take(12)}… with $end")
+        }
     }
 }

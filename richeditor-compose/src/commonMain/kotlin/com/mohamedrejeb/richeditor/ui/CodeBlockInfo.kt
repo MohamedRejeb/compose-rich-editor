@@ -9,9 +9,10 @@ import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
  *
  * @property code the code of the block, its lines joined by a line feed.
  * @property language the language the block names, as it was written, or null when it names none.
- * @property isComplete whether the block has its end. It is false for the last block of a text that is still being
- * written, see [com.mohamedrejeb.richeditor.model.RichTextStreamState], and true everywhere else. Draw a diagram, or
- * anything else that needs all of the [code], when it is true.
+ * @property isComplete false while more of the block is expected: for a fenced block without its closing fence at the
+ * end of a text that is still being written, see [com.mohamedrejeb.richeditor.model.RichTextStreamState]. It is true
+ * everywhere else, also when the text was stopped in the middle of the block. Wait for it before drawing a diagram, or
+ * anything else that needs all of the [code], and accept code that is cut off.
  */
 @ExperimentalRichTextApi
 @Immutable

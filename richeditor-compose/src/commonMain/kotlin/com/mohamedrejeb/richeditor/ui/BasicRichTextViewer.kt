@@ -95,7 +95,7 @@ public fun BasicRichTextViewer(
  * ```
  *
  * The first text is read right away, so the viewer has its size from the start. Later ones are read
- * in the background, and only their new end when they start with the one before. To stop,
+ * in the background, except on web, and only their new end when they start with the one before. To stop,
  * retry or edit an answer, or to read a long one before it is shown, keep a [RichTextStreamState]
  * and use the overload for it.
  *

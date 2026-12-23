@@ -113,5 +113,5 @@ fun AnswerView(model: AnswerModel) {
 - `appendAll` calls `finish()` when the flow ends, fails or is cancelled, and throws the exception of the flow. With `append(chunk)`, call `finish()` yourself.
 - `state.markdown` is the text as received. `state.document` opens in an editor with `editorState.setRichTextDocument(document)`.
 - Do not repair unfinished Markdown yourself. While `isStreaming` is true, open formatting is closed, and links, images, tables and markers that are cut off are handled.
-- A `math` entry only gets whole formulas. A `codeBlock` entry gets code that still grows, with `isComplete = false`.
+- A `math` entry only gets whole formulas. A `codeBlock` entry gets code that still grows, with `isComplete = false`. It is true once the answer is finished or stopped, also in the middle of a block, so accept code that is cut off.
 - Do not capture a value that changes with every piece in the trailing lambda, or every block is composed again.

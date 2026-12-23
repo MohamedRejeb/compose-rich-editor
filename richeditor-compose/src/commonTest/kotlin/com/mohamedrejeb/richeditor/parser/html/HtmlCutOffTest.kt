@@ -18,6 +18,12 @@ class HtmlCutOffTest {
     }
 
     @Test
+    fun `what follows a cut off closing tag is left out`() {
+        for (end in listOf("</b </i", "</b </", "</b</i ", "</b more words", "</ </b "))
+            assertEquals("a", RichTextState().setHtml("a$end").annotatedString.text.trim().removeSuffix("</").trim(), end)
+    }
+
+    @Test
     fun `the text in front of a cut off closing tag is kept`() {
         val state = RichTextState().setHtml("<p>a <b>bold</b ")
 

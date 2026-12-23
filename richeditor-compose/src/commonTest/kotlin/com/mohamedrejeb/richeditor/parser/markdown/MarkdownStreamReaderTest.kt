@@ -92,6 +92,26 @@ class MarkdownStreamReaderTest {
     }
 
     @Test
+    fun `an address that arrives later does not change how a paragraph is indented`() {
+        val end = "Text\n\n- a\n    - b\n\nMore\n\n[1]: https://x.com\n\nEnd"
+        for (start in listOf("Intro\n\n  See [docs][1] here", "1. First, see [docs][1]\n\n  Then go on."))
+            assertSameAsWhole("$start\n\n$end", generateSequence { 1 }, start)
+    }
+
+    @Test
+    fun `text below an item indented by two spaces does not hold back the parts below it`() {
+        val markdown = "- a\n\n  more\n\n## Title\n\nText\n\nEnd"
+        val reader = MarkdownStreamReader()
+
+        val before = reader.read(markdown, isFinished = false).document.blocks
+        val after = reader.read("$markdown.", isFinished = false).document.blocks
+
+        for (index in 0 until before.lastIndex) assertSame(before[index], after[index])
+        assertSameAsWhole("$markdown\n\n- b\n    - c", generateSequence { 1 }, "Four spaces")
+        assertSameAsWhole("$markdown\n\n- b\n  - c\n    - d", generateSequence { 1 }, "Two spaces")
+    }
+
+    @Test
     fun `another text replaces the one before`() {
         val reader = MarkdownStreamReader()
         reader.read("# A\n\n[a]: b\n\nText\n\nMore", isFinished = false)
@@ -172,6 +192,7 @@ class MarkdownStreamReaderTest {
             "- [ ] task", "- [x](y) no task", "- ```", "  ```", "```", "```kotlin", "~~~", "````", "> quote", "> - in quote", "> > deep", "> [!TIP]", ">",
             "$$", "$$ x", "x $$", "\\[", "a \\]", "\\(x\\)", "| a | b |", "|---|---|", "| 1 | 2 |", "<br>", "<br>text [x]", "<div>", "</div>", "<b>x</b>",
             "<!-- c", "-->", "<ol><li>a</li></ol>", "<blockquote>q</blockquote>", "<pre>", "</pre>", "\ttab", "   ", "&amp; \\*", "text  ", "`code", "a ` b",
+            "  see [x] there", "[foo", "bar]: https://b.com", "[foo bar]", "    - see [y]",
         )
     }
 }

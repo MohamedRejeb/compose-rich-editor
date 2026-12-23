@@ -273,10 +273,10 @@ internal fun String.delimiterIndex(delimiter: String): Int {
     return -1
 }
 
-/** Where the `\)` is that closes the formula whose text starts at [start] in [line], or -1. */
-internal fun inlineEnd(line: String, start: Int): Int {
+/** Where the `\)` is that closes the formula whose text starts at [start] in [line], or -1 when there is none before [end]. */
+internal fun inlineEnd(line: CharSequence, start: Int, end: Int = line.length): Int {
     var index = start
-    while (index < line.length - 1) {
+    while (index < end - 1) {
         if (line[index] == '\\') {
             if (line[index + 1] == ')') return index
             index++
@@ -287,7 +287,7 @@ internal fun inlineEnd(line: String, start: Int): Int {
 }
 
 /** The next run of exactly [length] backticks, or -1. */
-internal fun String.backtickRunIndex(length: Int, start: Int): Int {
+internal fun CharSequence.backtickRunIndex(length: Int, start: Int): Int {
     var index = indexOf('`', start)
     while (index >= 0) {
         var end = index

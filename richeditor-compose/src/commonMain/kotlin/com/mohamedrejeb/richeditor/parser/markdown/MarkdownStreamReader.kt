@@ -86,7 +86,7 @@ internal class MarkdownStreamReader {
         var reading: Reading? = null
         val starts = rest.countBlockStarts()
         if (starts > checkedStarts) {
-            reading = read(rest, doneIndentation)
+            reading = read(rest, doneIndentation) ?: return readAnew(markdown, isFinished)
             updateLinks(reading.addresses)
             if (endPart(reading, rest)) {
                 rest = rest()
@@ -96,7 +96,7 @@ internal class MarkdownStreamReader {
         }
 
         val completed = if (isFinished) CompletedMarkdown(rest) else completeMarkdown(rest)
-        if (reading == null || completed.text != rest) reading = read(completed.text, doneIndentation)
+        if (reading == null || completed.text != rest) reading = read(completed.text, doneIndentation) ?: return readAnew(markdown, isFinished)
         updateLinks(reading.addresses)
 
         if (isFinished && isLinkLimitExceeded) {
@@ -114,6 +114,12 @@ internal class MarkdownStreamReader {
             isLastBlockOpen = completed.isBlockOpen && reading.blocks.isNotEmpty() &&
                 (last is RichTextBlockType.CodeBlock || last is RichTextBlockType.Math),
         )
+    }
+
+    /** Only the first list of a text shows how it is indented, and that can be far below the first indented line. */
+    private fun readAnew(markdown: String, isFinished: Boolean): MarkdownStreamContent {
+        reset()
+        return read(markdown, isFinished)
     }
 
     private fun reset() {
@@ -155,8 +161,10 @@ internal class MarkdownStreamReader {
     /** Whether the line that starts at [start] begins a block of its own below an empty line, whatever is added to its end. */
     private fun String.isDecidedAt(start: Int): Boolean = getOrNull(start)?.isLetter() == true
 
-    private fun read(text: String, indentation: ListIndentation): Reading {
+    /** Reads the rest of the text, or returns null when it says that the parts above it were read in a wrong way. */
+    private fun read(text: String, indentation: ListIndentation): Reading? {
         val (textWithoutFormulas, formulas) = MarkdownFormulas.takeOut(text)
+        if (indentation.isAssumed && isListIndentationWrong(textWithoutFormulas)) return null
         val indentations = mutableListOf<ListIndentation?>()
         val document = parseLenientMarkdown(textWithoutFormulas, indentation) { indentations += it }
         val addresses = MarkdownReferences.read(document, formulas, around = null).addresses

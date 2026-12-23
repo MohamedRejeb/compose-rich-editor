@@ -395,11 +395,13 @@ private const val LongestMarker = 3
  * @property isFirstLine there are none, or a code block ended right above.
  * @property isIndentFound a line above was indented.
  * @property isTwoSpaceIndent the lists are nested by two spaces.
+ * @property isAssumed no list said so yet, see [isListIndentation].
  */
 internal data class ListIndentation(
     val isFirstLine: Boolean,
     val isIndentFound: Boolean,
     val isTwoSpaceIndent: Boolean,
+    val isAssumed: Boolean = false,
 ) {
     companion object {
         val Start = ListIndentation(isFirstLine = true, isIndentFound = false, isTwoSpaceIndent = false)
@@ -407,13 +409,28 @@ internal data class ListIndentation(
 }
 
 /**
+ * Whether lists are nested by two spaces according to this line, or null when it does not say. Text indented by two
+ * spaces is treated like such a list until the first line that says something, and always when a code block comes first.
+ */
+private fun String.isListIndentation(): Boolean? {
+    val fence = fenceOpenedBy(this)
+    if (fence != null && !fence.isAfterListMarker) return true
+    val indent = indexOfFirst { it != ' ' }
+    return if (indent >= 2 && listContentStart() > 0) indent == 2 else null
+}
+
+/** Whether [text] says that what [ListIndentation.isAssumed] in the lines above it is wrong. */
+internal fun isListIndentationWrong(text: String): Boolean =
+    text.lineSequence().firstNotNullOfOrNull { it.isListIndentation() } == false
+
+/**
  * Doubles the indentation of lists that are nested by two spaces, so that an item also nests below
  * a number, where CommonMark asks for three. Fenced code is left as written, except that a fence on
  * the line of a list marker moves together with that line.
  *
  * @param start what is known from the text above, when [text] is the end of a longer one.
- * @param onLine is called in front of each line with what the lines above it say. It is null inside of a code block, and as
- * long as text that is still to come could change how a line above is read.
+ * @param onLine is called in front of each line with what the lines above it say. It is null where the lines above cannot
+ * be read on their own: inside of a code block, and up to the line that decided how one above it is read.
  */
 internal fun widenListIndentation(
     text: String,
@@ -425,27 +442,19 @@ internal fun widenListIndentation(
 
     // The first line of a list that is indented decides whether the list is nested by two spaces.
     var state = start
-    var isDecided = true
+    // The lines up to this one are read together.
+    var decidingLine = -1
 
-    /** Whether the first list item that is indented, from [start] to the next fence, has two spaces. */
-    fun isNextItemIndentedByTwo(start: Int): Boolean {
+    /** The state behind the first indented line, at [start], when it is indented by two spaces. */
+    fun stateBehindTwoSpaces(start: Int): ListIndentation {
         for (index in start until lines.size) {
-            val line = lines[index]
-            val fence = fenceOpenedBy(line)
-            // More text can still come on the last line.
-            val isWholeLine = index < lines.lastIndex
-            if (fence != null && !fence.isAfterListMarker) {
-                isDecided = isDecided && isWholeLine
-                return true
-            }
-            val indent = line.indexOfFirst { it != ' ' }
-            if (indent >= 2 && line.listContentStart() > 0) {
-                isDecided = isDecided && isWholeLine
-                return indent == 2
-            }
+            val isTwoSpaceIndent = lines[index].isListIndentation() ?: continue
+            if (!isTwoSpaceIndent) decidingLine = index
+            // More text can still come on the last line, and then it can say nothing.
+            val isAssumed = isTwoSpaceIndent && index == lines.lastIndex
+            return ListIndentation(isFirstLine = false, isIndentFound = true, isTwoSpaceIndent, isAssumed)
         }
-        isDecided = false
-        return true
+        return ListIndentation(isFirstLine = false, isIndentFound = true, isTwoSpaceIndent = true, isAssumed = true)
     }
 
     fun addedIndent(line: String, index: Int): Int {
@@ -454,11 +463,8 @@ internal fun widenListIndentation(
             state.isFirstLine || indent < 0 -> 0
             state.isIndentFound -> if (state.isTwoSpaceIndent && indent >= 2) indent else 0
             else -> {
-                state = state.copy(
-                    isIndentFound = indent >= 2,
-                    // `  text` above a list says nothing about the list.
-                    isTwoSpaceIndent = indent == 2 && isNextItemIndentedByTwo(index),
-                )
+                // `  text` above a list says nothing about the list.
+                state = if (indent == 2) stateBehindTwoSpaces(index) else state.copy(isIndentFound = indent > 2)
                 if (state.isTwoSpaceIndent) indent else 0
             }
         }
@@ -470,7 +476,8 @@ internal fun widenListIndentation(
 
     lines.fastForEachIndexed { index, line ->
         val opened = openFence
-        onLine(state.takeIf { opened == null && isDecided })
+        onLine(state.takeIf { opened == null && index > decidingLine })
+        if (state.isAssumed && index < lines.lastIndex && line.isListIndentation() == true) state = state.copy(isAssumed = false)
         if (opened != null && !opened.endsBefore(line)) {
             // Never more than the line has, so that the text at most doubles.
             widened += " ".repeat(minOf(codeIndent, line.indexOfFirst { it != ' ' }.coerceAtLeast(0))) + line

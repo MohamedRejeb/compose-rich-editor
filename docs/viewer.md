@@ -64,7 +64,7 @@ RichTextViewer(
 )
 ```
 
-The first text is read during composition, so a finished message has its size at once in a chat list. Later ones are read in the background.
+The first text is read during composition, so a finished message has its size at once in a chat list. Later ones are read in the background, except on web, which has one thread.
 
 `RichTextStreamState` keeps the stream outside of the composable, in a view model for example:
 
@@ -113,12 +113,12 @@ While more is expected, the end of the text is shown the way it will most likely
 | `![chart](https://exa` | Nothing until it is closed |
 | The first line of a table | Nothing until the line below it is there |
 | `##`, `- `, `1.`, `**` and others that only start something | Nothing until text follows |
-| A code block without its end | A code block. Its `CodeBlockInfo` has `isComplete = false` |
+| A fenced code block without its end | A code block. Its `CodeBlockInfo` has `isComplete = false` |
 | A `$$` or `\[` formula without its end | Its source. The `math` entry is given it once it is closed |
 
 These are guesses, so text can change its look when more of it arrives. When the answer is finished, it is shown as `RichTextDocument.fromMarkdown` reads the whole text.
 
-An entry for a language that needs all of the code waits for it:
+An entry for a language that needs all of the code waits for it. When the user stops the answer in the middle of the block, `isComplete` is true as well, so the diagram has to accept code that is cut off:
 
 ```kotlin
 RichTextViewer(state = viewModel.answer) {

@@ -27,13 +27,19 @@ import kotlinx.coroutines.withContext
  * private var job: Job? = null
  *
  * fun send(prompt: String) {
- *     job = viewModelScope.launch { answer.appendAll(api.stream(prompt)) }
+ *     val previous = job
+ *     job = viewModelScope.launch {
+ *         previous?.cancelAndJoin()
+ *         answer.setMarkdown("")
+ *         answer.appendAll(api.stream(prompt))
+ *     }
  * }
  *
  * fun stop() { job?.cancel() }
  * ```
  *
- * The text is read in the background, and only its end is read again when more arrives.
+ * The text is read in the background, and only its end is read again when more arrives. On web, which has one thread, it
+ * is read on that one.
  *
  * While [isStreaming] is true, the document shows unfinished text the way it will most likely look: `**bol` is
  * bold, a link without the end of its address is its text, an image without it is left out, and so are the first line

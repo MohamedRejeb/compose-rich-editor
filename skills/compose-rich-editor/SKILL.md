@@ -73,7 +73,7 @@ fun NoteEditor(onSave: (html: String) -> Unit) {
 | Editor with your own design | `BasicRichTextEditor` | `com.mohamedrejeb.richeditor.ui` |
 | Read-only text | `RichText` | `ui.material3` or `ui.material` |
 | Read-only text without Material | `BasicRichText` | `com.mohamedrejeb.richeditor.ui` |
-| The Markdown answer of an AI model, also while it comes in, since 1.4.0 | `RichTextViewer(markdown = text, isStreaming = isGenerating)`, see [references/viewer.md](references/viewer.md) | `ui.material3` or `ui` |
+| The Markdown answer of an AI model, also while it comes in, since 1.4.0 | `RichTextViewer(markdown = text, isStreaming = isGenerating)`, or `BasicRichTextViewer` without Material, see [references/viewer.md](references/viewer.md) | `ui.material3` or `ui` |
 | A whole `RichTextDocument` with tables, quotes, tasks or formulas, since 1.4.0 | `RichTextViewer`, or `BasicRichTextViewer` without Material, see [references/viewer.md](references/viewer.md) | `ui.material3` or `ui` |
 | Read-only text with "See more" | `ExpandableRichText` | `ui.material3` |
 

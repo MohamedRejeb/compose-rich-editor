@@ -7,6 +7,9 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.document.RichTextBlock
+import com.mohamedrejeb.richeditor.document.RichTextBlockType
+import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.model.HeadingStyle
 import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
@@ -590,6 +593,37 @@ class MarkdownEscapesTest {
                 "exported as $markdown",
             )
             assertTrue(state.annotatedString.spanStyles.all { it.item == SpanStyle() || listOf("http", "www", "file:").any { start -> start in text } }, "styled: $markdown")
+        }
+    }
+
+    @Test
+    fun `a tag in code or a label below a line break is not in an HTML block`() {
+        fun exported(vararg html: String): String {
+            val state = RichTextState()
+            state.setHtml(html.joinToString("") { "<p>$it</p>" })
+            val markdown = state.toMarkdown()
+            assertEquals(state.toHtml(), RichTextState().also { it.setMarkdown(markdown) }.toHtml(), markdown)
+            return markdown
+        }
+
+        val code = "<code>&lt;img></code>"
+        assertEquals("a\n\n<br>\n\n`<img>`", exported("a", "", "", code))
+        assertEquals("a\n\n<br>\n<br>\n\nb\n`<img>`\n`<img>`", exported("a", "", "", "", "b", code, code))
+        assertEquals("a\n\n<br>\n\nb\n`<img>`\n\n<br>\n\n`<img>`", exported("a", "", "", "b", code, "", "", code))
+        assertEquals("a\n\n<br>\n<u>b</u> `a < b`", exported("a", "", "", "<u>b</u> <code>a &lt; b</code>"))
+        assertEquals("a\n\n`<img>`", exported("a", "", code))
+        // Text below an empty heading is still in the block, and the empty line for a divider is none in the content.
+        assertEquals("a\n\n<br>\n\nb\n## \n`<img>`", exported("a", "", "", "b</p><h2></h2><p>$code"))
+        assertEquals("a\n\n<br>\n\nb\n***\nc", exported("a", "", "", "b</p><hr><p>c"))
+    }
+
+    @OptIn(ExperimentalRichTextApi::class)
+    @Test
+    fun `the language of a code block cannot end its fence`() {
+        val state = RichTextState()
+        listOf("kt\n<img>", "kt\r<img>", "kt```<img>").forEach { language ->
+            state.setRichTextDocument(RichTextDocument(listOf(RichTextBlock("a", type = RichTextBlockType.CodeBlock(language)))))
+            assertEquals("```kt\na\n```", state.toMarkdown())
         }
     }
 }

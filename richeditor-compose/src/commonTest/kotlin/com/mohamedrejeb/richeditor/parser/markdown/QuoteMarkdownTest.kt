@@ -42,6 +42,22 @@ class QuoteMarkdownTest {
     }
 
     @Test
+    fun `a list that touches a quoted one keeps its number`() {
+        listOf("> 1. x\n> 2. y\n3. z", "> 1. x\n\n2. z", "1. x\n> 2. y\n> 3. z", "1. x\n2. y\n> 1. z").forEach { markdown ->
+            val numbers = Regex("\\d(?=\\. )").findAll(markdown).map { it.value }.toList()
+            val text = RichTextState().setMarkdown(markdown).annotatedString.text
+            assertEquals(numbers, Regex("\\d(?=\\. )").findAll(text).map { it.value }.toList(), markdown)
+        }
+    }
+
+    @Test
+    fun `an empty line in a quote of HTML stays in it`() {
+        val html = "<blockquote><p>a</p><p><br></p><p>b</p></blockquote>"
+        assertEquals(listOf("1 a", "1 ", "1 b"), quotesOf(html))
+        assertEquals(RichTextState().setHtml(html).toHtml(), RichTextState().setMarkdown(html).toHtml())
+    }
+
+    @Test
     fun `setMarkdown leaves the quote out without the feature`() {
         val state = RichTextState()
         state.config.features = RichTextFeature.All - RichTextFeature.Quote

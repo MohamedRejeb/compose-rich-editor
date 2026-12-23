@@ -126,7 +126,7 @@ more than 100 deep. Before, such JSON loaded up to about a thousand levels and o
   1.3 the checkbox was dropped. See [Task Lists](task_lists.md).
 - Typing `[ ] ` or `[x] ` in an empty paragraph or list item starts a task. Turn off
   `config.listTypingShortcutsEnabled` to keep the typed text, together with the other list shortcuts.
-- A tap or a click on the checkbox checks or unchecks the task, unless the editor is read-only or disabled.
+- A tap or a click without Shift on the checkbox checks or unchecks the task, unless the editor is read-only or disabled.
 - A task is not a bullet item: `isUnorderedList` is false for it, `removeUnorderedList` leaves it, and
   `toggleUnorderedList` turns it into a bullet item. Use `isTaskList`, `removeTaskList` and `toggleTaskList`.
 - `toText` has the checkbox where it had a bullet, and behind the number of a numbered item: `☐`, or `☑` for a checked

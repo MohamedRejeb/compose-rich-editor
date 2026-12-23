@@ -10,8 +10,10 @@ import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 import com.mohamedrejeb.richeditor.document.RichTextTable
 import com.mohamedrejeb.richeditor.document.RichTextTableCell
+import com.mohamedrejeb.richeditor.document.RichTextDocumentDecoder
 import com.mohamedrejeb.richeditor.document.toTextBlocks
 import com.mohamedrejeb.richeditor.document.withStart
+import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
 
 /**
  * The content of this document that [features] allows. Marks and block attributes of a
@@ -22,6 +24,7 @@ import com.mohamedrejeb.richeditor.document.withStart
 @OptIn(ExperimentalRichTextApi::class)
 internal fun RichTextDocument.restrictedTo(features: Set<RichTextFeature>): RichTextDocument {
     if (features.containsAll(RichTextFeature.entries)) return this
+    val blocks = if (RichTextFeature.Quote in features) blocks else blocks.withNumbersBelowQuoteEdges()
     val restricted = mutableListOf<RichTextBlock>()
     // What the blocks removed since the last kept one stood between.
     var separatesCode = false
@@ -39,6 +42,30 @@ internal fun RichTextDocument.restrictedTo(features: Set<RichTextFeature>): Rich
         separatesQuotes = false
     }
     return if (restricted.isEmpty()) RichTextDocument.empty() else RichTextDocument(restricted)
+}
+
+/**
+ * These blocks with the numbers that follow from where a quote starts or ends, so that a list keeps them without the
+ * quotes.
+ */
+@OptIn(ExperimentalRichTextApi::class)
+private fun List<RichTextBlock>.withNumbersBelowQuoteEdges(): List<RichTextBlock> {
+    if (none { it.quote != null }) return this
+    val numbers = RichTextDocumentDecoder.decode(RichTextDocument(this)).mapNotNull { (it.type as? OrderedList)?.number }
+    var numberIndex = 0
+    val levels = mutableSetOf<Int>()
+    // The levels that had an item since the last edge, or null above the first one.
+    var levelsSinceEdge: MutableSet<Int>? = null
+    return mapIndexed { index, block ->
+        val quote = block.quote
+        if (quote != getOrNull(index - 1)?.quote || quote?.isQuoteStart == true) levelsSinceEdge = mutableSetOf()
+        val type = block.type
+        if (type !is RichTextBlockType.ListItem || !type.ordered) return@mapIndexed block
+        val number = numbers[numberIndex++]
+        val isFirstOfLevel = levels.add(type.indent)
+        val isFirstSinceEdge = levelsSinceEdge?.add(type.indent) == true
+        if (isFirstSinceEdge && !(isFirstOfLevel && number == 1)) block.copy(type = type.copy(startNumber = number)) else block
+    }
 }
 
 /** This block marked as a new code block or quote where it would otherwise join the one of [previous]. */

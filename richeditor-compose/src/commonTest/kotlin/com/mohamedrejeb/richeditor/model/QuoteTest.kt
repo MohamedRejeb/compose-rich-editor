@@ -11,6 +11,7 @@ import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.document.RichTextQuote
 import com.mohamedrejeb.richeditor.paragraph.RenderedQuote
 import com.mohamedrejeb.richeditor.paragraph.between
+import com.mohamedrejeb.richeditor.paragraph.type.ListMarkerStyleBehavior
 import com.mohamedrejeb.richeditor.ui.QuoteStyle
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -34,6 +35,65 @@ class QuoteTest {
         onTextFieldValueChange(
             TextFieldValue(text().removeRange(caret - 1, caret), TextRange(caret - 1)),
         )
+    }
+
+    @Test
+    fun `a code block goes into a quote and out of it as a whole`() {
+        val state = RichTextState().setHtml("<p>x</p><pre><code>a\nb\nc</code></pre><pre><code>d</code></pre>")
+        state.selection = TextRange(state.text().indexOf('b'))
+
+        state.toggleQuote()
+        assertEquals(listOf(0, 1, 1, 1, 0), state.depths())
+        state.toggleQuote()
+        assertEquals(listOf(0, 0, 0, 0, 0), state.depths())
+
+        state.addQuote()
+        state.selection = TextRange(state.text().indexOf('a'))
+        state.backspace()
+        assertEquals(listOf(0, 0, 0, 0, 0), state.depths())
+    }
+
+    @Test
+    fun `adding or removing a quote that changes nothing is no undo step`() {
+        val state = quoted(">a", "b")
+        state.history.clear()
+
+        state.selection = TextRange(0)
+        state.addQuote()
+        state.selection = TextRange(state.text().length)
+        state.removeQuote()
+
+        assertFalse(state.history.canUndo)
+        assertEquals(listOf(1, 0), state.depths())
+    }
+
+    @Test
+    fun `the marker of a quoted item has the color of the quote`() {
+        val state = RichTextState()
+        state.config.quoteStyle = QuoteStyle(textColor = Color.Red)
+        val html = "<blockquote><ul><li>a</li></ul></blockquote><ul><li>b</li></ul>"
+        fun colors() = listOf("a", "b").map { text ->
+            val marker = state.text().indexOf(text) - 2
+            state.annotatedString.spanStyles.filter { marker >= it.start && marker < it.end }
+                .mapNotNull { style -> style.item.color.takeIf { it != Color.Unspecified } }.lastOrNull()
+        }
+
+        state.setHtml(html)
+        assertEquals(listOf(Color.Red, null), colors())
+        state.config.listMarkerStyleBehavior = ListMarkerStyleBehavior.AlwaysDefault
+        assertEquals(listOf(null, null), colors())
+    }
+
+    @Test
+    fun `without the feature an item below a quote keeps its number`() {
+        val html = "<ol><li>a<blockquote><ol><li>q</li></ol><p>x</p></blockquote></li><li>b</li></ol>"
+        val withQuotes = RichTextState().setHtml(html)
+        assertEquals("2", withQuotes.text().substringBefore(". b").last().toString())
+
+        val state = RichTextState()
+        state.config.features = RichTextFeature.All - RichTextFeature.Quote
+        assertEquals("2", state.setHtml(html).text().substringBefore(". b").last().toString())
+        assertEquals("2", state.setRichTextDocument(withQuotes.toRichTextDocument()).text().substringBefore(". b").last().toString())
     }
 
     @Test

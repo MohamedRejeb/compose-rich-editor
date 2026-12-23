@@ -28,7 +28,8 @@ An ordered list starts again at 1 at the edges of a quote, as it does in HTML.
 
 - `Enter` in a quote starts a new paragraph in the same quote.
 - `Enter` on an empty line of a quote leaves the quote, also the quotes around it. In a list, the first `Enter` on an empty item leaves the list and the next one leaves the quote.
-- `Backspace` at the start of the first paragraph of a quote takes that paragraph out of it and of the quotes around it.
+- `Backspace` at the start of the first paragraph of a quote takes that paragraph out of it and of the quotes around it. In a list, the first `Backspace` lowers the level of the item or leaves the list.
+- A code block goes into a quote and out of it as a whole.
 - Text pasted into a quote joins it. A quote in the pasted text stays a quote inside it only when it is deeper than the first pasted paragraph.
 
 With `quoteTypingShortcutsEnabled`, typing `> ` at the start of a paragraph puts it in a quote. It is off by default, and one undo brings the typed marker back:
@@ -106,7 +107,7 @@ richTextState.config.features = RichTextFeature.All - RichTextFeature.Quote
 - There is no function that makes an alert or adds a level to a quote. Load them from HTML or a document.
 - When a quote is the first thing in the editor, `Backspace` leaves it only if the keyboard sends a key event at the start of the text. Some on-screen keyboards may not. A toolbar button with `toggleQuote()` always works.
 - `toText()` and `toMarkdown()` have the text of a quote without a marker, and neither the kind nor the default title of an alert.
-- The bar and its room are measured like text, so they grow with the font size that the user sets for the device.
+- The room for the bar is measured like text, so it grows with the font size that the user sets for the device. The bar keeps its width.
 
 ## Related
 

@@ -2236,7 +2236,9 @@ public class RichTextState internal constructor(
     @ExperimentalRichTextApi
     public fun addQuote() {
         if (RichTextFeature.Quote !in config.features) return
-        recordHistory(CommitTrigger.Structural) { addQuote(getRichParagraphListByTextRange(selection)) }
+        val paragraphs = withWholeCodeBlocks(getRichParagraphListByTextRange(selection))
+        if (paragraphs.all { it.quote != null }) return
+        recordHistory(CommitTrigger.Structural) { addQuote(paragraphs) }
     }
 
     internal fun addQuote(paragraphs: List<RichParagraph>) {
@@ -2249,9 +2251,24 @@ public class RichTextState internal constructor(
     /** Takes the selected paragraphs out of every quote they are in. */
     @ExperimentalRichTextApi
     public fun removeQuote() {
-        recordHistory(CommitTrigger.Structural) {
-            changeQuotes(getRichParagraphListByTextRange(selection)) { null }
-        }
+        val paragraphs = withWholeCodeBlocks(getRichParagraphListByTextRange(selection))
+        if (paragraphs.all { it.quote == null }) return
+        recordHistory(CommitTrigger.Structural) { changeQuotes(paragraphs) { null } }
+    }
+
+    /** These paragraphs, which follow each other, and the other lines of the code blocks they start and end in. */
+    private fun withWholeCodeBlocks(paragraphs: List<RichParagraph>): List<RichParagraph> {
+        val first = paragraphs.firstOrNull()?.let(richParagraphList::indexOf) ?: return paragraphs
+        if (first == -1) return paragraphs
+        fun continuesCodeAbove(index: Int): Boolean =
+            (richParagraphList.getOrNull(index)?.type as? CodeBlock)?.isBlockStart == false &&
+                    richParagraphList.getOrNull(index - 1)?.type is CodeBlock && !richParagraphList.isQuoteEdge(index)
+
+        var start = first
+        while (continuesCodeAbove(start)) start--
+        var end = first + paragraphs.lastIndex
+        while (continuesCodeAbove(end + 1)) end++
+        return richParagraphList.subList(start, end + 1).toList()
     }
 
     /** Gives each of [paragraphs], in the order of the text, the quote [newQuoteAt] returns for its index. */
@@ -2785,7 +2802,7 @@ public class RichTextState internal constructor(
         if (textFieldValue.selection != TextRange.Zero) return false
         val first = richParagraphList.firstOrNull() ?: return false
         if (first.quote == null || first.type.startText.isNotEmpty()) return false
-        recordHistory(CommitTrigger.Structural) { changeQuotes(listOf(first)) { null } }
+        recordHistory(CommitTrigger.Structural) { changeQuotes(withWholeCodeBlocks(listOf(first))) { null } }
         return true
     }
 
@@ -3524,6 +3541,17 @@ public class RichTextState internal constructor(
             .indentedBy(richParagraph.quoteIndent(config.quoteStyle))
     }
 
+    /** The style of the bullet, number or checkbox of [paragraph]. It has the color of a quote like the text does. */
+    private fun listMarkerSpanStyle(
+        paragraph: RichParagraph,
+        headingSpanStyle: SpanStyle? = config.headingSpanStyleFor(paragraph.headingStyle),
+    ): SpanStyle {
+        val behavior = config.listMarkerStyleBehavior
+        val style = paragraph.getListMarkerSpanStyle(behavior, config.listMarkerStyle, headingSpanStyle)
+        if (behavior != ListMarkerStyleBehavior.InheritFromText) return style
+        return paragraph.quoteSpanStyle(config.quoteStyle)?.merge(style) ?: style
+    }
+
     /** The style every character of [richParagraph] starts from. */
     private fun renderedBaseSpanStyle(richParagraph: RichParagraph, headingSpanStyle: SpanStyle?): SpanStyle {
         val baseStyle = headingSpanStyle ?: richParagraph.baseSpanStyle(config)
@@ -3745,11 +3773,7 @@ public class RichTextState internal constructor(
                 val headingSpanStyle = config.headingSpanStyleFor(richParagraph.headingStyle)
                 withStyle(renderedParagraphStyle(richParagraph, i)) {
                     withStyle(
-                        richParagraph.getListMarkerSpanStyle(
-                            config.listMarkerStyleBehavior,
-                            config.listMarkerStyle,
-                            headingSpanStyle,
-                        )
+                        listMarkerSpanStyle(richParagraph, headingSpanStyle)
                     ) {
                         append(richParagraph.type.startText)
                     }
@@ -3974,12 +3998,7 @@ public class RichTextState internal constructor(
         val paragraph = richParagraphList[index]
         if (paragraph.type.startText.isNotEmpty() || !paragraph.startsQuote(previous = richParagraphList[index - 1])) return false
 
-        val endIndex = lastLineBreakLineIndex(index)
-        clearLineBreakContinuations(paragraph, index)
-        paragraph.quote = null
-        tempTextFieldValue = textFieldValue
-        checkOrderedListsNumbers(startParagraphIndex = index - 1, endParagraphIndex = endIndex + 1)
-        updateTextFieldValue()
+        changeQuotes(withWholeCodeBlocks(listOf(paragraph))) { null }
         return true
     }
 
@@ -5988,11 +6007,7 @@ public class RichTextState internal constructor(
     }
 
     private fun markerOf(paragraph: RichParagraph): Pair<String, SpanStyle> =
-        paragraph.type.startText to paragraph.getListMarkerSpanStyle(
-            config.listMarkerStyleBehavior,
-            config.listMarkerStyle,
-            config.headingSpanStyleFor(paragraph.headingStyle),
-        )
+        paragraph.type.startText to listMarkerSpanStyle(paragraph)
 
     /**
      * Update the active query's [TriggerQuery.caretRect] using the current [textLayoutResult].
@@ -6137,11 +6152,7 @@ public class RichTextState internal constructor(
             if (type !is ConfigurableStartTextWidth || type.startText.isEmpty() || type.startTextWidth != 0.sp)
                 return@fastForEach
 
-            val markerStyle = paragraph.getListMarkerSpanStyle(
-                config.listMarkerStyleBehavior,
-                config.listMarkerStyle,
-                config.headingSpanStyleFor(paragraph.headingStyle),
-            )
+            val markerStyle = listMarkerSpanStyle(paragraph)
             type.startTextWidth = widths.getOrPut(type.startText to markerStyle) {
                 // The prefix ends with a space, which a line does not count when it is last:
                 // measure up to a character placed after it instead.
@@ -6980,11 +6991,7 @@ public class RichTextState internal constructor(
                 val headingSpanStyle = config.headingSpanStyleFor(richParagraph.headingStyle)
                 withStyle(renderedParagraphStyle(richParagraph, i)) {
                     withStyle(
-                        richParagraph.getListMarkerSpanStyle(
-                            config.listMarkerStyleBehavior,
-                            config.listMarkerStyle,
-                            headingSpanStyle,
-                        )
+                        listMarkerSpanStyle(richParagraph, headingSpanStyle)
                     ) {
                         append(richParagraph.type.startText)
                     }

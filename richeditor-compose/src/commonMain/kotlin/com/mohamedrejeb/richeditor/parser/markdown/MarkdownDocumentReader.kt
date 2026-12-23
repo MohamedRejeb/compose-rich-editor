@@ -338,7 +338,7 @@ private class MarkdownBlockReader(
         val startedLists = mutableSetOf<Int>()
         blocksOfHtml.fastForEachIndexed { index, block ->
             when {
-                block.isEmptyParagraph() -> blocks.addEmptyParagraph(context)
+                block.isEmptyParagraph() -> blocks.addEmptyParagraph(context, block.quote)
                 else -> {
                     if (index > 0) blocks.endLine(context, endsItem = true)
                     blocks.add(block.trimmed().withLimitedDepth().withListStart(startedLists), context)

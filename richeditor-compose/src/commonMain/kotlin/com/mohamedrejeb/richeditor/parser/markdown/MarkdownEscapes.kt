@@ -106,6 +106,7 @@ private fun hasPairedParentheses(text: String): Boolean {
  * @param hasMathBelow a `$` or a formula in the paragraph could end a formula that starts here.
  * @param isBelowBreak a `<br>` is directly in front of the text, where a marker could close.
  * @param isAboveBreak a `<br>` directly follows the text, where a marker could open.
+ * @property isInCell the text is in a cell of a table.
  * @property hasCodeAround code is in this paragraph, and a backtick in a formula could pair up with its first one.
  * @param hasTagEndBelow a `>` in the lines below could end a tag that starts in this paragraph.
  */
@@ -116,6 +117,7 @@ internal class MarkdownTextEscaper(
     private val isMath: Boolean = false,
     private val hasTagEndBelow: Boolean = false,
     val hasCodeAround: Boolean = false,
+    val isInCell: Boolean = false,
     private val isInHtmlBlock: Boolean = false,
     isOneSpan: Boolean = true,
     private val readsMath: Boolean = false,
@@ -180,6 +182,12 @@ internal class MarkdownTextEscaper(
     /** Whether spaces, or the end of a sentence, are around the text from [start] to [end]. */
     fun isWord(start: Int, end: Int): Boolean =
         text.getOrNull(start - 1)?.isWhitespace() != false && text.getOrNull(end)?.let { it.isWhitespace() || it in ".,;:!?" } != false
+
+    /** Whether a letter, or another character that is no space and no punctuation, touches the text from [start] to [end]. */
+    fun touchesLetter(start: Int, end: Int): Boolean {
+        fun isLetter(char: Char?) = char != null && !char.isWhitespace() && char !in Punctuation
+        return isLetter(text.getOrNull(start - 1)) || isLetter(text.getOrNull(end))
+    }
 
     /** Passes over text that is written in another way. */
     fun skip(length: Int) {

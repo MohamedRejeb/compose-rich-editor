@@ -18,8 +18,8 @@ internal object FormulaStyle : RichSpanStyle {
     override fun getSpanStyle(config: RichTextConfig): SpanStyle = SpanStyle()
 }
 
-/** What a reader without formulas can take for the start of an HTML tag. It is no tag in `x < y` and `x<y`. */
-internal val TagStart = Regex("<(?=/?[A-Za-z][A-Za-z0-9-]*(?:[\\s/>]|$)|[!?])")
+/** What a reader without formulas can take for the start of an HTML tag. Each reader has its own rules for what follows. */
+internal val TagStart = Regex("<(?=[A-Za-z/!?])")
 
 /** Writes the formatted text of one paragraph as Markdown. */
 @OptIn(ExperimentalRichTextApi::class)
@@ -32,8 +32,9 @@ internal object MarkdownInlineWriter {
      * only a few levels deep, and a character is in only a few of them.
      *
      * @param text the text that the [marks] are on.
+     * @param isHeading the text is a heading, which is bold anyway.
      */
-    fun writableMarks(text: String, marks: List<RichTextSpanMark>): List<RichTextSpanMark> {
+    fun writableMarks(text: String, marks: List<RichTextSpanMark>, isHeading: Boolean = false): List<RichTextSpanMark> {
         val bold = mutableListOf<IntRange>()
         val italic = mutableListOf<IntRange>()
         val underline = mutableListOf<IntRange>()
@@ -85,7 +86,7 @@ internal object MarkdownInlineWriter {
             while (last >= first && isSpaceInCode(last)) last--
             first..last
         }
-        bold.joined().withoutSpacesInCode().filterNot { it.isEmpty() }.mapTo(writable) { RichTextSpanMark.Bold(it) }
+        if (!isHeading) bold.joined().withoutSpacesInCode().filterNot { it.isEmpty() }.mapTo(writable) { RichTextSpanMark.Bold(it) }
         italic.joined().withoutSpacesInCode().filterNot { it.isEmpty() }.mapTo(writable) { RichTextSpanMark.Italic(it) }
         underline.joined().mapTo(writable) { RichTextSpanMark.Underline(it) }
         strikethrough.joined().withoutSpacesInCode().filterNot { it.isEmpty() }.mapTo(writable) { RichTextSpanMark.Strikethrough(it) }
@@ -146,6 +147,8 @@ internal object MarkdownInlineWriter {
         isBelowBreak: Boolean = false,
         isAboveBreak: Boolean = false,
         hasCodeAround: Boolean = marks.any { it is RichTextSpanMark.CodeSpan },
+        isInHtmlBlock: Boolean = false,
+        isInCell: Boolean = false,
     ): String = write(
         spans = RichTextDocumentDecoder.nestedSpans(text, marks),
         isHeading = isHeading,
@@ -156,6 +159,8 @@ internal object MarkdownInlineWriter {
         isBelowBreak = isBelowBreak,
         isAboveBreak = isAboveBreak,
         hasCodeAround = hasCodeAround,
+        isInHtmlBlock = isInHtmlBlock,
+        isInCell = isInCell,
     )
 
     /**
@@ -176,6 +181,7 @@ internal object MarkdownInlineWriter {
         isBelowBreak: Boolean = false,
         isAboveBreak: Boolean = false,
         hasCodeAround: Boolean = false,
+        isInCell: Boolean = false,
     ): String {
         val text = buildString { spans.fastForEach { appendSpanText(it) } }
         val escaper = MarkdownTextEscaper(
@@ -191,6 +197,7 @@ internal object MarkdownInlineWriter {
             isBelowBreak = isBelowBreak,
             isAboveBreak = isAboveBreak,
             hasCodeAround = hasCodeAround,
+            isInCell = isInCell,
         )
         val isBlank = spans.all { it.isBlank() }
         val markdown = MarkdownSpans()
@@ -210,11 +217,12 @@ internal object MarkdownInlineWriter {
      * A formula that has `\)` in it, which LaTeX does not allow there, cannot always be read again.
      *
      * @param isAlone nothing touches the formula, or the parser would read the dollar signs as text.
+     * @param isInCell some readers end the cell at the bar in `\\|`, which `\|` would become there.
      * @param hasCode a reader without formulas could pair a backtick with one of the code, whose text is not escaped.
      */
-    private fun formulaFor(source: String, isAlone: Boolean, hasCode: Boolean): String {
+    private fun formulaFor(source: String, isAlone: Boolean, hasCode: Boolean, isInCell: Boolean): String {
         val withoutTags = source.replace(TagStart, "< ")
-        val latex = if (hasCode) withoutBackticks(withoutTags) else withoutTags
+        val latex = withOtherCommands(withoutTags, backticks = hasCode, bars = isInCell)
         // A backslash at the end would escape what ends the formula.
         if (latex.endsWith('\\')) return "\\($latex \\)"
         val hasSpaces = latex.firstOrNull()?.isWhitespace() == true || latex.lastOrNull()?.isWhitespace() == true
@@ -222,13 +230,22 @@ internal object MarkdownInlineWriter {
         return if (canHaveDollars || "\\)" in latex) "$$latex$" else "\\($latex\\)"
     }
 
-    /** LaTeX draws `\lq` as a backtick. The accent in ``\`a`` stays, because Markdown reads a backtick behind a backslash as text. */
-    private fun withoutBackticks(latex: String): String {
-        if ('`' !in latex) return latex
+    /**
+     * LaTeX draws `\lq` as a backtick, and `\Vert` as the two bars of `\|`. The accent in ``\`a`` stays, because Markdown
+     * reads a backtick behind a backslash as text.
+     */
+    private fun withOtherCommands(latex: String, backticks: Boolean, bars: Boolean): String {
+        val hasBackticks = backticks && '`' in latex
+        val hasBars = bars && "\\|" in latex
+        if (!hasBackticks && !hasBars) return latex
         var isEscaped = false
         return buildString {
             latex.forEach { char ->
-                if (char == '`' && !isEscaped) append("\\lq ") else append(char)
+                when {
+                    hasBackticks && char == '`' && !isEscaped -> append("\\lq ")
+                    hasBars && char == '|' && isEscaped -> append("Vert ")
+                    else -> append(char)
+                }
                 isEscaped = char == '\\' && !isEscaped
             }
         }.trimEnd()
@@ -350,6 +367,7 @@ internal object MarkdownInlineWriter {
                     source = text,
                     isAlone = !isInMarkers && !isLink && !escapeBrackets && escaper.isWord(start, escaper.position),
                     hasCode = escaper.hasCodeAround,
+                    isInCell = escaper.isInCell,
                 )
                 else -> decodeMarkdownElementFromRichSpan(text, richSpanStyle)
             },
@@ -371,7 +389,18 @@ internal object MarkdownInlineWriter {
 
         if (isLink) escaper.endLink()
 
-        val content = spans.text.toString().let { if (isLink) decodeMarkdownElementFromRichSpan(it, richSpanStyle) else it }
+        // `a**[x](u)**b` is not bold, because the markers are between a letter and a bracket. Inside of the brackets they
+        // always are, and so are those inside of `<u>`.
+        val areMarkersInside = (isLink || isUnderlined) && !isBlank && markers.isNotEmpty() && escaper.touchesLetter(start, escaper.position)
+        val open = markers.joinToString(separator = "")
+        val close = markers.reversed().joinToString(separator = "")
+        val content = spans.text.toString().let {
+            when {
+                !isLink -> it
+                areMarkersInside && it.isNotBlank() -> decodeMarkdownElementFromRichSpan(wrapInMarkers(it, open, close), richSpanStyle)
+                else -> decodeMarkdownElementFromRichSpan(it, richSpanStyle)
+            }
+        }
         // An image without an address has no Markdown.
         if (content.isEmpty()) return SpanMarkdown("")
         if (isBlank) {
@@ -382,13 +411,12 @@ internal object MarkdownInlineWriter {
 
         // An underline is visible on spaces, so the ones at the edges stay inside of its tags.
         val hasEdgeSpaces = content.first().isWhitespace() || content.last().isWhitespace()
-        val open = markers.joinToString(separator = "")
-        val close = markers.reversed().joinToString(separator = "")
         val markdown = when {
+            isLink && areMarkersInside -> return SpanMarkdown(if (isUnderlined) "<u>$content</u>" else content)
             !isUnderlined && markers.isEmpty() ->
                 return if (isLink) SpanMarkdown(content) else SpanMarkdown(content, spans.opens, spans.closes)
             !isUnderlined -> wrapInMarkers(content, open, close)
-            hasEdgeSpaces -> "<u>" + wrapInMarkers(content, open, close) + "</u>"
+            hasEdgeSpaces || areMarkersInside -> "<u>" + wrapInMarkers(content, open, close) + "</u>"
             else -> "$open<u>$content</u>$close"
         }
         // The markers in a link or an underline are behind its bracket or tag, and not at the edge.

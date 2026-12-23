@@ -10,6 +10,7 @@ import com.mohamedrejeb.richeditor.document.RichTextQuote
 import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 import com.mohamedrejeb.richeditor.document.RichTextTable
 import com.mohamedrejeb.richeditor.document.RichTextTableCell
+import com.mohamedrejeb.richeditor.model.withRange
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -159,6 +160,9 @@ class MarkdownDocumentWriterTest {
         // LaTeX draws the same with the space, and a reader of documents gets the lines of a block as they are.
         assertEquals("\\(0< x \\le 1\\)", written("0<x \\le 1", latex = "0<x \\le 1"))
         assertEquals("\\(0<1\\)", written("0<1", latex = "0<1"))
+        // Not a tag for CommonMark, but for other readers.
+        assertEquals("\\(< x_y onfocus=z>\\)", written("<x_y onfocus=z>", latex = "<x_y onfocus=z>"))
+        assertEquals("\\(< x\u00A0a onfocus=z>\\)", written("<x\u00A0a onfocus=z>", latex = "<x\u00A0a onfocus=z>"))
         assertEquals("```math\n0<x \\le 1\n```", written(RichTextBlock(type = RichTextBlockType.Math("0<x \\le 1"))))
         assertEquals("```math\n- <details open\n```", written(RichTextBlock(type = RichTextBlockType.Math("- <details open"))))
 
@@ -184,6 +188,67 @@ class MarkdownDocumentWriterTest {
 
         val other = RichTextBlock("\\\\`a x", spans = listOf(RichTextSpanMark.Math(0..3), RichTextSpanMark.CodeSpan(5..5)))
         assertEquals("\$\\\\\\lq a\$ `x`", written(other))
+    }
+
+    @Test
+    fun `formatting of a link or an underline in a word loads back`() {
+        val sides = listOf("", "a", "\u770B", "(", " ", ".")
+        val inner = 0..0
+        val containers = listOf<List<RichTextSpanMark>>(
+            listOf(RichTextSpanMark.Link(inner, "u")),
+            listOf(RichTextSpanMark.Underline(inner)),
+            listOf(RichTextSpanMark.Underline(inner), RichTextSpanMark.Link(inner, "u")),
+        )
+        val styles = listOf(RichTextSpanMark.Bold(inner), RichTextSpanMark.Italic(inner), RichTextSpanMark.Strikethrough(inner))
+        for (before in sides) for (after in sides) for (container in containers) for (selected in 1 until 8) {
+            val start = before.length
+            val marks = styles.filterIndexed { index, _ -> selected shr index and 1 == 1 } + container
+            // A space next to the paragraph's edge is dropped.
+            val block = RichTextBlock(
+                text = "($before" + "x" + "$after)",
+                spans = marks.map { it.withRange(start + 1..start + 1) },
+            )
+            val markdown = written(block)
+            val read = MarkdownDocumentReader.read(markdown).blocks.single()
+
+            assertEquals(block.text, read.text, markdown)
+            assertEquals(block.spans.map { it.toString() }.toSet(), read.spans.map { it.toString() }.toSet(), markdown)
+        }
+    }
+
+    @Test
+    fun `code with a backslash in front of a bar cannot end its cell`() {
+        fun cell(text: String) = RichTextTableCell(text, listOf(RichTextSpanMark.CodeSpan(text.indices)))
+        val table = RichTextTable(header = listOf(cell("\\|<img src=x>"), cell("a|b")), rows = emptyList(), columnAlignments = emptyList())
+
+        assertEquals("| \\\\\\|\\<img src=x> | `a\\|b` |", MarkdownDocumentWriter.tableLines(table).first())
+    }
+
+    @Test
+    fun `a norm in a formula cannot end its cell`() {
+        fun cell(latex: String) = RichTextTableCell(latex, listOf(RichTextSpanMark.Math(latex.indices)))
+        val table = RichTextTable(header = listOf(cell("\\|x\\|"), cell("|x|")), rows = emptyList(), columnAlignments = emptyList())
+
+        assertEquals("| \$\\Vert x\\Vert\$ | \$\\|x\\|\$ |", MarkdownDocumentWriter.tableLines(table).first())
+        assertEquals("\$\\|x\\|\$", written(RichTextBlock("\\|x\\|", spans = listOf(RichTextSpanMark.Math(0..4)))))
+    }
+
+    @Test
+    fun `a bracket below an empty line is no tag in an HTML block`() {
+        val blocks = listOf("\uFEFF", "", "<img>").mapIndexed { index, text -> RichTextBlock(text, isLineBreak = index > 0) }
+
+        assertEquals("\uFEFF\n<br>\n&lt;img>", written(*blocks.toTypedArray()))
+    }
+
+    @Test
+    fun `a weight in a heading does not cut its code`() {
+        val block = RichTextBlock(
+            text = "ab",
+            spans = listOf(RichTextSpanMark.CodeSpan(0..1), RichTextSpanMark.FontWeight(1..1, 600)),
+            headingLevel = 2,
+        )
+
+        assertEquals("## `ab`", written(block))
     }
 
     @Test

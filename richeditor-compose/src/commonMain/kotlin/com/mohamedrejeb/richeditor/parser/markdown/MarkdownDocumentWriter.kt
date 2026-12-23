@@ -59,7 +59,11 @@ internal object MarkdownDocumentWriter {
     private fun cell(cell: RichTextTableCell, hasCode: Boolean, repeats: RepeatedAddresses): String {
         val lines = cell.text.withoutCarriageReturns().split('\n')
         // Before they are split, or a mark for every line on every line would be too many.
-        val marks = marksByLine(lines, MarkdownInlineWriter.writableMarks(cell.text, cell.spans), repeats)
+        val writable = MarkdownInlineWriter.writableMarks(cell.text, cell.spans).filterNot { mark ->
+            // Some readers end the cell at the bar in `\\|`, and the rest of the code would be Markdown. As text it is `\\\|`.
+            mark is RichTextSpanMark.CodeSpan && "\\|" in cell.text.substring(mark.range)
+        }
+        val marks = marksByLine(lines, writable, repeats)
         val lastMath = maxOf(cell.text.lastIndexOf('$'), cell.spans.maxOfOrNull { if (it is RichTextSpanMark.Math) it.range.last else -1 } ?: -1)
         var start = 0
         return lines.mapIndexed { index, line ->
@@ -73,6 +77,7 @@ internal object MarkdownDocumentWriter {
                 readsMath = true,
                 hasMathBelow = lastMath >= start + line.length,
                 hasCodeAround = hasCode,
+                isInCell = true,
             )
             start += line.length + 1
             // A bar ends the cell, also in code and in a formula.
@@ -380,9 +385,15 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
         var hasMathBelow = false
         val isInOneLine = block.headingLevel > 0
         val hasCode = group.any { line -> line.spans.any { it is RichTextSpanMark.CodeSpan } }
-        val lines = group.asReversed().map { line ->
+        // A reader can skip what is above the first `<br>`, and then an HTML block starts with it.
+        val firstBreak = if (isInOneLine) -1 else group.indexOfFirst { it.text.isBlank() }
+        val lines = group.indices.reversed().map { index ->
+            val line = group[index]
             if (line.text.isBlank()) return@map if (isInOneLine) "" else "<br>"
-            val (text, marks) = trimmed(line.text.withoutCarriageReturns().replace('\n', ' '), MarkdownInlineWriter.writableMarks(line.text, line.spans))
+            val (text, marks) = trimmed(
+                text = line.text.withoutCarriageReturns().replace('\n', ' '),
+                marks = MarkdownInlineWriter.writableMarks(line.text, line.spans, isHeading = line.headingLevel > 0),
+            )
             MarkdownInlineWriter.write(
                 text = text,
                 marks = marks,
@@ -390,9 +401,10 @@ private class MarkdownBlockWriter(private var blocks: List<RichTextBlock>) {
                 isListItem = isItem,
                 readsMath = true,
                 hasMathBelow = hasMathBelow,
-                isBelowBreak = isInOneLine && line !== group.first(),
-                isAboveBreak = isInOneLine && line !== group.last(),
+                isBelowBreak = isInOneLine && index > 0,
+                isAboveBreak = isInOneLine && index < group.lastIndex,
                 hasCodeAround = hasCode,
+                isInHtmlBlock = firstBreak in 0 until index,
             ).trim().also {
                 hasMathBelow = hasMathBelow || '$' in line.text || line.spans.any { it is RichTextSpanMark.Math }
             }

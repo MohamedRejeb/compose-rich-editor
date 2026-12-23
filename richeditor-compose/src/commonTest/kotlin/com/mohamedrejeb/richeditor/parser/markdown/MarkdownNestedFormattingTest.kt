@@ -167,6 +167,10 @@ class MarkdownNestedFormattingTest {
     @Test
     fun `styles over the same text are written in one order`() {
         assertExported("**[x](u)**", "<p><a href=\"u\"><b>x</b></a></p>")
+        assertExported("a[**x**](u)b", "<p>a<a href=\"u\"><b>x</b></a>b</p>")
+        assertExported("a[**x**](u)", "<p>a<b><a href=\"u\">x</a></b></p>")
+        assertExported("a<u>**x**</u>b", "<p>a<u><b>x</b></u>b</p>")
+        assertExported("## `ab`", "<h2><code>a<span style=\"font-weight:600\">b</span></code></h2>")
         assertExported("**[x](u)**", "<p><b><a href=\"u\">x</a></b></p>")
         assertExported("[xy](u)", "<p><a href=\"u\">x</a><a href=\"u\">y</a></p>")
     }

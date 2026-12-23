@@ -1,6 +1,7 @@
 package com.mohamedrejeb.richeditor.parser.markdown
 
 import com.mohamedrejeb.richeditor.paragraph.type.Checked
+import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
@@ -53,6 +54,34 @@ class TaskListMarkdownTest {
 
         assertEquals(listOf("1x1:a", "11:b"), state.outline())
         assertEquals("1. [x] a\n2. b", state.toMarkdown())
+    }
+
+    @Test
+    fun `an item that starts with a link named like a box is an item`() {
+        listOf("- [x](u)", "- [X](u)", "- [x][1]\n\n[1]: u").forEach { markdown ->
+            val state = stateOf(markdown)
+            val item = state.richParagraphList.first()
+
+            assertEquals("-1:", state.outline().first().take(3), markdown)
+            assertEquals("u", (item.getFirstNonEmptyChild()?.richSpanStyle as? RichSpanStyle.Link)?.url, markdown)
+        }
+    }
+
+    @Test
+    fun `text right behind a box is text`() {
+        assertEquals(
+            listOf("-1:[x]a", "11:[ ]b", "-2:[X]c", "x1:[x]d", "-1:"),
+            stateOf("- [x]a\n1. [ ]b\n    - [X]c\n- [x] [x]d\n- [ ](u)").outline(),
+        )
+        assertEquals("[x]a", stateOf("[x]a").annotatedString.text)
+    }
+
+    @Test
+    fun `an item that starts with a link named x round trips`() {
+        val markdown = stateOf("- [x](https://a.b) c\n- d").toMarkdown()
+
+        assertEquals("- [x](https://a.b) c\n- d", markdown)
+        assertEquals(markdown, stateOf(markdown).toMarkdown())
     }
 
     @Test

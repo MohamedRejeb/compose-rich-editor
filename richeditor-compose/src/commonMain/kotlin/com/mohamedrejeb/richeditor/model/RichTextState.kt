@@ -3419,11 +3419,19 @@ public class RichTextState internal constructor(
             else -> return false
         }
 
-        val quote = richParagraphList[index].quote
-        richParagraphList.removeAt(index)
-        // The first line of a quote says where the quote starts.
-        richParagraphList.getOrNull(index)?.let { next ->
-            if (quote?.isQuoteStart == true && next.quote == quote.next()) next.quote = quote
+        val divider = richParagraphList[index]
+        val next = richParagraphList.getOrNull(index + 1)
+        val unknownBlock = divider.unknownBlock?.takeIf { it.isWithoutText }
+        if (unknownBlock != null && (next == null || !next.isEmpty() || next.unknownBlock != null)) {
+            // The divider was put on the line of a block without text, which stays.
+            divider.children.clear()
+            divider.children += RichSpan(paragraph = divider)
+        } else {
+            if (unknownBlock != null) next?.unknownBlock = unknownBlock
+            richParagraphList.removeAt(index)
+            // The first line of a quote says where the quote starts.
+            val quote = divider.quote
+            if (quote?.isQuoteStart == true && next?.quote == quote.next()) next.quote = quote
         }
         closeListLevelGapsBelow(anchorIndex = index - 1)
         tempTextFieldValue = textFieldValue.copy(
@@ -7580,7 +7588,7 @@ public class RichTextState internal constructor(
      */
     internal fun extractRangeState(
         range: TextRange,
-        preserveListNumbers: Boolean = false,
+        isForDocument: Boolean = false,
     ): RichTextState {
         val textLength = annotatedString.text.length
         val rangeStart = range.min.coerceIn(0, textLength)
@@ -7606,9 +7614,9 @@ public class RichTextState internal constructor(
             val paragraphEndWithSep = contentEnd + if (hasSeparator) 1 else 0
 
             // Skip paragraphs that are entirely outside the range (including separator)
-            // An unknown block without text is an empty line, which counts when the range reaches the end of the text.
+            // An unknown block without text is an empty line, which a document has when the range reaches the end of the text.
             val isUnknownBlock = contentStart == contentEnd && paragraph.unknownBlock != null && contentStart >= rangeStart
-            val isLastUnknownBlock = isUnknownBlock && contentStart == rangeEnd && rangeEnd == textLength
+            val isLastUnknownBlock = isForDocument && isUnknownBlock && contentStart == rangeEnd && rangeEnd == textLength
             if (!isLastUnknownBlock && (paragraphEndWithSep <= rangeStart || contentStart >= rangeEnd)) {
                 return@fastForEachIndexed
             }
@@ -7628,7 +7636,7 @@ public class RichTextState internal constructor(
             // Document snapshots pin the visible number as the copy's start value, since
             // the extracted state renumbers first-at-level items from startFrom. Clipboard
             // copies keep the default and deliberately restart at 1.
-            if (preserveListNumbers) {
+            if (isForDocument) {
                 (paragraph.type as? OrderedList)?.let { orderedList ->
                     newParagraph.type = orderedList.copy(startFrom = orderedList.number)
                 }
@@ -7782,7 +7790,7 @@ public class RichTextState internal constructor(
     @ExperimentalRichTextApi
     public fun toRichTextDocument(range: TextRange): RichTextDocument {
         return RichTextDocumentEncoder.encode(
-            extractRangeState(range, preserveListNumbers = true),
+            extractRangeState(range, isForDocument = true),
         )
     }
 

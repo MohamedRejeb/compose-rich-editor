@@ -167,6 +167,41 @@ class UnknownBlockTest {
     }
 
     @Test
+    fun aBlockWithoutTextStaysWhenTheDividerOnItsLineIsRemoved() {
+        listOf(b, poll, video).forEach { below ->
+            val state = load(a, video, below)
+            state.selection = TextRange(2)
+            state.insertDivider()
+            assertEquals(1, state.blocks.count { it.type is RichTextBlockType.Divider })
+
+            val lineBelow = state.annotatedString.text.indexOf("---") + 4
+            state.selection = TextRange(lineBelow)
+            state.type("", at = lineBelow - 1, replacing = 1)
+            assertEquals(0, state.blocks.count { it.type is RichTextBlockType.Divider })
+            assertEquals(listOf(a, video, below), state.blocks.filterNot { it.text.isEmpty() && it.type is RichTextBlockType.Paragraph })
+        }
+
+        // Delete at the end of the line above.
+        val state = load(a, video, b)
+        state.selection = TextRange(2)
+        state.insertDivider()
+        state.selection = TextRange(1)
+        state.type("", at = 1, replacing = 1)
+        assertEquals(listOf(a, video, b), state.blocks)
+    }
+
+    @Test
+    fun aRangeExportHasNoLineForABlockWithoutTextAtTheEnd() {
+        val state = load(a, video)
+        val range = TextRange(0, 2)
+        val text = load(a, RichTextBlock(""))
+        assertEquals(text.toHtml(range), state.toHtml(range))
+        assertEquals(text.toMarkdown(range), state.toMarkdown(range))
+        assertEquals(text.toText(range), state.toText(range))
+        assertEquals(listOf(a, video), state.toRichTextDocument(range).blocks)
+    }
+
+    @Test
     fun enterOnABlockWithoutTextInAQuoteOrAnItemKeepsIt() {
         val quoted = load(a.copy(quote = RichTextQuote(isQuoteStart = true)), video.copy(quote = RichTextQuote()))
         quoted.type("\n", at = 2)

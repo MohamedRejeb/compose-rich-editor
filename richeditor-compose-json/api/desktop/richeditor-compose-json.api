@@ -2,6 +2,13 @@ public final class com/mohamedrejeb/richeditor/json/MalformedRichTextJsonExcepti
 	public static final field $stable I
 }
 
+public final class com/mohamedrejeb/richeditor/json/RichTextDocumentJsonKt {
+	public static final fun fromJson (Lcom/mohamedrejeb/richeditor/document/RichTextDocument$Companion;Ljava/lang/String;Lcom/mohamedrejeb/richeditor/model/RichSpanStyleRegistry;)Lcom/mohamedrejeb/richeditor/document/RichTextDocument;
+	public static synthetic fun fromJson$default (Lcom/mohamedrejeb/richeditor/document/RichTextDocument$Companion;Ljava/lang/String;Lcom/mohamedrejeb/richeditor/model/RichSpanStyleRegistry;ILjava/lang/Object;)Lcom/mohamedrejeb/richeditor/document/RichTextDocument;
+	public static final fun toJson (Lcom/mohamedrejeb/richeditor/document/RichTextDocument;Lcom/mohamedrejeb/richeditor/model/RichSpanStyleRegistry;)Ljava/lang/String;
+	public static synthetic fun toJson$default (Lcom/mohamedrejeb/richeditor/document/RichTextDocument;Lcom/mohamedrejeb/richeditor/model/RichSpanStyleRegistry;ILjava/lang/Object;)Ljava/lang/String;
+}
+
 public final class com/mohamedrejeb/richeditor/json/RichTextJsonSchemaKt {
 	public static final field CURRENT_JSON_SCHEMA_VERSION I
 }

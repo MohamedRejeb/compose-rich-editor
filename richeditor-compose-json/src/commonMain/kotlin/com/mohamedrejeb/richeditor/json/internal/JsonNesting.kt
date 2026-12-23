@@ -29,7 +29,12 @@ internal fun String.isNestedDeeperThan(limit: Int): Boolean {
     return false
 }
 
-/** The object in the public `rawJson` of an unknown block or mark, or null when an app put something else there. */
+/**
+ * The object in the public `rawJson` of an unknown block or mark, or null when an app put something else there, also a
+ * number that cannot be written again, such as 1e999.
+ */
 internal fun parseRawJson(rawJson: String): JsonObject? =
     if (rawJson.isNestedDeeperThan(MaxRawJsonDepth)) null
-    else runCatching { Json.parseToJsonElement(rawJson) as JsonObject }.getOrNull()
+    else runCatching {
+        (Json.parseToJsonElement(rawJson) as JsonObject).also { Json.encodeToString(JsonObject.serializer(), it) }
+    }.getOrNull()

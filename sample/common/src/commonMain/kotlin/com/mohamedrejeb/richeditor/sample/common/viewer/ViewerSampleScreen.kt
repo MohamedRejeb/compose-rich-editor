@@ -13,70 +13,57 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
-import com.mohamedrejeb.richeditor.document.RichTextAlert
-import com.mohamedrejeb.richeditor.document.RichTextBlock
-import com.mohamedrejeb.richeditor.document.RichTextBlockType
 import com.mohamedrejeb.richeditor.document.RichTextDocument
-import com.mohamedrejeb.richeditor.document.RichTextQuote
-import com.mohamedrejeb.richeditor.document.RichTextSpanMark
-import com.mohamedrejeb.richeditor.document.RichTextTable
-import com.mohamedrejeb.richeditor.document.RichTextTableCell
+import com.mohamedrejeb.richeditor.document.fromMarkdown
 import com.mohamedrejeb.richeditor.sample.common.components.SampleColumn
 import com.mohamedrejeb.richeditor.sample.common.components.SampleIntro
 import com.mohamedrejeb.richeditor.sample.common.components.SamplePanel
 import com.mohamedrejeb.richeditor.sample.common.components.SampleScaffold
 import com.mohamedrejeb.richeditor.ui.material3.RichTextViewer
 
-@OptIn(ExperimentalRichTextApi::class)
-private fun item(text: String, ordered: Boolean = false, indent: Int = 0, checked: Boolean? = null) =
-    RichTextBlock(text = text, type = RichTextBlockType.ListItem(ordered = ordered, indent = indent, checked = checked))
+// What an AI model could answer.
+private val answerMarkdown = """
+    ## Pick a sorting function
+
+    `sortedBy` returns a **new list** and keeps the order of equal items.
+
+    It takes \(O(n \log n)\) steps, as the docs [1](cite:kotlin-docs) say.
+
+    1. Choose the key
+
+        ```kotlin
+        val sorted = users.sortedBy { it.name }
+        ```
+
+    2. Check the result
+        - Equal names stay in order
+
+    > [!WARNING]
+    > The whole list is copied, which takes memory for a large one.
+
+    | Function | Result | Time |
+    | :--- | :--- | ---: |
+    | sortedBy | A new list | O(n log n) |
+    | sortBy | Sorts in place | O(n log n) |
+
+    - [x] Read the docs
+    - [ ] Measure it
+
+    ---
+
+    \[
+    T(n) = O(n \log n)
+    \]
+
+    ```flow
+    users -> sort -> list
+    ```
+""".trimIndent()
 
 @OptIn(ExperimentalRichTextApi::class)
-private fun row(vararg cells: String) = cells.map { RichTextTableCell(it) }
-
-@OptIn(ExperimentalRichTextApi::class)
-private val answer = RichTextDocument(
-    blocks = listOf(
-        RichTextBlock(text = "Pick a sorting function", headingLevel = 2),
-        RichTextBlock(
-            text = "sortedBy returns a new list and keeps the order of equal items.",
-            spans = listOf(RichTextSpanMark.CodeSpan(0..7), RichTextSpanMark.Bold(19..26)),
-        ),
-        RichTextBlock(
-            text = "It takes O(n log n) steps, as the docs 1 say.",
-            spans = listOf(RichTextSpanMark.Math(9..18), RichTextSpanMark.Link(39..39, "cite:kotlin-docs")),
-        ),
-        item("Choose the key", ordered = true),
-        RichTextBlock(
-            text = "val sorted = users.sortedBy { it.name }",
-            type = RichTextBlockType.CodeBlock(language = "kotlin"),
-            listDepth = 1,
-        ),
-        item("Check the result", ordered = true),
-        item("Equal names stay in order", indent = 1),
-        RichTextBlock(
-            text = "The whole list is copied, which takes memory for a large one.",
-            quote = RichTextQuote(alert = RichTextAlert.Warning),
-        ),
-        RichTextBlock(
-            type = RichTextBlockType.Table(
-                RichTextTable(
-                    header = row("Function", "Result", "Time"),
-                    rows = listOf(row("sortedBy", "A new list", "O(n log n)"), row("sortBy", "Sorts in place", "O(n log n)")),
-                    columnAlignments = listOf(TextAlign.Start, TextAlign.Start, TextAlign.End),
-                ),
-            ),
-        ),
-        item("Read the docs", checked = true),
-        item("Measure it", checked = false),
-        RichTextBlock(type = RichTextBlockType.Divider),
-        RichTextBlock(type = RichTextBlockType.Math(latex = "T(n) = O(n \\log n)")),
-        RichTextBlock(text = "users -> sort -> list", type = RichTextBlockType.CodeBlock(language = "flow")),
-    ),
-)
+private val answer = RichTextDocument.fromMarkdown(answerMarkdown)
 
 @OptIn(ExperimentalRichTextApi::class)
 @Composable
@@ -86,7 +73,7 @@ fun ViewerSampleScreen(navigateBack: () -> Unit) {
         navigateBack = navigateBack,
     ) { paddingValues ->
         SampleColumn(paddingValues) {
-            SampleIntro("Each block of a document is a composable. The second panel replaces the code blocks, with a diagram for one language, and the formula and the citation in the text.")
+            SampleIntro("The document is read from Markdown. Each block is a composable. The second panel replaces the code blocks, with a diagram for one language, and the formula and the citation in the text.")
 
             SamplePanel(title = "RichTextViewer") {
                 SelectionContainer { RichTextViewer(document = answer) }

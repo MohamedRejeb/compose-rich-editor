@@ -6,7 +6,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.isSpecified
 import com.mohamedrejeb.richeditor.document.RichTextAlert
 import com.mohamedrejeb.richeditor.document.RichTextBlock
 import com.mohamedrejeb.richeditor.document.RichTextBlockType
@@ -254,13 +253,13 @@ internal fun encodeBlock(
     }
     block.textAlign.toJsonName()?.let { put("align", it) }
     block.textDirection.toJsonName()?.let { put("dir", it) }
-    if (block.lineHeight.isSpecified) put("lineHeight", block.lineHeight.toJsonObject())
+    if (block.lineHeight.isWritable) put("lineHeight", block.lineHeight.toJsonObject())
     block.textIndent?.let { indent ->
         put(
             "textIndent",
             buildJsonObject {
-                if (indent.firstLine.isSpecified) put("firstLine", indent.firstLine.toJsonObject())
-                if (indent.restLine.isSpecified) put("restLine", indent.restLine.toJsonObject())
+                if (indent.firstLine.isWritable) put("firstLine", indent.firstLine.toJsonObject())
+                if (indent.restLine.isWritable) put("restLine", indent.restLine.toJsonObject())
             },
         )
     }

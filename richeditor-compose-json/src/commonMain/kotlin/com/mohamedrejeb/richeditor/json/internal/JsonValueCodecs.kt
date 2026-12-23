@@ -6,6 +6,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.TextUnitType
+import androidx.compose.ui.unit.isSpecified
 import com.mohamedrejeb.richeditor.json.MalformedRichTextJsonException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -25,6 +26,9 @@ internal fun String.parseArgbHex(): Long {
     return toLong(16)
 }
 
+/** JSON has no form for an infinite or unspecified size. */
+internal val TextUnit.isWritable: Boolean get() = isSpecified && value.isFinite()
+
 internal fun TextUnit.toJsonObject(): JsonObject = buildJsonObject {
     put("value", value.toDouble())
     put("unit", if (type == TextUnitType.Em) "em" else "sp")
@@ -40,6 +44,7 @@ internal fun textUnitFromJson(json: JsonObject): TextUnit {
         "em" -> TextUnitType.Em
         else -> throw MalformedRichTextJsonException("Unknown unit type: $unit")
     }
+    // A number like 1e39 gives an infinite size. The editor and the viewer do not draw it, and toJson leaves it out.
     return TextUnit(value.toFloat(), type)
 }
 

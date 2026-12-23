@@ -24,9 +24,17 @@ val json: String = state.toJson()
 state.setJson(json)
 ```
 
-These two extensions are the whole public API of the module. To work with the structural snapshot instead of a state, combine them with the [document model](rich_text_document.md): `state.toRichTextDocument()` after `setJson`, or `setRichTextDocument` before `toJson`.
+The editor has no form for tables and formulas yet. `setJson` turns them into plain text, see [Limitations](rich_text_document.md#limitations).
 
-The editor has no form for tables and formulas yet. They become plain text on both routes, also when the version of the document is supported, see [Limitations](rich_text_document.md#limitations).
+To keep them, read and write a [document](rich_text_document.md) without an editor. These functions are new in 1.4 and marked `@ExperimentalRichTextApi`:
+
+```kotlin
+val document = RichTextDocument.fromJson(json)
+val json: String = document.toJson()
+```
+
+Both take a `spanStyleRegistry` for [custom span styles](custom_span_styles.md). Without one, `fromJson` reads a custom mark as `Unknown`, which `toJson` writes back as it was, and `toJson` leaves out a `Custom` mark.
+`fromJson` throws the same exceptions as `setJson`, see [Error handling](#error-handling).
 
 ## Format
 
@@ -79,7 +87,7 @@ Each mark is `{"k": kind, "r": [first, last], ...}` with an inclusive range. Kin
 - **Canonical**: the same content always encodes to the same string, so JSON strings can be compared for equality in tests and caches.
 - **Idempotent round-trip**: `toJson` after `setJson` returns the identical string for any document made of editor-representable content (everything in the tables above except `Unknown` marks, sizes that cannot be drawn, and the content of version 3 other than tasks, which the editor loads as plain text for now, see the [limitations of the document model](rich_text_document.md#limitations)).
 - **Unknown kinds are tolerated, not preserved**: a document from a newer or extended producer decodes without failing, but the editor cannot represent unknown marks and, from version 3 on, unknown block types, so `setJson` followed by `toJson` drops them. To keep forward-compatible data intact, store the original JSON and treat the editor as a consumer.
-- **Custom marks serialize through the registry**: a `RichTextSpanMark.Custom` is encoded as `{"k": kind, "r": [...], "attrs": {...}}` when a descriptor registered on the state's `spanStyleRegistry` opts into the JSON format, and skipped otherwise. On decode, unregistered custom kinds degrade to `Unknown`. See [Custom span styles](custom_span_styles.md).
+- **Custom marks serialize through the registry**: a `RichTextSpanMark.Custom` is encoded as `{"k": kind, "r": [...], "attrs": {...}}` when a descriptor registered on the state's `spanStyleRegistry`, or on the registry passed to `toJson`, opts into the JSON format, and skipped otherwise. On decode, unregistered custom kinds degrade to `Unknown`. See [Custom span styles](custom_span_styles.md).
 - **Strict validation**: structurally invalid input (non-finite numbers, out-of-range font weights, malformed `argb`, negative indents) fails fast with `MalformedRichTextJsonException` rather than producing a document that cannot be re-encoded. `start` may be negative, matching the HTML `start` attribute. A size that is valid but cannot be drawn, such as a negative line height or a font size over 1000 sp, does not fail: `setJson` leaves it out, as `setHtml` does.
 - **Limited nesting**: JSON with objects and arrays more than 120 deep, or an unknown block or mark more than 100 deep, is malformed. A document that `toJson` wrote is less than 10 deep.
 - **v2 compatible**: the envelope, block fields, and the core mark kinds (`bold` through `highlight`) match the upcoming richeditor v2 document format, so stored v1 documents remain readable there.

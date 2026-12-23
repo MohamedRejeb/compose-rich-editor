@@ -2,7 +2,6 @@
 
 package com.mohamedrejeb.richeditor.json.internal
 
-import androidx.compose.ui.unit.isSpecified
 import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 import com.mohamedrejeb.richeditor.json.MalformedRichTextJsonException
 import com.mohamedrejeb.richeditor.model.RichSpanStyleRegistry
@@ -20,9 +19,11 @@ import kotlinx.serialization.json.put
 
 /**
  * Encodes [mark], or returns null for a custom mark whose style has no registered
- * descriptor opted into the JSON format (the mark is then skipped).
+ * descriptor opted into the JSON format, or a mark with a number that [decodeMark] rejects (the
+ * mark is then skipped).
  */
 internal fun encodeMark(mark: RichTextSpanMark, registry: RichSpanStyleRegistry): JsonObject? {
+    if (!mark.hasWritableNumbers()) return null
     if (mark is RichTextSpanMark.Custom) {
         val descriptor = registry.findForStyle(mark.style, RichTextFormat.Json) ?: return null
         return buildJsonObject {
@@ -72,8 +73,8 @@ internal fun encodeMark(mark: RichTextSpanMark, registry: RichSpanStyleRegistry)
             }
             is RichTextSpanMark.Image -> {
                 put("url", mark.url)
-                if (mark.width.isSpecified) put("width", mark.width.toJsonObject())
-                if (mark.height.isSpecified) put("height", mark.height.toJsonObject())
+                if (mark.width.isWritable) put("width", mark.width.toJsonObject())
+                if (mark.height.isWritable) put("height", mark.height.toJsonObject())
                 mark.description?.let { put("alt", it) }
             }
             is RichTextSpanMark.Token -> {
@@ -84,6 +85,17 @@ internal fun encodeMark(mark: RichTextSpanMark, registry: RichSpanStyleRegistry)
             else -> Unit
         }
     }
+}
+
+private val FontWeights = 1..1000
+
+private fun RichTextSpanMark.hasWritableNumbers(): Boolean = when (this) {
+    is RichTextSpanMark.FontSize -> size.isWritable
+    is RichTextSpanMark.LetterSpacing -> size.isWritable
+    is RichTextSpanMark.FontWeight -> weight in FontWeights
+    is RichTextSpanMark.BaselineShift -> multiplier.isFinite()
+    is RichTextSpanMark.Shadow -> offsetX.isFinite() && offsetY.isFinite() && blurRadius.isFinite()
+    else -> true
 }
 
 private fun JsonObjectBuilder.putRange(range: IntRange) {
@@ -117,7 +129,7 @@ internal fun decodeMark(json: JsonObject, registry: RichSpanStyleRegistry): Rich
         "font-size" -> RichTextSpanMark.FontSize(range, size = textUnitFromJson(json))
         "font-weight" -> {
             val weight = json.requireInt("value", kind)
-            if (weight !in 1..1000) {
+            if (weight !in FontWeights) {
                 throw MalformedRichTextJsonException("font-weight value must be in 1..1000, was $weight")
             }
             RichTextSpanMark.FontWeight(range, weight = weight)

@@ -234,10 +234,14 @@ class MarkdownDocumentWriterTest {
     }
 
     @Test
-    fun `a bracket below an empty line is no tag in an HTML block`() {
+    fun `nothing below an empty line is in an HTML block`() {
         val blocks = listOf("\uFEFF", "", "<img>").mapIndexed { index, text -> RichTextBlock(text, isLineBreak = index > 0) }
 
-        assertEquals("\uFEFF\n<br>\n&lt;img>", written(*blocks.toTypedArray()))
+        assertEquals("<br>\n\n<br>\n\n\\<img>", written(*blocks.toTypedArray()))
+        val code = blocks.dropLast(1) + RichTextBlock("<img>", spans = listOf(RichTextSpanMark.CodeSpan(0..4)), isLineBreak = true)
+        assertEquals("<br>\n\n<br>\n\n`<img>`", written(*code.toTypedArray()))
+        val text = listOf("a", "", "<img>").mapIndexed { index, text -> RichTextBlock(text, isLineBreak = index > 0) }
+        assertEquals("a\n<br>\n&lt;img>", written(*text.toTypedArray()))
     }
 
     @Test

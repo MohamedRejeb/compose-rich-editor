@@ -8,9 +8,10 @@
 | `richeditor-compose-json`, `RichTextDocument`, `history.group`, `spanStyleRegistry`, `richClipboardEnabled` | 1.1.0 |
 | `config.features`, code blocks, `highlights`, `setAnnotatedString`, `rememberRichTextState { }`, automatic links, Markdown shortcuts for headings and inline text, `headingTextStyles`, `listMarkerStyle`, `preserveSelectionOnFocusLoss` | 1.3.0 |
 | Task lists: `toggleTaskList()`, `isTaskList`, `toggleTaskListItemChecked()` | 1.4.0 |
-| Quotes: `toggleQuote()`, `isQuote`, `config.quoteStyle`. `setMarkdown` loads them, `toMarkdown()` does not write them yet | 1.4.0 |
+| Quotes: `toggleQuote()`, `isQuote`, `config.quoteStyle`. `setMarkdown` loads them, `state.toMarkdown()` does not write them yet, `RichTextDocument.toMarkdown()` does | 1.4.0 |
 | Dividers: `insertDivider()`, `config.dividerColor`. HTML and Markdown keep them | 1.4.0 |
-| Tables and formulas in `RichTextDocument`. The editor, HTML and Markdown do not keep them yet | 1.4.0 |
+| Tables and formulas in `RichTextDocument`. The editor and HTML do not keep them yet | 1.4.0 |
+| `RichTextDocument.fromMarkdown` and `toMarkdown`, and `fromJson` and `toJson` in `richeditor-compose-json` | 1.4.0 |
 | `RichTextViewer`, `BasicRichTextViewer`, `RichTextStyle`, `TableCopyButton` | 1.4.0 |
 
 | Compose Rich Editor | Kotlin | Compose Multiplatform |
@@ -34,7 +35,7 @@ When the project cannot move to the version that has an API, say so. Do not imit
 - `<hr>` in HTML and a `---` line in Markdown load as a divider and are exported as one, instead of an empty line. `toText()` has `---` for it. Remove `RichTextFeature.Divider` in the same cases.
 - A custom span with the kind `"math"` throws when it is registered. Rename it to a kind with a prefix, such as `"app:math"`, also in the stored content.
 - `toMarkdown()` escapes text that looks like Markdown, and `setMarkdown` reads escapes and entities. An app that expects the typed Markdown back uses `toText()` with `config.listTypingShortcutsEnabled = false`, because `toText()` writes unordered list items with `•`. Markdown saved by 1.3 with a backslash or an entity in its text can load differently: `C:\_tmp` becomes `C:_tmp`. 1.3 shows the escapes as they are written, so update every reader before writers. Text below a `<br>` line is read as Markdown.
-- A single `*` behind a space no longer closes italics when text follows it directly: `*args and *more` stays text. `toMarkdown()` writes nested or adjacent spans with the same style as one, `**abc**`, and code with backticks in it between more of them. Code with bold text in it is code all over, normal weight inside bold is not bold, and bold around a link is outside of its brackets, or inside of them where a letter touches the link: `a[**x**](u)`.
+- A single `*` behind a space no longer closes italics when text follows it directly: `*args and *more` stays text. `toMarkdown()` writes nested or adjacent spans with the same style as one, `**abc**`, and code with backticks in it between more of them. Code with bold text in it is code all over, normal weight inside bold is not bold, and bold around a link is outside of its brackets, or inside of them where a letter touches the link: `a[**x**](u)`. An underline does the same.
 - `setMarkdown` and the `insertMarkdown` functions read underlined headings (`===` or `---` below the text), links by reference and `<https://...>`, and carry bold, italic and struck text over a line end. JSON keeps the link around an image, a mention or code.
 - `setMarkdown` and the `insertMarkdown` functions drop formatting, links and list levels past 100 levels of nesting, and keep the text.
 - `setJson` throws `MalformedRichTextJsonException` for JSON nested more than 120 deep, or 100 in an unknown block or mark. Before 1.4 very deep JSON overflows the stack, which `catch (e: Exception)` does not catch.

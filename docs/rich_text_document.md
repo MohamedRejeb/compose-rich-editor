@@ -136,7 +136,7 @@ If a custom style resolves an external resource lazily (an async-loaded font, fo
 
 To persist custom styles through JSON and HTML as well, register a descriptor on `state.spanStyleRegistry`; see [Custom span styles](custom_span_styles.md).
 
-When several rich-span marks cover the same characters on load, one wins per segment in this order: `Image`, `Token`, `Link`, `CodeSpan`, `Custom`.
+When several rich-span marks cover the same characters on load, one wins per segment in this order: `Image`, `Token`, `CodeSpan`, `Custom`. A `Link` stays around an image, a token or code, and wins over a `Custom`.
 
 ## Testing your editor
 

@@ -2308,8 +2308,9 @@ public class RichTextState internal constructor(
             else
                 RichParagraph(
                     paragraphStyle = target.paragraphStyle,
-                    // A list of its own, which counts from 1.
-                    type = (target.type as? OrderedList)?.copy(startFrom = 1) ?: target.type.copy(),
+                    // A list of its own, which counts from 1. A whole list below the divider keeps its start.
+                    type = (target.type as? OrderedList)?.takeUnless { isAtStart && it.number == it.startFrom }?.copy(startFrom = 1)
+                        ?: target.type.copy(),
                     headingStyle = target.headingStyle,
                 )
         val newParagraphs = if (isAtStart) listOf(dividerParagraph(), below) else listOf(RichParagraph(), dividerParagraph(), below)
@@ -4177,6 +4178,7 @@ public class RichTextState internal constructor(
 
         // Get the first non-empty child of the min paragraph
         val minFirstNonEmptyChild = minRichSpan.paragraph.getFirstNonEmptyChild()
+        val minParagraphStartText = minRichSpan.paragraph.type.startText
         val minParagraphStartTextLength = minRichSpan.paragraph.type.startRichSpan.text.length
         val minParagraphFirstChildMinIndex =
             minFirstNonEmptyChild?.textRange?.min ?: minParagraphStartTextLength
@@ -4343,6 +4345,25 @@ public class RichTextState internal constructor(
 
                     // Remove the min paragraph if it's empty
                     richParagraphList.remove(minRichSpan.paragraph)
+
+                    // Its marker goes with it, and the caret is where the text of the max paragraph starts now.
+                    val markerStart = minRemoveIndex - minParagraphStartText.length
+                    if (
+                        minParagraphStartText.isNotEmpty() && !removalCutsMaxPrefix &&
+                        textFieldValue.text.startsWith(minParagraphStartText, markerStart) &&
+                        tempTextFieldValue.text.startsWith(minParagraphStartText, markerStart)
+                    ) {
+                        val maxStartText = maxRichSpan.paragraph.type.startText
+                        val isMaxMarkerRemoved = maxRemoveIndex > maxPrefixStart
+                        tempTextFieldValue = tempTextFieldValue.copy(
+                            text = tempTextFieldValue.text.replaceRange(
+                                startIndex = markerStart,
+                                endIndex = minRemoveIndex,
+                                replacement = if (isMaxMarkerRemoved) maxStartText else "",
+                            ),
+                            selection = TextRange(markerStart + maxStartText.length),
+                        )
+                    }
                 }
 
                 if (!isMinParagraphEmpty && !isMaxParagraphEmpty) {

@@ -209,7 +209,7 @@ class DividerTest {
         state.delete(TextRange(2, 5))
         assertEquals("<hr><p>c</p>", state.toHtml())
         assertEquals("--- c", state.text())
-        assertTrue(state.selection.max <= 3, "${state.selection}")
+        assertEquals(TextRange(0), state.selection)
         assertConsistent(state)
     }
 
@@ -541,5 +541,40 @@ class DividerTest {
         val styles = state.annotatedString.withHighlights(listOf(highlight)).spanStyles
         assertEquals(Color.Transparent, styles.last { it.start <= 2 && it.end >= 5 }.item.color)
         assertEquals(Color.Red, styles.last { it.start <= 0 && it.end >= 1 }.item.color)
+    }
+
+    private fun RichTextState.type(text: String) = text.forEach { addTextAfterSelection(it.toString()) }
+
+    @Test
+    fun `text typed over a whole item beside a divider stays together`() {
+        fun typeOver(html: String, from: String, end: Int) = html(html).let { state ->
+            val start = state.text().indexOf(from)
+            state.selection = TextRange(start, start + end)
+            state.delete(state.selection)
+            state.type("xyz")
+            assertConsistent(state)
+            state.toHtml()
+        }
+        assertEquals("<p>xyz</p><hr><p>c</p>", typeOver("<ul><li>ab</li></ul><hr><p>c</p>", "ab", 3))
+        assertEquals("<p>q</p><p>xyz</p><hr><p>c</p>", typeOver("<p>q</p><ul><li>ab</li></ul><hr><p>c</p>", "ab", 3))
+        assertEquals("<p>xyz</p><hr><p>c</p>", typeOver("<ol start=\"10\"><li>ab</li></ol><hr><p>c</p>", "ab", 3))
+        assertEquals("<hr><p>xyzf</p>", typeOver("<hr><ul><li>bcd</li></ul><p>ef</p>", " • bcd", 8))
+        assertEquals("<p>xyzc</p>", typeOver("<ol start=\"10\"><li>ab</li></ol><p>c</p>", "ab", 3))
+        assertEquals("<ul><li>xyzd</li></ul>", typeOver("<ol start=\"10\"><li>ab</li></ol><ul><li>cd</li></ul>", "ab", 6))
+        assertEquals("<ul><li>xyzcd</li></ul>", typeOver("<ul><li>ab</li><li>cd</li></ul>", "ab", 3))
+    }
+
+    @Test
+    fun `a divider above a whole list keeps its start number`() {
+        val state = html("<ol start=\"5\"><li>ab</li><li>c</li></ol>")
+        state.selection = TextRange(state.text().indexOf('a'))
+        state.insertDivider()
+        assertEquals("<hr><ol start=\"5\"><li>ab</li><li>c</li></ol>", state.toHtml())
+        assertConsistent(state)
+
+        val second = html("<ol start=\"5\"><li>ab</li><li>c</li></ol>")
+        second.selection = TextRange(second.text().indexOf('c'))
+        second.insertDivider()
+        assertEquals("<ol start=\"5\"><li>ab</li></ol><hr><ol><li>c</li></ol>", second.toHtml())
     }
 }

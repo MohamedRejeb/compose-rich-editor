@@ -57,6 +57,13 @@ class HtmlTableTest {
             "<table><tr><th style=\"color: #ff0000\">a<br>b</th><th><ul><li>c</li><li>d</li></ul></th>" +
                 "<th><pre><code>e\nf</code></pre></th><th><b>g<br>h</b> i</th></tr></table>",
         ).header
+        assertEquals(
+            listOf("1. x\n1. n\n2. m\n2. y\n5. z\n6. w", "• [x] t\n• [ ] u"),
+            texts(
+                "<table><tr><th><ol><li>x<ol><li>n</li><li>m</li></ol></li><li>y</li></ol><ol start=5><li>z</li><li>w</li></ol></th>" +
+                    "<th><ul><li><input type=checkbox checked> t</li><li><input type=checkbox> u</li></ul></th></tr></table>",
+            ).single(),
+        )
         assertEquals(listOf("a\nb", "• c\n• d", "e\nf", "g\nh i"), cells.map { it.text })
         assertEquals(listOf<RichTextSpanMark>(RichTextSpanMark.TextColor(0..2, 0xFFFF0000)), cells[0].spans)
         assertEquals(listOf<RichTextSpanMark>(RichTextSpanMark.CodeSpan(0..2)), cells[2].spans)
@@ -86,6 +93,29 @@ class HtmlTableTest {
         val nested = read("<table><tr><td><p>a</p><table><tr><th>b</th><th>c</th></tr></table><p>d</p></td><td><p>e</p></td></tr></table>")
         assertEquals(listOf("a", "", "d", "e"), nested.map { it.text })
         assertTrue(nested[1].type is RichTextBlockType.Table)
+    }
+
+    @Test
+    fun aCellHasTheStyleOfItsRowAndTable() {
+        val table = table(
+            "<table style='color:#ff0000'><style>td{}</style><tr><th>a</th><th>b</th></tr>" +
+                "<tr style='background-color:#ffff00;text-align:right'><td>c</td><td style='color:#0000ff'>d</td></tr></table>",
+        )
+        val red = RichTextSpanMark.TextColor(0..0, 0xFFFF0000)
+        val yellow = RichTextSpanMark.Highlight(0..0, 0xFFFFFF00)
+        assertEquals(listOf<RichTextSpanMark>(red), table.header[0].spans)
+        assertEquals(setOf(red, yellow), table.rows[0][0].spans.toSet())
+        assertEquals(setOf(RichTextSpanMark.TextColor(0..0, 0xFF0000FF), yellow), table.rows[0][1].spans.toSet())
+        assertEquals(listOf(TextAlign.End, TextAlign.End), table.columnAlignments)
+    }
+
+    @Test
+    fun aFewCharactersMakeNoLargeTable() {
+        fun length(html: String) = RichTextState().setHtml(html).textFieldValue.text.length
+        assertTrue(length("<table><th colspan=10000>a</table>".repeat(100)) < 5000)
+        assertTrue(length("<table><th colspan=10000>a<th>b</table>".repeat(100)) < 5000)
+        assertTrue(length("<table><tr>" + "<th>a".repeat(100) + "<tr><td>b".repeat(99) + "</table>") < 5000)
+        assertEquals(listOf(listOf("t", "", ""), listOf("a", "b", "c")), texts("<table><tr><th colspan=100>t</th></tr><tr><td>a<td>b<td>c</table>"))
     }
 
     @Test

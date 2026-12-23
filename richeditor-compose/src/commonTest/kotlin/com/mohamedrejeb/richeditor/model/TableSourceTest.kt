@@ -199,6 +199,23 @@ class TableSourceTest {
     }
 
     @Test
+    fun aTableStaysWhenTheFeatureIsTurnedOff() {
+        val state = RichTextState().setMarkdown("| a | b |\n| --- | --- |")
+        state.config.features = RichTextFeature.All - RichTextFeature.Table
+        state.type("**c** ", at = 2)
+        assertEquals(document(table(listOf(cell("c a", RichTextSpanMark.Bold(0..0)), cell("b")))), state.toRichTextDocument())
+    }
+
+    @Test
+    fun aTableWithManyEmptyCellsIsKept() {
+        val header = List(100) { cell("a") }
+        val sparse = document(table(header, *Array(100) { if (it % 2 == 0) cells("b") else cells("") }))
+        assertKept(sparse)
+        assertTrue(RichTextState().setRichTextDocument(sparse).toHtml().length < 5000)
+        assertKept(document(table(header, *Array(110) { List(100) { cell("") } })))
+    }
+
+    @Test
     fun manyMarksOverManyLinesOfACellAreWrittenOnce() {
         val text = "a\n".repeat(3000)
         val marks = List(3000) { RichTextSpanMark.Bold(text.indices) }

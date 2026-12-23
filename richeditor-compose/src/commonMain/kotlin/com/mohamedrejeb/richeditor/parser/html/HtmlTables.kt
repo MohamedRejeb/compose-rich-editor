@@ -79,7 +79,10 @@ internal class HtmlTableReader(
         }
     }
 
-    private class Cell(val open: HtmlEvent.Open) {
+    /** What the attributes of an element say about the text in it, with what those around it say. */
+    private class Format(val style: SpanStyle, val alignment: TextAlign)
+
+    private class Cell(val open: HtmlEvent.Open, val format: Format) {
         val events = Events()
     }
 
@@ -93,7 +96,7 @@ internal class HtmlTableReader(
         if (source.open.attributes["role"]?.lowercase() in LayoutRoles) return null
         collectCells()
         // Without a header cell it can still be one, such as a table of Google Docs.
-        if (!hasHeader && (hasBlocks || rows.maxOfOrNull { row -> row.sumOf { it.span("colspan") } } == 1)) return null
+        if (!hasHeader && (hasBlocks || rows.maxOfOrNull { it.size } == 1)) return null
         // A cell of a row above can go on in a row without cells, so these count up to here.
         val grid = grid()?.filter { row -> row.any { it != null } } ?: return null
         val columns = grid.maxOfOrNull { it.size } ?: return null
@@ -115,6 +118,11 @@ internal class HtmlTableReader(
 
     private fun collectCells() {
         var cell: Cell? = null
+        val tableFormat = source.open.format(Format(SpanStyle(), TextAlign.Unspecified))
+        var partFormat = tableFormat
+        var rowFormat = tableFormat
+        // An element that is not shown, such as a `<style>` of the table.
+        var skipped: String? = null
         fun endCell() {
             cell?.events?.end()
             cell = null
@@ -122,19 +130,29 @@ internal class HtmlTableReader(
         source.events.fastForEach { event ->
             val name = (event as? HtmlEvent.Open)?.name ?: (event as? HtmlEvent.Close)?.name
             when {
+                skipped != null -> if (event is HtmlEvent.Close && name == skipped) skipped = null
                 name == "td" || name == "th" -> {
                     endCell()
                     if (event is HtmlEvent.Open) {
                         if (rows.isEmpty()) rows += mutableListOf<Cell>()
-                        rows.last() += Cell(event).also { cell = it }
+                        rows.last() += Cell(event, event.format(rowFormat)).also { cell = it }
                         if (name == "th") hasHeader = true
                     }
                 }
                 name == "tr" -> {
                     endCell()
-                    if (event is HtmlEvent.Open) rows += mutableListOf<Cell>()
+                    rowFormat = partFormat
+                    if (event is HtmlEvent.Open) {
+                        rowFormat = event.format(partFormat)
+                        rows += mutableListOf<Cell>()
+                    }
                 }
-                name in TableParts -> endCell()
+                name in TableParts -> {
+                    endCell()
+                    partFormat = if (event is HtmlEvent.Open && name != "caption") event.format(tableFormat) else tableFormat
+                    rowFormat = partFormat
+                }
+                cell == null && event is HtmlEvent.Open && name in skippedHtmlElements -> skipped = name
                 else -> {
                     if (event is HtmlEvent.Open && name in LayoutElements) hasBlocks = true
                     (cell?.events ?: above).add(event)
@@ -147,10 +165,10 @@ internal class HtmlTableReader(
 
     /**
      * The cells of each row, null where a cell of another row or column goes on: its text is only in its first place.
-     * Null when these are more than a table can be filled up with.
+     * Null when these are many more than the cells, as a few characters could ask for thousands of columns.
      */
     private fun grid(): List<List<Cell?>>? {
-        var room = MaxSpannedCells
+        var room = minOf(100 + 20 * rows.sumOf { it.size }, MaxSpannedCells)
         // For each column, in how many rows from here on a cell from above goes on.
         var rowsLeft = IntArray(0)
         // No column behind this one has any.
@@ -164,10 +182,11 @@ internal class HtmlTableReader(
                     room--
                 }
             }
-            cells.fastForEach { cell ->
+            cells.fastForEachIndexed { cellIndex, cell ->
                 skipOpenColumns()
-                val columns = cell.span("colspan")
                 val rowsBelow = cell.span("rowspan") - 1
+                // A row ends with its last cell. Many titles have a `colspan` of 100 to reach over any number of columns.
+                val columns = if (cellIndex == cells.lastIndex && rowsBelow == 0) 1 else cell.span("colspan")
                 room -= columns - 1
                 if (room < 0) return null
                 repeat(columns) { index ->
@@ -198,26 +217,35 @@ internal class HtmlTableReader(
         open.attributes[attribute]?.trim()?.toIntOrNull()?.coerceIn(1, MaxSpannedCells) ?: 1
 
     private fun read(cell: Cell): Pair<RichTextTableCell, TextAlign> {
-        val css = cell.open.attributes["style"]?.let { CssEncoder.parseCssStyle(it) } ?: emptyMap()
-        val style = CssEncoder.parseCssStyleMapToSpanStyle(css).let { if (it.fontWeight == FontWeight.Normal) it.copy(fontWeight = null) else it }
+        val style = cell.format.style.let { if (it.fontWeight == FontWeight.Normal) it.copy(fontWeight = null) else it }
         val paragraphs = readCell(cell.events.all)
         if (style != SpanStyle()) paragraphs.fastForEach { it.wrapIn(style) }
         val blocks = RichTextDocumentEncoder.encode(paragraphs).blocks
 
         val text = StringBuilder()
         val spans = mutableListOf<RichTextSpanMark>()
+        // The last number of each open list, 0 for one without numbers.
+        val numbers = mutableListOf<Int>()
         // Where in the list the marks are that end with the line above.
         var open = emptyList<Int>()
         blocks.fastForEachIndexed { index, block ->
             if (index > 0) text.append('\n')
-            val (line, marks) = lineOf(block)
+            val (line, marks) = lineOf(block, numbers)
             open = spans.addLine(marks, start = text.length, length = line.length, open = open)
             text.append(line)
         }
 
-        val alignment = columnAlignment(cell.open.attributes["align"] ?: css["text-align"])
         val textAlign = blocks.firstOrNull { it.text.isNotEmpty() }?.textAlign ?: TextAlign.Unspecified
-        return RichTextTableCell(text.toString(), spans) to if (alignment != TextAlign.Unspecified) alignment else columnAlignment(textAlign)
+        return RichTextTableCell(text.toString(), spans) to columnAlignment(textAlign).takeIf { it != TextAlign.Unspecified }.let { it ?: cell.format.alignment }
+    }
+
+    private fun HtmlEvent.Open.format(around: Format): Format {
+        val css = attributes["style"]?.let { CssEncoder.parseCssStyle(it) }.orEmpty()
+        val alignment = columnAlignment(attributes["align"].takeIf { name != TableTagName } ?: css["text-align"])
+        return Format(
+            style = if (css.isEmpty()) around.style else around.style.merge(CssEncoder.parseCssStyleMapToSpanStyle(css)),
+            alignment = if (alignment == TextAlign.Unspecified) around.alignment else alignment,
+        )
     }
 
     private fun RichParagraph.wrapIn(style: SpanStyle) {
@@ -229,9 +257,17 @@ internal class HtmlTableReader(
     }
 
     /** A cell has only text, so what else is in it becomes that. */
-    private fun lineOf(block: RichTextBlock): Pair<String, List<RichTextSpanMark>> = when (val type = block.type) {
+    private fun lineOf(block: RichTextBlock, numbers: MutableList<Int>): Pair<String, List<RichTextSpanMark>> = when (val type = block.type) {
         is RichTextBlockType.ListItem -> {
-            val marker = if (type.ordered) "${type.startNumber ?: 1}. " else "• "
+            while (numbers.size > type.indent + 1) numbers.removeAt(numbers.lastIndex)
+            while (numbers.size <= type.indent) numbers += 0
+            numbers[type.indent] = if (type.ordered) type.startNumber ?: (numbers[type.indent] + 1) else 0
+            val box = when (type.checked) {
+                null -> ""
+                true -> "[x] "
+                false -> "[ ] "
+            }
+            val marker = (if (type.ordered) "${numbers[type.indent]}. " else "• ") + box
             marker + block.text to block.spans.map { it.withShiftedRange(marker.length) }
         }
         is RichTextBlockType.CodeBlock ->
@@ -240,7 +276,7 @@ internal class HtmlTableReader(
             latex to if (latex.isEmpty()) emptyList() else listOf(RichTextSpanMark.Math(latex.indices))
         }
         else -> block.text to block.spans
-    }
+    }.also { if (block.type !is RichTextBlockType.ListItem && block.listDepth == 0) numbers.clear() }
 
     /**
      * Adds the marks of the line that starts at [start]. One that goes on from the line above, where it is in [open], is

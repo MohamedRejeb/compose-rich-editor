@@ -10,6 +10,7 @@ import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 import com.mohamedrejeb.richeditor.document.RichTextTable
 import com.mohamedrejeb.richeditor.document.RichTextTableCell
+import com.mohamedrejeb.richeditor.document.writtenRows
 import com.mohamedrejeb.richeditor.model.withRange
 import com.mohamedrejeb.richeditor.parser.markdown.MarkdownDocumentWriter.trimmed
 import com.mohamedrejeb.richeditor.parser.markdown.MarkdownDocumentWriter.withoutCarriageReturns
@@ -82,7 +83,7 @@ internal object MarkdownDocumentWriter {
         // A reader without tables takes all of it for one paragraph.
         val hasCode = cells.any { cell -> cell.spans.any { it is RichTextSpanMark.CodeSpan } }
         fun cell(cell: RichTextTableCell) = cell(cell, hasCode, repeats)
-        return (listOf(table.header.map(::cell), alignments) + table.rows.map { it.map(::cell) })
+        return (listOf(table.header.map(::cell), alignments) + table.writtenRows().map { it.map(::cell) })
             .map { cells -> cells.joinToString(separator = " | ", prefix = "| ", postfix = " |") }
     }
 

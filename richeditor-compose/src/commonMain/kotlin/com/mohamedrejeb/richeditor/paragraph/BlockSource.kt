@@ -22,6 +22,7 @@ import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
 import com.mohamedrejeb.richeditor.parser.markdown.MarkdownDocumentReader
 import com.mohamedrejeb.richeditor.parser.markdown.MarkdownDocumentWriter
 import com.mohamedrejeb.richeditor.parser.markdown.MarkdownReaderOptions
+import com.mohamedrejeb.richeditor.parser.markdown.RepeatedAddresses
 import com.mohamedrejeb.richeditor.parser.markdown.trimFormula
 
 /**
@@ -52,6 +53,8 @@ internal class BlockSource private constructor(
 
     private fun readChanged(lines: List<String>): List<RichTextBlock> {
         val table = (block.type as? RichTextBlockType.Table)?.table ?: return readFormulas(lines)
+        // It is in the editor already, also when tables were turned off since.
+        val features = features + RichTextFeature.Table
         val options = MarkdownReaderOptions.forEditor(features)
         return TableSource(original = table, originalLines = this.lines, lines = lines) { markdown ->
             val block = MarkdownDocumentReader.read(markdown, options, registry).restrictedTo(features).blocks.singleOrNull()
@@ -75,10 +78,10 @@ internal class BlockSource private constructor(
 
     companion object {
         /** The source of [block], or null when the editor has a form of its own for it. */
-        fun of(block: RichTextBlock): BlockSource? = when (val type = block.type) {
+        fun of(block: RichTextBlock, repeats: RepeatedAddresses): BlockSource? = when (val type = block.type) {
             // A paragraph has no line breaks, and a formula can come with any kind of them.
             is RichTextBlockType.Math -> BlockSource(block, formulaLines(type.latex))
-            is RichTextBlockType.Table -> BlockSource(block, MarkdownDocumentWriter.tableLines(type.table))
+            is RichTextBlockType.Table -> BlockSource(block, MarkdownDocumentWriter.tableLines(type.table, repeats))
             else -> null
         }
     }
@@ -188,7 +191,9 @@ internal fun List<RichParagraph>.withReadSources(): List<RichParagraph> {
     codeBlockGroups().forEach { group ->
         val source = (this[group.first].type as CodeBlock).source ?: return@forEach
         subList(index, group.first).mapTo(result) { it.withWholeFormulas() }
-        result += RichTextDocumentDecoder.decode(RichTextDocument(readSource(group, source)))
+        val paragraphs = slice(group)
+        if (paragraphs.map { it.plainText() } == source.lines) result += paragraphs
+        else result += RichTextDocumentDecoder.decode(RichTextDocument(readSource(group, source)))
         index = group.last + 1
     }
     subList(index, size).mapTo(result) { it.withWholeFormulas() }

@@ -52,11 +52,11 @@ In `RichText`, a `codeBlockAction` also gets tables, with the language `markdown
 It writes no spaces or lines between the elements. `setHtml` reads a `<table>` like this:
 
 - The first row is the header, also when its cells are `<td>`.
-- A cell with `colspan` or `rowspan` is split: its text is in the first cell, and the others are empty.
-- A cell has only text. Paragraphs become lines, the items of a list become lines with a marker, and code becomes a code span.
-- The alignment of a column comes from `align` or `text-align` in its first two rows.
+- A cell with `colspan` or `rowspan` is split: its text is in the first cell, and the others are empty. A table with far more of these empty cells than real ones is read as the content in it.
+- A cell has only text. Paragraphs become lines, the items of a list become lines with a marker, `[x]` or `[ ]` for a task, and code becomes a code span.
+- The styles of the table and of a row are put on the text of the cells. The alignment of a column comes from `align` or `text-align` in its first two rows.
 - A `<caption>` becomes a paragraph above the table.
-- A table that only places content, as in many emails, is read as the content in it. That is one with another table in it or with the `role` `presentation` or `none`, and one without a `<th>` that has only one column, or an image, a heading, a list, a quote, a code block or a divider in a cell. Any other table loads as one, so give one that only places text the `role`.
+- A table that only places content, as in many emails, is read as the content in it. That is one with another table in it or with the `role` `presentation` or `none`, and one without a `<th>` that has only one cell in each row, or an image, a heading, a list, a quote, a code block or a divider in a cell. Any other table loads as one, so give one that only places text the `role`.
 
 ## Markdown
 
@@ -69,6 +69,8 @@ It writes no spaces or lines between the elements. `setHtml` reads a `<table>` l
 ```kotlin
 richTextState.config.features = RichTextFeature.All - RichTextFeature.Table
 ```
+
+A table that is in the editor already stays one. A cell that is edited is read with the features that are allowed then, so without `RichTextFeature.Bold`, `**20**` is saved without bold.
 
 ## Related
 

@@ -6,6 +6,7 @@ import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 
 /** Keeps a short piece of untrusted input with one wide row from taking a lot of memory. */
 private const val MaxFilledUpCells = 10_000L
+private const val MaxWrittenEmptyCells = 1_000
 
 /**
  * A table: one [header] row and the [rows] below it. Every row has the same number of cells. A
@@ -81,6 +82,18 @@ public class RichTextTableCell(
 }
 
 private fun <T> List<T>.filledUp(size: Int, value: T): List<T> = List(size) { getOrElse(it) { value } }
+
+/**
+ * The rows as they are written. Rows can be filled up with thousands of cells from a few characters, so when there are many
+ * empty ones at their ends, those are left out. A reader fills them up again.
+ */
+@OptIn(ExperimentalRichTextApi::class)
+internal fun RichTextTable.writtenRows(): List<List<RichTextTableCell>> {
+    val emptyCells = rows.sumOf { row -> row.size - 1 - row.indexOfLast { it.text.isNotEmpty() } }
+    // More than can be filled up again were all there.
+    if (emptyCells <= MaxWrittenEmptyCells || emptyCells > MaxFilledUpCells) return rows
+    return rows.map { row -> row.take(maxOf(row.indexOfLast { it.text.isNotEmpty() } + 1, 1)) }
+}
 
 /** Whether a table of [columnCount] columns can fill up [rows] with empty cells. */
 @OptIn(ExperimentalRichTextApi::class)

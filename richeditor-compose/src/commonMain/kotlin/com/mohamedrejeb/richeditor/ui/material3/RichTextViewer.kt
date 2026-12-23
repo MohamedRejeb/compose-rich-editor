@@ -43,12 +43,13 @@ import com.mohamedrejeb.richeditor.ui.TableStyle
  * To let the user select text across blocks, put the viewer in a `SelectionContainer`.
  *
  * @param textStyle the style of the text. Without a colour it is drawn in [LocalContentColor].
- * On Android, a paragraph with an image that is taller than its lines does not use its line height.
+ * On Android, a paragraph with an image or content of an entry that is taller than its lines does not use its line height.
  * @param style the space between the blocks and the look of each kind of block. Start from
  * [RichTextViewerDefaults.style] and change it with `copy`.
  * @param imageLoader loads the images of the document. An image it has no data for is shown as its
  * description.
- * @param content replaces the way kinds of blocks are drawn, see [RichTextViewerScope]. When a value
+ * @param content replaces the way kinds of blocks, and formulas and links in text, are drawn, see
+ * [RichTextViewerScope]. When a value
  * it captures changes, every block is composed again, so read values that change often inside an entry.
  */
 @ExperimentalRichTextApi

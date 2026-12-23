@@ -116,6 +116,10 @@ throws an `IllegalArgumentException`. Use a kind with a namespace, such as `"app
 keeps its text. Rename it before you load the content: `"k":"math"` marks that have `attrs` in JSON,
 and `data-richeditor-kind="math"` in HTML.
 
+`setJson` throws `MalformedRichTextJsonException` for JSON nested more than 120 deep, or with an unknown block or mark
+more than 100 deep. Before, such JSON loaded up to about a thousand levels and overflowed the stack past that. See
+[JSON](json_import_export.md#stability-guarantees).
+
 ## HTML
 
 `toHtml` writes the size of a heading inside a list item as an inline style and its weight as `<b>`,

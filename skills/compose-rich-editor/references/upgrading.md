@@ -14,6 +14,7 @@
 | Tables and formulas in `RichTextDocument`. The editor and HTML do not keep them yet | 1.4.0 |
 | `RichTextDocument.fromMarkdown` and `toMarkdown`, and `fromJson` and `toJson` in `richeditor-compose-json` | 1.4.0 |
 | `RichTextViewer`, `BasicRichTextViewer`, `RichTextStyle`, `TableCopyButton` | 1.4.0 |
+| `RichTextStreamState`, and `RichTextViewer(markdown, isStreaming)` for AI answers | 1.4.0 |
 
 | Compose Rich Editor | Kotlin | Compose Multiplatform |
 |---|---|---|
@@ -46,7 +47,7 @@ When the project cannot move to the version that has an API, say so. Do not imit
 - After a list function, Enter or Backspace changes an item, the items below have the numbers that `toHtml` writes, also in Markdown and JSON. An item loaded with its own number keeps it when the item above is turned off.
 - A library compiled against 1.3 that constructs or copies `RichTextBlock` or `RichTextBlockType.ListItem` must be compiled again.
 - `toHtml` writes the size of a heading inside a list item as a style and its weight as `<b>`. The level is still not in the HTML, so store JSON when it has to stay a heading.
-- `insertHtml` and `insertMarkdown` add one undo step per call. Create a state that only displays a streamed answer with `historyLimit = 0`.
+- `insertHtml` and `insertMarkdown` add one undo step per call. Show a streamed answer with `RichTextViewer(markdown, isStreaming)`, or create the state that displays it with `historyLimit = 0`.
 - `suggestions` of `TriggerSuggestions` can run several times per query. Start the loading outside it, and remove a `key(results)` around the call.
 - `onDone` in `KeyboardActions` runs in a single line editor that sets no `imeAction`, and the keyboard then no longer hides by itself.
 - Text typed with a style switched off, inside a part of a link that has the style, stays in the link. `clearRichSpans()` on only that text does nothing, and `removeLink()` removes the whole link. To type outside the link, also call `clearRichSpans()` before typing.

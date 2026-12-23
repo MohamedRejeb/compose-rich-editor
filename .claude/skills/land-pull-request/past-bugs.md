@@ -54,7 +54,8 @@ Read when paragraph types, numbering, nesting or markers can change.
 ## HTML, Markdown and JSON (F)
 
 Read when a parser, an encoder, the document model or a style that is exported changes. The tests to extend are
-`RichTextHtmlRoundTripFuzzTest` and `RichTextJsonRoundTripFuzzTest`. Markdown has no such test.
+`RichTextHtmlRoundTripFuzzTest`, `RichTextJsonRoundTripFuzzTest` and `MarkdownDocumentRoundTripFuzzTest`. The last one is
+for documents. The Markdown that the editor writes has no such test.
 
 - **F1. Content dropped without a trace.** An unknown tag, a new parser token, an empty item, an empty paragraph or
   content in an unusual place must keep its text. A new version of the Markdown parser can add token types.
@@ -71,7 +72,8 @@ Read when a parser, an encoder, the document model or a style that is exported c
 - **F6. One half of a format.** A style or attribute that is read must be written, and the other way round, in HTML,
   Markdown, the document model and JSON, or the docs say what is lost. (#593, #509, #886)
 - **F7. Markdown context.** A block that needs a blank line before it, and a line that reads as something else below
-  text. (#441)
+  text. A line of only a tag such as `<br>` starts an HTML block for other readers, up to an empty line, and code in it
+  is live HTML. (#441, #959)
 - **F8. JSON versions.** A new block or mark that older readers reject needs a schema version. A document that does
   not use it is written as before, and older documents still load. (#878)
 - **F9. Units and numbers.** `em` and `%` that reach a Compose API which takes only `sp`, `Unspecified`, and digits
@@ -129,6 +131,9 @@ Read for performance and for security, whenever code loops over text, spans or p
 - **C5. A time limit in a common test.** Pull requests run desktop only. The iOS simulator runs an unoptimised build that
   can be 50 times slower, so a limit that desktop passes easily fails on `main` and holds every merge. Count the
   work instead, such as how often a callback runs. (#934)
+- **C6. Input that stops in the middle.** An answer that is still being written ends inside a tag, a marker or an
+  address, and a parser throws there or reads the half as something else. Is the input tried cut off at every
+  character? (`</b ` in HTML)
 
 ## Compatibility (A)
 

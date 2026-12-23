@@ -12,8 +12,15 @@ internal class MarkdownFormula(val latex: String, val isBlock: Boolean, val sour
  *
  * @property marker the character around each of these texts, one that the document does not have, or null when nothing
  * was changed.
+ * @property sourceLines for each line of the text with the replacements, which line it was before.
  */
-internal class MarkdownFormulas private constructor(private val marker: Char?, private val formulas: List<MarkdownFormula>) {
+internal class MarkdownFormulas private constructor(
+    private val marker: Char?,
+    private val formulas: List<MarkdownFormula>,
+    private val sourceLines: List<Int> = emptyList(),
+) {
+    /** Which line of the text as it was written the line [index] is, or the first one of several. */
+    fun sourceLine(index: Int): Int = if (marker == null) index else sourceLines[index]
 
     /** Calls [action] for each part of [text], with the text or with the formula in its place. */
     inline fun split(text: String, action: (part: String, formula: MarkdownFormula?) -> Unit) {
@@ -52,7 +59,7 @@ internal class MarkdownFormulas private constructor(private val marker: Char?, p
             val marker = PrivateCharacters.firstOrNull { it !in used } ?: return markdown to None
             val finder = FormulaFinder(markdown.split('\n'), marker, hasMath)
             val text = finder.takeOut()
-            return if (text == markdown) markdown to None else text to MarkdownFormulas(marker, finder.formulas)
+            return if (text == markdown) markdown to None else text to MarkdownFormulas(marker, finder.formulas, finder.sourceLines)
         }
 
         // Unicode gives these characters no meaning.
@@ -65,6 +72,9 @@ private val CheckBoxes = listOf("[ ]", "[x]", "[X]")
 private class FormulaFinder(private val lines: List<String>, private val marker: Char, private val readMath: Boolean) {
 
     val formulas = mutableListOf<MarkdownFormula>()
+
+    /** The line in [lines] that each line of the result starts with. */
+    val sourceLines = mutableListOf<Int>()
 
     // Before which line there is no end for a formula that starts with the delimiter.
     private val noEndBefore = mutableMapOf<String, Int>()
@@ -79,16 +89,21 @@ private class FormulaFinder(private val lines: List<String>, private val marker:
             if (openFence != null && !openFence.endsBefore(line)) {
                 if (openFence.isClosedBy(line)) fence = null
                 result += line
+                sourceLines += index
                 index++
                 continue
             }
             fence = fenceOpenedBy(line)
             val end = if (fence == null && readMath) blockEnd(index) else -1
             if (end >= 0) {
-                result += takeOutBlock(index, end)
+                val block = takeOutBlock(index, end)
+                result += block
+                // An empty formula stays as it is, with all of its lines.
+                if ('\n' in block) sourceLines += index..end else sourceLines += index
                 index = end + 1
             } else {
                 result += if (fence == null) markTextLikeCheckBox(if (readMath) takeOutInline(line) else line) else line
+                sourceLines += index
                 index++
             }
         }
@@ -132,12 +147,6 @@ private class FormulaFinder(private val lines: List<String>, private val marker:
         return if (hasItem) index else -1
     }
 
-    /** Where the text of the line starts, behind list and quote markers. */
-    private fun String.contentStart(): Int {
-        val start = listContentStart()
-        return start + substring(start).indexOfFirst { it != ' ' && it != '\t' && it != '>' }.coerceAtLeast(0)
-    }
-
     private fun String.withoutQuotes(depth: Int): String? {
         var index = 0
         repeat(depth) {
@@ -178,17 +187,6 @@ private class FormulaFinder(private val lines: List<String>, private val marker:
     /** Whether the line ends with [delimiter], and has it nowhere else. */
     private fun String.endsWithDelimiter(delimiter: String): Boolean =
         trimEnd().let { it.endsWith(delimiter) && it.delimiterIndex(delimiter) == it.length - delimiter.length }
-
-    /** Where [delimiter] is first, or -1. The one in `\\]` starts with an escaped backslash. */
-    private fun String.delimiterIndex(delimiter: String): Int {
-        if (delimiter == "$$") return indexOf(delimiter)
-        var index = indexOf('\\')
-        while (index >= 0) {
-            if (startsWith(delimiter, index)) return index
-            index = indexOf('\\', index + 2)
-        }
-        return -1
-    }
 
     private fun takeOutBlock(start: Int, end: Int): String {
         val line = lines[start]
@@ -245,18 +243,6 @@ private class FormulaFinder(private val lines: List<String>, private val marker:
         }
     }
 
-    private fun inlineEnd(line: String, start: Int): Int {
-        var index = start
-        while (index < line.length - 1) {
-            if (line[index] == '\\') {
-                if (line[index + 1] == ')') return index
-                index++
-            }
-            index++
-        }
-        return -1
-    }
-
     private fun replacement(formula: MarkdownFormula): String {
         formulas += formula
         return "$marker${formulas.lastIndex}$marker"
@@ -264,12 +250,44 @@ private class FormulaFinder(private val lines: List<String>, private val marker:
 
     private companion object {
         const val CheckBoxLength = 3
-        val BlockDelimiters = mapOf("$$" to "$$", "\\[" to "\\]")
     }
 }
 
+/** What opens a formula on lines of its own, and what closes it. */
+internal val BlockDelimiters = mapOf("$$" to "$$", "\\[" to "\\]")
+
+/** Where the text of the line starts, behind list and quote markers. */
+internal fun String.contentStart(): Int {
+    val start = listContentStart()
+    return start + substring(start).indexOfFirst { it != ' ' && it != '\t' && it != '>' }.coerceAtLeast(0)
+}
+
+/** Where [delimiter] is first, or -1. The one in `\\]` starts with an escaped backslash. */
+internal fun String.delimiterIndex(delimiter: String): Int {
+    if (delimiter == "$$") return indexOf(delimiter)
+    var index = indexOf('\\')
+    while (index >= 0) {
+        if (startsWith(delimiter, index)) return index
+        index = indexOf('\\', index + 2)
+    }
+    return -1
+}
+
+/** Where the `\)` is that closes the formula whose text starts at [start] in [line], or -1 when there is none before [end]. */
+internal fun inlineEnd(line: CharSequence, start: Int, end: Int = line.length): Int {
+    var index = start
+    while (index < end - 1) {
+        if (line[index] == '\\') {
+            if (line[index + 1] == ')') return index
+            index++
+        }
+        index++
+    }
+    return -1
+}
+
 /** The next run of exactly [length] backticks, or -1. */
-internal fun String.backtickRunIndex(length: Int, start: Int): Int {
+internal fun CharSequence.backtickRunIndex(length: Int, start: Int): Int {
     var index = indexOf('`', start)
     while (index >= 0) {
         var end = index

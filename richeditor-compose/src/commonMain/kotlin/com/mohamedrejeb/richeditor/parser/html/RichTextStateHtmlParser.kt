@@ -1388,10 +1388,16 @@ internal const val BlockquoteTagName = "blockquote"
 internal const val DividerTagName = "hr"
 internal const val CodeLanguageClassPrefix = "language-"
 
-/** The HTML without a closing tag that has a space and no end, as in `a</b `, and what follows it. Ksoup throws for it. */
+/** The HTML without a closing tag that has a space behind its name and no end, as in `a</b `, and what follows it. Ksoup throws for it. */
 private fun String.withoutCutClosingTag(): String {
     var start = indexOf("</", lastIndexOf('>') + 1)
-    while (start >= 0 && getOrNull(start + 2)?.isLetter() != true) start = indexOf("</", start + 2)
-    if (start < 0) return this
-    return if ((start until length).any { this[it].isWhitespace() }) substring(0, start) else this
+    while (start >= 0) {
+        var nameStart = start + 2
+        while (nameStart < length && this[nameStart].isWhitespace()) nameStart++
+        if (nameStart < length && this[nameStart].isLetter()) {
+            return if ((nameStart until length).any { this[it].isWhitespace() }) substring(0, start) else this
+        }
+        start = indexOf("</", nameStart)
+    }
+    return this
 }

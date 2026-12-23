@@ -112,6 +112,28 @@ class MarkdownStreamReaderTest {
     }
 
     @Test
+    fun `a link that is not closed yet does not say how lists are indented`() {
+        for (line in listOf("   [- c", "    [- x](y", "   [1. Setup](https://exa", "    ![- c"))
+            assertSameAsWhole("t\n  x\n\npara\n\nb\n$line) d]\n\nEnd", generateSequence { 1 }, line)
+    }
+
+    @Test
+    fun `a block below a list, a quote or code ends the part above it`() {
+        val sections = listOf("## A\n- one\n- two", "## B\n1. one\n2. two", "Run:\n```\nrun\n```", "**C**\n> quote", "| a |\n|---|\n| b |", "D\n- a\n\n  b")
+        val markdown = (sections + sections).joinToString("\n\n") + "\n\nEnd"
+        val reader = MarkdownStreamReader()
+
+        val before = reader.read(markdown, isFinished = false).document.blocks
+        val after = reader.read("$markdown.", isFinished = false).document.blocks
+
+        for (index in 0 until before.lastIndex) assertSame(before[index], after[index])
+        assertSameAsWhole(markdown, generateSequence { 1 }, "Sections")
+        for (start in listOf("> ", "> [!NOTE]\n> ", "- ", ""))
+            assertSameAsWhole("```\na\n```\n\n$start```\nb", generateSequence { 1 }, "Code below code in '$start'")
+        assertSameAsWhole("```\na\n```\n\n>\n```\nb", generateSequence { 1 }, "Code below an empty quote")
+    }
+
+    @Test
     fun `another text replaces the one before`() {
         val reader = MarkdownStreamReader()
         reader.read("# A\n\n[a]: b\n\nText\n\nMore", isFinished = false)
@@ -193,6 +215,7 @@ class MarkdownStreamReaderTest {
             "$$", "$$ x", "x $$", "\\[", "a \\]", "\\(x\\)", "| a | b |", "|---|---|", "| 1 | 2 |", "<br>", "<br>text [x]", "<div>", "</div>", "<b>x</b>",
             "<!-- c", "-->", "<ol><li>a</li></ol>", "<blockquote>q</blockquote>", "<pre>", "</pre>", "\ttab", "   ", "&amp; \\*", "text  ", "`code", "a ` b",
             "  see [x] there", "[foo", "bar]: https://b.com", "[foo bar]", "    - see [y]",
+            "   [- a", "   [1. a](b", "[2. b](c)", "[# d", "Run:", "**Bold**", "**Bold** start", "3. three",
         )
     }
 }

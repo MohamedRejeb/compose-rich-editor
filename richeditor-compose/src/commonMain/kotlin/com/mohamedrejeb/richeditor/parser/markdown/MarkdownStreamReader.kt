@@ -83,10 +83,17 @@ internal class MarkdownStreamReader {
         this.markdown = markdown
 
         var rest = rest()
+        // Only the first list of a text shows how it is indented, and that can be far below the first indented line. The
+        // completed text is not asked, because it can have a list that the text does not have.
+        if (doneIndentation.isAssumed && isListIndentationWrong(MarkdownFormulas.takeOut(rest).first)) {
+            reset()
+            rest = rest()
+        }
+
         var reading: Reading? = null
         val starts = rest.countBlockStarts()
         if (starts > checkedStarts) {
-            reading = read(rest, doneIndentation) ?: return readAnew(markdown, isFinished)
+            reading = read(rest, doneIndentation)
             updateLinks(reading.addresses)
             if (endPart(reading, rest)) {
                 rest = rest()
@@ -96,7 +103,7 @@ internal class MarkdownStreamReader {
         }
 
         val completed = if (isFinished) CompletedMarkdown(rest) else completeMarkdown(rest)
-        if (reading == null || completed.text != rest) reading = read(completed.text, doneIndentation) ?: return readAnew(markdown, isFinished)
+        if (reading == null || completed.text != rest) reading = read(completed.text, doneIndentation)
         updateLinks(reading.addresses)
 
         if (isFinished && isLinkLimitExceeded) {
@@ -114,12 +121,6 @@ internal class MarkdownStreamReader {
             isLastBlockOpen = completed.isBlockOpen && reading.blocks.isNotEmpty() &&
                 (last is RichTextBlockType.CodeBlock || last is RichTextBlockType.Math),
         )
-    }
-
-    /** Only the first list of a text shows how it is indented, and that can be far below the first indented line. */
-    private fun readAnew(markdown: String, isFinished: Boolean): MarkdownStreamContent {
-        reset()
-        return read(markdown, isFinished)
     }
 
     private fun reset() {
@@ -161,10 +162,8 @@ internal class MarkdownStreamReader {
     /** Whether the line that starts at [start] begins a block of its own below an empty line, whatever is added to its end. */
     private fun String.isDecidedAt(start: Int): Boolean = getOrNull(start)?.isLetter() == true
 
-    /** Reads the rest of the text, or returns null when it says that the parts above it were read in a wrong way. */
-    private fun read(text: String, indentation: ListIndentation): Reading? {
+    private fun read(text: String, indentation: ListIndentation): Reading {
         val (textWithoutFormulas, formulas) = MarkdownFormulas.takeOut(text)
-        if (indentation.isAssumed && isListIndentationWrong(textWithoutFormulas)) return null
         val indentations = mutableListOf<ListIndentation?>()
         val document = parseLenientMarkdown(textWithoutFormulas, indentation) { indentations += it }
         val addresses = MarkdownReferences.read(document, formulas, around = null).addresses
@@ -218,7 +217,11 @@ internal class MarkdownStreamReader {
             if (start - 1 > lineAbove && !text.substring(lineAbove, start - 1).isBlank()) continue
             val indentation = reading.indentations[line] ?: continue
             val nodeStart = reading.nodes[index]
-            if (!canEndPart(reading.blocks.getOrNull(nodeStart.blockCount - 1))) continue
+            val above = reading.blocks.getOrNull(nodeStart.blockCount - 1)
+            // What starts with `<` or `[` can still turn out to be no block at all, and an empty quote is none.
+            val hasBlock = text[start] !in "<[" && nodeStart.blockCount < (reading.nodes.getOrNull(index + 1)?.blockCount ?: reading.blocks.size)
+            val below = if (hasBlock) reading.blocks[nodeStart.blockCount] else null
+            if (!canEndPart(above, below)) continue
             // Nothing is won by a part without text.
             if (text.substring(0, start).isBlank()) return false
             endPart(reading, rest, nodeStart, indentation, sourceLine = reading.formulas.sourceLine(line), textLength = start)
@@ -227,10 +230,17 @@ internal class MarkdownStreamReader {
         return false
     }
 
-    /** Whether the blocks below [last] are read the same way without it. */
-    private fun canEndPart(last: RichTextBlock?): Boolean =
-        last == null ||
-            (last.quote == null && last.listDepth == 0 && last.type !is RichTextBlockType.ListItem && last.type !is RichTextBlockType.CodeBlock)
+    /** Whether [below] and the blocks behind it are read the same way without [above]. It is null when it is not certain yet. */
+    private fun canEndPart(above: RichTextBlock?, below: RichTextBlock?): Boolean = when {
+        above == null -> true
+        // One block without a list or a quote ends the ones above it, and the numbers of their items. Two code blocks in a
+        // row are told apart by a mark on the second one, and a list or a quote can still turn out to start with code.
+        below?.isOutsideOfLists() == true -> above.type !is RichTextBlockType.CodeBlock || below.type !is RichTextBlockType.CodeBlock
+        else -> above.isOutsideOfLists() && above.type !is RichTextBlockType.CodeBlock
+    }
+
+    private fun RichTextBlock.isOutsideOfLists(): Boolean =
+        quote == null && listDepth == 0 && type !is RichTextBlockType.ListItem
 
     private fun endPart(
         reading: Reading,

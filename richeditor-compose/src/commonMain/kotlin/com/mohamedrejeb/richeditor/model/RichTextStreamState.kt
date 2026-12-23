@@ -43,7 +43,7 @@ import kotlinx.coroutines.withContext
  *
  * While [isStreaming] is true, the document shows unfinished text the way it will most likely look: `**bol` is
  * bold, a link without the end of its address is its text, an image without it is left out, and so are the first line
- * of a table and characters that only start something, such as `##`. A code block without an end is a code block,
+ * of a table that starts with `|` and characters that only start something, such as `##`. A code block without an end is a code block,
  * and a formula on lines of its own is shown as its source. After [finish], the document is the same as the one of
  * [com.mohamedrejeb.richeditor.document.fromMarkdown] for the whole text.
  *
@@ -62,7 +62,7 @@ public class RichTextStreamState internal constructor(initialMarkdown: String, i
     public var markdown: String by mutableStateOf(initialMarkdown)
         private set
 
-    /** Whether more text is expected: true from the first [append] until [finish] or [setMarkdown]. */
+    /** Whether more text is expected: true from the call of [appendAll] or the first [append] until [finish] or [setMarkdown]. */
     public var isStreaming: Boolean by mutableStateOf(isStreaming)
         private set
 

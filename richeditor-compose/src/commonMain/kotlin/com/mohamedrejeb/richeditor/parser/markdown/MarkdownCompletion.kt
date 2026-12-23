@@ -125,7 +125,8 @@ private class MarkdownEnding(
                     if (!isLast) textLine = index + 1
                     return@forEachIndexed
                 }
-                if (line.isBlank()) {
+                // In a quote, a line with only its `>` is an empty one.
+                if (line.isBlank() || (!isLast && line.all { it == '>' || it.isWhitespace() })) {
                     // More text can still come on the last line.
                     if (!isLast) {
                         close = null
@@ -209,10 +210,14 @@ internal class InlineCompletion(private val text: CharSequence) {
         ')' to NextIndex { text[it] == ')' && !isEscaped(it) },
     )
     private val addressEnds by lazy(LazyThreadSafetyMode.NONE) { findAddressEnds() }
+    private val wordStarts by lazy(LazyThreadSafetyMode.NONE) { findWordStarts() }
+    private val dollarEnds by lazy(LazyThreadSafetyMode.NONE) { findDollarEnds() }
 
-    // Before which offset there is no `\)` or `$` on the line.
+    // Before which offset there is no `\)` on the line.
     private var noFormulaEndBefore = 0
-    private var noDollarBefore = 0
+
+    // The characters that would start a list or a heading now that the bracket in front of them is gone.
+    private val escaped = mutableSetOf<Int>()
 
     /** Finds the first offset from another one on that [matches], or the length of the text. */
     private inner class NextIndex(private val matches: (Int) -> Boolean) {
@@ -237,7 +242,7 @@ internal class InlineCompletion(private val text: CharSequence) {
 
         brackets.forEach { bracket ->
             if (bracket.index < lastLineStart || end - bracket.index > MaxLabelLength) return@forEach
-            if (bracket.isImage) remove(bracket.index, end) else remove(bracket.index, bracket.index + 1)
+            if (bracket.isImage) remove(bracket.index, end) else removeBracket(bracket.index)
         }
 
         var last = lastVisible(end)
@@ -259,7 +264,7 @@ internal class InlineCompletion(private val text: CharSequence) {
     private fun StringBuilder.append(start: Int, end: Int) {
         for (index in start until end) {
             if (isRemoved[index]) continue
-            if (index >= literalStart && text[index].isMarkdownSymbol()) append('\\')
+            if (index in escaped || (index >= literalStart && text[index].isMarkdownSymbol())) append('\\')
             append(text[index])
         }
     }
@@ -274,6 +279,15 @@ internal class InlineCompletion(private val text: CharSequence) {
 
     private fun remove(start: Int, end: Int) {
         for (index in start until minOf(end, text.length)) isRemoved[index] = true
+    }
+
+    /** Removes the `[` at [index]. The text of `[1. Setup](https://exa` is no list item. */
+    private fun removeBracket(index: Int) {
+        remove(index, index + 1)
+        var next = index + 1
+        while (next < text.length && next - index <= MaxNumberLength && text[next] in '0'..'9') next++
+        val symbols = if (next > index + 1) ".)" else "-+#>=~"
+        if (next < text.length && text[next] in symbols) escaped += next
     }
 
     /** Reads what is at [index]. Returns where to go on, which is [end] when the rest is part of it. */
@@ -336,17 +350,11 @@ internal class InlineCompletion(private val text: CharSequence) {
 
     private fun readDollar(index: Int): Int {
         val start = runEnd(index)
-        if (start < noDollarBefore) return start
-        val delimiter = text.substring(index, start)
-        val lineEnd = lineEnds.from(start)
-        val close = text.indexOf(delimiter, start)
-        if (close < 0 || close > lineEnd) {
-            if (delimiter.length == 1) noDollarBefore = lineEnd
-            return start
-        }
+        val close = dollarEnds[index]
+        if (close < 0 || close > lineEnds.from(start)) return start
         val isFormula = close > start && !text[start].isWhitespace() && !text[close - 1].isWhitespace() &&
-            text.getOrNull(close + delimiter.length)?.isLetterOrDigit() != true
-        return if (isFormula) close + delimiter.length else start
+            text.getOrNull(close + start - index)?.isLetterOrDigit() != true
+        return if (isFormula) close + start - index else start
     }
 
     private fun readTag(index: Int, end: Int): Int {
@@ -418,7 +426,7 @@ internal class InlineCompletion(private val text: CharSequence) {
             while (openers.size > bracket.openerCount) dropLastOpener()
             remove(bracket.index, end)
         } else {
-            remove(bracket.index, bracket.index + 1)
+            removeBracket(bracket.index)
             remove(index, end)
         }
         return end
@@ -436,7 +444,7 @@ internal class InlineCompletion(private val text: CharSequence) {
             if (addressEnd >= 0) return addressEnd + 1
             index = minOf(wordEnds.from(index), end)
         }
-        while (index < end && text[index].isWhitespace()) index++
+        if (index < end) index = wordStarts[index]
         if (index >= end) return OpenEnd
         if (text[index] == ')') return index + 1
         val quote = when (text[index]) {
@@ -446,7 +454,7 @@ internal class InlineCompletion(private val text: CharSequence) {
         }
         index++
         index = titleEnds.getValue(quote).from(index) + 1
-        while (index < end && text[index].isWhitespace()) index++
+        if (index < end) index = wordStarts[index]
         if (index >= end) return OpenEnd
         return if (text[index] == ')') index + 1 else NoLink
     }
@@ -468,6 +476,36 @@ internal class InlineCompletion(private val text: CharSequence) {
                 char == '(' -> closing.removeLastOrNull()
             }
             ends[index] = closing.lastOrNull() ?: NoLink
+        }
+        return ends
+    }
+
+    /** For each offset, the first one from there on that is no space, or the length of the text. */
+    private fun findWordStarts(): IntArray {
+        val starts = IntArray(text.length)
+        var next = text.length
+        for (index in text.indices.reversed()) {
+            if (!text[index].isWhitespace()) next = index
+            starts[index] = next
+        }
+        return starts
+    }
+
+    /** For each `$`, where the next run of them starts that is at least as long as the rest of its own run, or -1. */
+    private fun findDollarEnds(): IntArray {
+        val ends = IntArray(text.length)
+        // The runs behind the offset that no longer one stands in front of, with their lengths.
+        val runs = mutableListOf<Pair<Int, Int>>()
+        var length = 0
+        for (index in text.indices.reversed()) {
+            if (text[index] != '$') {
+                if (length > 0) runs += index + 1 to length
+                length = 0
+                continue
+            }
+            length++
+            while (runs.isNotEmpty() && runs.last().second < length) runs.removeAt(runs.lastIndex)
+            ends[index] = runs.lastOrNull()?.first ?: -1
         }
         return ends
     }

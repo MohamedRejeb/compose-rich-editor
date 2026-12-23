@@ -93,7 +93,7 @@ class AnswerModel(private val scope: CoroutineScope, private val ask: (String) -
         }
     }
 
-    // Finishes the answer, so no half of a style stays open.
+    // Finishes the answer. What was cut off is then read as it is, so a `**` without its end shows as text.
     fun stop() {
         job?.cancel()
     }

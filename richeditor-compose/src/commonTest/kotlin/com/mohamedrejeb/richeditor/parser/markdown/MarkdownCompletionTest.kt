@@ -53,6 +53,8 @@ class MarkdownCompletionTest {
     fun `a paragraph that ended is not changed`() {
         assertShown("\\*\\*a\n\nb", "**a\n\nb")
         assertShown("\\*\\*a", "**a\n\n")
+        assertShown("> \\*\\*a\n>\n> **b**", "> **a\n>\n> **b")
+        assertShown("> \\`a\n>\n> **b**", "> `a\n> \n> **b")
     }
 
     @Test
@@ -75,6 +77,19 @@ class MarkdownCompletionTest {
         assertShown("the **docs**", "the [**docs**](https://e")
         assertShown("the **docs**", "the **[docs](https://e")
         assertShown("the [docs](https://e_x.a/*)", "the [docs](https://e_x.a/*)")
+    }
+
+    @Test
+    fun `the text of a link without its end does not start a block`() {
+        for (soFar in listOf("[1. Setup](https://exa", "[1. Setup", "[2) Setup", "[- Setup", "[# Setup](h", "[> Setup")) {
+            for (before in listOf("", "a\n", "a\n\n", "- ", "> ")) {
+                val block = read(before + soFar).document.blocks.last()
+                val expected = read(before + "b").document.blocks.last()
+                assertEquals(soFar.drop(1).substringBefore(']'), block.text.substringAfter("a").trim(), before + soFar)
+                assertEquals(expected.type, block.type, before + soFar)
+                assertEquals(0, block.headingLevel, before + soFar)
+            }
+        }
     }
 
     @Test
@@ -184,7 +199,10 @@ class MarkdownCompletionTest {
             "[", "](", "*a _b ", "_a ", "`a``", "<a ", "<a\n", "$ a", "\$a\$ ", "![", "\\(", "\\(a\\) ", "[a](b", "~~a", "a* ", "[a]( (",
             "[a](b (", "[a](b (c", "[a](b \"", "[a](b '", "[a](<", "[a](b(", "[a]((b)", "[a][", "[a](", "<b> ", "`", "a`", "\\",
         )
-        val texts = parts.map { it.repeat(20_000 / it.length) } + ("_a ".repeat(4_000) + "b* ".repeat(4_000))
+        val texts = parts.map { it.repeat(20_000 / it.length) } + ("_a ".repeat(4_000) + "b* ".repeat(4_000)) +
+            ("[a](b".repeat(2_000) + " ".repeat(10_000) + "x") +
+            ("[a](b \"c' d) ".repeat(500) + "\"" + " ".repeat(5_000) + "'" + " ".repeat(5_000) + ")" + " ".repeat(5_000) + "x") +
+            (200 downTo 1).joinToString(" a ") { "$".repeat(it) }
         for (text in texts) for (end in listOf("", "\nx", " x", ")", "\n)")) {
             val counted = CountedText(text + end)
             InlineCompletion(counted).complete()

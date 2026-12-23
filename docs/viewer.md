@@ -111,7 +111,7 @@ While more is expected, the end of the text is shown the way it will most likely
 | `**bol`, `*bol`, `~~bol`, `` `bol `` | The text with its formatting |
 | `[docs](https://exa` | "docs" as text, and a link once it is closed |
 | `![chart](https://exa` | Nothing until it is closed |
-| The first line of a table | Nothing until the line below it is there |
+| The first line of a table that starts with `|` | Nothing until the line below it is there |
 | `##`, `- `, `1.`, `**` and others that only start something | Nothing until text follows |
 | A fenced code block without its end | A code block. Its `CodeBlockInfo` has `isComplete = false` |
 | A `$$` or `\[` formula without its end | Its source. The `math` entry is given it once it is closed |

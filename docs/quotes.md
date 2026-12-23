@@ -73,7 +73,7 @@ richTextState.setMarkdown("> [!TIP]\n> Save often.\n\nMore text")
 richTextState.toMarkdown() // the same
 ```
 
-The empty lines around a quote are syntax, not paragraphs. An alert of a kind that Markdown does not know is written as a plain quote. After thousands of lines that are more than 20 quotes deep, the rest is written without quotes, or the marks in front of each line would be a hundred times the text.
+The empty lines around a quote are syntax, not paragraphs. An alert of a kind that Markdown does not know is written as a plain quote. After thousands of lines that are close to 100 quotes deep, or more lines that are less deep, the rest is written without quotes, or the marks in front of each line would be a hundred times the text.
 
 ## Document Model and JSON
 

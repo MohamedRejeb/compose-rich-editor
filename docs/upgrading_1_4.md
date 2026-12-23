@@ -134,8 +134,8 @@ document is written as before, except for links around an image, a mention or co
 An image, a mention or code inside a link is written with the link next to it, and loads with it. 1.3 lost the link of
 such content in JSON. It reads the new JSON, but shows code in a link as only a link.
 
-To show the new content, use [`RichTextViewer`](viewer.md). The editor holds tasks, quotes, dividers and blocks inside list items, and
-has no form for the rest yet. `setJson` and `setRichTextDocument` load the rest as plain text, and saving the editor writes that
+To show the new content, use [`RichTextViewer`](viewer.md). The editor holds tasks, quotes, dividers, formulas and blocks inside list items, and
+has no form for tables yet. `setJson` and `setRichTextDocument` load a table as plain text, and saving the editor writes that
 text. See [Limitations](rich_text_document.md#limitations).
 
 The span kind `"math"` now belongs to the library. Registering a custom span style with that kind
@@ -203,6 +203,32 @@ state.config.features = RichTextFeature.All - RichTextFeature.Quote
 state.config.features = RichTextFeature.All - RichTextFeature.Divider
 ```
 
+## Formulas in the editor
+
+- `$x$`, `\(x\)`, `$$` blocks, `\[` blocks and `math` code blocks in Markdown, and formulas in JSON or a `RichTextDocument`, now load as formulas. The editor
+  shows their source in the font of code, and every export writes them as formulas. In 1.3 `setMarkdown` dropped the dollar signs of `$x$` and read
+  the lines of a `$$` block as text. See [Formulas](formulas.md).
+- The text of the editor and `toText()` have the dollar signs: `$x$`, and lines with `$$` around a formula on a line of its own, also when it
+  was written on one line.
+- Text with one `$` in front of a word and one behind a word, such as `$5 or 7$`, is a formula, and formatting in it becomes its source.
+  `$5 and $10` stays text. Write `\$` for a dollar sign that is always text.
+- `$$x$$` with text on the same line is a formula in the text, and `toMarkdown` writes it as `$x$`. 1.3 kept both dollar signs.
+- `setMarkdown` reads the empty lines around a formula on a line of its own as syntax. In 1.3 they were empty paragraphs.
+  `toMarkdown` writes an empty paragraph there as `<br>`.
+- Text that a user typed between two `$$` is written without an escape, as in 1.3, so `setMarkdown` now loads it as a formula. A typed `$x$` is
+  escaped and stays text.
+- A `math` code block in Markdown was a code block in 1.3 and is a formula now, which `toMarkdown` writes with `$$` when it can. In HTML and
+  JSON such a code block stays one. A `codeBlockAction` still gets it with the language `math`, and also gets
+  the `$$` blocks. A `codeBlockTokenizer` gets the lines with `$$` as well.
+- An element with a `data-latex` attribute in HTML loads as a formula, and the text in it is ignored, except on an `<img>`. In 1.3 that text was loaded. Without the
+  feature the LaTeX source is loaded as text.
+- JSON with a formula has version 3, which 1.3 rejects. When apps on 1.3 read the same JSON, remove formulas from the
+  features until all of them are on 1.4. `setMarkdown` then reads them as 1.3 did:
+
+```kotlin
+state.config.features = RichTextFeature.All - RichTextFeature.Math
+```
+
 ## Blocks inside list items
 
 - A second paragraph, a heading below the text of the item, text below an empty `<br>` line, a code block, a quote or a divider inside an `<li>`, indented below an item or behind a `<br>` in it in Markdown, or with a `listDepth` in JSON
@@ -221,6 +247,7 @@ state.config.features = RichTextFeature.All - RichTextFeature.Divider
 - `setOrderedListStyleType` and `setUnorderedListStyleType` also change the items below a `<br>` line or a block in an item, because these are one list.
   In 1.3 they stopped there.
 - A line below a `<br>` of a nested item that is turned into a list item gets the level of that item. In 1.3 it went to the first level.
+- `RichTextState.copy()` keeps a line below a `<br>` of an item in that item. In 1.3 the line was a paragraph below the list in the copy.
 - An `<li>` with only code in it is an empty item with the code below it. 1.3 dropped the item.
 - `Enter` in a line below a `<br>` of an item, and a new level or kind for that item, keep the lines below the `<br>` in the item,
   so the numbers go on. In 1.3 those lines left the list and the numbers started again.

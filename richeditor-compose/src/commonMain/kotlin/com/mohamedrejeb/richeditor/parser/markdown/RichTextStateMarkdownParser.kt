@@ -3,6 +3,7 @@ package com.mohamedrejeb.richeditor.parser.markdown
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.util.fastAll
+import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.fastForEachIndexed
 import androidx.compose.ui.util.fastMap
@@ -15,6 +16,7 @@ import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichSpanStyleRegistry
 import com.mohamedrejeb.richeditor.model.RichTextConfig
+import com.mohamedrejeb.richeditor.model.RichTextFeature
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.paragraph.DividerText
 import com.mohamedrejeb.richeditor.paragraph.MaxWrittenQuoteDepth
@@ -48,20 +50,19 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
 
     /**
      * Parses [input] resolving custom spans in inline HTML through [registry], which should
-     * be the target state's [RichTextState.spanStyleRegistry]. [keepAlertTitles] is for the HTML in it,
-     * see [RichTextStateHtmlParser.encode].
+     * be the target state's [RichTextState.spanStyleRegistry]. [features] are the ones of that state.
      */
     @OptIn(ExperimentalRichTextApi::class)
     fun encode(
         input: String,
         registry: RichSpanStyleRegistry,
-        keepAlertTitles: Boolean = false,
+        features: Set<RichTextFeature> = RichTextFeature.All,
     ): RichTextState =
         RichTextState(
             initialRichParagraphList = RichTextDocumentDecoder.decode(
                 document = MarkdownDocumentReader.read(
                     markdown = input,
-                    options = if (keepAlertTitles) MarkdownReaderOptions.EditorWithoutQuotes else MarkdownReaderOptions.Editor,
+                    options = MarkdownReaderOptions.forEditor(features),
                     registry = registry,
                 ),
                 nestSpans = true,
@@ -81,8 +82,8 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             ),
         )
 
-    /** What a quote is in the paragraphs around it: one block with the [lines] of all that is in it. */
-    private class QuoteLines(val lines: List<String>) : ParagraphType {
+    /** What a quote or a formula is in the paragraphs around it: one block with the [lines] of all that is in it. */
+    private class BlockLines(val lines: List<String>) : ParagraphType {
         override fun getStyle(config: RichTextConfig) = ParagraphStyle()
         override val startRichSpan = RichSpan(paragraph = RichParagraph())
         override fun getNextParagraphType(): ParagraphType = DefaultParagraph()
@@ -110,10 +111,18 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
      */
     private fun List<RichParagraph>.leaveQuotesPastLimit() {
         var room = 1_000_000
-        fastForEach { paragraph ->
-            val depth = minOf(paragraph.quote?.depth ?: 0, MaxWrittenQuoteDepth)
-            if (depth > 20) room -= (depth * 2 - 40) * paragraph.plainText().lines().size
-            if (room < 0) paragraph.quote = null
+        var start = 0
+        while (start < size) {
+            // The lines of a formula stay together.
+            val source = (this[start].type as? CodeBlock)?.source
+            var end = start + 1
+            while (source != null && end < size && (this[end].type as? CodeBlock).let { it?.source === source && !it.isBlockStart }) end++
+            val lines = subList(start, end)
+            val depth = minOf(lines.first().quote?.depth ?: 0, MaxWrittenQuoteDepth)
+            // Once it is used up it stays so.
+            if (depth > 20 && room >= 0) room -= (depth * 2 - 40) * lines.sumOf { it.plainText().lines().size }
+            if (room < 0) lines.fastForEach { it.quote = null }
+            start = end
         }
     }
 
@@ -133,14 +142,30 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             val title = quote.alert?.markdownTitle()
             val lines = if (title != null) listOf(title) + text else listOf(escapeAlertTitle(text.first())) + text.drop(1)
             result += RichParagraph(
-                type = QuoteLines(lines.fastMap { if (it.isEmpty()) ">" else "> $it" }),
+                type = BlockLines(lines.fastMap { if (it.isEmpty()) ">" else "> $it" }),
                 listDepth = (quote.listDepth ?: 0) - (quotes[start].getOrNull(depth - 1)?.listDepth ?: 0),
             )
         }
         return result
     }
 
-    private fun writeLines(paragraphs: List<RichParagraph>, isInQuote: Boolean = false): String {
+    /** These paragraphs with one in place of each block that is shown as its source. */
+    private fun List<RichParagraph>.withSourceLines(): List<RichParagraph> {
+        if (fastAll { (it.type as? CodeBlock)?.source == null }) return this
+        val result = mutableListOf<RichParagraph>()
+        var index = 0
+        codeBlockGroups().fastForEach { group ->
+            val source = (this[group.first].type as CodeBlock).source ?: return@fastForEach
+            result += subList(index, group.first)
+            result += RichParagraph(type = BlockLines(source.markdownLines()), listDepth = this[group.first].listDepth)
+            index = group.last + 1
+        }
+        result += subList(index, size)
+        return result
+    }
+
+    private fun writeLines(allParagraphs: List<RichParagraph>, isInQuote: Boolean = false): String {
+        val paragraphs = allParagraphs.withSourceLines()
         val builder = StringBuilder()
         paragraphs.linesAboveBlocksToBlocks()
 
@@ -151,16 +176,18 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
         // How far the line that started it is indented, and so the items it can be in.
         var htmlBlockIndent = 0
 
-        val codeGroups = paragraphs.codeBlockGroups()
+        val codeGroups = paragraphs.codeBlockGroups().associateBy { it.first }
         val tagEndsBelow = tagEndsBelow(paragraphs, isInQuote)
         val mathParagraphs = mathParagraphs(paragraphs, tagEndsBelow)
+        val hasMath = hasFormulaBelow(paragraphs)
+        val hasCode = hasCodeAround(paragraphs)
         val listIndents = listIndentation(paragraphs)
 
         paragraphs.fastForEachIndexed { index, richParagraph ->
             val codeBlock = richParagraph.type as? CodeBlock
             if (codeBlock != null) {
-                val group = codeGroups.first { index in it }
-                if (index == group.first) {
+                val group = codeGroups[index]
+                if (group != null) {
                     if (isInHtmlBlock) builder.insert(htmlBlockTextStart, "\n")
                     // A carriage return alone ends a line for Markdown too, and each line needs the indent and the marks of its quotes.
                     val code = group.joinToString("\n") { paragraphs[it].plainText() }.lines().joinToString("\n")
@@ -182,12 +209,12 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 return@fastForEachIndexed
             }
 
-            val quote = richParagraph.type as? QuoteLines
-            if (quote != null) {
-                // Without an empty line the text below would be a part of the quote.
+            val block = richParagraph.type as? BlockLines
+            if (block != null) {
+                // Without an empty line the text below would be a part of the block.
                 if (builder.isNotEmpty() && !builder.endsWith("\n\n")) builder.appendLine()
                 val indent = " ".repeat(listIndents[index])
-                quote.lines.joinTo(builder, separator = "\n") { indent + it }
+                block.lines.joinTo(builder, separator = "\n") { if (it.isEmpty()) it else indent + it }
                 if (index < paragraphs.lastIndex) builder.append("\n\n")
                 useLineBreak = false
                 isInHtmlBlock = false
@@ -226,6 +253,8 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                 isMath = index in mathParagraphs,
                 hasTagEndBelow = tagEndsBelow[index],
                 isInHtmlBlock = isInHtmlBlock,
+                hasMathBelow = hasMath[index],
+                hasCodeAround = hasCode[index],
             )
             // Code, labels and addresses are not escaped, so a tag in one would be live in an HTML block. Import reads
             // an empty line right below the <br> as nothing, and it ends the block.
@@ -239,11 +268,11 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             // as its marker, and what is nested in it would have to be indented further.
             val keepsIndent = !richParagraph.type.isList() && (isBlank || content.length - text.length < (if (index == 0) 4 else 2) &&
                 '\t' !in content.take(content.length - text.length))
-            // The empty lines around a quote are syntax, and so are those at its start.
-            val isBesideQuote = !richParagraph.type.isList() && (isInQuote && index == 0 ||
-                paragraphs.getOrNull(index - 1)?.type is QuoteLines || paragraphs.getOrNull(index + 1)?.type is QuoteLines)
+            // The empty lines around such a block are syntax, and so are those at the start of a quote.
+            val isBesideBlock = !richParagraph.type.isList() && (isInQuote && index == 0 ||
+                paragraphs.getOrNull(index - 1)?.type is BlockLines || paragraphs.getOrNull(index + 1)?.type is BlockLines)
             val isEmptyLine = isBlank && !isHeading
-            val isLineBreak = isEmptyLine && (useLineBreak || isBesideQuote)
+            val isLineBreak = isEmptyLine && (useLineBreak || isBesideBlock)
             // Behind four spaces a `<br>` would be code.
             if (!isLineBreak) builder.append(if (keepsIndent) content else text)
 
@@ -329,7 +358,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                     isAfterBlank = false
                     return@fastForEachIndexed
                 }
-                type is QuoteLines -> {
+                type is BlockLines -> {
                     indents[index] = openItems.indentOfBlock(paragraph)
                     isAfterEmptyLine = true
                     // An empty paragraph below it is written as <br>.
@@ -363,7 +392,7 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             when {
                 paragraph.type is CodeBlock && paragraph.listDepth == 0 -> indents[index] = indentBelow
                 // An empty line does not end a list.
-                paragraph.type.isList() || paragraph.type is QuoteLines || !paragraph.isBlank() -> indentBelow = indents[index]
+                paragraph.type.isList() || paragraph.type is BlockLines || !paragraph.isBlank() -> indentBelow = indents[index]
             }
         }
         return indents
@@ -448,6 +477,42 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
             isBelow.also { if ('>' in text || isInQuote && text.isNotBlank()) isBelow = true }
         }.asReversed()
     }
+
+    /**
+     * For each paragraph, whether a formula is in it or in the lines below it that belong to the same Markdown paragraph.
+     * Then a `$` in its text could start another one.
+     */
+    private fun hasFormulaBelow(paragraphs: List<RichParagraph>): BooleanArray {
+        val result = BooleanArray(paragraphs.size)
+        for (index in paragraphs.indices.reversed()) {
+            val paragraph = paragraphs[index]
+            val isBelow = result.getOrElse(index + 1) { false } && !paragraph.isBlank()
+            result[index] = isBelow || paragraph.children.fastAny { it.hasFormula() }
+        }
+        return result
+    }
+
+    /**
+     * For each paragraph, whether a code span is in it or in the lines beside it. A reader without formulas could pair a
+     * backtick in a formula with one of the code, and the code would be read as Markdown.
+     */
+    private fun hasCodeAround(paragraphs: List<RichParagraph>): BooleanArray {
+        val result = BooleanArray(paragraphs.size)
+        var start = 0
+        while (start < paragraphs.size) {
+            var end = start
+            while (end < paragraphs.size && !paragraphs[end].isBlockOfLines()) end++
+            result.fill(paragraphs.subList(start, end).fastAny { line -> line.children.fastAny { it.hasCodeSpan() } }, start, end)
+            start = end + 1
+        }
+        return result
+    }
+
+    private fun RichParagraph.isBlockOfLines(): Boolean = type is CodeBlock || type is BlockLines || isDivider
+
+    private fun RichSpan.hasCodeSpan(): Boolean = richSpanStyle is RichSpanStyle.Code || children.fastAny { it.hasCodeSpan() }
+
+    private fun RichSpan.hasFormula(): Boolean = richSpanStyle === FormulaStyle || children.fastAny { it.hasFormula() }
 
     /** The paragraphs of formulas with their `$$` on lines of their own. */
     private fun mathParagraphs(paragraphs: List<RichParagraph>, tagEndsBelow: List<Boolean>): Set<Int> {

@@ -37,6 +37,16 @@ import com.mohamedrejeb.richeditor.utils.customMerge
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.fastForEachIndexed
 import com.mohamedrejeb.richeditor.paragraph.isLineBreakLine
+import com.mohamedrejeb.richeditor.document.RichTextBlock
+import com.mohamedrejeb.richeditor.document.RichTextBlockType
+import com.mohamedrejeb.richeditor.document.RichTextDocument
+import com.mohamedrejeb.richeditor.document.RichTextDocumentDecoder
+import com.mohamedrejeb.richeditor.model.FormulaDelimiter
+import com.mohamedrejeb.richeditor.model.FormulaSource
+import com.mohamedrejeb.richeditor.model.latexOfSource
+import com.mohamedrejeb.richeditor.model.sourceText
+import com.mohamedrejeb.richeditor.paragraph.BlockSource
+import com.mohamedrejeb.richeditor.paragraph.withReadSources
 import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import com.mohamedrejeb.richeditor.utils.diff
 import kotlin.math.roundToInt
@@ -103,14 +113,53 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         // The titles of alerts, with the alert each belongs to.
         val alertTitles = mutableMapOf<RichParagraph, RichTextAlert>()
 
+        // How many tags are open in the formula being read, itself included. What is in it repeats its attribute.
+        var formulaDepth = 0
+
         fun RichParagraph.setQuote(quote: HtmlQuote?) {
             if (quote == null) quotes.remove(this) else quotes[this] = quote
             listDepths[this] = openItems.lastOrNull() ?: 0
         }
 
+        /** Adds the lines of a code block or a formula, with a spare line below them. */
+        fun addBlock(lines: List<RichParagraph>) {
+            val last = richParagraphList.lastOrNull()
+            if (last != null && last.isBlank() && last !in preservedBlankParagraphs && last.type is DefaultParagraph) {
+                toKeepEmptyParagraphIndexSet.remove(richParagraphList.lastIndex)
+                richParagraphList.removeAt(richParagraphList.lastIndex)
+            }
+            // Code as the first content of an item leaves the text of the item empty.
+            if (last != null && last.isBlank() && last.type is ConfigurableListLevel) preservedBlankParagraphs += last
+            lines.fastForEach { it.setQuote(currentQuote) }
+            richParagraphList.addAll(lines)
+            // An empty code line is content: keep it through the blank paragraph sweep.
+            preservedBlankParagraphs.addAll(lines)
+            stringBuilder.append(' ')
+            richParagraphList.add(RichParagraph().also { it.setQuote(currentQuote) })
+            toKeepEmptyParagraphIndexSet.add(richParagraphList.lastIndex)
+            currentRichSpan = null
+        }
+
+        fun addInlineFormula(latex: String, css: String?) {
+            val spanStyle = css?.let { CssEncoder.parseCssStyleMapToSpanStyle(CssEncoder.parseCssStyle(it)) } ?: SpanStyle()
+            val source = "$FormulaDelimiter$latex$FormulaDelimiter"
+            val paragraph = richParagraphList.last()
+            val parent = currentRichSpan
+            (parent?.children ?: paragraph.children) +=
+                RichSpan(
+                    paragraph = paragraph,
+                    parent = parent,
+                    text = source,
+                    spanStyle = spanStyle.withUsableValues(parent = parent),
+                    richSpanStyle = FormulaSource(),
+                )
+            stringBuilder.append(source)
+        }
+
         val handler = KsoupHtmlHandler
             .Builder()
             .onText {
+                if (formulaDepth > 0) return@onText
                 preText?.let { buffer ->
                     buffer.append(decodeHtmlEntities(it))
                     return@onText
@@ -161,6 +210,21 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 }
             }
             .onOpenTag { name, attributes, isImplied ->
+                if (formulaDepth > 0) {
+                    formulaDepth++
+                    return@onOpenTag
+                }
+                val isBlockFormula = attributes["data-type"] == BlockMathType || name in htmlBlockElements
+                // Without a formula in the attribute, the content is all there is. An image of a formula stays an image.
+                val latex = if (preText == null && name != "img") attributes[LatexAttr]?.takeIf { it.isNotBlank() || attributes["data-type"] == BlockMathType } else null
+                if (latex != null) {
+                    formulaDepth = 1
+                    if (isBlockFormula)
+                        addBlock(formulaParagraphs(latex))
+                    else
+                        addInlineFormula(latex.replace(LineEndRegex, " "), attributes["style"])
+                    return@onOpenTag
+                }
                 val lastOpenedTag = openedTags.lastOrNull()?.name
 
                 val openedTag = OpenedTag(name, attributes)
@@ -461,6 +525,10 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 }
             }
             .onCloseTag { name, isImplied ->
+                if (formulaDepth > 0) {
+                    formulaDepth--
+                    return@onCloseTag
+                }
                 val closedTag = openedTags.removeLastOrNull()
                 val hasSpan = closedTag == null || openedTagsWithSpan.lastOrNull() === closedTag
                 if (closedTag != null) {
@@ -485,27 +553,12 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 if (closingPre != null) {
                     if (name != PreTagName) return@onCloseTag
 
-                    val last = richParagraphList.lastOrNull()
-                    if (last != null && last.isBlank() && last !in preservedBlankParagraphs && last.type is DefaultParagraph) {
-                        toKeepEmptyParagraphIndexSet.remove(richParagraphList.lastIndex)
-                        richParagraphList.removeAt(richParagraphList.lastIndex)
-                    }
-                    // Code as the first content of an item leaves the text of the item empty.
-                    if (last != null && last.isBlank() && last.type is ConfigurableListLevel) preservedBlankParagraphs += last
                     val lines = closingPre.toString()
                         .replace("\r\n", "\n")
                         .removePrefix("\n")
                         .removeSuffix("\n")
                         .split('\n')
-                    val block = codeBlockOf(preLanguage, lines)
-                    block.forEach { it.setQuote(currentQuote) }
-                    richParagraphList.addAll(block)
-                    // An empty code line is content: keep it through the blank paragraph sweep.
-                    preservedBlankParagraphs.addAll(block)
-                    stringBuilder.append(' ')
-                    richParagraphList.add(RichParagraph().also { it.setQuote(currentQuote) })
-                    toKeepEmptyParagraphIndexSet.add(richParagraphList.lastIndex)
-                    currentRichSpan = null
+                    addBlock(codeBlockOf(preLanguage, lines))
                     preText = null
                     preLanguage = null
                     return@onCloseTag
@@ -704,7 +757,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         // nest inside it. 0 when no item is withheld.
         var hostItemLevel = 0
 
-        val paragraphs = richTextState.richParagraphList
+        val paragraphs = richTextState.richParagraphList.withReadSources()
 
         // How many of the open lists are around the innermost open quote, and stay open until it ends.
         var listsAroundQuote = 0
@@ -725,7 +778,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             }
         }
 
-        val codeGroups = paragraphs.toList().codeBlockGroups()
+        val codeGroups = paragraphs.toList().codeBlockGroups().associateBy { it.first }
         val quoteGroups = paragraphs.toList().quoteGroups(MaxWrittenQuoteDepth)
         var openQuotes = emptyList<QuoteGroup>()
         // For each open quote, how many lists are around it.
@@ -786,9 +839,13 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
             val codeBlock = richParagraph.type as? CodeBlock
             if (codeBlock != null) {
-                val group = codeGroups.first { index in it }
-                if (index == group.first) {
+                val group = codeGroups[index]
+                if (group != null) {
                     closeListsDownTo(richParagraph.listDepth, staysInItem = true)
+                    if (codeBlock.source != null) {
+                        builder.appendSource(codeBlock.source)
+                        return@fastForEachIndexed
+                    }
                     builder.append("<$PreTagName><$CodeSpanTagName")
                     codeBlock.language?.let {
                         builder.append(" class=\"$CodeLanguageClassPrefix${escapeHtmlAttribute(it)}\"")
@@ -993,6 +1050,18 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         return builder.toString()
     }
 
+    /** The form Tiptap reads. The text in it is for others. */
+    private fun StringBuilder.appendSource(source: BlockSource) {
+        val latex = (source.block.type as? RichTextBlockType.Math)?.latex ?: return
+        append("<div data-type=\"$BlockMathType\" $LatexAttr=\"${escapeHtmlAttribute(latex)}\">")
+        append(encodeHtmlText("$$" + latex.replace(LineEndRegex, " ") + "$$")).append("</div>")
+    }
+
+    private fun formulaParagraphs(latex: String): List<RichParagraph> =
+        RichTextDocumentDecoder.decode(RichTextDocument(listOf(RichTextBlock(type = RichTextBlockType.Math(latex)))))
+
+    private val LineEndRegex = Regex("\r\n|\r|\n")
+
     private fun StringBuilder.appendQuoteStart(alert: RichTextAlert?) {
         if (alert == null) {
             append("<$BlockquoteTagName>")
@@ -1057,8 +1126,14 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         // Check if span is empty
         if (richSpan.isEmpty()) return ""
 
+        // A formula is its attribute, so the tags of its style go around it.
+        val source = if (richSpan.richSpanStyle is FormulaSource) richSpan.sourceText() else ""
+        val latex = source.latexOfSource()
+
         // Get HTML element and attributes
-        val spanHtml = decodeHtmlElementFromRichSpanStyle(richSpan.richSpanStyle, registry)
+        val spanHtml =
+            if (latex != null) "span" to mapOf("data-type" to InlineMathType, LatexAttr to latex)
+            else decodeHtmlElementFromRichSpanStyle(richSpan.richSpanStyle, registry)
         val tagName = spanHtml.first
         val tagAttributes = spanHtml.second
 
@@ -1088,6 +1163,8 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         // leak into the serialized HTML.
         val isVoidElement = richSpan.richSpanStyle is RichSpanStyle.Image
 
+        if (latex != null) htmlTags.forEach { stringBuilder.append("<$it>") }
+
         if (isRequireOpeningTag) {
             // Append HTML element with attributes and style
             stringBuilder.append("<$tagName$tagAttributesStringBuilder")
@@ -1099,12 +1176,12 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             return stringBuilder.toString()
         }
 
-        htmlTags.forEach {
+        if (latex == null) htmlTags.forEach {
             stringBuilder.append("<$it>")
         }
 
         // Append text, entity-encoding a leading space that follows a collapsible one.
-        val rawText = richSpan.text
+        val rawText = if (latex != null) source else richSpan.text
         val encodedText = encodeHtmlText(rawText).let {
             if (textContext.afterCollapsibleSpace && it.startsWith(' '))
                 "&#32;" + it.substring(1)
@@ -1118,7 +1195,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
         // Append children, threading the heading style down so nested spans also strip
         // their base heading visuals from inline CSS, and the whitespace context.
-        richSpan.children.fastForEach { child ->
+        if (latex == null) richSpan.children.fastForEach { child ->
             stringBuilder.append(
                 decodeRichSpanToHtml(
                     richSpan = child,
@@ -1130,7 +1207,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             )
         }
 
-        htmlTags.reversed().forEach {
+        if (latex == null) htmlTags.reversed().forEach {
             stringBuilder.append("</$it>")
         }
 
@@ -1138,6 +1215,8 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             // Append closing HTML element
             stringBuilder.append("</$tagName>")
         }
+
+        if (latex != null) htmlTags.reversed().forEach { stringBuilder.append("</$it>") }
 
         return stringBuilder.toString()
     }

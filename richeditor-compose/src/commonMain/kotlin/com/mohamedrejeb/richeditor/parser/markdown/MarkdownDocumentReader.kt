@@ -175,7 +175,7 @@ internal class MarkdownBlockReader(
                     isLineBreak = index > 0 && !options.keepBlankLines && !line.isBelowFormula,
                 )
             // The editor made the paragraph already.
-            if (options.keepBlankLines && index > 0 && line.text.isEmpty()) return@forEachIndexed
+            if (options.keepBlankLines && index > 0 && line.text.isEmpty() && line.formula == null) return@forEachIndexed
             blocks.add(block, context)
         }
     }

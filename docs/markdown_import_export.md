@@ -49,7 +49,7 @@ println(markdown) // Outputs formatted Markdown string
 ## Documents
 
 `RichTextDocument.fromMarkdown` and `toMarkdown` are new in 1.4 and marked `@ExperimentalRichTextApi`. They read and write a [document](rich_text_document.md)
-without an editor, with content that the editor has no form for yet:
+without an editor, also with tables, which the editor has no form for yet:
 
 ```kotlin
 val document = RichTextDocument.fromMarkdown(answer)
@@ -85,12 +85,12 @@ The following Markdown syntax elements are supported:
 - Fenced code with a language after the opening fence - Code blocks (see [Code Blocks](code_blocks.md))
 
 ### Escapes and entities
-- `\*`, `\_`, `\#` and so on - The character itself, not formatting
+- `\*`, `\_`, `\#` and so on - The character itself, not formatting. `\(x\)`, and `\[x\]` on lines of its own, are [formulas](formulas.md#markdown)
 - `&amp;`, `&lt;`, `&#42;` and other HTML entities - The character they stand for
 
 Export escapes text that Markdown could read as formatting: the text `*a*` is written as `\*a\*`, and `2*3` as `2\*3`, while
 `2 * 3` and `snake_case` stay as they are. At the end of bold, italic or struck text, `*` and `~` are written as entities, such as `**5&#42;**`. So Markdown that a user types into the editor as text comes back as text.
-Not covered is a pair of `$` in two different paragraphs.
+Not covered is text between two `$$`, which is a [formula](formulas.md#markdown) when it is loaded again. In an editor without `RichTextFeature.Math`, a pair of `$` in two different paragraphs is not covered either.
 
 To turn typed Markdown into formatting, pass `toText()` to `setMarkdown`. That replaces the whole content, so it is for an editor
 that only holds plain text. Turn off `config.listTypingShortcutsEnabled` in such an editor: with it, a typed `- ` starts a list, and

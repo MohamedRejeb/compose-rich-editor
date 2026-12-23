@@ -106,6 +106,7 @@ The styling formats supported by Compose Rich Editor:
 * Task List - see [Task Lists](task_lists.md)
 * Quotes - see [Quotes](quotes.md)
 * Dividers - see [Dividers](dividers.md)
+* Formulas, shown as their LaTeX source - see [Formulas](formulas.md)
 * Code spans and code blocks with syntax highlighting - see [Code Blocks](code_blocks.md)
 
 ### Links

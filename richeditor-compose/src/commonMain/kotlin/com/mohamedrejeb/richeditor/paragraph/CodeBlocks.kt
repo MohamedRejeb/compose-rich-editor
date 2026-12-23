@@ -40,9 +40,9 @@ private fun StringBuilder.appendPlainText(span: RichSpan) {
 
 /** The paragraphs of a code block holding [lines]. A block always has at least one line. */
 @OptIn(ExperimentalRichTextApi::class)
-internal fun codeBlockOf(language: String?, lines: List<String>): List<RichParagraph> =
+internal fun codeBlockOf(language: String?, lines: List<String>, source: BlockSource? = null): List<RichParagraph> =
     lines.ifEmpty { listOf("") }.mapIndexed { index, line ->
-        RichParagraph(type = CodeBlock(language = language, isBlockStart = index == 0)).also { paragraph ->
+        RichParagraph(type = CodeBlock(language = language, isBlockStart = index == 0, source = source)).also { paragraph ->
             paragraph.children.add(RichSpan(paragraph = paragraph, text = line))
         }
     }
@@ -51,7 +51,7 @@ internal fun codeBlockOf(language: String?, lines: List<String>): List<RichParag
 @OptIn(ExperimentalRichTextApi::class)
 internal fun List<RichParagraph>.asCodeLinesOf(type: CodeBlock): List<RichParagraph> =
     map { source ->
-        RichParagraph(type = CodeBlock(language = type.language, isBlockStart = false)).also { paragraph ->
+        RichParagraph(type = type.getNextParagraphType()).also { paragraph ->
             paragraph.children.add(RichSpan(paragraph = paragraph, text = source.plainText()))
         }
     }

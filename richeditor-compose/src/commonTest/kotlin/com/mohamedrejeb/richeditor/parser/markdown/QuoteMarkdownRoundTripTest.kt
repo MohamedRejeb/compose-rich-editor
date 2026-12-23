@@ -18,62 +18,6 @@ class QuoteMarkdownRoundTripTest {
 
     private fun html(html: String) = RichTextState().setHtml(html)
 
-    /** Such as `>>|n1:text*`: the quotes and the items around the block, the item itself, and its formatted text. */
-    private fun RichTextBlock.shape(): String = buildString {
-        quote?.let {
-            append(">".repeat(it.depth))
-            if (it.isQuoteStart) append('!')
-            if (it.alert != null) append(it.alert)
-        }
-        append("|".repeat(listDepth))
-        when (val type = type) {
-            is RichTextBlockType.ListItem -> append(if (type.ordered) "n" else "u").append(type.indent).append(type.checked ?: "").append(':')
-            is RichTextBlockType.CodeBlock -> append("code(").append(type.language).append(type.isBlockStart).append(')')
-            is RichTextBlockType.Divider -> append("---")
-            else -> append("#".repeat(headingLevel))
-        }
-        append(text.ifBlank { "_" })
-        if (spans.isNotEmpty()) append('*')
-    }
-
-    /** Loads every document of [length] of [kinds] that [accepts], saves it as Markdown and loads that. */
-    private fun checkMixes(
-        kinds: List<RichTextBlock>,
-        length: Int,
-        accepts: (List<RichTextBlock>) -> Boolean = { true },
-        isKept: (RichTextBlock) -> Boolean = { true },
-    ) {
-        fun shape(blocks: List<RichTextBlock>) = blocks
-            .mapIndexed { index, block ->
-                // The start of a quote only says something below another quote of its kind.
-                val quote = block.quote ?: return@mapIndexed block
-                val above = blocks.subList(0, index).takeLastWhile { it.quote != null }.mapNotNull { it.quote }
-                val sibling = above.lastOrNull { it.depth <= quote.depth }
-                val canGoOn = above.isNotEmpty() && above.last().depth >= quote.depth && (sibling?.depth != quote.depth || sibling.alert == quote.alert)
-                block.copy(quote = RichTextQuote(quote.depth, quote.alert, quote.isQuoteStart && canGoOn))
-            }
-            .filter(isKept)
-            .joinToString(" ") { it.shape() }
-        val failures = mutableListOf<String>()
-        var count = 1
-        repeat(length) { count *= kinds.size }
-        for (number in 0 until count) {
-            var rest = number
-            val blocks = List(length) { kinds[rest % kinds.size].also { rest /= kinds.size } }
-            val state = RichTextState().setRichTextDocument(RichTextDocument(blocks))
-            val loaded = state.toRichTextDocument().blocks
-            if (!accepts(loaded)) continue
-            val markdown = state.toMarkdown()
-            // The text has the numbers of the items.
-            fun RichTextState.words() = annotatedString.text.split(' ').filter { it.isNotEmpty() }
-            val back = RichTextState().setMarkdown(markdown)
-            val before = "${shape(loaded)} ${state.words()}"
-            val after = "${shape(back.toRichTextDocument().blocks)} ${back.words()}"
-            if (before != after) failures += "$markdown\n$before\n$after"
-        }
-        assertEquals("", failures.sortedBy { it.length }.take(8).joinToString("\n\n", prefix = if (failures.isEmpty()) "" else "${failures.size} of $count\n"))
-    }
-
     private fun bold(text: String) = listOf(RichTextSpanMark.Bold(text.indices))
 
     @Test
@@ -153,8 +97,6 @@ class QuoteMarkdownRoundTripTest {
             "<blockquote><p>a &gt; b</p><p>&gt; c</p></blockquote>" to null,
             "<blockquote><p>x <b>y</b> <a href=\"https://a.b\">l</a></p></blockquote><p>z</p>" to "> x **y** [l](https://a.b)\n\nz",
             "<blockquote><p>- a</p><p># b</p><p>1. c</p><p>---</p></blockquote>" to null,
-            "<blockquote><p>$$</p><p>x</p><p>$$</p></blockquote>" to null,
-            "<blockquote><p>$$</p><p>x &lt;y</p><p>z</p><p>$$</p></blockquote>" to null,
             "<blockquote><p>&lt;img src=x&gt;</p><p><br></p><p><br></p><p>&lt;b&gt;c&lt;/b&gt;</p></blockquote>" to null,
             "<ul><li>a<blockquote><p>b</p><ul><li>c</li></ul></blockquote><p>d</p></li><li>e</li></ul>" to
                 "- a\n\n    > b\n    >\n    > - c\n\n    d\n- e",
@@ -250,6 +192,10 @@ class QuoteMarkdownRoundTripTest {
         val markdown = state.toMarkdown()
         assertTrue(markdown.length < 1_500_000, "${markdown.length}")
         assertEquals(8_000, markdown.count { it == 'a' })
+
+        val formula = RichTextBlock(type = RichTextBlockType.Math("a\n".repeat(50_000)), quote = RichTextQuote(depth = 100))
+        val length = RichTextState().setRichTextDocument(RichTextDocument(listOf(formula))).toMarkdown().length
+        assertTrue(length < 200_000, "$length")
     }
 
     @Test

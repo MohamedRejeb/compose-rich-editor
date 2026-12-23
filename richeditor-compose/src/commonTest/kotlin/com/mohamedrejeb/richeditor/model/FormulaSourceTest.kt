@@ -319,6 +319,63 @@ class FormulaSourceTest {
     }
 
     @Test
+    fun codeHasNoFormulas() {
+        val code = RichTextBlock("x", RichTextBlockType.CodeBlock(), listOf(RichTextSpanMark.Math(0..0)))
+        val state = RichTextState().setRichTextDocument(document(code))
+        assertEquals("x", state.toRichTextDocument().blocks.single().text)
+    }
+
+    /** Each visible letter with the link, the code and the formula it is in. The dollar signs of a broken formula are left out. */
+    private fun RichTextState.letters(withFormulas: Boolean): List<String> = toRichTextDocument().blocks.flatMap { block ->
+        block.text.mapIndexedNotNull { index, char ->
+            val kinds = block.spans.filter { index in it.range }.mapNotNull { mark ->
+                when (mark) {
+                    is RichTextSpanMark.Link -> mark.url
+                    is RichTextSpanMark.CodeSpan -> "code"
+                    is RichTextSpanMark.Math -> "math".takeIf { withFormulas }
+                    else -> null
+                }
+            }
+            "$char${kinds.sorted()}".takeUnless { char.isWhitespace() || char == '$' }
+        }
+    }
+
+    @Test
+    fun anEditLeavesTheLinksAroundItAlone() {
+        val sources = listOf(
+            "s [\$x\$](https://a.b) [`cd`](https://a.b) h \$z\$",
+            "s [a **b** \$x\$ `cd` _e_ f](https://a.b) h `k` \$z\$",
+            "**s [\$xy\$ g](https://a.b)** [**`cd` e**](https://a.b)",
+        )
+        val edits = listOf<Pair<String, RichTextState.(Int) -> Unit>>(
+            "type" to { type(" ", at = it) },
+            "new line" to { type("\n", at = it) },
+            "new line and back" to { type("\n", at = it); type("", at = it, replacing = 1) },
+            "delete 1" to { type("", at = it, replacing = 1) },
+            "delete 2" to { type("", at = it, replacing = 2) },
+            "delete 5" to { type("", at = it, replacing = 5) },
+            "paste" to { insertHtml("<p> </p><p> </p>", it) },
+            "bold" to { selection = TextRange(it, it + 1); toggleSpanStyle(SpanStyle(fontWeight = FontWeight.Bold)) },
+        )
+        for (source in sources) {
+            val text = RichTextState().setMarkdown(source).textFieldValue.text
+            for ((name, edit) in edits) for (at in 0 until text.length) {
+                val removed = at until at + if (name.startsWith("delete")) name.last().digitToInt() else 1
+                if (removed.last > text.lastIndex) continue
+                // A formula that lost a dollar sign, or has a line break in it, is text.
+                val inFormula = Regex("[$][a-z]+[$]").findAll(text).any { formula -> removed.any { it in formula.range } }
+                val state = RichTextState().setMarkdown(source)
+                val expected = state.letters(!inFormula).toMutableList()
+                fun letters(text: String) = text.count { !it.isWhitespace() && it != '$' }
+                if (name.startsWith("delete")) repeat(letters(text.substring(removed))) { expected.removeAt(letters(text.take(at))) }
+                state.edit(at)
+                assertEquals(expected, state.letters(!inFormula), "$name at $at of $text")
+                assertEquals(expected, RichTextState().setHtml(state.toHtml()).letters(!inFormula), "$name at $at of $text, HTML")
+            }
+        }
+    }
+
+    @Test
     fun aLinkInFrontOfAFormulaIsBesideIt() {
         val formula = "<span data-type=\"inline-math\" data-latex=\"x\"></span>"
         for (html in listOf("<p>a $formula b</p>", "<p><b>a $formula</b> b</p>", "<p><b>$formula</b> b</p>", "<p><b><i>$formula $formula</i></b></p>")) {

@@ -513,8 +513,15 @@ internal class RichSpan(
         if (text.isEmpty()) {
             if (children.isEmpty()) {
                 return index to null
-            } else if (children.size == 1) {
-                val child = children.first()
+            }
+            val child = children.singleOrNull()
+            // A span has one of these styles, so a link around code or a formula stays a span of its own.
+            if (
+                child != null &&
+                (richSpanStyle is RichSpanStyle.Default || richSpanStyle.isAtomic ||
+                    child.richSpanStyle is RichSpanStyle.Default || child.richSpanStyle == richSpanStyle)
+            ) {
+                if (child.richSpanStyle is RichSpanStyle.Default && !richSpanStyle.isAtomic) child.richSpanStyle = richSpanStyle
                 child.parent = parent
                 child.spanStyle = spanStyle.customMerge(child.spanStyle)
                 return index to child

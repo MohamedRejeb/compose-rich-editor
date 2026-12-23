@@ -73,6 +73,7 @@ internal fun RichSpan.formulaSpans(): FormulaSpans? {
 @OptIn(ExperimentalRichTextApi::class)
 internal fun RichTextBlock.withFormulaSources(): RichTextBlock {
     if (spans.none { it is RichTextSpanMark.Math }) return this
+    if (type is RichTextBlockType.CodeBlock) return copy(spans = spans.filter { it !is RichTextSpanMark.Math })
     val formulas = mutableListOf<IntRange>()
     // Code, an image and a token win over a formula. How many of these marks start at each character, less those that ended.
     val changes = IntArray(text.length + 1)

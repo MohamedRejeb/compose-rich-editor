@@ -5680,6 +5680,16 @@ public class RichTextState internal constructor(
         }
     }
 
+    /** The [RichSpanStyle]s of the spans around this one, from the inside out. An image or a token does not go with its text. */
+    private fun RichSpan.stylesAround(): List<RichSpanStyle> =
+        generateSequence(parent) { it.parent }
+            .map { it.richSpanStyle }
+            .filter { it !is RichSpanStyle.Default && !it.isAtomic }
+            .toList()
+
+    private fun RichSpan.wrappedInAll(styles: List<RichSpanStyle>): RichSpan =
+        styles.fold(this) { span, style -> span.wrappedIn(style) }
+
     private fun RichSpan.wrappedIn(style: RichSpanStyle): RichSpan {
         if (richSpanStyle == style) return this
         if (richSpanStyle is RichSpanStyle.Default) {
@@ -5911,7 +5921,10 @@ public class RichTextState internal constructor(
             richSpanStyle = newRichSpanStyle,
         )
 
-        newRichParagraph.children.add(newRichSpan)
+        // Only the innermost style is in the new span.
+        newRichParagraph.children.add(
+            if (newRichSpanStyle is RichSpanStyle.Default) newRichSpan else newRichSpan.wrappedInAll(richSpan.stylesAround())
+        )
 
         // Walked backwards so removeAt stays valid, and inserted at the front for the same
         // reason: appending would hand the tail span its children in reverse, which reorders
@@ -5933,14 +5946,12 @@ public class RichTextState internal constructor(
             if (index in 0 until currentRichSpan.children.lastIndex) {
                 ((index + 1)..currentRichSpan.children.lastIndex).forEach {
                     val childRichSpan = currentRichSpan.children[it]
+                    val stylesAround = childRichSpan.stylesAround()
                     childRichSpan.spanStyle = childRichSpan.fullSpanStyle
-                    // An image or token around it stays behind.
-                    val childFullStyle = childRichSpan.fullStyle
-                    if (!childFullStyle.isAtomic) childRichSpan.richSpanStyle = childFullStyle
                     childRichSpan.parent = null
                     childRichSpan.paragraph = newRichParagraph
                     childRichSpan.updateChildrenParagraph(newRichParagraph)
-                    newRichParagraph.children.add(childRichSpan)
+                    newRichParagraph.children.add(childRichSpan.wrappedInAll(stylesAround))
                 }
                 currentRichSpan.children.removeRange(index + 1, currentRichSpan.children.size)
             }

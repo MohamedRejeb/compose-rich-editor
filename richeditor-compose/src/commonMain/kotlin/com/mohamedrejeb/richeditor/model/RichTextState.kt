@@ -2897,12 +2897,17 @@ public class RichTextState internal constructor(
         if (firstParagraphType.level > previousParagraphType.level)
             return false
 
+        var paragraphIndex = firstParagraphIndex
         paragraphs.fastForEachIndexed { index, paragraph ->
             val paragraphType = paragraph.type
 
-            // The first item of a quote has no item above it to be nested in
-            if (index > 0 && paragraph.isQuoteEdge(paragraphs[index - 1]))
-                return false
+            // The first item of a quote, or below a divider, has no item above it to be nested in.
+            // [paragraphs] can come without the dividers between them.
+            if (index > 0) {
+                paragraphIndex++
+                if (richParagraphList.getOrNull(paragraphIndex) !== paragraph || richParagraphList.isQuoteEdge(paragraphIndex))
+                    return false
+            }
 
             // All paragraphs must be ConfigurableListLevel
             if (paragraphType !is ConfigurableListLevel)
@@ -3298,8 +3303,10 @@ public class RichTextState internal constructor(
         val wasSuppressed = suppressHistoryRecording
         suppressHistoryRecording = true
         try {
+            // The break between a divider and the line below it stays, and the content goes behind that break.
+            val isBehindBreak = pasteSelection.withoutBreaksBesideDividers().min != pasteSelection.min
             removeTextRange(pasteSelection)
-            insertHtml(html = pendingHtml, position = pasteSelection.min)
+            insertHtml(html = pendingHtml, position = if (isBehindBreak) textFieldValue.selection.min else pasteSelection.min)
         } finally {
             suppressHistoryRecording = wasSuppressed
         }
@@ -3337,7 +3344,7 @@ public class RichTextState internal constructor(
      */
     private fun removeDividerBeside(range: TextRange): Boolean {
         val caret = textFieldValue.selection
-        if (isRemovedByCode || singleParagraphMode || range.length != 1 || !caret.collapsed) return false
+        if (isRemovedByCode || singleParagraphMode || range.length != 1) return false
         if (styledRichSpanList.none { it.richSpanStyle is DividerSpanStyle }) return false
         val ranges = annotatedString.paragraphStyles
         if (ranges.size != richParagraphList.size) return false
@@ -3345,8 +3352,10 @@ public class RichTextState internal constructor(
         if (belowIndex <= 0) return false
         val above = richParagraphList[belowIndex - 1]
         val below = richParagraphList[belowIndex]
-        val isBackspace = caret.min == range.max
-        if (!isBackspace && caret.min != range.min) return false
+        // The line break can also be selected, which works like Delete in front of it.
+        val isBackspace = caret.collapsed && caret.min == range.max
+        val isSelected = caret.min == range.min && caret.max == range.max
+        if (!isBackspace && !isSelected && (!caret.collapsed || caret.min != range.min)) return false
         val index = when {
             // An empty line beside a divider goes away instead, but not with Backspace on that line.
             above.isDivider && (isBackspace || !below.isEmpty()) -> belowIndex - 1
@@ -6968,8 +6977,8 @@ public class RichTextState internal constructor(
         newParagraphs: List<RichParagraph>,
         position: Int
     ) {
-        val position = position
-            .coerceIn(0, annotatedString.text.length)
+        // A divider or a token stays whole.
+        val position = snapToAtomicSpans(TextRange(position.coerceIn(0, annotatedString.text.length))).min
 
         if (newParagraphs.isEmpty())
             return

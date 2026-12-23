@@ -479,4 +479,67 @@ class DividerTest {
         state.config.dividerColor = Color.Red
         assertEquals(Color.Red, state.copy().config.dividerColor)
     }
+
+    @Test
+    fun `Markdown keeps items below a divider as items`() {
+        val state = html("<ul><li>a<ul><li>bc</li></ul></li></ul>")
+        state.selection = TextRange(state.text().indexOf('c'))
+        state.insertDivider()
+        assertEquals("- a\n    - b\n***\n- c", state.toMarkdown())
+        assertEquals("<ul><li>a<ul><li>b</li></ul></li></ul><hr><ul><li>c</li></ul>", RichTextState().setMarkdown(state.toMarkdown()).toHtml())
+    }
+
+    @Test
+    fun `items on both sides of a divider are not nested together`() {
+        val state = html("<ul><li>a</li><li>b</li></ul><hr><ul><li>c</li></ul>")
+        val html = state.toHtml()
+        state.selection = TextRange(state.text().indexOf('b'), state.text().indexOf('c') + 1)
+        assertFalse(state.canIncreaseListLevel)
+        state.increaseListLevel()
+        assertEquals(html, state.toHtml())
+    }
+
+    @Test
+    fun `a paste over the start of the line below a divider stays on that line`() {
+        val state = html("<p>a</p><hr><p>bcd</p>")
+        state.selection = TextRange(5, 7)
+        state.handleRecognizedPaste("x")
+        assertEquals("<p>a</p><hr><p>xcd</p>", state.toHtml())
+        assertEquals(state.text().indexOf('x') + 1, state.selection.min)
+        assertConsistent(state)
+    }
+
+    @Test
+    fun `deleting only a selected line break beside a divider removes the divider`() {
+        listOf(TextRange(5, 6), TextRange(1, 2)).forEach { lineBreak ->
+            val state = html("<p>a</p><hr><p>b</p>")
+            state.selection = lineBreak
+            state.delete(lineBreak)
+            assertEquals("<p>a</p><p>b</p>", state.toHtml())
+            assertConsistent(state)
+            state.history.undo()
+            assertEquals("<p>a</p><hr><p>b</p>", state.toHtml())
+        }
+    }
+
+    @Test
+    fun `content inserted inside a divider leaves it whole`() {
+        for (position in 2..5) {
+            val state = html("<p>a</p><hr><p>b</p>")
+            state.insertHtml("<p>x</p>", position)
+            assertEquals(1, Regex("<hr>").findAll(state.toHtml()).count())
+            assertTrue("--" !in state.toHtml(), state.toHtml())
+            assertEquals(1, Regex("---").findAll(state.text()).count())
+            assertConsistent(state)
+        }
+    }
+
+    @Test
+    fun `a highlight with a text color does not show the text of a divider`() {
+        val state = html("<p>a</p><hr><p>b</p>")
+        val highlight = RichTextHighlight(TextRange(0, state.text().length), SpanStyle(color = Color.Red))
+        val styles = state.annotatedString.withHighlights(listOf(highlight)).spanStyles
+        assertEquals(Color.Transparent, styles.last { it.start <= 2 && it.end >= 5 }.item.color)
+        assertEquals(Color.Red, styles.last { it.start <= 0 && it.end >= 1 }.item.color)
+    }
 }

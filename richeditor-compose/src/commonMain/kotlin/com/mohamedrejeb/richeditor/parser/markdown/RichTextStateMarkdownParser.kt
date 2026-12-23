@@ -211,8 +211,8 @@ internal object RichTextStateMarkdownParser : RichTextStateParser<String> {
                     indents[index] = indent
                 }
                 // Text below an empty line ends the list. So does the second empty paragraph in a
-                // row, which is written as <br>, and a heading.
-                paragraph.headingStyle != HeadingStyle.Normal || (if (isBlank) isAfterBlank else isAfterEmptyLine) ->
+                // row, which is written as <br>, a heading and a divider.
+                paragraph.headingStyle != HeadingStyle.Normal || paragraph.isDivider || (if (isBlank) isAfterBlank else isAfterEmptyLine) ->
                     openItems.clear()
             }
             // Text below a heading does not continue its item.

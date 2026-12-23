@@ -44,6 +44,9 @@ public sealed interface RichTextViewerScope {
      * Replaces the code blocks that name one of [languages], or every code block when none is
      * given. An entry for a language goes before the one for every code block. Upper and lower case
      * are the same.
+     *
+     * While an answer streams in, the block at its end is handed over with the code so far and
+     * [CodeBlockInfo.isComplete] is false.
      */
     public fun codeBlock(
         vararg languages: String,
@@ -61,7 +64,8 @@ public sealed interface RichTextViewerScope {
 
     /**
      * Replaces formulas on a line of their own. The library has no formula renderer: the default
-     * content is the LaTeX source in a fixed-width font.
+     * content is the LaTeX source in a fixed-width font. While an answer streams in, a formula without
+     * its end is drawn like that too, and handed over when it is whole.
      */
     public fun math(content: @Composable RichTextBlockScope.(formula: MathBlockInfo) -> Unit)
 

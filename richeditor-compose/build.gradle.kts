@@ -75,6 +75,9 @@ kotlin {
         implementation(libs.compose.material)
         implementation(libs.compose.material3)
 
+        // RichTextStreamState takes a Flow
+        api(libs.kotlinx.coroutines.core)
+
         // HTML parsing library
         implementation(libs.ksoup.html)
         implementation(libs.ksoup.entities)

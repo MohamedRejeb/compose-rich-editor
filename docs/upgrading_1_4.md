@@ -230,6 +230,7 @@ text. In 1.3 it threw a `SerializationException`.
 
 - `toHtml` writes image sizes as whole pixels, leaves out an unknown size, and writes `alt`. `setHtml` also
   reads sizes such as `600.0` and `600px`.
+- HTML that ends inside a closing tag, such as `text</b `, loads without the tag. In 1.3 it threw an exception.
 - `setHtml` nests inline tags 100 deep. Deeper text and images are kept, deeper formatting is dropped. See
   [Notes](html_import_export.md#notes).
 
@@ -259,7 +260,7 @@ characters.
 `insertHtml`, `insertMarkdown` and their `AfterSelection` forms are one undo step per call. In 1.3
 they recorded nothing, and the next undo also discarded what they inserted. An app that inserts a
 streamed answer chunk by chunk now fills the undo stack. Create a state that only displays content
-with `historyLimit = 0`. A state restored by `rememberRichTextState` keeps its `historyLimit`.
+with `historyLimit = 0`, or show the answer with [`RichTextViewer`](viewer.md#ai-answers). A state restored by `rememberRichTextState` keeps its `historyLimit`.
 See [Limits](rich_text_state.md#limits).
 
 ## Editor

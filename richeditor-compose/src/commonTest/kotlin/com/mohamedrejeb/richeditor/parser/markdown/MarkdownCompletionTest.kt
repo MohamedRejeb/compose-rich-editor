@@ -1,0 +1,167 @@
+package com.mohamedrejeb.richeditor.parser.markdown
+
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.document.RichTextBlock
+import com.mohamedrejeb.richeditor.document.RichTextBlockType
+import com.mohamedrejeb.richeditor.document.toMarkdown
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** What is shown of a text that is still being written. */
+@OptIn(ExperimentalRichTextApi::class)
+class MarkdownCompletionTest {
+
+    private fun read(markdown: String) = MarkdownStreamReader().read(markdown, isFinished = false)
+
+    /** Compares the Markdown of what is shown for [soFar] with [shown]. */
+    private fun assertShown(shown: String, soFar: String) {
+        assertEquals(shown, read(soFar).document.toMarkdown(), "Shown for: $soFar")
+    }
+
+    @Test
+    fun `formatting without an end is closed`() {
+        assertShown("a **bol**", "a **bol")
+        assertShown("a **bol**", "a **bol ")
+        assertShown("a **bold**", "a **bold*")
+        assertShown("a **bold**", "a **bold**")
+        assertShown("a *it*", "a *it")
+        assertShown("a *it*", "a _it")
+        assertShown("~~no~~", "~~no")
+        assertShown("~~no~~", "~~no~")
+        assertShown("***both***", "***both")
+        assertShown("***both***", "***both*")
+        assertShown("**a *b***", "**a *b")
+        assertShown("**a *b* c**", "**a *b* c")
+        assertShown("`co`", "`co")
+        assertShown("**a `b*`**", "**a `b*")
+        assertShown("## A *b*", "## A *b")
+        assertShown("- a\n- **b**", "- a\n- **b")
+        assertShown("**a**\n**b**", "**a\nb")
+    }
+
+    @Test
+    fun `text that is no formatting stays`() {
+        for (text in listOf("2 * 3 is 6", "snake_case and x_y", "cp ~/a", "It costs $5", "a < b", "f(x) = y", "Stop!", "**a** b")) {
+            assertEquals(MarkdownDocumentReader.read(text), read(text).document, text)
+        }
+    }
+
+    @Test
+    fun `a paragraph that ended is not changed`() {
+        assertShown("\\*\\*a\n\nb", "**a\n\nb")
+        assertShown("\\*\\*a", "**a\n\n")
+    }
+
+    @Test
+    fun `characters that only start something are left out`() {
+        for (start in listOf("*", "**", "***", "`", "``", "_", "~~", "[", "![", "<", "\\", "<b", "</u")) assertShown("a", "a $start")
+        for (start in listOf("#", "##", "## ", "-", "- ", "--", "*", ">", "> ", "1", "1.", "=", "`", "```", "```kot", "|", "- [", "- [ ]", "- [x] ", "$", "$$", "\\"))
+            assertShown("a", "a\n\n$start")
+        assertShown("a", "a\n-")
+        assertShown("a", "a\n=")
+    }
+
+    @Test
+    fun `a link without its end is its text`() {
+        assertShown("the docs", "the [docs")
+        assertShown("the docs", "the [docs]")
+        assertShown("the docs", "the [docs](")
+        assertShown("the docs", "the [docs](https://exa")
+        assertShown("the docs", "the [docs](https://exa \"Tit")
+        assertShown("the docs", "the [docs][1")
+        assertShown("the **docs**", "the [**docs**](https://e")
+        assertShown("the **docs**", "the **[docs](https://e")
+        assertShown("the [docs](https://e_x.a/*)", "the [docs](https://e_x.a/*)")
+    }
+
+    @Test
+    fun `an image without its end is left out`() {
+        assertShown("a", "a ![cha")
+        assertShown("a", "a ![chart](https://exa")
+        assertShown("", "![chart](https://exa")
+        assertShown("", "[![chart](https://exa")
+        assertShown("![chart](x.png)", "[![chart](x.png)](https://exa")
+        assertShown("a ![chart](x.png)", "a ![chart](x.png)")
+    }
+
+    @Test
+    fun `the first line of a table waits for the line below it`() {
+        assertShown("a", "a\n\n| b")
+        assertShown("a", "a\n\n| b | c |")
+        assertShown("a", "a\n\n| b | c |\n")
+        assertShown("a", "a\n\n| b | c |\n|--")
+        assertEquals(RichTextBlockType.Table::class, read("| b | c |\n|---|---|\n").document.blocks.single().type::class)
+        assertShown("| b | c |\n| --- | --- |\n| 1 | **2** |", "| b | c |\n|---|---|\n| 1 | **2")
+        assertShown("| b | c |\n| --- | --- |\n| **1** |  |", "| b | c |\n|---|---|\n| **1")
+        assertShown("| b |", "| b |\n\n")
+    }
+
+    @Test
+    fun `a code block without its end is open`() {
+        fun assertCode(code: String, isOpen: Boolean, soFar: String) {
+            val content = read(soFar)
+            val lines = content.document.blocks.filter { it.type is RichTextBlockType.CodeBlock }
+            assertEquals(code, lines.joinToString("\n") { it.text }, soFar)
+            assertEquals(isOpen, content.isLastBlockOpen, soFar)
+        }
+        assertCode("", isOpen = true, "```kotlin\n")
+        assertCode("val **a", isOpen = true, "```kotlin\nval **a")
+        assertCode("val a", isOpen = true, "```kotlin\nval a\n``")
+        assertCode("val a", isOpen = false, "```kotlin\nval a\n```")
+        assertCode("val a", isOpen = false, "```kotlin\nval a\n```\n")
+        assertCode("val a", isOpen = true, "- a\n  ```\n  val a")
+        assertCode("| a", isOpen = true, "> ~~~\n> | a")
+        assertCode("val a", isOpen = false, "```\nval a\n```\n\ntext **a")
+    }
+
+    @Test
+    fun `a formula without its end is open`() {
+        fun assertFormula(latex: String?, soFar: String, isOpen: Boolean = true) {
+            val content = read(soFar)
+            assertEquals(latex, (content.document.blocks.last().type as? RichTextBlockType.Math)?.latex, soFar)
+            assertEquals(isOpen, content.isLastBlockOpen, soFar)
+        }
+        assertFormula(null, "$$", isOpen = false)
+        assertFormula(null, "$$\n", isOpen = false)
+        assertFormula("\\frac{a", "$$ \\frac{a")
+        assertFormula("\\frac{a", "$$\n\\frac{a")
+        assertFormula("x_1", "$$\nx_1\n$")
+        assertFormula("x_1", "\\[\nx_1\n\\")
+        assertFormula("x_1", "> $$\n> x_1")
+        assertFormula("x_1", "- a\n\n  $$\n  x_1")
+        assertFormula("x", "```math\nx")
+        assertFormula("x_1", "$$\nx_1\n$$", isOpen = false)
+        assertFormula("x_1", "$$\nx_1\n$$\n", isOpen = false)
+    }
+
+    @Test
+    fun `a formula in text without its end is its source`() {
+        assertEquals("so \\(\\frac{a_1", read("so \\(\\frac{a_1").document.blocks.single().text)
+        assertEquals(RichTextBlock("so (a", spans = emptyList()).text, MarkdownDocumentReader.read("so \\(a").blocks.single().text)
+    }
+
+    @Test
+    fun `any start of any text can be shown`() {
+        val symbols = "**__~~``[[]](()!<>\\$$|#-+1.:\"' \n\n\nab"
+        for (seed in 0 until 5000) {
+            val random = Random(seed)
+            val markdown = (1..random.nextInt(1, 60)).map { symbols.random(random) }.joinToString("")
+            val content = read(markdown)
+            assertTrue(content.document.blocks.isNotEmpty())
+            if (markdown.endsWith("\n\n") && !content.isLastBlockOpen)
+                assertEquals(MarkdownDocumentReader.read(markdown), content.document, "Seed $seed: $markdown")
+        }
+    }
+
+    @Test
+    fun `long texts of markers are completed without repeating the work`() {
+        for (part in listOf("[", "](", "*a _b ", "_a ", "`a``", "<a ", "$ a", "![", "\\(", "[a](b", "~~a", "a* ", "[a]( (")) {
+            val markdown = part.repeat(200_000 / part.length)
+            assertFalse(completeMarkdown(markdown).text.isEmpty() && part == "a* ")
+        }
+        assertTrue(completeMarkdown("_a ".repeat(40_000) + "b* ".repeat(40_000)).text.isNotEmpty())
+    }
+}

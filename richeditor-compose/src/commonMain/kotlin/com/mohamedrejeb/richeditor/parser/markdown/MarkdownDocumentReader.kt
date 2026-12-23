@@ -63,21 +63,22 @@ internal object MarkdownDocumentReader {
     ) {
         val (text, formulas) = MarkdownFormulas.takeOut(markdown, options.readMath)
         val document = parseLenientMarkdown(text)
-        MarkdownBlockReader(document, blocks, options, formulas, registry, htmlDepth, referencesAround).read(document.tree.children, context)
+        val references = MarkdownReferences.read(document, formulas, referencesAround)
+        MarkdownBlockReader(document, blocks, options, formulas, registry, htmlDepth, references).read(document.tree.children, context)
     }
 }
 
+/** Reads the [document] into [blocks]. */
 @OptIn(ExperimentalRichTextApi::class)
-private class MarkdownBlockReader(
+internal class MarkdownBlockReader(
     private val document: MarkdownDocument,
     private val blocks: MarkdownBlocks,
     private val options: MarkdownReaderOptions,
     private val formulas: MarkdownFormulas,
     private val registry: RichSpanStyleRegistry,
     private val htmlDepth: Int,
-    referencesAround: MarkdownReferences?,
+    private val references: MarkdownReferences,
 ) {
-    private val references = MarkdownReferences.read(document, formulas, referencesAround)
     private val inline = MarkdownInlineReader(document, options, references, formulas, registry)
     private val cellInline = MarkdownInlineReader(document, options, references, formulas, registry, isInCell = true)
 

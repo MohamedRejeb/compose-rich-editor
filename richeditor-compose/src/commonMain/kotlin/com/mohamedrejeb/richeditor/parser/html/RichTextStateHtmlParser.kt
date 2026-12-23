@@ -596,7 +596,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             handler = handler
         )
 
-        parser.write(input)
+        parser.write(input.withoutCutClosingTag())
         parser.end()
 
         for (i in richParagraphList.lastIndex downTo 0) {
@@ -1387,3 +1387,10 @@ internal const val PreTagName = "pre"
 internal const val BlockquoteTagName = "blockquote"
 internal const val DividerTagName = "hr"
 internal const val CodeLanguageClassPrefix = "language-"
+
+/** The HTML without a closing tag that has a space and no end, as in `a</b `. Ksoup throws for it. */
+private fun String.withoutCutClosingTag(): String {
+    val start = lastIndexOf("</")
+    if (start < 0 || indexOf('>', start) >= 0 || getOrNull(start + 2)?.isLetter() != true) return this
+    return if ((start until length).any { this[it].isWhitespace() }) substring(0, start) else this
+}

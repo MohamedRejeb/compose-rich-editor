@@ -19,6 +19,12 @@ internal class MarkdownFence(
         return rest.length >= length && rest.all { it == marker }
     }
 
+    /** Whether [line] is only the start of a line that closes the fence. */
+    fun isClosingStart(line: String): Boolean {
+        val rest = line.withoutFencePrefix().trimEnd()
+        return rest.isNotEmpty() && rest.length < length && rest.all { it == marker }
+    }
+
     fun endsBefore(line: String): Boolean =
         contentColumn > 0 && line.isNotBlank() &&
             line.columnOf(line.indexOfFirst { it != ' ' && it != '\t' }) < contentColumn

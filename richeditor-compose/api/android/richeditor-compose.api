@@ -976,6 +976,19 @@ public final class com/mohamedrejeb/richeditor/model/RichTextStateKt {
 	public static final fun rememberRichTextState (IJLkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)Lcom/mohamedrejeb/richeditor/model/RichTextState;
 }
 
+public final class com/mohamedrejeb/richeditor/model/RichTextStreamState {
+	public static final field $stable I
+	public fun <init> (Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun append (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun appendAll (Lkotlinx/coroutines/flow/Flow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun finish (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getDocument ()Lcom/mohamedrejeb/richeditor/document/RichTextDocument;
+	public final fun getMarkdown ()Ljava/lang/String;
+	public final fun isStreaming ()Z
+	public final fun setMarkdown (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class com/mohamedrejeb/richeditor/model/TextPaddingValues {
 	public static final field $stable I
 	public fun <init> ()V
@@ -1192,6 +1205,8 @@ public final class com/mohamedrejeb/richeditor/ui/BasicRichTextKt {
 
 public final class com/mohamedrejeb/richeditor/ui/BasicRichTextViewerKt {
 	public static final fun BasicRichTextViewer (Lcom/mohamedrejeb/richeditor/document/RichTextDocument;Landroidx/compose/ui/Modifier;Landroidx/compose/ui/text/TextStyle;Lcom/mohamedrejeb/richeditor/ui/RichTextStyle;Lcom/mohamedrejeb/richeditor/model/ImageLoader;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)V
+	public static final fun BasicRichTextViewer (Lcom/mohamedrejeb/richeditor/model/RichTextStreamState;Landroidx/compose/ui/Modifier;Landroidx/compose/ui/text/TextStyle;Lcom/mohamedrejeb/richeditor/ui/RichTextStyle;Lcom/mohamedrejeb/richeditor/model/ImageLoader;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)V
+	public static final fun BasicRichTextViewer (Ljava/lang/String;Landroidx/compose/ui/Modifier;ZLandroidx/compose/ui/text/TextStyle;Lcom/mohamedrejeb/richeditor/ui/RichTextStyle;Lcom/mohamedrejeb/richeditor/model/ImageLoader;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)V
 }
 
 public final class com/mohamedrejeb/richeditor/ui/CodeBlockCopyButtonKt {
@@ -1204,6 +1219,7 @@ public final class com/mohamedrejeb/richeditor/ui/CodeBlockInfo {
 	public final fun getCode ()Ljava/lang/String;
 	public final fun getLanguage ()Ljava/lang/String;
 	public fun hashCode ()I
+	public final fun isComplete ()Z
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -1484,6 +1500,8 @@ public final class com/mohamedrejeb/richeditor/ui/material3/RichTextViewerDefaul
 
 public final class com/mohamedrejeb/richeditor/ui/material3/RichTextViewerKt {
 	public static final fun RichTextViewer (Lcom/mohamedrejeb/richeditor/document/RichTextDocument;Landroidx/compose/ui/Modifier;Landroidx/compose/ui/text/TextStyle;Lcom/mohamedrejeb/richeditor/ui/RichTextStyle;Lcom/mohamedrejeb/richeditor/model/ImageLoader;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)V
+	public static final fun RichTextViewer (Lcom/mohamedrejeb/richeditor/model/RichTextStreamState;Landroidx/compose/ui/Modifier;Landroidx/compose/ui/text/TextStyle;Lcom/mohamedrejeb/richeditor/ui/RichTextStyle;Lcom/mohamedrejeb/richeditor/model/ImageLoader;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)V
+	public static final fun RichTextViewer (Ljava/lang/String;Landroidx/compose/ui/Modifier;ZLandroidx/compose/ui/text/TextStyle;Lcom/mohamedrejeb/richeditor/ui/RichTextStyle;Lcom/mohamedrejeb/richeditor/model/ImageLoader;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)V
 }
 
 public final class com/mohamedrejeb/richeditor/ui/material3/TriggerSuggestionsKt {

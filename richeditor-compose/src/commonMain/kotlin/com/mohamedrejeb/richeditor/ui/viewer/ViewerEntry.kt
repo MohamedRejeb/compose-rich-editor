@@ -44,9 +44,9 @@ internal enum class ViewerGap { None, Item, Block }
 @Immutable
 internal sealed interface ViewerContent {
     data class Text(val block: RichTextBlock, val marker: ListMarker?) : ViewerContent
-    data class Code(val code: String, val language: String?) : ViewerContent
+    data class Code(val code: String, val language: String?, val isComplete: Boolean = true) : ViewerContent
     data class Table(val table: RichTextTable) : ViewerContent
-    data class Math(val latex: String) : ViewerContent
+    data class Math(val latex: String, val isComplete: Boolean = true) : ViewerContent
     data class Image(
         val image: RichTextSpanMark.Image,
         val linkUrl: String?,
@@ -61,13 +61,17 @@ internal sealed interface ViewerContent {
 @Immutable
 internal data class ListMarker(val label: String?, val checked: Boolean?)
 
-/** The flat blocks of [document] grouped into what is drawn as one: code blocks and quotes. */
+/**
+ * The flat blocks of [document] grouped into what is drawn as one: code blocks and quotes.
+ *
+ * @param isLastBlockOpen the end of the last block, code or a formula, is still to come.
+ */
 @OptIn(ExperimentalRichTextApi::class)
-internal fun viewerEntries(document: RichTextDocument): List<ViewerEntry> =
-    ViewerEntryBuilder(document.blocks).build(from = 0, to = document.blocks.size, quoteDepth = 0, listBase = 0)
+internal fun viewerEntries(document: RichTextDocument, isLastBlockOpen: Boolean = false): List<ViewerEntry> =
+    ViewerEntryBuilder(document.blocks, isLastBlockOpen).build(from = 0, to = document.blocks.size, quoteDepth = 0, listBase = 0)
 
 @OptIn(ExperimentalRichTextApi::class)
-private class ViewerEntryBuilder(private val blocks: List<RichTextBlock>) {
+private class ViewerEntryBuilder(private val blocks: List<RichTextBlock>, private val isLastBlockOpen: Boolean) {
 
     private val RichTextBlock.quoteDepth: Int get() = minOf(quote?.depth ?: 0, MaxQuoteDepth)
 
@@ -108,10 +112,11 @@ private class ViewerEntryBuilder(private val blocks: List<RichTextBlock>) {
                     ViewerContent.Code(
                         code = (index until next).joinToString("\n") { blocks[it].text },
                         language = type.language,
+                        isComplete = !isLastBlockOpen || next < blocks.size,
                     )
                 }
                 type is RichTextBlockType.Table -> ViewerContent.Table(type.table)
-                type is RichTextBlockType.Math -> ViewerContent.Math(type.latex)
+                type is RichTextBlockType.Math -> ViewerContent.Math(type.latex, isComplete = !isLastBlockOpen || next < blocks.size)
                 type is RichTextBlockType.Divider -> ViewerContent.Divider
                 type is RichTextBlockType.Unknown && block.text.isEmpty() -> null
                 type is RichTextBlockType.ListItem ->

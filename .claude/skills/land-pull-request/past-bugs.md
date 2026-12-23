@@ -129,6 +129,9 @@ Read for performance and for security, whenever code loops over text, spans or p
 - **C5. A time limit in a common test.** Pull requests run desktop only. The iOS simulator runs an unoptimised build that
   can be 50 times slower, so a limit that desktop passes easily fails on `main` and holds every merge. Count the
   work instead, such as how often a callback runs. (#934)
+- **C6. Input that stops in the middle.** An answer that is still being written ends inside a tag, a marker or an
+  address, and a parser throws there or reads the half as something else. Is the input tried cut off at every
+  character? (`</b ` in HTML)
 
 ## Compatibility (A)
 

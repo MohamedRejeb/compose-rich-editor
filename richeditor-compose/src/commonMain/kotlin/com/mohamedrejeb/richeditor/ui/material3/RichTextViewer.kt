@@ -16,6 +16,7 @@ import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.model.HeadingStyle
 import com.mohamedrejeb.richeditor.model.ImageLoader
 import com.mohamedrejeb.richeditor.model.LocalImageLoader
+import com.mohamedrejeb.richeditor.model.RichTextStreamState
 import com.mohamedrejeb.richeditor.ui.BasicRichTextViewer
 import com.mohamedrejeb.richeditor.ui.CodeBlockStyle
 import com.mohamedrejeb.richeditor.ui.InlineCodeStyle
@@ -62,15 +63,90 @@ public fun RichTextViewer(
     imageLoader: ImageLoader = LocalImageLoader.current,
     content: RichTextViewerScope.() -> Unit = {},
 ) {
-    val color = textStyle.color.takeOrElse { LocalContentColor.current }
     BasicRichTextViewer(
         document = document,
         modifier = modifier,
-        textStyle = remember(textStyle, color) { textStyle.copy(color = color) },
+        textStyle = textStyle.withContentColor(),
         style = style,
         imageLoader = imageLoader,
         content = content,
     )
+}
+
+/**
+ * Shows the text of a [state] in the Material 3 theme while it streams in, such as the answer of an
+ * AI model. Only the blocks that change are drawn again. See the overload for a document for the
+ * other parameters.
+ *
+ * ```kotlin
+ * RichTextViewer(state = viewModel.answer) {
+ *     codeBlock("mermaid") { block -> if (block.isComplete) MermaidDiagram(block.code) else DefaultContent() }
+ * }
+ * ```
+ */
+@ExperimentalRichTextApi
+@Composable
+public fun RichTextViewer(
+    state: RichTextStreamState,
+    modifier: Modifier = Modifier,
+    textStyle: TextStyle = LocalTextStyle.current,
+    style: RichTextStyle = RichTextViewerDefaults.style(),
+    imageLoader: ImageLoader = LocalImageLoader.current,
+    content: RichTextViewerScope.() -> Unit = {},
+) {
+    BasicRichTextViewer(
+        state = state,
+        modifier = modifier,
+        textStyle = textStyle.withContentColor(),
+        style = style,
+        imageLoader = imageLoader,
+        content = content,
+    )
+}
+
+/**
+ * Shows a [markdown] text in the Material 3 theme, which can grow while an answer streams in. See
+ * the overload for a document for the other parameters.
+ *
+ * ```kotlin
+ * RichTextViewer(markdown = message.text, isStreaming = message.isGenerating)
+ * ```
+ *
+ * The first text is read right away, so the viewer has its size from the start. Later ones are read
+ * in the background, and only their new end when they start with the one before. To stop,
+ * retry or edit an answer, or to read a long one before it is shown, keep a [RichTextStreamState]
+ * and use the overload for it.
+ *
+ * @param isStreaming more text is still to come. Then what is unfinished at the end is shown as
+ * [RichTextStreamState] describes. Set it to false when the text is whole, also when the user stopped it.
+ */
+@ExperimentalRichTextApi
+@Composable
+public fun RichTextViewer(
+    markdown: String,
+    modifier: Modifier = Modifier,
+    isStreaming: Boolean = false,
+    textStyle: TextStyle = LocalTextStyle.current,
+    style: RichTextStyle = RichTextViewerDefaults.style(),
+    imageLoader: ImageLoader = LocalImageLoader.current,
+    content: RichTextViewerScope.() -> Unit = {},
+) {
+    BasicRichTextViewer(
+        markdown = markdown,
+        modifier = modifier,
+        isStreaming = isStreaming,
+        textStyle = textStyle.withContentColor(),
+        style = style,
+        imageLoader = imageLoader,
+        content = content,
+    )
+}
+
+/** This style, in [LocalContentColor] when it has no color. */
+@Composable
+private fun TextStyle.withContentColor(): TextStyle {
+    val color = color.takeOrElse { LocalContentColor.current }
+    return remember(this, color) { copy(color = color) }
 }
 
 /** The defaults of [RichTextViewer]. */

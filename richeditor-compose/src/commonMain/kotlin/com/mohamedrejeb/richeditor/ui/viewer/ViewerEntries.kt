@@ -80,7 +80,7 @@ private fun ViewerEntryContent(entry: ViewerEntry, context: ViewerContext) {
                 }
             }
             is ViewerContent.Code -> {
-                val block = remember(content) { CodeBlockInfo(content.code, content.language) }
+                val block = remember(content) { CodeBlockInfo(content.code, content.language, content.isComplete) }
                 WithSlot(slots.codeBlockFor(content.language)?.let { slot -> { slot(block) } }) {
                     ViewerCodeBlock(block, context)
                 }
@@ -95,7 +95,8 @@ private fun ViewerEntryContent(entry: ViewerEntry, context: ViewerContext) {
                 }
             is ViewerContent.Math -> {
                 val formula = remember(content) { MathBlockInfo(content.latex) }
-                WithSlot(slots.math?.let { slot -> { slot(formula) } }) {
+                // An app cannot draw half a formula, so its source is shown until the rest is there.
+                WithSlot(slots.math?.takeIf { content.isComplete }?.let { slot -> { slot(formula) } }) {
                     ViewerCodeText(content.latex, language = null, context, softWrap = true)
                 }
             }

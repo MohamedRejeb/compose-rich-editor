@@ -70,7 +70,7 @@ Prices such as `$5 and $10` stay text. A formula in the text is written with dol
 `\(x\)` where those would not be read again, and one on its own line with `$$` or as a `math` code block. A line
 end in a paragraph stays a line end, and an empty line starts a new paragraph.
 
-To show a document, use [`RichTextViewer`](viewer.md). To edit Markdown, use `setMarkdown`.
+To show a document, use [`RichTextViewer`](viewer.md). It also takes Markdown, and an [AI answer](viewer.md#ai-answers) that is still being written. To edit Markdown, use `setMarkdown`.
 
 ## Supported Markdown Syntax
 

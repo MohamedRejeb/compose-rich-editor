@@ -85,6 +85,9 @@ internal class MarkdownBlocks(private val options: MarkdownReaderOptions) {
 
     private val entries = mutableListOf<Entry>()
 
+    /** How many blocks were read. Without [MarkdownReaderOptions.keepBlankLines] each of them stays. */
+    val size: Int get() = entries.size
+
     init {
         if (options.keepBlankLines) entries += Entry(RichTextBlock(), isOpen = true)
     }

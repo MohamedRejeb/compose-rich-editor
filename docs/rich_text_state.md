@@ -388,7 +388,8 @@ Each step keeps a copy of the document from before and after it, and every call 
 `insertMarkdown` is a step. This matters in two cases:
 
 - **Streaming.** Inserting an answer chunk by chunk fills the stack and evicts the user's own
-  steps. Give a state that only displays content `historyLimit = 0`.
+  steps. Give a state that only displays content `historyLimit = 0`, or show the answer with
+  [`RichTextViewer`](viewer.md#ai-answers), which needs no `RichTextState`.
 - **Initial content.** Load it with `setHtml` or `setMarkdown`, which leave nothing to undo.
 
 Before 1.4 these inserts record no step, and the next undo also discards what they inserted.

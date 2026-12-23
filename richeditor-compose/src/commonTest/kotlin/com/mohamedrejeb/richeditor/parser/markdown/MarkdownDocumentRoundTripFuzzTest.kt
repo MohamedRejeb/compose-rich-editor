@@ -33,7 +33,7 @@ class MarkdownDocumentRoundTripFuzzTest {
     }
 
     /** @param hasSymbols the text has characters that mean something in Markdown. */
-    private class RandomDocument(private val random: Random, private val hasSymbols: Boolean) {
+    internal class RandomDocument(private val random: Random, private val hasSymbols: Boolean) {
         private val blocks = mutableListOf<RichTextBlock>()
 
         /** @property number the number that an item in this place gets when it says no other one. */

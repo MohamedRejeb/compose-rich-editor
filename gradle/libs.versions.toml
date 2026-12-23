@@ -20,6 +20,8 @@ androidx-appcompat = "1.8.0"
 activity-compose = "1.13.0"
 richeditor = "1.2.1"
 coroutines = "1.11.0"
+# The version that Compose brings, so the library does not raise it for apps.
+coroutines-library = "1.9.0"
 ktor = "3.6.2"
 android-minSdk = "23"
 # Navigation 2.10.0-beta01, the pairing for Compose Multiplatform 1.12.1, needs 24. The libraries stay on 23.
@@ -57,6 +59,7 @@ androidx-appcompat = { module = "androidx.appcompat:appcompat", version.ref = "a
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity-compose" }
 richeditor-compose = { module = "com.mohamedrejeb.richeditor:richeditor-compose", version.ref = "richeditor" }
 
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines-library" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutines" }
 

@@ -19,7 +19,23 @@ internal class MarkdownReferences private constructor(
     private val budget: Budget,
 ) {
     /** How many characters of addresses can still be put in the document. */
-    private class Budget(var length: Int)
+    private class Budget(var length: Int) {
+        var isExceeded = false
+    }
+
+    /** The keys that were looked up here and in no text inside of this one, in order, or null when nobody needs them. */
+    private var lookups: MutableList<String>? = null
+
+    /** The keys that were looked up in [forStream] references. */
+    val lookedUp: List<String> get() = lookups.orEmpty()
+
+    /** How many characters of addresses can still be put in the document. */
+    val lengthLeft: Int get() = budget.length
+
+    /** Whether a link stayed text because of the limit. */
+    val isLimitExceeded: Boolean get() = budget.isExceeded
+
+    val addresses: Map<String, String> get() = urls
 
     /**
      * The address of the link with this [label], or null when there is none.
@@ -29,8 +45,14 @@ internal class MarkdownReferences private constructor(
      */
     fun urlOf(label: String): String? {
         val key = referenceKey(label)
-        val url = generateSequence(this) { it.around }.firstNotNullOfOrNull { it.urls[key] }
-        if (url == null || url.length > budget.length) return null
+        val url = generateSequence(this) { it.around }.firstNotNullOfOrNull {
+            it.lookups?.add(key)
+            it.urls[key]
+        } ?: return null
+        if (url.length > budget.length) {
+            budget.isExceeded = true
+            return null
+        }
         budget.length -= url.length
         return url
     }
@@ -38,9 +60,24 @@ internal class MarkdownReferences private constructor(
     fun isUsed(label: String): Boolean = referenceKey(label) in used
 
     companion object {
-        private const val MinBudget = 100_000
+        /** How many characters of addresses every document can have. A longer document can have more. */
+        const val MinBudget = 100_000
 
-        fun read(document: MarkdownDocument, formulas: MarkdownFormulas, around: MarkdownReferences?): MarkdownReferences {
+        /**
+         * References to the [urls] of a whole document, for a part of it that is read on its own.
+         *
+         * @param length how many characters of addresses the part can have.
+         */
+        fun forStream(urls: Map<String, String>, length: Int): MarkdownReferences =
+            MarkdownReferences(urls, used = emptySet(), around = null, Budget(length)).also { it.lookups = mutableListOf() }
+
+        /** @param end only what starts in front of this offset is read. */
+        fun read(
+            document: MarkdownDocument,
+            formulas: MarkdownFormulas,
+            around: MarkdownReferences?,
+            end: Int = Int.MAX_VALUE,
+        ): MarkdownReferences {
             fun ASTNode.source() = formulas.restore(getTextInNode(document.text).toString())
 
             val urls = mutableMapOf<String, String>()
@@ -48,6 +85,7 @@ internal class MarkdownReferences private constructor(
             val nodes = mutableListOf(document.tree)
             while (nodes.isNotEmpty()) {
                 val node = nodes.removeAt(nodes.lastIndex)
+                if (node.startOffset >= end) continue
                 val label = node.findChildOfType(MarkdownElementTypes.LINK_LABEL)
                 when (node.type) {
                     MarkdownElementTypes.LINK_DEFINITION -> {

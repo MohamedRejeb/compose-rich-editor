@@ -25,14 +25,13 @@ To let the user select text across blocks, put it in a `SelectionContainer`. Lis
 
 ### Where the document comes from
 
-Read it from Markdown, such as the answer of an AI model:
+For Markdown, give the viewer the text itself. See [AI answers](#ai-answers) for one that is still being written:
 
 ```kotlin
-val document = RichTextDocument.fromMarkdown(answer)
+RichTextViewer(markdown = message.text)
 ```
 
-In a composable, keep the result with `remember(answer) { ... }`. A long text is better read off the main thread, and not again
-for every piece of an answer that is still coming in. `RichTextDocument.fromJson(json)` reads
+Or read it into a document with `RichTextDocument.fromMarkdown(text)`. `RichTextDocument.fromJson(json)` reads
 the JSON of the [`richeditor-compose-json`](json_import_export.md) module. Or build the document in code:
 
 ```kotlin
@@ -53,6 +52,83 @@ val document = RichTextDocument(
 ```
 
 `state.toRichTextDocument()` gives the content of an editor. It has tasks, quotes, dividers and blocks inside list items, but no tables, because the editor has no form for those yet, and neither has what `setMarkdown`, `setHtml` and `setJson` load. See [Limitations](rich_text_document.md#limitations).
+
+## AI answers
+
+When the app keeps the whole answer as a string, pass it with each new piece, and say when it is done:
+
+```kotlin
+RichTextViewer(
+    markdown = message.text,
+    isStreaming = message.isGenerating,
+)
+```
+
+The first text is read during composition, so a finished message has its size at once in a chat list. Later ones are read in the background, except on web, which has one thread. In a list, give each message its own `key`, or a place that gets another message shows the old one until the new one is read. For very long answers, keep a `RichTextStreamState` outside of the list and fill it with `setMarkdown`, which reads in the background.
+
+`RichTextStreamState` keeps the stream outside of the composable, in a view model for example:
+
+```kotlin
+class ChatViewModel(private val api: ChatApi) : ViewModel() {
+    val answer = RichTextStreamState()
+    private var job: Job? = null
+
+    fun send(prompt: String) {
+        val previous = job
+        job = viewModelScope.launch {
+            previous?.cancelAndJoin()
+            answer.setMarkdown("")
+            answer.appendAll(api.stream(prompt))
+        }
+    }
+
+    fun stop() { job?.cancel() }
+}
+
+@Composable
+fun Answer(viewModel: ChatViewModel) {
+    RichTextViewer(state = viewModel.answer)
+}
+```
+
+| Member | What it does |
+|---|---|
+| `appendAll(chunks)` | Adds the pieces of a `Flow<String>`. The answer is finished when the flow ends, when it fails and when the job is cancelled |
+| `append(chunk)`, `finish()` | The same by hand. Call them from one coroutine at a time |
+| `setMarkdown(markdown)` | Replaces the text with one that is whole. Cancel a running `appendAll` first |
+| `markdown` | The text exactly as it was received |
+| `document` | What it makes so far, for `editorState.setRichTextDocument(answer.document)` |
+| `isStreaming` | Whether more is expected. It turns false before `document` has the final text, so save the document after `appendAll` or `finish` returned |
+
+Both read only the end of the text again when more arrives, and only the blocks that change are drawn again. The end is usually the last block. A long list or a long code block is one block, so all of it is read again.
+
+### Unfinished text
+
+While more is expected, the end of the text is shown the way it will most likely look:
+
+| So far | Shown |
+|---|---|
+| `**bol`, `*bol`, `~~bol`, `` `bol `` | The text with its formatting |
+| `[docs](https://exa` | "docs" as text, and a link once it is closed |
+| `![chart](https://exa` | Nothing until it is closed |
+| The first line of a table that starts with `|` | Nothing until the line below it is there |
+| `##`, `- `, `1.`, `**` and others that only start something | Nothing until text follows |
+| A fenced code block without its end | A code block. Its `CodeBlockInfo` has `isComplete = false` |
+| A `$$` or `\[` formula without its end | Its source. The `math` entry is given it once it is closed |
+
+These are guesses, so text can change its look when more of it arrives. When the answer is finished, it is shown as `RichTextDocument.fromMarkdown` reads the whole text.
+
+An entry for a language that needs all of the code waits for it. When the user stops the answer in the middle of the block, `isComplete` is true as well, so the diagram has to accept code that is cut off:
+
+```kotlin
+RichTextViewer(state = viewModel.answer) {
+    codeBlock("mermaid") { block ->
+        if (block.isComplete) Diagram(block.code) else DefaultContent()
+    }
+}
+```
+
+Keep a value that changes with every piece, such as a `var` of the composable, out of the trailing lambda. It makes every block compose again.
 
 ## Replacing a block
 
@@ -77,7 +153,7 @@ RichTextViewer(document = document) {
 |---|---|
 | `heading` | The level, 1 to 6. The default content holds the text |
 | `quote` | The `RichTextQuote`, with its depth and its alert. The default content holds the blocks in the quote |
-| `codeBlock(languages)` | A `CodeBlockInfo` with the `code` and the `language` |
+| `codeBlock(languages)` | A `CodeBlockInfo` with the `code`, the `language`, and `isComplete`, which is false [while the block is still being written](#unfinished-text) |
 | `table` | The `RichTextTable` |
 | `image` | An `ImageBlockInfo` with the `image` and its `linkUrl`, for an image that is a paragraph of its own |
 | `divider` | Nothing |

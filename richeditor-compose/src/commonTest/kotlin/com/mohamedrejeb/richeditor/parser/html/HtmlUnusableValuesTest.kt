@@ -162,15 +162,17 @@ class HtmlUnusableValuesTest {
 
     @Test
     fun `relative font sizes of HTML tags in Markdown cannot multiply to an unusable size`() {
-        val state = RichTextState().apply { setMarkdown("a " + "<h1>x".repeat(23)) }
+        listOf("a " + "<h1>x".repeat(23), "# a " + "<h1>x".repeat(23), "# **" + "<h1>x".repeat(5) + "**").forEach { markdown ->
+            val state = RichTextState().apply { setMarkdown(markdown) }
 
-        // The sizes of the spans around a character multiply.
-        val factors = state.annotatedString.text.indices.map { index ->
-            state.annotatedString.spanStyles
-                .filter { index in it.start until it.end && it.item.fontSize.isEm }
-                .fold(1f) { product, span -> product * span.item.fontSize.value }
+            // The sizes of the spans around a character multiply.
+            val factors = state.annotatedString.text.indices.map { index ->
+                state.annotatedString.spanStyles
+                    .filter { index in it.start until it.end && it.item.fontSize.isEm }
+                    .fold(1f) { product, span -> product * span.item.fontSize.value }
+            }
+            assertTrue(factors.max() in 2f..62.5f, "$markdown $factors")
         }
-        assertTrue(factors.max() in 2f..62.5f, "$factors")
     }
 
     @Test

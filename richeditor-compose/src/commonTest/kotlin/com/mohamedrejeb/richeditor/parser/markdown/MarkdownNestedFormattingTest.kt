@@ -157,4 +157,17 @@ class MarkdownNestedFormattingTest {
             assertEquals("a <u>b  d</u> e", imported("a <u>b $tag d</u> e").toMarkdown(), tag)
         }
     }
+
+    @Test
+    fun `text with two styles in front of text with only the inner one`() {
+        assertExported("***a**b*", "<p><b><i>a</i></b><i>b</i></p>")
+        assertExported("~~**a**b~~", "<p><s><b>a</b></s><s>b</s></p>")
+    }
+
+    @Test
+    fun `styles over the same text are written in one order`() {
+        assertExported("**[x](u)**", "<p><a href=\"u\"><b>x</b></a></p>")
+        assertExported("**[x](u)**", "<p><b><a href=\"u\">x</a></b></p>")
+        assertExported("[xy](u)", "<p><a href=\"u\">x</a><a href=\"u\">y</a></p>")
+    }
 }

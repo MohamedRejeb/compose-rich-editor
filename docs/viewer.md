@@ -1,6 +1,6 @@
 # Document viewer
 
-`RichTextViewer` shows a [`RichTextDocument`](rich_text_document.md) with every kind of block it can hold: headings, lists, tasks, quotes, alerts, code, tables, images, formulas and dividers. Each block is a composable of its own, and an app can replace headings, quotes, code, tables, images, dividers and formulas with its own composables.
+`RichTextViewer` shows a [`RichTextDocument`](rich_text_document.md) with every kind of block it can hold: headings, lists, tasks, quotes, alerts, code, tables, images, formulas and dividers. Each block is a composable of its own, and an app can replace headings, quotes, code, tables, images, dividers, formulas, and links in text with its own composables.
 
 !!! note
     The viewer is new in 1.4 and marked `@ExperimentalRichTextApi`.
@@ -80,7 +80,7 @@ RichTextViewer(document = document) {
 | `table` | The `RichTextTable` |
 | `image` | An `ImageBlockInfo` with the `image` and its `linkUrl`, for an image that is a paragraph of its own |
 | `divider` | Nothing |
-| `math` | A `MathBlockInfo` with the `latex` source |
+| `math` | A `MathBlockInfo` with the `latex` source, for a formula on a line of its own |
 
 - `codeBlock` with languages goes before `codeBlock` without any. Upper and lower case are the same.
 - When a kind has several entries, the last one counts. An app can keep its entries in one function and still replace one of them on a screen:
@@ -94,8 +94,34 @@ fun RichTextViewerScope.appBlocks() {
 RichTextViewer(document = document) { appBlocks() }
 ```
 
-- The library has no formula renderer. Without a `math` entry the source is shown in a fixed-width font. A formula inside text is always shown that way.
-- Text, list items, and links and images between words cannot be replaced.
+- The library has no formula renderer. Without a `math` entry the source is shown in a fixed-width font.
+- Text, list items and images between words cannot be replaced.
+
+## Replacing formulas and links in text
+
+`inlineMath` replaces the formulas between words, and `link` the links that you pick, such as the citations of an AI answer:
+
+```kotlin
+RichTextViewer(document = document) {
+    inlineMath { formula -> Latex(formula.latex, fontSize = formula.textStyle.fontSize) }
+    link(matches = { it.url.startsWith("cite:") }) { link ->
+        CitationChip(number = link.text, onClick = { openSource(link.url) })
+    }
+}
+```
+
+| Function | Is given |
+|---|---|
+| `inlineMath` | An `InlineMathInfo` with the `latex` source and the `textStyle` around it |
+| `link(matches)` | A `LinkInfo` with the `url`, the `text` and the `textStyle` around it. Without `matches` it replaces every link |
+
+- They work in paragraphs, headings, list items, quotes and table cells. `textStyle` is the style of that text, with a size, a color or bold that covers the whole formula or link, so use it to match a heading.
+- There is no `DefaultContent()` for them.
+- The content can have any size and can change it later. It sits in the line, centered on the text, and is never wider than the text, or than 240 dp in a table cell. On Android, content that is taller than the lines brings the other lines closer together, as an image does.
+- Do not use `BoxWithConstraints`, a lazy list or another `SubcomposeLayout` in the content. A table, a parent with `IntrinsicSize` and a row that scrolls sideways ask the content for its size, and Compose throws when such a layout is asked.
+- The content has to react to taps itself. When several `link` entries match, the last one counts, and links that match none stay as they are. A link with a line break in a list item is replaced once for each line.
+- `javascript:`, `vbscript:` and `data:` links are never handed to an entry. Check every other scheme before you open it when documents come from other people.
+- The content cannot be selected. A selection that is copied has the character `U+FFFC` in its place, so offer a copy button for the whole answer if that matters.
 
 ## Style
 

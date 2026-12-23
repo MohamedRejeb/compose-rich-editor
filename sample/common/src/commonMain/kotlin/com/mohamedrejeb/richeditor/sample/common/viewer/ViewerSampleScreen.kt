@@ -4,12 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextDocument
@@ -25,6 +28,8 @@ private val answerMarkdown = """
     ## Pick a sorting function
 
     `sortedBy` returns a **new list** and keeps the order of equal items.
+
+    It takes \(O(n \log n)\) steps, as the docs [1](cite:kotlin-docs) say.
 
     1. Choose the key
 
@@ -68,7 +73,7 @@ fun ViewerSampleScreen(navigateBack: () -> Unit) {
         navigateBack = navigateBack,
     ) { paddingValues ->
         SampleColumn(paddingValues) {
-            SampleIntro("The document is read from Markdown. Each block is a composable. The second panel replaces the code blocks, with a diagram for one language.")
+            SampleIntro("The document is read from Markdown. Each block is a composable. The second panel replaces the code blocks, with a diagram for one language, and the formula and the citation in the text.")
 
             SamplePanel(title = "RichTextViewer") {
                 SelectionContainer { RichTextViewer(document = answer) }
@@ -76,6 +81,13 @@ fun ViewerSampleScreen(navigateBack: () -> Unit) {
 
             SamplePanel(title = "With its own blocks") {
                 RichTextViewer(document = answer) {
+                    inlineMath { formula ->
+                        Text(
+                            text = formula.latex,
+                            style = formula.textStyle.copy(fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic),
+                        )
+                    }
+                    link(matches = { it.url.startsWith("cite:") }) { link -> Citation(link.text) }
                     codeBlock("flow") { block -> FlowDiagram(steps = block.code.split(" -> ")) }
                     codeBlock { block ->
                         Column {
@@ -92,6 +104,18 @@ fun ViewerSampleScreen(navigateBack: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun Citation(number: String) {
+    Text(
+        text = number,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier
+            .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
+            .padding(horizontal = 6.dp),
+    )
 }
 
 @Composable

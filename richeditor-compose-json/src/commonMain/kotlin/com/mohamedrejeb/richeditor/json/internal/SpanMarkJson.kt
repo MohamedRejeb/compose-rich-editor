@@ -16,7 +16,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
 /**
@@ -41,7 +40,7 @@ internal fun encodeMark(mark: RichTextSpanMark, registry: RichSpanStyleRegistry)
         // Re-emit the preserved payload verbatim, but keep k and r authoritative. rawJson
         // is a public, unvalidated field, so a payload that is not a JSON object degrades
         // to a bare mark instead of crashing the encode.
-        val raw = runCatching { Json.parseToJsonElement(mark.rawJson).jsonObject }.getOrNull()
+        val raw = parseRawJson(mark.rawJson)
         return buildJsonObject {
             put("k", mark.kind)
             putRange(mark.range)
@@ -156,11 +155,16 @@ internal fun decodeMark(json: JsonObject, registry: RichSpanStyleRegistry): Rich
     }
 }
 
-/** This object as text to keep. A number that JSON cannot write again, such as 1e999, is malformed. */
-internal fun JsonObject.toRawJson(): String = try {
-    Json.encodeToString(JsonObject.serializer(), this)
-} catch (e: SerializationException) {
-    throw MalformedRichTextJsonException(e.message ?: "Invalid JSON", e)
+/** This object as text to keep. A number that JSON cannot write again, such as 1e999, is malformed, and so is one too deep. */
+internal fun JsonObject.toRawJson(): String {
+    val rawJson = try {
+        Json.encodeToString(JsonObject.serializer(), this)
+    } catch (e: SerializationException) {
+        throw MalformedRichTextJsonException(e.message ?: "Invalid JSON", e)
+    }
+    if (rawJson.isNestedDeeperThan(MaxRawJsonDepth))
+        throw MalformedRichTextJsonException("Unknown content nested deeper than $MaxRawJsonDepth levels")
+    return rawJson
 }
 
 /**

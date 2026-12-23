@@ -114,9 +114,18 @@ internal object RichTextDocumentDecoder {
                     span.spanStyle = headingStyle.defaultSpanStyle.customMerge(span.spanStyle)
                 }
             }
+            if (nestSpans) paragraph.children.forEach { limitRelativeSizes(it.children) }
             paragraph.paragraphStyle = headingStyle.defaultParagraphStyle.merge(paragraph.paragraphStyle)
         }
         return paragraph
+    }
+
+    /** The size of a heading counts too when sizes multiply to one that cannot be drawn. */
+    private fun limitRelativeSizes(spans: List<RichSpan>) {
+        spans.forEach { span ->
+            if (span.spanStyle.fontSize.isEm) span.spanStyle = span.spanStyle.withUsableValues(parent = span.parent)
+            limitRelativeSizes(span.children)
+        }
     }
 
     /** A [mark] in the part of the text that it is still needed for. */

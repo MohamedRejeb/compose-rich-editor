@@ -174,4 +174,61 @@ class MarkdownDocumentWriterTest {
         assertEquals("", MarkdownDocumentWriter.write(RichTextDocument.empty()))
         assertEquals("<br>\n\n<br>", written(RichTextBlock(), RichTextBlock()))
     }
+
+    @Test
+    fun `a long address over many lines of a cell is not repeated without end`() {
+        val count = 10_000
+        val url = "https://a.b/" + "c".repeat(10_000)
+        fun row(mark: RichTextSpanMark): String {
+            val cell = RichTextTableCell("a\n".repeat(count) + "a", listOf(mark))
+            return MarkdownDocumentWriter.tableLines(RichTextTable(header = listOf(cell), rows = emptyList(), columnAlignments = emptyList())).first()
+        }
+
+        val link = row(RichTextSpanMark.Link(0..2 * count, url))
+        assertTrue(link.length < 300_000, "${link.length}")
+        assertTrue(link.startsWith("| [a]($url)<br>[a]($url)<br>") && link.endsWith("<br>a<br>a |"))
+        assertTrue(row(RichTextSpanMark.Token(0..2 * count, trigger = "t", id = url, label = "b")).length < 100_000)
+        assertEquals("| " + List(count + 1) { "[a](u)" }.joinToString("<br>") + " |", row(RichTextSpanMark.Link(0..2 * count, "u")))
+    }
+
+    @Test
+    fun `many short lines deep in lists and quotes stay small`() {
+        val items = List(99) { item("a", indent = it, ordered = true, start = 999_999_999) }
+        val lines = 50_000
+        val formula = RichTextBlock(
+            type = RichTextBlockType.Math("\n".repeat(lines)),
+            listDepth = 99,
+            quote = RichTextQuote(depth = 100),
+        )
+
+        val markdown = MarkdownDocumentWriter.write(RichTextDocument(items + formula + RichTextBlock("b", listDepth = 99)))
+
+        assertTrue(markdown.length < 1_000_000, "${markdown.length}")
+        assertTrue(markdown.endsWith("\n\nb"))
+    }
+
+    @Test
+    fun `spaces at the edges are dropped before the text is escaped`() {
+        assertEquals("\\- a", written(RichTextBlock("\u00A0- a")))
+        assertEquals("\\# **a**", written(RichTextBlock("\u00A0# a", spans = listOf(RichTextSpanMark.Bold(3..3)))))
+        assertEquals("\\> a", written(RichTextBlock("\u00A0> a")))
+        assertEquals("a\\\\\nb", written(RichTextBlock("a\\ "), RichTextBlock("b", isLineBreak = true)))
+        val table = RichTextTable(header = listOf(RichTextTableCell("a\\ \nb")), rows = emptyList(), columnAlignments = emptyList())
+        assertEquals("| a\\\\<br>b |", MarkdownDocumentWriter.tableLines(table).first())
+    }
+
+    @Test
+    fun `code has no formula in it`() {
+        listOf(0..1, 3..5, 9..10).forEach { formula ->
+            val block = RichTextBlock("abcx+ydefgh", spans = listOf(RichTextSpanMark.CodeSpan(0..10), RichTextSpanMark.Math(formula)))
+            assertEquals("`abcx+ydefgh`", written(block), "$formula")
+        }
+        assertEquals("a \\( x\\) b", written(RichTextBlock("a  x b", spans = listOf(RichTextSpanMark.Math(2..3)))))
+    }
+
+    @Test
+    fun `a description cannot end its line`() {
+        val image = RichTextSpanMark.Image(0..0, "u", description = "a\n\n[b]: c\r# d")
+        assertEquals(1, written(RichTextBlock("\uFFFC", spans = listOf(image))).lines().size)
+    }
 }

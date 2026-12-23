@@ -217,4 +217,19 @@ class MarkdownEditorImportTest {
             assertEquals("two", link.all().single { it.richSpanStyle is FontRunStyle }.text, markdown)
         }
     }
+
+    @Test
+    fun `small text in small text of a heading is smaller`() {
+        listOf("<h1>a <small>b <small>c</small></small></h1>", "<h1><small>b <small>c</small></small></h1>").forEach { markdown ->
+            val spans = imported(markdown).richParagraphList.single().children.flatMap { it.all() }
+
+            assertEquals(0.8.em, spans.single { it.text.trim() == "b" }.spanStyle.fontSize, markdown)
+            assertEquals(0.64f, spans.single { it.text == "c" }.spanStyle.fontSize.value, 0.001f, markdown)
+        }
+    }
+
+    @Test
+    fun `an escaped bracket below a line break uses no address`() {
+        assertEquals("[a]: b", texts("<br>\n\\[a]\n\n[a]: b").last())
+    }
 }

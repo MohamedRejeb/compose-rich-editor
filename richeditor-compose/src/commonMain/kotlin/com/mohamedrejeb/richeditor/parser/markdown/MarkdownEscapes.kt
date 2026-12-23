@@ -532,9 +532,11 @@ internal fun hasUnsafeBrackets(label: String): Boolean {
 }
 
 /** Escapes a whole link label, such as the alt text of an image. A `>` in it cannot end a tag in front of it. */
-internal fun escapeMarkdownLabel(label: String): String =
-    MarkdownTextEscaper(label).apply { startLink(label.length) }.escapeNext(
-        length = label.length,
+internal fun escapeMarkdownLabel(label: String): String {
+    val line = label.replace('\n', ' ').replace('\r', ' ')
+    return MarkdownTextEscaper(line).apply { startLink(line.length) }.escapeNext(
+        length = line.length,
         isLineStart = false,
-        escapeBrackets = hasUnsafeBrackets(label),
+        escapeBrackets = hasUnsafeBrackets(line),
     ).replace(">", "&gt;")
+}

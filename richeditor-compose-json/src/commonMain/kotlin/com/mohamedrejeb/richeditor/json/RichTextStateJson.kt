@@ -15,7 +15,7 @@ public fun RichTextState.toJson(): String =
 /**
  * Replaces the editor content from rich text JSON produced by [toJson]. Unknown mark kinds
  * survive document decoding but are not applied to the editor state. Content the editor has no
- * form for yet, such as a table, is loaded as plain text, see [RichTextState.setRichTextDocument].
+ * form for yet, an unknown block, is loaded as plain text, see [RichTextState.setRichTextDocument].
  *
  * @throws MalformedRichTextJsonException on structurally invalid input, and on JSON nested more
  * than 120 deep, or 100 in an unknown block or mark

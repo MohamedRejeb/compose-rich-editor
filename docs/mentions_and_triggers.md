@@ -10,7 +10,7 @@ typed range is replaced with an atomic **token** span that behaves as a single
 unit for editing (backspace deletes the whole token, selections snap to its edges,
 typing adjacent to it creates a sibling span).
 
-A trigger does not open inside a [code block](code_blocks.md), so `@Composable` stays code. `activeTriggerQuery`
+A trigger does not open inside a [code block](code_blocks.md), a [formula](formulas.md) or a [table](tables.md), so `@Composable` stays code. `activeTriggerQuery`
 is null there, so check it before you call `insertToken` yourself.
 
 > **Note:** The trigger APIs are marked `@ExperimentalRichTextApi` and may change

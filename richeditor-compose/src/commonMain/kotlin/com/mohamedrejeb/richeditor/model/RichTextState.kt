@@ -7762,7 +7762,7 @@ public class RichTextState internal constructor(
     /**
      * Replaces the editor content with [document]. Undo history is cleared, matching [setHtml].
      *
-     * A formula is shown as its source. The editor has no form for tables and unknown blocks yet and loads
+     * A table and a formula are shown as their source. The editor has no form for unknown blocks yet and loads
      * them as plain paragraphs, so [toRichTextDocument] does not give them back. Keep [document] when it has such content.
      *
      * @param document The [RichTextDocument] to load.

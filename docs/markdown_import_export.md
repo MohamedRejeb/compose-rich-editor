@@ -49,7 +49,7 @@ println(markdown) // Outputs formatted Markdown string
 ## Documents
 
 `RichTextDocument.fromMarkdown` and `toMarkdown` are new in 1.4 and marked `@ExperimentalRichTextApi`. They read and write a [document](rich_text_document.md)
-without an editor, also with tables, which the editor has no form for yet:
+without an editor:
 
 ```kotlin
 val document = RichTextDocument.fromMarkdown(answer)
@@ -138,4 +138,4 @@ an earlier version saved can load differently for that reason: the text `C:\_tmp
 - The Markdown output is clean and properly formatted
 - Markdown has no native width/height syntax for images, so explicit dimensions are lost in a Markdown round-trip. Use [JSON](json_import_export.md), or HTML from 1.4, if you need to preserve them
 - HTML inside Markdown is partly supported: inline formatting tags such as `<b>`, `<i>`, `<u>`, `<br>` and `<span>` are applied, and block-level HTML is passed to the HTML parser. Inline `<a>` and `<img>` tags are not converted to links or images
-- The editor shows the rows of a table as text
+- The editor shows a [table](tables.md) as its Markdown source

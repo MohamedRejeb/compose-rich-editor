@@ -110,7 +110,7 @@ Import reads more of what Markdown can hold:
 - A list item that starts with another list, a quote or code is kept as an empty item. An item with only `<br>` is one empty item.
 - A list item that starts with `[x]` or `[ ]` and no space behind it, such as `- [x](https://example.com)`, is an item. 1.3 read it as a
   paragraph that starts with `-`.
-- The rows of a table have ` | ` between their cells.
+- A table is a table. Without tables in the features, its rows have ` | ` between their cells.
 - Text between two `<br>` lines, and in front of a `<br>` in an HTML block such as `<p>a<br>b</p>`, is kept. 1.3 dropped it.
 - Lines of only spaces, at the start of a text or next to empty lines, count as one empty line.
 - An empty list item or heading next to empty paragraphs loads as it was saved. `toMarkdown` no longer adds a `<br>` for an
@@ -134,9 +134,8 @@ document is written as before, except for links around an image, a mention or co
 An image, a mention or code inside a link is written with the link next to it, and loads with it. 1.3 lost the link of
 such content in JSON. It reads the new JSON, but shows code in a link as only a link.
 
-To show the new content, use [`RichTextViewer`](viewer.md). The editor holds tasks, quotes, dividers, formulas and blocks inside list items, and
-has no form for tables yet. `setJson` and `setRichTextDocument` load a table as plain text, and saving the editor writes that
-text. See [Limitations](rich_text_document.md#limitations).
+To show the new content, use [`RichTextViewer`](viewer.md). The editor holds all of it, except that
+`setJson` and `setRichTextDocument` load an unknown block as a paragraph with its text. See [Limitations](rich_text_document.md#limitations).
 
 The span kind `"math"` now belongs to the library. Registering a custom span style with that kind
 throws an `IllegalArgumentException`. Use a kind with a namespace, such as `"app:math"`. A custom
@@ -227,6 +226,22 @@ state.config.features = RichTextFeature.All - RichTextFeature.Divider
 
 ```kotlin
 state.config.features = RichTextFeature.All - RichTextFeature.Math
+```
+
+## Tables in the editor
+
+- A table in HTML, Markdown, JSON or a `RichTextDocument` now loads as a table. The editor shows its Markdown source in the font of code, and
+  every export writes a table. In 1.3 the cells of a row were one paragraph of text in Markdown, and the text of all cells in HTML. See [Tables](tables.md).
+- The text of the editor and `toText()` have the Markdown of the table, with its bars and the line of dashes.
+- `setMarkdown` reads the empty lines around a table as syntax. In 1.3 they were empty paragraphs. `toMarkdown` writes an empty paragraph
+  there as `<br>`.
+- A table in HTML that only places content, as in many emails, loads as its content, as in 1.3. See [HTML](tables.md#html) for how it is told apart.
+- A `codeBlockAction` and a `codeBlockTokenizer` also get tables, with the language `markdown`.
+- JSON with a table has version 3, which 1.3 rejects. Loading or pasting HTML with one and saving JSON is enough to get one. When apps on 1.3 read
+  the same JSON, remove tables from the features until all of them are on 1.4:
+
+```kotlin
+state.config.features = RichTextFeature.All - RichTextFeature.Table
 ```
 
 ## Blocks inside list items
@@ -331,6 +346,7 @@ See [Limits](rich_text_state.md#limits).
   times for one query, so start the loading outside it. A `key(results) { ... }` around the call is
   no longer needed.
 - A trigger no longer opens inside a code block.
+- `addLink` with the caret behind an image or a mention puts the link in the same paragraph, and deleting text next to code in a link keeps the link.
 - When `config.codeBlockTokenizer` throws an exception, it is printed and the library colours the
   block. In 1.3 the exception reached the caller and left the state half updated.
 - Editors on one state use the text layout of the focused one. See

@@ -101,7 +101,7 @@ public class RichTextConfig internal constructor(
     /**
      * The style of the text in a code block: its font, size, colour and so on. The token styles
      * of [codeBlockColors] are applied over it. The font is monospace unless the style names one.
-     * The source of a formula in a text has this font too.
+     * The source of a table and of a formula has this font too.
      */
     @ExperimentalRichTextApi
     public var codeBlockTextStyle: SpanStyle = SpanStyle(fontFamily = FontFamily.Monospace)

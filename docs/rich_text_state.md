@@ -281,7 +281,7 @@ richTextState.setMarkdown(savedMarkdown)
 
 ### What `rememberRichTextState` keeps
 
-`rememberRichTextState` survives a configuration change by saving the content as HTML, together with the selection and the blocks of an [unknown type](rich_text_document.md#limitations). It does not keep the undo history, `config`, registered triggers, the `spanStyleRegistry` or `highlights`, and `coalesceWindowMs` goes back to its default. Before 1.4 `historyLimit` does too. Set those in an effect that has the state as its key, so that a restored state gets them again:
+`rememberRichTextState` survives a configuration change by saving the content as HTML, together with the selection and the blocks of an [unknown type](rich_text_document.md#limitations) with all of their JSON. It does not keep the undo history, `config`, registered triggers, the `spanStyleRegistry` or `highlights`, and `coalesceWindowMs` goes back to its default. Before 1.4 `historyLimit` does too. Set those in an effect that has the state as its key, so that a restored state gets them again:
 
 ```kotlin
 val state = rememberRichTextState()

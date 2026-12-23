@@ -6,7 +6,8 @@ import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
  * Immutable, structural snapshot of rich text content.
  *
  * Two [RichTextDocument]s are equal when their visible content and styling are equal,
- * independent of how the editor represented them internally. Suitable for test assertions,
+ * independent of how the editor represented them internally. A block of an unknown type also
+ * counts with the content that the editor does not show. Suitable for test assertions,
  * persistence, and change observation.
  */
 @ExperimentalRichTextApi

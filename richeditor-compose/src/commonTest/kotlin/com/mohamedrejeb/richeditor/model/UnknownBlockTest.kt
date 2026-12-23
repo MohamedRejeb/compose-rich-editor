@@ -271,6 +271,12 @@ class UnknownBlockTest {
         state.type("\n", at = 4)
 
         assertEquals(listOf(formula, poll, video), state.saveAndRestore().blocks)
+
+        val table = load(video, a)
+        table.insertMarkdown("| b |\n| --- |", position = 0)
+        table.type("x", at = 2)
+        assertEquals(3, table.blocks.size)
+        assertEquals(table.blocks, table.saveAndRestore().blocks)
     }
 
     @Test
@@ -308,6 +314,8 @@ class UnknownBlockTest {
                 val unknown = blocks.map { it.type }.filterIsInstance<RichTextBlockType.Unknown>().map { it.type }
                 assertEquals(unknown.distinct(), unknown, "seed $seed")
                 assertEquals(blocks, RichTextState().setRichTextDocument(RichTextDocument(blocks)).blocks, "seed $seed")
+                val restored = state.saveAndRestore().blocks.map { it.type }.filterIsInstance<RichTextBlockType.Unknown>()
+                assertEquals(unknown, restored.map { it.type }, "seed $seed")
             }
         }
     }

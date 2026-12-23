@@ -7766,7 +7766,8 @@ public class RichTextState internal constructor(
      * this the right value for test assertions and change detection. A block of an unknown type is only equal to one
      * with the same content, also when that is not shown. Like [toHtml], this is a
      * plain conversion; to observe content changes, observe [annotatedString] and convert:
-     * `snapshotFlow { state.annotatedString }.map { state.toRichTextDocument() }`.
+     * `snapshotFlow { state.annotatedString }.map { state.toRichTextDocument() }`. That does not emit for a load that
+     * only changes what is not shown of an unknown block.
      */
     @ExperimentalRichTextApi
     public fun toRichTextDocument(): RichTextDocument {

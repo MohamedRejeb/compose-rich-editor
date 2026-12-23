@@ -193,7 +193,11 @@ internal fun List<RichParagraph>.withReadSources(): List<RichParagraph> {
         subList(index, group.first).mapTo(result) { it.withWholeFormulas() }
         val paragraphs = slice(group)
         if (paragraphs.map { it.plainText() } == source.lines) result += paragraphs
-        else result += RichTextDocumentDecoder.decode(RichTextDocument(readSource(group, source)))
+        else {
+            val read = RichTextDocumentDecoder.decode(RichTextDocument(readSource(group, source)))
+            read.firstOrNull()?.unknownBlock = this[group.first].unknownBlock
+            result += read
+        }
         index = group.last + 1
     }
     subList(index, size).mapTo(result) { it.withWholeFormulas() }

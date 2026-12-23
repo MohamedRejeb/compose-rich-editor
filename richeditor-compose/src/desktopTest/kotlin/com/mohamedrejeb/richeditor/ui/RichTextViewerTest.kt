@@ -631,6 +631,23 @@ class RichTextViewerTest {
     }
 
     @Test
+    fun `a table that is too wide does not break a word`() = runDesktopComposeUiTest(width = 400, height = 900) {
+        val word = "collectionsOfThings"
+        val long = List(20) { "word" }.joinToString(" ")
+        // The first table can wrap to fit, and the second one has to scroll.
+        val tables = listOf(listOf("a $word", long), listOf("b $word", "c $word", "d $word", long))
+        show(tables.map { table(it, it.map { "x" }) })
+
+        val view = onNodeWithTag(TAG).getUnclippedBoundsInRoot()
+        for (cell in tables.flatten().filter { word in it }) {
+            val layout = textLayoutOf(cell)
+            assertEquals(layout.getLineForOffset(2), layout.getLineForOffset(cell.lastIndex), cell)
+        }
+        assertTrue(onAllNodesWithText(long)[0].getUnclippedBoundsInRoot().right <= view.right)
+        assertTrue(onAllNodesWithText(long)[1].getUnclippedBoundsInRoot().right > view.right)
+    }
+
+    @Test
     fun `a parent that asks for the height gets the one of a table that wraps`() = runDesktopComposeUiTest(width = 400, height = 1000) {
         val words = List(20) { "word" }.joinToString(" ")
         val blocks = listOf(table(listOf("x", "y"), listOf(words, words)), text("below"))

@@ -55,7 +55,7 @@ The following HTML tags are supported:
 - `<u>`, `<ins>` - Underlined text
 - `<s>`, `<strike>`, `<del>` - Strikethrough text
 - `<sub>`, `<sup>` - Subscript and superscript
-- `<mark>` - Highlighted text
+- `<mark>` - Highlighted text. Its color is read from the inline `background`/`background-color`, else from `data-color`; a color other than yellow is written back as `data-color` and `background-color`, and a mark without a usable color stays yellow
 - `<small>` - Smaller text
 - `<code>` - Code spans
 

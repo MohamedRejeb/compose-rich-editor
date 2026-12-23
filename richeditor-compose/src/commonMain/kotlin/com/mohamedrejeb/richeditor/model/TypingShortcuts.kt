@@ -136,7 +136,7 @@ private fun RichTextState.applyInlineShortcut(content: TextRange, caret: Int, in
     // The opening mark was typed by an earlier edit: a pattern inserted whole is not a shortcut.
     if (open.min >= insertedAt) return
     val isPlainText = (open.min until close.max).all {
-        getRichSpanByTextIndex(it, ignoreCustomFiltering = true)?.fullStyle is RichSpanStyle.Default
+        getRichSpanByTextIndex(it, ignoreCustomFiltering = true)?.storedStyle is RichSpanStyle.Default
     }
     if (!isPlainText) return
 

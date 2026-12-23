@@ -79,7 +79,7 @@ internal fun RichTextState.autoLinkInsertedText(at: Int, inserted: String) {
     // A URL inside a code block is code.
     if (getRichSpanByTextIndex(range.min, ignoreCustomFiltering = true)?.paragraph?.type is CodeBlock) return
     val isPlainText = (range.min until range.max).all {
-        getRichSpanByTextIndex(it, ignoreCustomFiltering = true)?.fullStyle is RichSpanStyle.Default
+        getRichSpanByTextIndex(it, ignoreCustomFiltering = true)?.storedStyle is RichSpanStyle.Default
     }
     if (isPlainText) addLinkToTextRange(url = match.url, textRange = range)
 }

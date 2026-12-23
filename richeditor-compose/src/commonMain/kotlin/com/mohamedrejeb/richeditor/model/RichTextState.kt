@@ -3238,7 +3238,7 @@ public class RichTextState internal constructor(
             insertedRange = TextRange(selMin, selMin + insertedLength),
             expectedTextLength = textFieldValue.text.length - replacedRange.length + insertedLength,
             spanStyle = selectionStartSpan.fullSpanStyle,
-            richSpanStyle = selectionStartSpan.fullStyle,
+            richSpanStyle = selectionStartSpan.storedStyle,
             separatorParagraph =
                 selectionStartSpan.paragraph.takeIf { isParagraphSeparatorIndex(selMin) },
         )
@@ -3258,7 +3258,7 @@ public class RichTextState internal constructor(
         val separatorParagraph = replaced.separatorParagraph
         if (separatorParagraph != null && insertedSpan.paragraph !== separatorParagraph) return
         val currentSpanStyle = insertedSpan.fullSpanStyle
-        val currentRichSpanStyle = insertedSpan.fullStyle
+        val currentRichSpanStyle = insertedSpan.storedStyle
 
         val inheritRich = replaced.richSpanStyle.acceptsNewTextAtEdges && !replaced.richSpanStyle.isAtomic
         val spanDiffers = currentSpanStyle != replaced.spanStyle
@@ -4429,8 +4429,14 @@ public class RichTextState internal constructor(
 
             minParagraphFirstRichSpan.spanStyle = currentAppliedSpanStyle
             // An atomic span that was removed whole must not come back as an empty one
-            minParagraphFirstRichSpan.richSpanStyle =
+            val appliedStyle =
                 currentAppliedRichSpanStyle.takeUnless { it.isAtomic } ?: RichSpanStyle.Default
+            // The applied style never reports a mark, so it is taken from the removed span.
+            minParagraphFirstRichSpan.richSpanStyle =
+                if (appliedStyle === RichSpanStyle.Default && minRichSpan.storedStyle is MarkRichSpanStyle)
+                    MarkRichSpanStyle
+                else
+                    appliedStyle
         }
 
         // A code block emptied at the very top has no Backspace left that could leave it.
@@ -4972,7 +4978,11 @@ public class RichTextState internal constructor(
                     isSelectionAtNewRichSpan
                 ) {
                     newParagraphFirstRichSpan.spanStyle = currentSpanStyle
-                    newParagraphFirstRichSpan.richSpanStyle = currentRichSpanStyle
+                    newParagraphFirstRichSpan.richSpanStyle =
+                        if (toAddRichSpanStyle === RichSpanStyle.Default && richSpan.storedStyle is MarkRichSpanStyle)
+                            MarkRichSpanStyle
+                        else
+                            currentRichSpanStyle
                 }
             }
 
@@ -5736,12 +5746,12 @@ public class RichTextState internal constructor(
         // parts inside the span follow. Empty tails start
         // clean (the empty-paragraph case is styled by preserveStyleOnEmptyLine), and an
         // atomic span's style is only carried along when the whole span moves.
-        val richSpanFullStyle = richSpan.fullStyle
+        val richSpanStoredStyle = richSpan.storedStyle
         val newRichSpanStyle =
-            if ((afterText.isEmpty() && richSpan.children.all { it.isEmpty() }) || (richSpanFullStyle.isAtomic && beforeText.isNotEmpty()))
+            if ((afterText.isEmpty() && richSpan.children.all { it.isEmpty() }) || (richSpanStoredStyle.isAtomic && beforeText.isNotEmpty()))
                 RichSpanStyle.Default
             else
-                richSpanFullStyle
+                richSpanStoredStyle
         val newRichSpan = RichSpan(
             paragraph = newRichParagraph,
             parent = null,
@@ -5778,8 +5788,8 @@ public class RichTextState internal constructor(
                     val childRichSpan = currentRichSpan.children[it]
                     childRichSpan.spanStyle = childRichSpan.fullSpanStyle
                     // An image or token around it stays behind.
-                    val childFullStyle = childRichSpan.fullStyle
-                    if (!childFullStyle.isAtomic) childRichSpan.richSpanStyle = childFullStyle
+                    val childStoredStyle = childRichSpan.storedStyle
+                    if (!childStoredStyle.isAtomic) childRichSpan.richSpanStyle = childStoredStyle
                     childRichSpan.parent = null
                     childRichSpan.paragraph = newRichParagraph
                     childRichSpan.updateChildrenParagraph(newRichParagraph)

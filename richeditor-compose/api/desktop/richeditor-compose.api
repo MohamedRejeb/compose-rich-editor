@@ -1256,6 +1256,25 @@ public final class com/mohamedrejeb/richeditor/ui/InlineCodeStyle {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/mohamedrejeb/richeditor/ui/InlineMathInfo {
+	public static final field $stable I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLatex ()Ljava/lang/String;
+	public final fun getTextStyle ()Landroidx/compose/ui/text/TextStyle;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/mohamedrejeb/richeditor/ui/LinkInfo {
+	public static final field $stable I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getText ()Ljava/lang/String;
+	public final fun getTextStyle ()Landroidx/compose/ui/text/TextStyle;
+	public final fun getUrl ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/mohamedrejeb/richeditor/ui/ListStyle {
 	public static final field $stable I
 	public fun <init> ()V
@@ -1305,6 +1324,9 @@ public abstract interface class com/mohamedrejeb/richeditor/ui/RichTextBlockScop
 	public abstract fun DefaultContent (Landroidx/compose/runtime/Composer;I)V
 }
 
+public abstract interface class com/mohamedrejeb/richeditor/ui/RichTextInlineScope {
+}
+
 public final class com/mohamedrejeb/richeditor/ui/RichTextStyle {
 	public static final field $stable I
 	public fun <init> ()V
@@ -1334,9 +1356,16 @@ public abstract interface class com/mohamedrejeb/richeditor/ui/RichTextViewerSco
 	public abstract fun divider (Lkotlin/jvm/functions/Function3;)V
 	public abstract fun heading (Lkotlin/jvm/functions/Function4;)V
 	public abstract fun image (Lkotlin/jvm/functions/Function4;)V
+	public abstract fun inlineMath (Lkotlin/jvm/functions/Function4;)V
+	public abstract fun link (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function4;)V
+	public static synthetic fun link$default (Lcom/mohamedrejeb/richeditor/ui/RichTextViewerScope;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function4;ILjava/lang/Object;)V
 	public abstract fun math (Lkotlin/jvm/functions/Function4;)V
 	public abstract fun quote (Lkotlin/jvm/functions/Function4;)V
 	public abstract fun table (Lkotlin/jvm/functions/Function4;)V
+}
+
+public final class com/mohamedrejeb/richeditor/ui/RichTextViewerScope$DefaultImpls {
+	public static synthetic fun link$default (Lcom/mohamedrejeb/richeditor/ui/RichTextViewerScope;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function4;ILjava/lang/Object;)V
 }
 
 public final class com/mohamedrejeb/richeditor/ui/TableCopyButtonKt {

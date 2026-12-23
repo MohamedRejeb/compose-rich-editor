@@ -139,7 +139,7 @@ private fun encodeMarkdownNodeToRichText(
 
         MarkdownElementTypes.CODE_SPAN -> {
             onOpenNode(node)
-            onText(node.getTextInNode(markdown).removeSurrounding("`").toString())
+            onText(readCodeSpan(node.getTextInNode(markdown).toString()))
             onCloseNode(node)
         }
 

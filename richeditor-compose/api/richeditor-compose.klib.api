@@ -671,11 +671,15 @@ sealed interface com.mohamedrejeb.richeditor.ui/RichTextBlockScope { // com.moha
     abstract fun DefaultContent(androidx.compose.runtime/Composer?, kotlin/Int) // com.mohamedrejeb.richeditor.ui/RichTextBlockScope.DefaultContent|DefaultContent(androidx.compose.runtime.Composer?;kotlin.Int){}[0]
 }
 
+sealed interface com.mohamedrejeb.richeditor.ui/RichTextInlineScope // com.mohamedrejeb.richeditor.ui/RichTextInlineScope|null[0]
+
 sealed interface com.mohamedrejeb.richeditor.ui/RichTextViewerScope { // com.mohamedrejeb.richeditor.ui/RichTextViewerScope|null[0]
     abstract fun codeBlock(kotlin/Array<out kotlin/String>..., kotlin/Function4<com.mohamedrejeb.richeditor.ui/RichTextBlockScope, com.mohamedrejeb.richeditor.ui/CodeBlockInfo, androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>) // com.mohamedrejeb.richeditor.ui/RichTextViewerScope.codeBlock|codeBlock(kotlin.Array<out|kotlin.String>...;kotlin.Function4<com.mohamedrejeb.richeditor.ui.RichTextBlockScope,com.mohamedrejeb.richeditor.ui.CodeBlockInfo,androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>){}[0]
     abstract fun divider(kotlin/Function3<com.mohamedrejeb.richeditor.ui/RichTextBlockScope, androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>) // com.mohamedrejeb.richeditor.ui/RichTextViewerScope.divider|divider(kotlin.Function3<com.mohamedrejeb.richeditor.ui.RichTextBlockScope,androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>){}[0]
     abstract fun heading(kotlin/Function4<com.mohamedrejeb.richeditor.ui/RichTextBlockScope, kotlin/Int, androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>) // com.mohamedrejeb.richeditor.ui/RichTextViewerScope.heading|heading(kotlin.Function4<com.mohamedrejeb.richeditor.ui.RichTextBlockScope,kotlin.Int,androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>){}[0]
     abstract fun image(kotlin/Function4<com.mohamedrejeb.richeditor.ui/RichTextBlockScope, com.mohamedrejeb.richeditor.ui/ImageBlockInfo, androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>) // com.mohamedrejeb.richeditor.ui/RichTextViewerScope.image|image(kotlin.Function4<com.mohamedrejeb.richeditor.ui.RichTextBlockScope,com.mohamedrejeb.richeditor.ui.ImageBlockInfo,androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>){}[0]
+    abstract fun inlineMath(kotlin/Function4<com.mohamedrejeb.richeditor.ui/RichTextInlineScope, com.mohamedrejeb.richeditor.ui/InlineMathInfo, androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>) // com.mohamedrejeb.richeditor.ui/RichTextViewerScope.inlineMath|inlineMath(kotlin.Function4<com.mohamedrejeb.richeditor.ui.RichTextInlineScope,com.mohamedrejeb.richeditor.ui.InlineMathInfo,androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>){}[0]
+    abstract fun link(kotlin/Function1<com.mohamedrejeb.richeditor.ui/LinkInfo, kotlin/Boolean> = ..., kotlin/Function4<com.mohamedrejeb.richeditor.ui/RichTextInlineScope, com.mohamedrejeb.richeditor.ui/LinkInfo, androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>) // com.mohamedrejeb.richeditor.ui/RichTextViewerScope.link|link(kotlin.Function1<com.mohamedrejeb.richeditor.ui.LinkInfo,kotlin.Boolean>;kotlin.Function4<com.mohamedrejeb.richeditor.ui.RichTextInlineScope,com.mohamedrejeb.richeditor.ui.LinkInfo,androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>){}[0]
     abstract fun math(kotlin/Function4<com.mohamedrejeb.richeditor.ui/RichTextBlockScope, com.mohamedrejeb.richeditor.ui/MathBlockInfo, androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>) // com.mohamedrejeb.richeditor.ui/RichTextViewerScope.math|math(kotlin.Function4<com.mohamedrejeb.richeditor.ui.RichTextBlockScope,com.mohamedrejeb.richeditor.ui.MathBlockInfo,androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>){}[0]
     abstract fun quote(kotlin/Function4<com.mohamedrejeb.richeditor.ui/RichTextBlockScope, com.mohamedrejeb.richeditor.document/RichTextQuote, androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>) // com.mohamedrejeb.richeditor.ui/RichTextViewerScope.quote|quote(kotlin.Function4<com.mohamedrejeb.richeditor.ui.RichTextBlockScope,com.mohamedrejeb.richeditor.document.RichTextQuote,androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>){}[0]
     abstract fun table(kotlin/Function4<com.mohamedrejeb.richeditor.ui/RichTextBlockScope, com.mohamedrejeb.richeditor.document/RichTextTable, androidx.compose.runtime/Composer, kotlin/Int, kotlin/Unit>) // com.mohamedrejeb.richeditor.ui/RichTextViewerScope.table|table(kotlin.Function4<com.mohamedrejeb.richeditor.ui.RichTextBlockScope,com.mohamedrejeb.richeditor.document.RichTextTable,androidx.compose.runtime.Composer,kotlin.Int,kotlin.Unit>){}[0]
@@ -1417,6 +1421,30 @@ final class com.mohamedrejeb.richeditor.ui/InlineCodeStyle { // com.mohamedrejeb
     final fun toString(): kotlin/String // com.mohamedrejeb.richeditor.ui/InlineCodeStyle.toString|toString(){}[0]
 }
 
+final class com.mohamedrejeb.richeditor.ui/InlineMathInfo { // com.mohamedrejeb.richeditor.ui/InlineMathInfo|null[0]
+    final val latex // com.mohamedrejeb.richeditor.ui/InlineMathInfo.latex|{}latex[0]
+        final fun <get-latex>(): kotlin/String // com.mohamedrejeb.richeditor.ui/InlineMathInfo.latex.<get-latex>|<get-latex>(){}[0]
+    final val textStyle // com.mohamedrejeb.richeditor.ui/InlineMathInfo.textStyle|{}textStyle[0]
+        final fun <get-textStyle>(): androidx.compose.ui.text/TextStyle // com.mohamedrejeb.richeditor.ui/InlineMathInfo.textStyle.<get-textStyle>|<get-textStyle>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.mohamedrejeb.richeditor.ui/InlineMathInfo.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.mohamedrejeb.richeditor.ui/InlineMathInfo.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.mohamedrejeb.richeditor.ui/InlineMathInfo.toString|toString(){}[0]
+}
+
+final class com.mohamedrejeb.richeditor.ui/LinkInfo { // com.mohamedrejeb.richeditor.ui/LinkInfo|null[0]
+    final val text // com.mohamedrejeb.richeditor.ui/LinkInfo.text|{}text[0]
+        final fun <get-text>(): kotlin/String // com.mohamedrejeb.richeditor.ui/LinkInfo.text.<get-text>|<get-text>(){}[0]
+    final val textStyle // com.mohamedrejeb.richeditor.ui/LinkInfo.textStyle|{}textStyle[0]
+        final fun <get-textStyle>(): androidx.compose.ui.text/TextStyle // com.mohamedrejeb.richeditor.ui/LinkInfo.textStyle.<get-textStyle>|<get-textStyle>(){}[0]
+    final val url // com.mohamedrejeb.richeditor.ui/LinkInfo.url|{}url[0]
+        final fun <get-url>(): kotlin/String // com.mohamedrejeb.richeditor.ui/LinkInfo.url.<get-url>|<get-url>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.mohamedrejeb.richeditor.ui/LinkInfo.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.mohamedrejeb.richeditor.ui/LinkInfo.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.mohamedrejeb.richeditor.ui/LinkInfo.toString|toString(){}[0]
+}
+
 final class com.mohamedrejeb.richeditor.ui/ListStyle { // com.mohamedrejeb.richeditor.ui/ListStyle|null[0]
     constructor <init>(androidx.compose.ui.unit/Dp = ..., androidx.compose.ui.unit/Dp = ..., androidx.compose.ui.graphics/Color = ...) // com.mohamedrejeb.richeditor.ui/ListStyle.<init>|<init>(androidx.compose.ui.unit.Dp;androidx.compose.ui.unit.Dp;androidx.compose.ui.graphics.Color){}[0]
 
@@ -1649,6 +1677,8 @@ final val com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_CodeBloc
 final val com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_CodeBlockStyle$stableprop // com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_CodeBlockStyle$stableprop|#static{}com_mohamedrejeb_richeditor_ui_CodeBlockStyle$stableprop[0]
 final val com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_ImageBlockInfo$stableprop // com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_ImageBlockInfo$stableprop|#static{}com_mohamedrejeb_richeditor_ui_ImageBlockInfo$stableprop[0]
 final val com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_InlineCodeStyle$stableprop // com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_InlineCodeStyle$stableprop|#static{}com_mohamedrejeb_richeditor_ui_InlineCodeStyle$stableprop[0]
+final val com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_InlineMathInfo$stableprop // com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_InlineMathInfo$stableprop|#static{}com_mohamedrejeb_richeditor_ui_InlineMathInfo$stableprop[0]
+final val com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_LinkInfo$stableprop // com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_LinkInfo$stableprop|#static{}com_mohamedrejeb_richeditor_ui_LinkInfo$stableprop[0]
 final val com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_ListStyle$stableprop // com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_ListStyle$stableprop|#static{}com_mohamedrejeb_richeditor_ui_ListStyle$stableprop[0]
 final val com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_MathBlockInfo$stableprop // com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_MathBlockInfo$stableprop|#static{}com_mohamedrejeb_richeditor_ui_MathBlockInfo$stableprop[0]
 final val com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_QuoteStyle$stableprop // com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_QuoteStyle$stableprop|#static{}com_mohamedrejeb_richeditor_ui_QuoteStyle$stableprop[0]
@@ -1775,6 +1805,8 @@ final fun com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_CodeBloc
 final fun com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_CodeBlockStyle$stableprop_getter(): kotlin/Int // com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_CodeBlockStyle$stableprop_getter|com_mohamedrejeb_richeditor_ui_CodeBlockStyle$stableprop_getter(){}[0]
 final fun com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_ImageBlockInfo$stableprop_getter(): kotlin/Int // com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_ImageBlockInfo$stableprop_getter|com_mohamedrejeb_richeditor_ui_ImageBlockInfo$stableprop_getter(){}[0]
 final fun com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_InlineCodeStyle$stableprop_getter(): kotlin/Int // com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_InlineCodeStyle$stableprop_getter|com_mohamedrejeb_richeditor_ui_InlineCodeStyle$stableprop_getter(){}[0]
+final fun com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_InlineMathInfo$stableprop_getter(): kotlin/Int // com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_InlineMathInfo$stableprop_getter|com_mohamedrejeb_richeditor_ui_InlineMathInfo$stableprop_getter(){}[0]
+final fun com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_LinkInfo$stableprop_getter(): kotlin/Int // com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_LinkInfo$stableprop_getter|com_mohamedrejeb_richeditor_ui_LinkInfo$stableprop_getter(){}[0]
 final fun com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_ListStyle$stableprop_getter(): kotlin/Int // com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_ListStyle$stableprop_getter|com_mohamedrejeb_richeditor_ui_ListStyle$stableprop_getter(){}[0]
 final fun com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_MathBlockInfo$stableprop_getter(): kotlin/Int // com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_MathBlockInfo$stableprop_getter|com_mohamedrejeb_richeditor_ui_MathBlockInfo$stableprop_getter(){}[0]
 final fun com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_QuoteStyle$stableprop_getter(): kotlin/Int // com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_QuoteStyle$stableprop_getter|com_mohamedrejeb_richeditor_ui_QuoteStyle$stableprop_getter(){}[0]

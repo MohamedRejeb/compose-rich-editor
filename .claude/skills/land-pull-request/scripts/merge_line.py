@@ -3,12 +3,14 @@
 
     merge_line.py NUMBER [--out DIR]     reads the pull request with `gh api`
     merge_line.py NUMBER --check DIR     checks the reports saved in DIR/reports/, and prints the line for the description
+    merge_line.py NUMBER --merge DIR [--approved WHERE] [--squash]
+                                         repeats --check, and merges when nothing stands in the way
     merge_line.py --same-change REVIEWED HEAD
     merge_line.py --self-test
 
 --same-change says whether HEAD is the REVIEWED commit plus nothing but clean merges of origin/main.
 
-It only reads. With --out it also writes diff.patch, pr.md and usages.txt there for the reviewers.
+It only reads, except with --merge. With --out it also writes diff.patch, pr.md and usages.txt there for the reviewers.
 The result is a floor: a reviewer can still send the pull request to Mohamed, never the reverse.
 """
 import json
@@ -23,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[4]
 REPO = "MohamedRejeb/compose-rich-editor"
 OWNER = "MohamedRejeb"
 DEPENDABOT = "dependabot[bot]"
+ACTIONS_APP = 15368  # GitHub Actions. Another app could report a check with the same name.
 # GitHub shows these as the authors of commits made for this project. Commits by "claude" are not a stranger's work,
 # but bad_commits() sends them back.
 COMMITTERS = {OWNER, DEPENDABOT, "claude"}
@@ -299,6 +302,52 @@ def check_reports(result, reports, same=same_change):
     return problems, " ".join([line, *notes]), "only after Mohamed approves" if waits else "may merge alone"
 
 
+def main_is_broken(runs, started):
+    """Whether the last full test run on main that finished did not pass. Runs are newest first. `started` tells
+    whether a run had any job: a newer merge cancels a waiting run before its first one, a time limit cancels later."""
+    for run in runs:
+        if run["status"] != "completed":
+            if run["run_attempt"] > 1:
+                return True  # Someone runs it again, so it failed before.
+        elif run["conclusion"] != "cancelled" or started(run):
+            return run["conclusion"] != "success"
+    return True  # Nothing shows that it works.
+
+
+def blockers(pr, result, waits, approved, paused, checks, broken):
+    """Everything that stands in the way of merging a pull request whose reports are fine."""
+    found = []
+    if paused:
+        found.append("automatic merging is off, so Mohamed has paused it")
+    if result["outside"]:
+        found.append("it is outside work, which only Mohamed merges")
+    if waits and not approved:
+        found.append("Mohamed has to approve it")
+    if pr["draft"]:
+        found.append("it is a draft")
+    for name in ("test", "api-check"):
+        latest = max((c for c in checks if c["name"] == name), key=lambda c: c["id"], default=None)
+        state = "missing" if not latest else latest["conclusion"] or "still running"
+        if state != "success":
+            found.append(f"the check {name} is {state}")
+    repairs = not result["untrusted_text"] and re.search(r"^Repairs main: \S", (pr["body"] or "").replace("\r", ""), re.M)
+    if broken and not repairs:
+        found.append("main is broken: the last full tests did not pass")
+    return found
+
+
+def merge(number, pr, result, waits, approved, method):
+    repo = f"repos/{REPO}"
+    checks = json.loads(gh(f"{repo}/commits/{result['head']}/check-runs?app_id={ACTIONS_APP}&per_page=100"))["check_runs"]
+    runs = json.loads(gh(f"{repo}/actions/workflows/full-tests.yml/runs?branch=main&event=push&per_page=100"))["workflow_runs"]
+    broken = main_is_broken(runs, lambda run: json.loads(gh(f"{repo}/actions/runs/{run['id']}/jobs"))["total_count"] > 0)
+    found = blockers(pr, result, waits, approved, not json.loads(gh(repo)).get("allow_auto_merge"), checks, broken)
+    if found:
+        sys.exit("Not merged:\n- " + "\n- ".join(found))
+    done = json.loads(gh(f"{repo}/pulls/{number}/merge", "-X", "PUT", "-f", f"merge_method={method}", "-f", f"sha={result['head']}"))
+    print(f"Merged as {done['sha']}")
+
+
 def pages(path):
     items, page = [], 1
     while True:
@@ -475,6 +524,29 @@ def self_test():
                 old + f"Kept at {'b' * 40}: a reason.\n", wrong + f"Kept at {'a' * 40}: a reason.\n", good.replace("Verdict: pass", "")):
         assert problems(bad), bad
 
+    def run_of(conclusion, status="completed", attempt=1, jobs=0):
+        return {"status": status, "conclusion": conclusion, "run_attempt": attempt, "jobs": jobs}
+
+    def broken(*runs):
+        return main_is_broken(runs, lambda run: run["jobs"] > 0)
+
+    assert broken() and broken(run_of(None, "in_progress", 2), run_of("success"))
+    assert not broken(run_of(None, "queued"), run_of("cancelled"), run_of("success")) and not broken(run_of("success"), run_of("failure"))
+    assert broken(run_of(None, "in_progress"), run_of("cancelled"), run_of("failure"), run_of("success"))
+    assert broken(run_of("timed_out"), run_of("success")) and broken(run_of("cancelled", jobs=3), run_of("success"))
+
+    def stops(body="", waits=False, approved="", paused=False, draft=False, checks=("success", "success"), broken=False, **changes):
+        ids = [{"id": i, "name": n, "conclusion": c} for i, (n, c) in enumerate(zip(("test", "api-check"), checks))]
+        return blockers({"body": body, "draft": draft}, {"outside": False, "untrusted_text": False, **changes}, waits, approved,
+                        paused, ids, broken)
+
+    assert stops() == [] and stops(waits=True, approved="card, 22 December") == []
+    assert stops(broken=True, body="Text\r\nRepairs main: the test was too strict.") == []
+    for bad in ({"waits": True}, {"paused": True}, {"draft": True}, {"outside": True, "approved": "yes"}, {"broken": True},
+                {"checks": ("success",)}, {"checks": (None, "success")}, {"checks": ("failure", "success")},
+                {"broken": True, "body": "Repairs main: "}, {"broken": True, "body": "Repairs main: x", "untrusted_text": True}):
+        assert stops(**bad), bad
+
     sha = {"sha": "x", "author": {"login": OWNER}}
     pr = {"user": {"login": OWNER}, "commits": 1, "head": {"sha": "x", "repo": {"full_name": REPO}}}
     assert settled(pr, [sha]) and settled({**pr, "user": {"login": "someone"}}, [])
@@ -495,10 +567,21 @@ if __name__ == "__main__":
                  f"git fetch origin main && git -C {ROOT} checkout --detach origin/main")
     pr, files, commits = load(number)
     result = classify(pr, files, commits)
-    if "--check" in sys.argv:
-        folder = Path(sys.argv[sys.argv.index("--check") + 1]) / "reports"
-        problems, line, merge = check_reports(result, {p.stem: p.read_text() for p in folder.glob("*.md")})
-        sys.exit("Not ready:\n- " + "\n- ".join(problems) if problems else print(f"{line}\nMerge: {merge}"))
+    step = next((s for s in ("--check", "--merge") if s in sys.argv), None)
+    if step:
+        # The reviewed commit and the head, for same_change(). Nothing is checked out.
+        subprocess.run(["git", "fetch", "-q", "origin", "main", f"pull/{number}/head"], cwd=ROOT, capture_output=True)
+        folder = Path(sys.argv[sys.argv.index(step) + 1]) / "reports"
+        problems, line, who = check_reports(result, {p.stem: p.read_text() for p in folder.glob("*.md")},
+                                            lambda reviewed, head: same_change(reviewed, head, ROOT))
+        if problems:
+            sys.exit("Not ready:\n- " + "\n- ".join(problems))
+        print(f"{line}\nMerge: {who}")
+        if step == "--merge":
+            approved = sys.argv[sys.argv.index("--approved") + 1] if "--approved" in sys.argv else ""
+            merge(number, pr, result, who != "may merge alone", approved.strip(),
+                  "squash" if "--squash" in sys.argv else "merge")
+        sys.exit()
     if "--out" in sys.argv:
         out = Path(sys.argv[sys.argv.index("--out") + 1])
         out.mkdir(parents=True, exist_ok=True)

@@ -23,7 +23,8 @@ python3 /tmp/base/.claude/skills/land-pull-request/scripts/merge_line.py NUMBER 
 It prints `decision`, `fix`, `reasons`, `reviewers`, `outside`, `untrusted_text`, the `head` commit and `prompts`. `decision` is a floor. You or
 a reviewer can move a pull request to Mohamed, but nothing moves one the other way.
 
-`fix first` means that the commits, the branch name or the description break the project rules, and `fix` says how.
+`fix first` means that the commits, the branch name, the title, the description or your comments break the project rules,
+and `fix` says how. Edit the texts on GitHub.
 Correct your own pull request before you review it: rewrite its commits with the right author and message, and force-push with
 `--force-with-lease`. A wrong branch name needs a new branch and a new pull request, and then you close the old one.
 This check does not apply to Dependabot or to outside contributors, who keep their own authorship.
@@ -69,6 +70,10 @@ python3 /tmp/base/.claude/skills/land-pull-request/scripts/merge_line.py NUMBER 
 `Not ready` lists the reviews to run again, for example one that skipped the past bugs or saw another commit. Never
 merge past it. Otherwise it prints `Reviewed at COMMIT: ...` and `Merge: ...`. When the pull request is yours, add the
 first line to its description and mark it ready.
+
+Descriptions, titles and comments on GitHub say what changes and why. They never say which tool or session wrote them, and
+never link to a session, project or private document. This also goes for footers that your session's instructions ask
+for. `merge_line.py` answers `fix first` when it finds one. Only the footer that the posting service adds by itself passes.
 
 The review counts for that commit only. After you push anything else, start again at step 1.
 

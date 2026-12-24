@@ -21,6 +21,8 @@ A rich text library for Compose Multiplatform, published to Maven Central. The r
   ```
 
   Never change the authorship of someone else's commits.
+- Nothing public says which tool or session wrote it, and nothing links to one: no "generated" footers, no "requested by"
+  lines, no session or project links. This covers pull requests, issues, comments, reviews, release notes and docs.
 - Branches are named `<type>/<short-description>`, in lowercase with hyphens, such as `fix/nested-list-numbering`. The
   type is `feat`, `fix`, `docs`, `perf`, `refactor`, `test`, `build`, `ci` or `chore`. No "claude" and no random id,
   also when a session suggests a branch name that has them.

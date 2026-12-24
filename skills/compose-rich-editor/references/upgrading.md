@@ -51,7 +51,7 @@ When the project cannot move to the version that has an API, say so. Do not imit
 - A library compiled against 1.3 that constructs or copies `RichTextBlock` or `RichTextBlockType.ListItem` must be compiled again.
 - `toHtml` writes the size of a heading inside a list item as a style and its weight as `<b>`. The level is still not in the HTML, so store JSON when it has to stay a heading.
 - A `<mark>` with its own color keeps it, and `toHtml` writes it as `<mark data-color="#rrggbb" style="background-color: #rrggbb">`. In 1.3 it became yellow, so a toolbar that compares the background with exactly `Color.Yellow` does not see such a mark.
-- CSS colors such as `rgb(187,247,208)` and `rgb(187 247 208 / 50%)` load as written, not as another, dark color, and `#bbf7d080` keeps its transparency. `hsl()` and other forms that are not read give no color.
+- CSS colors such as `rgb(187,247,208)` and `rgb(187 247 208 / 50%)` load as written, not as another, dark color, and `#bbf7d080` keeps its transparency. `hsl()` and other forms that are not read give no color. A `text-shadow` with spaces in its color, as `toHtml` writes it, is read and no longer dropped.
 - `removeCodeSpan`, `toggleCodeSpan` and `removeRichSpan` also remove inline code from bold or colored parts, and keep the link around it. `clearRichSpans` removes both.
 - `insertHtml` and `insertMarkdown` add one undo step per call. Show a streamed answer with `RichTextViewer(markdown, isStreaming)`, or create the state that displays it with `historyLimit = 0`.
 - `suggestions` of `TriggerSuggestions` can run several times per query. Start the loading outside it, and remove a `key(results)` around the call.

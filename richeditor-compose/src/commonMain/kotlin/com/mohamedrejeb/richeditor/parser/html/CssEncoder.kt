@@ -242,7 +242,7 @@ internal object CssEncoder {
      */
     internal fun parseCssSize(cssSize: String): Float? {
         if (cssSize == "0") return 0f
-        val sizeRegex = Regex("""([-]?[0-9]+(\.[0-9]+)?)\s*(px|pt|em|rem|%)""")
+        val sizeRegex = Regex("""([-]?[0-9]+(?:\.[0-9]+)?([eE][-+]?[0-9]+)?)\s*(px|pt|em|rem|%)""")
         val sizeMatchResult = sizeRegex.find(cssSize)
 
         if (sizeMatchResult != null && sizeMatchResult.groupValues.size == 4) {
@@ -273,7 +273,7 @@ internal object CssEncoder {
      */
     internal fun parseCssTextSize(cssTextSize: String): TextUnit {
         if (cssTextSize == "0") return TextUnit.Unspecified
-        val sizeRegex = Regex("""([-]?[0-9]+(\.[0-9]+)?)\s*(px|pt|em|rem|%)""")
+        val sizeRegex = Regex("""([-]?[0-9]+(?:\.[0-9]+)?([eE][-+]?[0-9]+)?)\s*(px|pt|em|rem|%)""")
         val sizeMatchResult = sizeRegex.find(cssTextSize)
 
         if (sizeMatchResult != null && sizeMatchResult.groupValues.size == 4) {
@@ -368,8 +368,7 @@ internal object CssEncoder {
      * @return the parsed [Shadow] or `null` if the text shadow string could not be parsed.
      */
     internal fun parseCssTextShadow(cssTextShadow: String): Shadow? {
-        val values = cssTextShadow.split(' ').filter { it.isNotBlank() }
-        if (values.isEmpty()) return null
+        val values = cssTextShadow.splitAtSpacesOutsideParentheses()
 
         return when (values.size) {
             4 -> {
@@ -407,6 +406,25 @@ internal object CssEncoder {
             }
             else -> null
         }
+    }
+
+    /** The parts of a CSS value. A color such as `rgba(0, 0, 0, 0.5)` is one part. */
+    private fun String.splitAtSpacesOutsideParentheses(): List<String> {
+        val parts = mutableListOf<String>()
+        var start = 0
+        var depth = 0
+        for (index in 0..length) {
+            val char = getOrNull(index)
+            when {
+                char == '(' -> depth++
+                char == ')' -> depth--
+                char == null || (depth <= 0 && char.isWhitespace()) -> {
+                    if (index > start) parts += substring(start, index)
+                    start = index + 1
+                }
+            }
+        }
+        return parts
     }
 
     /**

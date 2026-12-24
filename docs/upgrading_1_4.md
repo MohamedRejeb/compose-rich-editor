@@ -311,10 +311,12 @@ text. In 1.3 it threw a `SerializationException`.
   [Notes](html_import_export.md#notes).
 - A `<mark>` with its own color now keeps it, and `toHtml` writes it as
   `<mark data-color="#rrggbb" style="background-color: #rrggbb">`. In 1.3 it became yellow.
-- In the CSS color of text and backgrounds, forms such as `rgb(187,247,208)`, `rgb(187 247 208 / 50%)` and
+- In CSS colors, forms such as `rgb(187,247,208)`, `rgb(187 247 208 / 50%)` and
   `#bbf7d080` are read as written. In 1.3 the first two became another, dark color, and the last one lost its
-  transparency. Forms that are not read, such as `hsl()`, give no color. In a `text-shadow` this holds for
-  colors without spaces. One with a space in it is not read, as before.
+  transparency. Forms that are not read, such as `hsl()`, give no color.
+- A `text-shadow` with spaces in its color, such as `1px 1px 2px rgba(0, 0, 0, 0.5)`, is read. `toHtml` writes it like
+  that and 1.3 dropped it, so text now keeps its shadow when saved HTML is loaded. HTML copied from web pages can bring
+  shadows too.
 
 ## Code blocks
 

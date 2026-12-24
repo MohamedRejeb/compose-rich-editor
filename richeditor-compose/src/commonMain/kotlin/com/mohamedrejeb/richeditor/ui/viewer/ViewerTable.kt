@@ -36,14 +36,16 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.fastAny
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 import com.mohamedrejeb.richeditor.document.RichTextTable
 import com.mohamedrejeb.richeditor.ui.TableCopyButton
 import com.mohamedrejeb.richeditor.ui.TableStyle
 
 private val BorderWidth = 1.dp
 
-/** A column is not made narrower than this to fit the table in the viewer. */
+/** A column is not made narrower than this, or than its longest word, to fit the table in the viewer. */
 private val MinColumnWidth = 96.dp
 
 /** A column of a table that scrolls sideways is not wider than this, and neither is an image in a cell. */
@@ -109,7 +111,7 @@ private fun TableGrid(table: RichTextTable, context: ViewerContext, room: TableR
                     if (column > 0 && cell.text.isEmpty()) return@forEachIndexed
                     Box(
                         modifier = Modifier
-                            .then(CellPosition(row, column))
+                            .then(CellPosition(row, column, hasImage = cell.spans.fastAny { it is RichTextSpanMark.Image }))
                             .semantics { collectionItemInfo = CollectionItemInfo(row, 1, column, 1) }
                             .padding(style.cellPadding),
                         // The text is as wide as its column, so its alignment shows.
@@ -151,8 +153,8 @@ private fun DrawScope.drawTable(lines: TableLines, style: TableStyle) {
     }
 }
 
-/** Tells the table where a cell goes. */
-private data class CellPosition(val row: Int, val column: Int) : ParentDataModifier {
+/** Tells the table where a cell goes, and whether it has an image, which shrinks with its column. */
+private data class CellPosition(val row: Int, val column: Int, val hasImage: Boolean) : ParentDataModifier {
     override fun Density.modifyParentData(parentData: Any?): Any = this@CellPosition
 }
 
@@ -196,10 +198,16 @@ private class TableMeasurePolicy(
             val column = cell.cell.column
             natural[column] = maxOf(natural[column], cell.maxIntrinsicWidth(Constraints.Infinity)).coerceAtMost(MaxContentWidth)
         }
+        val narrowest = IntArray(columnCount) { MinColumnWidth.roundToPx() }
+        if (viewerWidth > 0) cells.forEach { cell ->
+            val column = cell.cell.column
+            // The least width of a text is the one of its longest word.
+            if (!cell.cell.hasImage) narrowest[column] = maxOf(narrowest[column], cell.minIntrinsicWidth(Constraints.Infinity))
+        }
         return fitColumns(
             natural = natural.toList(),
             available = viewerWidth - border * (columnCount + 1),
-            minWidth = MinColumnWidth.roundToPx(),
+            minWidths = narrowest.toList(),
             maxWidth = MaxColumnWidth.roundToPx(),
             isLimited = viewerWidth > 0,
         )
@@ -231,19 +239,20 @@ private class TableMeasurePolicy(
 
 /**
  * The width of each column. Columns keep their [natural] width when it fits in [available] or there
- * is no limit. Else each one gives up width down to [minWidth], the widest the most. When that is
- * still too wide, the table scrolls, with columns of at most [maxWidth].
+ * is no limit. Else each one gives up width down to its one of [minWidths], or to [maxWidth] when
+ * that is less, the widest the most. When that is still too wide, the table scrolls, with columns of at
+ * most [maxWidth].
  */
 internal fun fitColumns(
     natural: List<Int>,
     available: Int,
-    minWidth: Int,
+    minWidths: List<Int>,
     maxWidth: Int,
     isLimited: Boolean,
 ): List<Int> {
     val total = natural.sumOf { it.toLong() }
     if (!isLimited || total <= available) return natural
-    val narrowest = natural.map { minOf(it, minWidth) }
+    val narrowest = natural.zip(minWidths) { full, narrow -> minOf(full, narrow, maxWidth) }
     val spare = available - narrowest.sumOf { it.toLong() }
     if (spare < 0) return natural.map { minOf(it, maxWidth) }
     val wanted = total - narrowest.sumOf { it.toLong() }

@@ -177,12 +177,15 @@ class ViewerTextContentTest {
 
     @Test
     fun `columns give up width only when they have to`() {
-        fun fit(natural: List<Int>, available: Int, isLimited: Boolean = true) =
-            fitColumns(natural, available, minWidth = 100, maxWidth = 200, isLimited = isLimited)
+        fun fit(natural: List<Int>, available: Int, isLimited: Boolean = true, minWidths: List<Int> = natural.map { 100 }) =
+            fitColumns(natural, available, minWidths, maxWidth = 200, isLimited = isLimited)
 
         assertEquals(listOf(50, 300), fit(listOf(50, 300), 350))
         assertEquals(listOf(50, 900), fit(listOf(50, 900), 0, isLimited = false))
         assertEquals(listOf(50, 250), fit(listOf(50, 900), 300))
         assertEquals(listOf(200, 60, 200), fit(listOf(900, 60, 900), 250))
+        assertEquals(listOf(157, 142), fit(listOf(300, 900), 300, minWidths = listOf(150, 100)))
+        assertEquals(listOf(200, 100), fit(listOf(900, 900), 300, minWidths = listOf(500, 100)))
+        assertEquals(listOf(200, 200), fit(listOf(900, 900), 300, minWidths = listOf(150, 160)))
     }
 }

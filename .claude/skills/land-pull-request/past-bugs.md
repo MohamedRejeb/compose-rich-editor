@@ -118,6 +118,9 @@ Read when a composable, a modifier, drawing, a gesture or the clipboard changes.
   uses the edge of a line work on a wrapped line of a list item, and was it drawn with Android's text engine? On
   Android only, use `getHorizontalPosition` at the start of the line: elsewhere it is wrong for a line that starts with
   right to left text. (#965)
+- **U14. A size chosen without looking at the content.** A column or box has a fixed least or largest width, and a long
+  word, code or a large font does not fit in it. Is a word cut in the middle, and was it tried with one that is longer
+  than the limit? Text of short words passes. (#973)
 
 ## Cost and hostile input (C)
 

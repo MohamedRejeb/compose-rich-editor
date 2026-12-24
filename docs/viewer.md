@@ -55,6 +55,8 @@ val document = RichTextDocument(
 
 ## AI answers
 
+For a whole chat screen, see [Build an AI chat](ai_chat.md).
+
 When the app keeps the whole answer as a string, pass it with each new piece, and say when it is done:
 
 ```kotlin
@@ -75,8 +77,9 @@ class ChatViewModel(private val api: ChatApi) : ViewModel() {
 
     fun send(prompt: String) {
         val previous = job
+        previous?.cancel()
         job = viewModelScope.launch {
-            previous?.cancelAndJoin()
+            previous?.join()
             answer.setMarkdown("")
             answer.appendAll(api.stream(prompt))
         }
@@ -263,7 +266,7 @@ RichTextViewer(
 
 ## How blocks are drawn
 
-- **Tables** wrap the text of their cells to fit. A table that is still too wide scrolls sideways. The copy button copies it as a Markdown table, with formulas between dollar signs, or between `\(` and `\)`, and `<br>` for a line break in a cell. Images in a cell are at most 240 dp wide.
+- **Tables** wrap the text of their cells to fit, and only break a word that is too long for a column of 240 dp. In a cell with an image, a shorter word can break too. A table that is still too wide scrolls sideways. The copy button copies it as a Markdown table, with formulas between dollar signs, or between `\(` and `\)`, and `<br>` for a line break in a cell. Images in a cell are at most 240 dp wide.
 - **Code** scrolls sideways when a line is too long. Set `CodeBlockOverflow.Wrap` in `CodeBlockStyle` to wrap instead. On web there is no fixed-width font, so load one and set it in `CodeBlockStyle` and `InlineCodeStyle`.
 - **Images** come from the `imageLoader`, as in [`RichText`](images.md). They are never wider than the viewer. An image without data, also while it loads, is shown as its description. On Android, a paragraph with an image that is taller than its lines does not use the line height of your style, so its lines are closer together.
 - **Tasks** show a checkbox that cannot be tapped.

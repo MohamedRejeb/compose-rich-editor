@@ -3332,6 +3332,7 @@ public class RichTextState internal constructor(
         suppressHistoryRecording = true
         val oldToAddRichSpanStyle = toAddRichSpanStyle
         val oldToRemoveRichSpanStyleKClass = toRemoveRichSpanStyleKClass
+        val oldToClearRichSpanStyles = toClearRichSpanStyles
         try {
             if (spanDiffers) {
                 if (currentSpanStyle != SpanStyle()) removeSpanStyle(currentSpanStyle, range)
@@ -3344,6 +3345,7 @@ public class RichTextState internal constructor(
         } finally {
             toAddRichSpanStyle = oldToAddRichSpanStyle
             toRemoveRichSpanStyleKClass = oldToRemoveRichSpanStyleKClass
+            toClearRichSpanStyles = oldToClearRichSpanStyles
             suppressHistoryRecording = wasSuppressed
         }
     }
@@ -5438,7 +5440,9 @@ public class RichTextState internal constructor(
         val fullSpanStyle = richSpan.fullSpanStyle
 
         // A link or inline code goes inside the mark instead of replacing it.
-        val staysAround = richSpan.richSpanStyle is MarkRichSpanStyle && toAddRichSpanStyle !is RichSpanStyle.Default
+        val staysAround = richSpan.richSpanStyle is MarkRichSpanStyle &&
+            toAddRichSpanStyle !is RichSpanStyle.Default &&
+            middleText.isNotEmpty()
 
         // Simplify the richSpan tree if possible, by avoiding creating a new RichSpan.
         if (
@@ -5635,13 +5639,18 @@ public class RichTextState internal constructor(
         if (richSpan === richSpan.paragraph.type.startRichSpan) return
 
         // Typed text stays inside its link. In a link of its own, nothing typed after it would join it.
-        val linkAroundTypedText = generateSequence(richSpan.parent) { it.parent }.firstOrNull {
-            isTyped &&
-                toRemoveRichSpanStyleKClass == RichSpanStyle.Default::class &&
-                newRichSpanStyle === richSpan.richSpanStyle &&
-                !richSpan.fullStyle.acceptsNewTextAtEdges &&
+        val spansAround = generateSequence(richSpan.parent) { it.parent }
+        val styleAroundTypedText = when {
+            !isTyped -> null
+            toRemoveRichSpanStyleKClass == RichSpanStyle.Default::class ->
+                richSpan.fullStyle.takeIf { newRichSpanStyle === richSpan.richSpanStyle }
+            toClearRichSpanStyles || toAddRichSpanStyle !is RichSpanStyle.Default -> null
+            else -> spansAround.map { it.fullStyle }.firstOrNull { it::class != toRemoveRichSpanStyleKClass }
+        }?.takeUnless { it.acceptsNewTextAtEdges }
+        val linkAroundTypedText = spansAround.firstOrNull {
+            styleAroundTypedText != null &&
                 !it.richSpanStyle.isAtomic &&
-                it.fullStyle == richSpan.fullStyle &&
+                it.fullStyle == styleAroundTypedText &&
                 newSpanStyle.isSpecifiedFieldsEquals(it.fullSpanStyle, strict = true)
         }
 
@@ -5649,7 +5658,7 @@ public class RichTextState internal constructor(
         // it moves out next to the new span, in the order of the text. Every span keeps only its own
         // style: a relative font size that an outer span has too would multiply.
         val parentRichSpan =
-            linkAroundTypedText ?: generateSequence(richSpan.parent) { it.parent }.firstOrNull {
+            linkAroundTypedText ?: spansAround.firstOrNull {
                 newRichSpanStyle::class == it.richSpanStyle::class &&
                     // Bold text inside inline code is still code.
                     (toRemoveRichSpanStyleKClass == RichSpanStyle.Default::class ||
@@ -5667,7 +5676,8 @@ public class RichTextState internal constructor(
             text = middleText,
             textRange = TextRange(startIndex, afterIndex),
             spanStyle = parentRichSpan?.let { newSpanStyle.diff(it.fullSpanStyle) } ?: newSpanStyle,
-            richSpanStyle = if (linkAroundTypedText == null) newRichSpanStyle else RichSpanStyle.Default,
+            richSpanStyle = newRichSpanStyle.takeIf { linkAroundTypedText == null || it is MarkRichSpanStyle }
+                ?: RichSpanStyle.Default,
         )
         var after = listOf(
             RichSpan(

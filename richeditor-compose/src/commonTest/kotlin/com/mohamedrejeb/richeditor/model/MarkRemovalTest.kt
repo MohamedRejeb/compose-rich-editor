@@ -6,6 +6,7 @@ import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** Inline code and links around or inside a colored `<mark>` can be added and removed, and the mark stays. */
 @OptIn(ExperimentalRichTextApi::class)
@@ -147,8 +148,8 @@ class MarkRemovalTest {
             // Selected and typed text have the same styles as if the code was never there.
             assertEquals(withoutCode.characters(), html.after { selection = TextRange(0, 6); removeCodeSpan() }.characters())
             for (index in 1..5) {
-                val typed = html.after { selection = TextRange(index); toggleCodeSpan(); replace(selection, "x") }
-                assertFalse("code" in typed.characters()[index], typed)
+                val typed = html.after { typeWithoutCode(index) }.characters()
+                for (at in index..index + 2) assertFalse("code" in typed[at], typed.toString())
             }
         }
     }
@@ -161,14 +162,37 @@ class MarkRemovalTest {
             val part = html.after { selection = middle; toggleCodeSpan() }.characters()
             assertEquals(5, part.count { "link" in it }, part.toString())
             assertEquals(2, part.count { "code" in it }, part.toString())
-            val typed = html.after { selection = TextRange(2); toggleCodeSpan(); replace(selection, "x") }.characters()
-            assertEquals(6, typed.count { "link" in it }, typed.toString())
-            assertFalse("code" in typed[2], typed.toString())
+            val typed = html.after { typeWithoutCode(2) }.characters()
+            assertEquals(8, typed.count { "link" in it }, typed.toString())
+            assertEquals(5, typed.count { "code" in it }, typed.toString())
+            for (at in 2..4) assertFalse("code" in typed[at], typed.toString())
         }
         assertEquals(
             "$link${open}hello</mark></a>",
             "$link<code>${open}hello</mark></code></a>".after { selection = all; toggleCodeSpan() },
         )
+        assertEquals(
+            "$link<code>${open}he</mark></code>${open}xyz</mark><code>${open}llo</mark></code></a>",
+            "$link<code>${open}hello</mark></code></a>".after { typeWithoutCode(2) },
+        )
+        assertEquals(
+            "$link$open<code>he</code>xyz<code>llo</code></mark></a>",
+            "$link$open<code>hello</code></mark></a>".after { typeWithoutCode(2) },
+        )
+    }
+
+    @Test
+    fun `inline code can be switched off again with an empty marked line`() {
+        val state = RichTextState().setHtml("<p>${open}hello</mark></p>")
+        state.selection = TextRange(5)
+        for (typed in listOf("\n", "\n", "b")) state.replace(state.selection, typed)
+        state.selection = TextRange(0, state.annotatedString.text.length)
+        val before = state.toHtml()
+        state.toggleCodeSpan()
+        assertTrue("<code>hello</code>" in state.toHtml(), state.toHtml())
+        state.toggleCodeSpan()
+        assertFalse("<code" in state.toHtml(), state.toHtml())
+        assertEquals(before.replace("<br>", ""), state.toHtml().replace("<br>", ""))
     }
 
     @Test
@@ -187,6 +211,13 @@ class MarkRemovalTest {
         val html = "${link}ab<b>cd</b>ef</a>"
 
         assertEquals("${link}ab</a><b>cd</b>${link}ef</a>", html.after { selection = TextRange(2, 4); clearRichSpans() })
+    }
+
+    /** Three characters one by one, as they are typed. */
+    private fun RichTextState.typeWithoutCode(index: Int) {
+        selection = TextRange(index)
+        toggleCodeSpan()
+        for (typed in listOf("x", "y", "z")) replace(selection, typed)
     }
 
     /** The styles of every character of this HTML, without how the tags are nested. */

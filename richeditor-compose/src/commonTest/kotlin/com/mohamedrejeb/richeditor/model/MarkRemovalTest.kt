@@ -207,6 +207,30 @@ class MarkRemovalTest {
     }
 
     @Test
+    fun `clearing takes the link around bold text with code`() {
+        val html = "$link<b>ab<code>cd</code></b></a>"
+
+        assertEquals("$link<b>ab</b></a><b>cd</b>", html.after { selection = TextRange(2, 4); clearRichSpans() })
+        assertEquals(
+            "<b>hello</b>",
+            "$link<b><code>hello</code></b></a>".after { selection = all; clearRichSpans() },
+        )
+    }
+
+    @Test
+    fun `text typed after switching code off and clearing is outside the link`() {
+        listOf("<code>hello</code>", "<code><b>hello</b></code>", "<b><code>hello</code></b>").forEach { text ->
+            val typed = "$link$text</a>".after {
+                selection = TextRange(2)
+                toggleCodeSpan()
+                clearRichSpans()
+                for (typed in listOf("x", "y")) replace(selection, typed)
+            }.characters()
+            for (at in 2..3) assertFalse("link" in typed[at] || "code" in typed[at], typed.toString())
+        }
+    }
+
+    @Test
     fun `clearing part of a link takes only that part out of it`() {
         val html = "${link}ab<b>cd</b>ef</a>"
 

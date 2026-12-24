@@ -311,8 +311,9 @@ text. In 1.3 it threw a `SerializationException`.
   [Notes](html_import_export.md#notes).
 - A `<mark>` with its own color now keeps it, and `toHtml` writes it as
   `<mark data-color="#rrggbb" style="background-color: #rrggbb">`. In 1.3 it became yellow.
-- Colors such as `rgb(187,247,208)`, `rgb(187 247 208 / 50%)` and `#bbf7d080` are read as written. In 1.3 the first two became
-  another, dark color, and the last one lost its transparency. Forms that are not read, such as `hsl()`, give no color.
+- In every CSS color, of text, background and shadow, forms such as `rgb(187,247,208)`, `rgb(187 247 208 / 50%)` and
+  `#bbf7d080` are read as written. In 1.3 the first two became another, dark color, and the last one lost its
+  transparency. Forms that are not read, such as `hsl()`, give no color.
 
 ## Code blocks
 

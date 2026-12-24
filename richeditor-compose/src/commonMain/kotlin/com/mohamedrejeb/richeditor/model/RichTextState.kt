@@ -2027,18 +2027,21 @@ public class RichTextState internal constructor(
     }
 
     /**
-     * Clear all [RichSpanStyle]s, such as a link and the inline code in it. The color of a mark stays.
+     * Clear the [RichSpanStyle] that the whole selection has, such as a link, and the ones around it. The color of a
+     * mark stays.
      */
     public fun clearRichSpans(): Unit = recordHistory(
         trigger = CommitTrigger.Formatting,
         enabled = !selection.collapsed,
     ) {
-        removeRichSpan(currentRichSpanStyle, clearAll = true)
+        // Inline code that was just switched off for the next text is still around it.
+        val style = currentRichSpanStyle.takeUnless { selection.collapsed && it is RichSpanStyle.Default }
+        removeRichSpan(style ?: currentAppliedRichSpanStyle, clearAll = true)
     }
 
     /**
-     * Clear all [RichSpanStyle]s from a specific [TextRange], such as a link and the inline code in it. The color of
-     * a mark stays.
+     * Clear [currentRichSpanStyle], which is the one of the selection, and the ones around it from a specific
+     * [TextRange]. The color of a mark stays.
      */
     public fun clearRichSpans(textRange: TextRange): Unit = recordHistory(
         trigger = CommitTrigger.Formatting,
@@ -5664,7 +5667,8 @@ public class RichTextState internal constructor(
                 newRichSpanStyle::class == it.richSpanStyle::class &&
                     // Bold text inside inline code is still code.
                     (toRemoveRichSpanStyleKClass == RichSpanStyle.Default::class ||
-                        it.fullStyle::class != toRemoveRichSpanStyleKClass) &&
+                        it.fullStyle::class != toRemoveRichSpanStyleKClass &&
+                        (!toClearRichSpanStyles || it.fullStyle is RichSpanStyle.Default)) &&
                     newSpanStyle.isSpecifiedFieldsEquals(it.fullSpanStyle, strict = true)
             }
         val afterIndex = startIndex + middleText.length

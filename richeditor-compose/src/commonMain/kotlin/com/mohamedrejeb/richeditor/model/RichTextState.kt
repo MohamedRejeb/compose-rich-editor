@@ -1146,6 +1146,8 @@ public class RichTextState internal constructor(
     private var toRemoveSpanStyle: SpanStyle by mutableStateOf(SpanStyle())
 
     private var toAddRichSpanStyle: RichSpanStyle by mutableStateOf(RichSpanStyle.Default)
+    /** Whether [toRemoveRichSpanStyleKClass] comes from [clearRichSpans], so the styles around it go too. */
+    private var toClearRichSpanStyles = false
     private var toRemoveRichSpanStyleKClass: KClass<out RichSpanStyle> by mutableStateOf(
         RichSpanStyle.Default::class
     )
@@ -1975,24 +1977,27 @@ public class RichTextState internal constructor(
 
     /**
      * Remove an existing [RichSpanStyle] from the selected text or from the text
-     * that is going to be typed if the selection is collapsed.
+     * that is going to be typed if the selection is collapsed. Other styles around it, such as a link, stay.
      *
      * @param spanStyle the rich span style that is going to be removed.
      */
-    public fun removeRichSpan(spanStyle: RichSpanStyle): Unit = recordHistory(
+    public fun removeRichSpan(spanStyle: RichSpanStyle): Unit = removeRichSpan(spanStyle, clearAll = false)
+
+    private fun removeRichSpan(spanStyle: RichSpanStyle, clearAll: Boolean): Unit = recordHistory(
         trigger = CommitTrigger.Formatting,
         enabled = !selection.collapsed,
     ) {
         if (toAddRichSpanStyle::class == spanStyle::class)
             toAddRichSpanStyle = RichSpanStyle.Default
         toRemoveRichSpanStyleKClass = spanStyle::class
+        toClearRichSpanStyles = clearAll
 
         if (!selection.collapsed)
             applyRichSpanStyleToSelectedText()
     }
 
     /**
-     * Remove an existing [RichSpanStyle] from a specific [TextRange].
+     * Remove an existing [RichSpanStyle] from a specific [TextRange]. Other styles around it, such as a link, stay.
      *
      * @param spanStyle the rich span style that is going to be removed.
      * @param textRange the text range where the rich span style is going to be removed.
@@ -2000,6 +2005,12 @@ public class RichTextState internal constructor(
     public fun removeRichSpan(
         spanStyle: RichSpanStyle,
         textRange: TextRange
+    ): Unit = removeRichSpan(spanStyle, textRange, clearAll = false)
+
+    private fun removeRichSpan(
+        spanStyle: RichSpanStyle,
+        textRange: TextRange,
+        clearAll: Boolean,
     ): Unit = recordHistory(
         trigger = CommitTrigger.Formatting,
         enabled = !textRange.collapsed,
@@ -2010,28 +2021,33 @@ public class RichTextState internal constructor(
         if (toAddRichSpanStyle::class == spanStyle::class)
             toAddRichSpanStyle = RichSpanStyle.Default
         toRemoveRichSpanStyleKClass = spanStyle::class
+        toClearRichSpanStyles = clearAll
 
         applyRichSpanStyleToTextRange(textRange)
     }
 
     /**
-     * Clear all [RichSpanStyle]s.
+     * Clear the [RichSpanStyle] that the whole selection has, such as a link, and the ones around it. The color of a
+     * mark stays.
      */
     public fun clearRichSpans(): Unit = recordHistory(
         trigger = CommitTrigger.Formatting,
         enabled = !selection.collapsed,
     ) {
-        removeRichSpan(currentRichSpanStyle)
+        // Inline code that was just switched off for the next text is still around it.
+        val style = currentRichSpanStyle.takeUnless { selection.collapsed && it is RichSpanStyle.Default }
+        removeRichSpan(style ?: currentAppliedRichSpanStyle, clearAll = true)
     }
 
     /**
-     * Clear all [RichSpanStyle]s from a specific [TextRange].
+     * Clear [currentRichSpanStyle], which is the one of the selection, and the ones around it from a specific
+     * [TextRange]. The color of a mark stays.
      */
     public fun clearRichSpans(textRange: TextRange): Unit = recordHistory(
         trigger = CommitTrigger.Formatting,
         enabled = !textRange.collapsed,
     ) {
-        removeRichSpan(currentRichSpanStyle, textRange)
+        removeRichSpan(currentRichSpanStyle, textRange, clearAll = true)
     }
 
     /**
@@ -3320,18 +3336,21 @@ public class RichTextState internal constructor(
         suppressHistoryRecording = true
         val oldToAddRichSpanStyle = toAddRichSpanStyle
         val oldToRemoveRichSpanStyleKClass = toRemoveRichSpanStyleKClass
+        val oldToClearRichSpanStyles = toClearRichSpanStyles
         try {
             if (spanDiffers) {
                 if (currentSpanStyle != SpanStyle()) removeSpanStyle(currentSpanStyle, range)
                 if (replaced.spanStyle != SpanStyle()) addSpanStyle(replaced.spanStyle, range)
             }
             if (richDiffers) {
-                if (currentRichSpanStyle !is RichSpanStyle.Default) removeRichSpan(currentRichSpanStyle, range)
+                if (currentRichSpanStyle !is RichSpanStyle.Default)
+                    removeRichSpan(currentRichSpanStyle, range, clearAll = true)
                 if (replaced.richSpanStyle !is RichSpanStyle.Default) addRichSpan(replaced.richSpanStyle, range)
             }
         } finally {
             toAddRichSpanStyle = oldToAddRichSpanStyle
             toRemoveRichSpanStyleKClass = oldToRemoveRichSpanStyleKClass
+            toClearRichSpanStyles = oldToClearRichSpanStyles
             suppressHistoryRecording = wasSuppressed
         }
     }
@@ -4132,7 +4151,11 @@ public class RichTextState internal constructor(
 
             if (
                 (isToAddRemoveSpanStyleEmpty && isToAddRemoveRichSpanStyleEmpty) ||
-                (newSpanStyle == activeRichSpanFullSpanStyle && newRichSpanStyle::class == activeRichSpan.richSpanStyle::class)
+                (
+                    newSpanStyle == activeRichSpanFullSpanStyle &&
+                        newRichSpanStyle::class == activeRichSpan.richSpanStyle::class &&
+                        !activeRichSpan.losesStyleAroundIt()
+                )
             ) {
                 activeRichSpan.text = beforeText + typedText + afterText
 
@@ -5358,11 +5381,18 @@ public class RichTextState internal constructor(
             },
         isTyped: Boolean = false,
     ) {
+        val losesStyleAroundIt = richSpan.losesStyleAroundIt()
+
         // Reference comparison: a same-class rich span style with a different value (or a
         // re-applied equal instance carrying a new payload) must still replace the stored one.
-        if (richSpanFullSpanStyle == newSpanStyle && newRichSpanStyle === richSpan.richSpanStyle) return
+        if (
+            richSpanFullSpanStyle == newSpanStyle &&
+            newRichSpanStyle === richSpan.richSpanStyle &&
+            !losesStyleAroundIt
+        ) return
 
         if (
+            !losesStyleAroundIt &&
             (toRemoveSpanStyle == SpanStyle() || !richSpanFullSpanStyle.isSpecifiedFieldsEquals(
                 toRemoveSpanStyle
             )) &&
@@ -5389,6 +5419,13 @@ public class RichTextState internal constructor(
         }
     }
 
+    /** Whether the style to remove, such as inline code, is not on this span but around it. The mark of the span stays. */
+    private fun RichSpan.losesStyleAroundIt(): Boolean =
+        (richSpanStyle is RichSpanStyle.Default || richSpanStyle is MarkRichSpanStyle) &&
+            toAddRichSpanStyle is RichSpanStyle.Default &&
+            toRemoveRichSpanStyleKClass != RichSpanStyle.Default::class &&
+            toRemoveRichSpanStyleKClass == fullStyle::class
+
     /**
      * Handles applying a new [SpanStyle] and a new [RichSpanStyle] to a [RichSpan].
      *
@@ -5407,8 +5444,14 @@ public class RichTextState internal constructor(
     ) {
         val fullSpanStyle = richSpan.fullSpanStyle
 
+        // A link or inline code goes inside the mark instead of replacing it.
+        val staysAround = richSpan.richSpanStyle is MarkRichSpanStyle &&
+            toAddRichSpanStyle !is RichSpanStyle.Default &&
+            middleText.isNotEmpty()
+
         // Simplify the richSpan tree if possible, by avoiding creating a new RichSpan.
         if (
+            !staysAround &&
             beforeText.isEmpty() &&
             afterText.isEmpty() &&
             richSpan.children.isEmpty()
@@ -5456,6 +5499,7 @@ public class RichTextState internal constructor(
 
         if (middleText.isNotEmpty()) {
             if (
+                !staysAround &&
                 (isRichSpanStylingEmpty || richSpan.text.isEmpty()) &&
                 index != -1 &&
                 richSpan.children.isEmpty()
@@ -5600,13 +5644,19 @@ public class RichTextState internal constructor(
         if (richSpan === richSpan.paragraph.type.startRichSpan) return
 
         // Typed text stays inside its link. In a link of its own, nothing typed after it would join it.
-        val linkAroundTypedText = generateSequence(richSpan.parent) { it.parent }.firstOrNull {
-            isTyped &&
-                toRemoveRichSpanStyleKClass == RichSpanStyle.Default::class &&
-                newRichSpanStyle === richSpan.richSpanStyle &&
-                !richSpan.fullStyle.acceptsNewTextAtEdges &&
+        val spansAround = generateSequence(richSpan.parent) { it.parent }
+        val styleAroundTypedText = when {
+            !isTyped -> null
+            toRemoveRichSpanStyleKClass == RichSpanStyle.Default::class ->
+                richSpan.fullStyle.takeIf { newRichSpanStyle === richSpan.richSpanStyle }
+            toClearRichSpanStyles || toAddRichSpanStyle !is RichSpanStyle.Default -> null
+            else -> spansAround.map { it.fullStyle }
+                .firstOrNull { it::class != toRemoveRichSpanStyleKClass && !it.acceptsNewTextAtEdges }
+        }?.takeUnless { it.acceptsNewTextAtEdges }
+        val linkAroundTypedText = spansAround.firstOrNull {
+            styleAroundTypedText != null &&
                 !it.richSpanStyle.isAtomic &&
-                it.fullStyle == richSpan.fullStyle &&
+                it.fullStyle == styleAroundTypedText &&
                 newSpanStyle.isSpecifiedFieldsEquals(it.fullSpanStyle, strict = true)
         }
 
@@ -5614,7 +5664,14 @@ public class RichTextState internal constructor(
         // it moves out next to the new span, in the order of the text. Every span keeps only its own
         // style: a relative font size that an outer span has too would multiply.
         val parentRichSpan =
-            linkAroundTypedText ?: richSpan.parent?.getClosestRichSpan(newSpanStyle, newRichSpanStyle)
+            linkAroundTypedText ?: spansAround.firstOrNull {
+                newRichSpanStyle::class == it.richSpanStyle::class &&
+                    // Bold text inside inline code is still code.
+                    (toRemoveRichSpanStyleKClass == RichSpanStyle.Default::class ||
+                        it.fullStyle::class != toRemoveRichSpanStyleKClass &&
+                        (!toClearRichSpanStyles || it.fullStyle is RichSpanStyle.Default)) &&
+                    newSpanStyle.isSpecifiedFieldsEquals(it.fullSpanStyle, strict = true)
+            }
         val afterIndex = startIndex + middleText.length
 
         // A span that its parent or paragraph does not hold has no place to move out to.
@@ -5626,7 +5683,8 @@ public class RichTextState internal constructor(
             text = middleText,
             textRange = TextRange(startIndex, afterIndex),
             spanStyle = parentRichSpan?.let { newSpanStyle.diff(it.fullSpanStyle) } ?: newSpanStyle,
-            richSpanStyle = if (linkAroundTypedText == null) newRichSpanStyle else RichSpanStyle.Default,
+            richSpanStyle = newRichSpanStyle.takeIf { linkAroundTypedText == null || it is MarkRichSpanStyle }
+                ?: RichSpanStyle.Default,
         )
         var after = listOf(
             RichSpan(
@@ -5652,13 +5710,14 @@ public class RichTextState internal constructor(
             container.children.subList(index + 1, container.children.size).clear()
             if (topRichSpan.hasNoText()) container.children.removeAt(index)
 
-            // Text inside a link stays in that link when it loses a style such as bold. An image or
-            // a token that holds other text is not repeated around it.
+            // The text keeps the other styles around it, such as its link when it loses bold or inline code.
+            // Clearing takes all of them but a mark. An image or a token that holds other text is not repeated.
             val style = container.richSpanStyle.takeUnless { it.isAtomic } ?: RichSpanStyle.Default
             if (
                 style !is RichSpanStyle.Default &&
-                toRemoveRichSpanStyleKClass == RichSpanStyle.Default::class &&
-                linkAroundTypedText == null
+                style::class != toRemoveRichSpanStyleKClass &&
+                style != linkAroundTypedText?.fullStyle &&
+                (style is MarkRichSpanStyle || !toClearRichSpanStyles || toRemoveRichSpanStyleKClass == RichSpanStyle.Default::class)
             )
                 middle = middle.wrappedIn(style)
 

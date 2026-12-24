@@ -38,6 +38,31 @@ class CssEncoderTest {
     }
 
     @Test
+    fun `css colors that other editors write are read`() {
+        mapOf(
+            "rgb(187,247,208)" to Color(187, 247, 208),
+            "rgb( 187 , 247 , 208 )" to Color(187, 247, 208),
+            "rgb(187 247 208)" to Color(187, 247, 208),
+            "RGB(187, 247, 208)" to Color(187, 247, 208),
+            "rgb(187 247 208 / 50%)" to Color(187, 247, 208, 127),
+            "rgba(187,247,208,.5)" to Color(187, 247, 208, 127),
+            "rgb(300, 0, 0)" to Color(255, 0, 0),
+            "#bbf7d080" to Color(187, 247, 208, 128),
+            "#0f08" to Color(0, 255, 0, 136),
+            "bbf7d0" to Color(187, 247, 208),
+            "deeppink" to Color(255, 20, 147),
+            "url(a.png) #bbf7d0" to Color(187, 247, 208),
+        ).forEach { (css, color) -> assertEquals(color, CssEncoder.parseCssColor(css), css) }
+    }
+
+    @Test
+    fun `a css color that is not read gives no color`() {
+        listOf("hsl(142, 77%, 85%)", "var(--green-200)", "#12345", "added", "").forEach { css ->
+            assertEquals(null, CssEncoder.parseCssColor(css), css)
+        }
+    }
+
+    @Test
     fun testParseCssColor() {
         val color = "#ff0000"
         val color2 = "#f00"

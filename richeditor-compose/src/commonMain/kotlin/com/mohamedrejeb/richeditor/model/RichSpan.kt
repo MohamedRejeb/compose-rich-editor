@@ -553,21 +553,6 @@ internal class RichSpan(
     }
 
     /**
-     * Get the closest parent rich span with the specified span style
-     *
-     * @param spanStyle The span style
-     * @return The closest parent rich span or null if not found
-     */
-    fun getClosestRichSpan(spanStyle: SpanStyle, newRichSpanStyle: RichSpanStyle): RichSpan? {
-        if (
-            spanStyle.isSpecifiedFieldsEquals(this.fullSpanStyle, strict = true) &&
-            newRichSpanStyle::class == richSpanStyle::class
-        ) return this
-
-        return parent?.getClosestRichSpan(spanStyle, newRichSpanStyle)
-    }
-
-    /**
      * Update the paragraph of the children recursively
      *
      * @param newParagraph The new paragraph

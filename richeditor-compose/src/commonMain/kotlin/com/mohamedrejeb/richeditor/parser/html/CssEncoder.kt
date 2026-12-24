@@ -16,6 +16,14 @@ import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.richeditor.parser.utils.takeIfUsable
 import com.mohamedrejeb.richeditor.parser.utils.usableLineHeightOrUnspecified
 
+private val CssRgbRegex = Regex(
+    """rgba?\(\s*([0-9]+)[\s,]+([0-9]+)[\s,]+([0-9]+)(?:[\s,/]+([0-9.]+)(%?))?\s*\)""",
+    RegexOption.IGNORE_CASE,
+)
+private val CssHexRegex =
+    Regex("""#([A-Fa-f0-9]{8}|[A-Fa-f0-9]{6}|[A-Fa-f0-9]{4}|[A-Fa-f0-9]{3})(?![A-Za-z0-9])""")
+private val CssBareHexRegex = Regex("""[A-Fa-f0-9]{6}|[A-Fa-f0-9]{3}""")
+
 internal object CssEncoder {
 
     /**
@@ -171,12 +179,6 @@ internal object CssEncoder {
     }
 
     /**
-     * Parses a CSS color string and returns a [Color] or `null` if the color string could not be parsed.
-     *
-     * @param cssColor the CSS color string to parse.
-     * @return the parsed [Color] or `null` if the color string could not be parsed.
-     */
-    /**
      * Resolves the background of a css style map, treating white and transparent as
      * "no background": those are the source document's page background carried into
      * the clipboard HTML, and importing them paints opaque boxes behind the text
@@ -193,71 +195,41 @@ internal object CssEncoder {
         alpha == 0f || (red == 1f && green == 1f && blue == 1f)
 
     /**
-     * Parses a `<mark data-color>` value: `#rgb`, `#rrggbb`, `#rrggbbaa` or any color
-     * [parseCssColor] understands. White, transparent and unparseable values give `null`.
+     * Parses a CSS color: `rgb()` and `rgba()` with commas or spaces, hex with 3, 4, 6 or 8 digits, or a name.
+     * Other forms, such as `hsl()`, give `null`.
      */
-    internal fun parseMarkDataColor(value: String): Color? {
-        val trimmed = value.trim()
-        val hex = Regex("""^#([A-Fa-f0-9]{8})$""").matchEntire(trimmed)?.groupValues?.get(1)
-        val color =
-            if (hex != null)
-                Color(
-                    hex.substring(0, 2).toInt(16),
-                    hex.substring(2, 4).toInt(16),
-                    hex.substring(4, 6).toInt(16),
-                    hex.substring(6, 8).toInt(16),
-                )
-            else
-                parseCssColor(trimmed)
-        return color?.takeUnless { it.isNeutralBackground() }
-    }
-
     internal fun parseCssColor(cssColor: String): Color? {
-        val rgbRegex = Regex("""rgb\(([0-9]+), ([0-9]+), ([0-9]+)\)""")
-        val rgbaRegex = Regex("""rgba\(([0-9]+), ([0-9]+), ([0-9]+), ([0-9.]+)\)""")
-        val hexRegex = Regex("""#?([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})""")
-
-        // Check for rgb() format
-        val rgbMatchResult = rgbRegex.find(cssColor)
-        if (rgbMatchResult != null && rgbMatchResult.groupValues.size == 4) {
-            val r = rgbMatchResult.groupValues[1].toIntOrNull() ?: return null
-            val g = rgbMatchResult.groupValues[2].toIntOrNull() ?: return null
-            val b = rgbMatchResult.groupValues[3].toIntOrNull() ?: return null
-            return Color(r, g, b)
-        }
-
-        // Check for rgba() format
-        val rgbaMatchResult = rgbaRegex.find(cssColor)
-        if (rgbaMatchResult != null && rgbaMatchResult.groupValues.size == 5) {
-            val r = rgbaMatchResult.groupValues[1].toIntOrNull() ?: return null
-            val g = rgbaMatchResult.groupValues[2].toIntOrNull() ?: return null
-            val b = rgbaMatchResult.groupValues[3].toIntOrNull() ?: return null
-            val alpha = rgbaMatchResult.groupValues[4].toFloatOrNull() ?: return null
-            val a = (alpha * 255).toInt()
-            return Color(r, g, b, a)
-        }
-
-        // Check for hexadecimal format
-        val hexMatchResult = hexRegex.find(cssColor)
-        if (hexMatchResult != null && hexMatchResult.groupValues.size == 2) {
-            val hexValue = hexMatchResult.groupValues[1]
-
-            // Expand shorthand hex value if necessary
-            val expandedHex = if (hexValue.length == 3) {
-                "${hexValue[0]}${hexValue[0]}${hexValue[1]}${hexValue[1]}${hexValue[2]}${hexValue[2]}"
-            } else {
-                hexValue
+        CssRgbRegex.find(cssColor)?.let { match ->
+            val (r, g, b, alpha, percent) = match.destructured
+            val a = when {
+                alpha.isEmpty() -> 1f
+                percent.isEmpty() -> alpha.toFloatOrNull() ?: return null
+                else -> (alpha.toFloatOrNull() ?: return null) / 100f
             }
+            return Color(
+                red = (r.toIntOrNull() ?: return null).coerceAtMost(255),
+                green = (g.toIntOrNull() ?: return null).coerceAtMost(255),
+                blue = (b.toIntOrNull() ?: return null).coerceAtMost(255),
+                alpha = (a.coerceAtMost(1f) * 255).toInt(),
+            )
+        }
 
-            // Parse the individual color components
-            val r = expandedHex.substring(0, 2).toInt(16)
-            val g = expandedHex.substring(2, 4).toInt(16)
-            val b = expandedHex.substring(4, 6).toInt(16)
-            return Color(r, g, b)
+        val hex = CssHexRegex.find(cssColor)?.groupValues?.get(1)
+            ?: cssColor.trim().takeIf { CssBareHexRegex.matches(it) }
+        if (hex != null) {
+            // The short form has one digit per channel.
+            val digits = if (hex.length <= 4) hex.map { "$it$it" }.joinToString("") else hex
+            fun channel(index: Int) = digits.substring(index * 2, index * 2 + 2).toInt(16)
+            return Color(
+                red = channel(0),
+                green = channel(1),
+                blue = channel(2),
+                alpha = if (digits.length == 8) channel(3) else 255,
+            )
         }
 
         // Handle named colors
-        val namedColor = cssColor.lowercase()
+        val namedColor = cssColor.trim().lowercase()
 
         return cssColorMap[namedColor]
     }

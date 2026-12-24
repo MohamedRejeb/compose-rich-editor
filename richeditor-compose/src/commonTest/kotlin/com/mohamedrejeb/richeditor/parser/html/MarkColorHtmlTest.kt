@@ -9,7 +9,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class Issue885MarkColorHtmlTest {
+class MarkColorHtmlTest {
 
     private val green = Color(0xFFBBF7D0)
 

@@ -9,6 +9,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.history.CommitTrigger
+import com.mohamedrejeb.richeditor.paragraph.forWrappedCodeLine
 
 internal data class InputDelta(val originalRange: TextRange, val newText: String)
 
@@ -360,8 +361,9 @@ internal fun TextLayoutResult.isForModelText(modelLength: Int): Boolean {
  * after the last edit, so styles emitted first would be discarded by the append.
  */
 @OptIn(ExperimentalRichTextApi::class)
-internal fun RichTextState.applyRichTextStyles(buffer: TextFieldBuffer) {
+internal fun RichTextState.applyRichTextStyles(buffer: TextFieldBuffer, source: TextLayoutSource? = null) {
     val annotated = annotatedString
+    val wrappedCodeLines = source?.wrappedCodeLines(annotated.text, renderedCodeBlocks.flatMap { it.edgeLines }).orEmpty()
     val modelLength = buffer.length
     val paragraphRanges = annotated.paragraphStyles
     val trailingEmpty = trailingEmptyParagraphRange(paragraphRanges, modelLength)
@@ -387,7 +389,8 @@ internal fun RichTextState.applyRichTextStyles(buffer: TextFieldBuffer) {
     }
     paragraphRanges.forEach { range ->
         if (range.start != range.end && range.start in 0..modelLength && range.end in 0..modelLength) {
-            buffer.addStyle(range.item, range.start, range.end)
+            val style = if (range.start in wrappedCodeLines) range.item.forWrappedCodeLine() else range.item
+            buffer.addStyle(style, range.start, range.end)
         }
     }
     if (trailingEmpty != null && buffer.length > modelLength) {

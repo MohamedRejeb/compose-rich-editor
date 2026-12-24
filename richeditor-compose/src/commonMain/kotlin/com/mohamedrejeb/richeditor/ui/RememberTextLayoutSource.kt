@@ -12,7 +12,7 @@ import com.mohamedrejeb.richeditor.model.TextLayoutSource
 internal fun rememberTextLayoutSource(state: RichTextState, isEditor: Boolean): TextLayoutSource {
     val latest = remember { Ref<TextLayoutSource>() }
     val source = remember(state) {
-        TextLayoutSource(isEditor).also {
+        TextLayoutSource(state, isEditor).also {
             // Focus is only reported when it changes, and it stays when the state is replaced.
             it.isFocused = latest.value?.isFocused == true
             latest.value = it

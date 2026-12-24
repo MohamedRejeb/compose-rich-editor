@@ -467,15 +467,6 @@ public class RichTextState internal constructor(
         }
 
     /**
-     * Must stay the same instance for the lifetime of the state: BTF2 keys its transformed
-     * state on it, and a new instance restarts the input session. Style-only changes reach
-     * BTF2 through the transformation's read of [annotatedString] and [highlights], which are
-     * snapshot state.
-     */
-    internal val outputTransformation: OutputTransformation =
-        OutputTransformation { this@RichTextState.applyRichTextStyles(this) }
-
-    /**
      * The selection of the rich text.
      */
     public var selection: TextRange
@@ -6305,8 +6296,13 @@ public class RichTextState internal constructor(
     /** The composables that show this state, in the order they first laid it out. */
     private val textLayoutSources = mutableListOf<TextLayoutSource>()
 
+    /** See [TextLayoutSource.measuredCodeLines]. */
+    internal var lastMeasuredCodeLines: List<Pair<String, Boolean>> = emptyList()
+        private set
+
     /** The one [textLayoutResult] comes from. */
-    private var textLayoutOwner: TextLayoutSource? = null
+    internal var textLayoutOwner: TextLayoutSource? = null
+        private set
 
     /**
      * Takes the layout of a composable that shows this state. A [source] must be passed to
@@ -6341,6 +6337,20 @@ public class RichTextState internal constructor(
         }
     }
 
+    /**
+     * Remembers which code lines wrap in the layout [source] draws. A parent that asks an editor for its
+     * size gets layouts of other widths before that one, so [onTextLayout] is too early.
+     */
+    internal fun onTextLayoutDrawn(source: TextLayoutSource) {
+        Snapshot.withoutReadObservation {
+            val layout = source.layoutResult ?: return
+            if (layout === source.codeLinesLayout || !layout.isForModelText(annotatedString.length)) return
+            source.codeLinesLayout = layout
+            val codeLines = renderedCodeBlocks.flatMap { it.edgeLines }
+            source.onCodeLinesLaidOut(annotatedString.text, codeLines, layout.wrapsOf(codeLines))
+        }
+    }
+
     /** The editor in use is [source] now: its layout is the one presses and popups refer to. */
     internal fun onTextLayoutSourceFocusChanged(source: TextLayoutSource, focused: Boolean) {
         source.isFocused = focused
@@ -6350,6 +6360,7 @@ public class RichTextState internal constructor(
     /** Hands what [source] set over to the composables that stay. */
     internal fun onTextLayoutSourceDisposed(source: TextLayoutSource) {
         if (!textLayoutSources.remove(source)) return
+        lastMeasuredCodeLines = source.measuredCodeLines
         if (textLayoutOwner === source) {
             textLayoutOwner = null
             (textLayoutSources.firstOrNull { it.isEditor } ?: textLayoutSources.firstOrNull())?.let(::showLayoutOf)

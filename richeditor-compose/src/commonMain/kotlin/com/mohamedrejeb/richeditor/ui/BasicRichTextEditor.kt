@@ -525,7 +525,7 @@ public fun BasicRichTextEditor(
             },
             interactionSource = interactionSource,
             cursorBrush = cursorBrush,
-            outputTransformation = state.outputTransformation,
+            outputTransformation = textLayoutSource.outputTransformation,
             decorator = TextFieldDecorator { innerTextField ->
                 positionCapturingDecorationBox(innerTextField)
             },

@@ -121,6 +121,8 @@ Read when a composable, a modifier, drawing, a gesture or the clipboard changes.
 - **U14. A size chosen without looking at the content.** A column or box has a fixed least or largest width, and a long
   word, code or a large font does not fit in it. Is a word cut in the middle, and was it tried with one that is longer
   than the limit? Text of short words passes. (#973)
+- **U15. A paragraph style on a paragraph that wraps.** A line height or indent meant for the edge of a paragraph counts
+  for every row of it. Was it tried with a paragraph that wraps, in a narrow view and inside a list item? (#974)
 
 ## Cost and hostile input (C)
 

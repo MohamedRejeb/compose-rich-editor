@@ -98,6 +98,36 @@ class MarkRichSpanStyleTest {
     }
 
     @Test
+    fun `Enter in a link inside a mark keeps the link and the mark color on both lines`() {
+        assertSplitKeepsStyles("<p><mark style=\"background-color:#bbf7d0\"><a href=\"$url\">hello</a></mark></p>", "<a ")
+    }
+
+    @Test
+    fun `Enter in inline code inside a mark keeps the code span and the mark color on both lines`() {
+        assertSplitKeepsStyles("<p><mark style=\"background-color:#bbf7d0\"><code>hello</code></mark></p>", "<code")
+    }
+
+    @Test
+    fun `Enter in highlighted code inside a link keeps the background on both lines`() {
+        val state = stateOf(
+            "<p><a href=\"$url\"><code style=\"background-color:#bbf7d0\">hello</code></a></p>",
+            caret = 2,
+        )
+
+        state.addTextAfterSelection("\n")
+
+        val html = state.toHtml()
+        val lines = html.split("</p>").filter { it.isNotEmpty() }
+        assertEquals(2, lines.size, html)
+        lines.forEach { line ->
+            assertTrue("187, 247, 208" in line, html)
+            assertTrue("<a " in line, html)
+            assertTrue("<code" in line, html)
+        }
+        assertFalse("<mark" in html, html)
+    }
+
+    @Test
     fun `a URL typed inside a colored mark becomes a link`() {
         val state = stateOf(alone, caret = 5)
 
@@ -165,14 +195,14 @@ class MarkRichSpanStyleTest {
         text.forEach { replace(selection, it.toString()) }
     }
 
-    private fun assertSplitKeepsStyles(source: String, outerTag: String) {
+    private fun assertSplitKeepsStyles(source: String, tag: String) {
         val state = stateOf(source, caret = 2)
 
         state.addTextAfterSelection("\n")
 
         val html = state.toHtml()
         assertEquals(2, state.richParagraphList.size, html)
-        assertEquals(2, html.split(outerTag).size - 1, html)
+        assertEquals(2, html.split(tag).size - 1, html)
         assertEquals(2, html.split(exportedMark).size - 1, html)
     }
 }

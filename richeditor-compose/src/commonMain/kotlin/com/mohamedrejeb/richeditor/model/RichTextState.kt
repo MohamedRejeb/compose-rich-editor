@@ -5751,7 +5751,7 @@ public class RichTextState internal constructor(
         val wrapper = RichSpan(
             paragraph = paragraph,
             textRange = TextRange(textRange.min),
-            spanStyle = spanStyle.copy(background = Color.Unspecified),
+            spanStyle = if (richSpanStyle is MarkRichSpanStyle) spanStyle.copy(background = Color.Unspecified) else spanStyle,
             richSpanStyle = style,
         )
         spanStyle = SpanStyle(background = markColor)

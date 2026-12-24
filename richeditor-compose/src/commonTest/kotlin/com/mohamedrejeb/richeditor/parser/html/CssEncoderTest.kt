@@ -318,6 +318,14 @@ class CssEncoderTest {
     }
 
     @Test
+    fun sizesWithAnExponentAreReadAsWritten() {
+        assertEquals(0.0001f, CssEncoder.parseCssSize("1.0E-4px"))
+        assertEquals(0.0001f.sp, CssEncoder.parseCssTextSize("1.0E-4px"))
+        assertEquals(0.0001f.em, CssEncoder.parseCssTextSize("1e-4em"))
+        assertEquals(12.em, CssEncoder.parseCssTextSize("12em"))
+    }
+
+    @Test
     fun aTextShadowIsKeptInSavedHtml() {
         listOf(
             Shadow(Color.Black, Offset(1f, 1f), 2f),

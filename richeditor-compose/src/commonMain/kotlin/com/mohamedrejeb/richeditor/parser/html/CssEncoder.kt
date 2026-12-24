@@ -273,7 +273,7 @@ internal object CssEncoder {
      */
     internal fun parseCssTextSize(cssTextSize: String): TextUnit {
         if (cssTextSize == "0") return TextUnit.Unspecified
-        val sizeRegex = Regex("""([-]?[0-9]+(\.[0-9]+)?)\s*(px|pt|em|rem|%)""")
+        val sizeRegex = Regex("""([-]?[0-9]+(?:\.[0-9]+)?([eE][-+]?[0-9]+)?)\s*(px|pt|em|rem|%)""")
         val sizeMatchResult = sizeRegex.find(cssTextSize)
 
         if (sizeMatchResult != null && sizeMatchResult.groupValues.size == 4) {

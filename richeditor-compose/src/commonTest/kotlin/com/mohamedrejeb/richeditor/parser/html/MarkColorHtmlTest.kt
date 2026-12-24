@@ -107,6 +107,32 @@ class MarkColorHtmlTest {
     }
 
     @Test
+    fun `a line break inside a colored mark keeps the mark on both lines`() {
+        val html = stateOf("<p><mark style=\"background-color:#bbf7d0\">a<br>b</mark></p>").toHtml()
+        val mark = "<mark data-color=\"#bbf7d0\" style=\"background-color: #bbf7d0\">"
+        assertTrue("${mark}a</mark>" in html && "${mark}b</mark>" in html, html)
+    }
+
+    @Test
+    fun `mark color without spaces or with 8 digits is imported`() {
+        listOf(
+            "style=\"background-color:rgb(187,247,208)\"" to green,
+            "data-color=\"rgb(187,247,208)\"" to green,
+            "style=\"background-color:#bbf7d080\"" to Color(187, 247, 208, 128),
+            "data-color=\"#bbf7d080\"" to Color(187, 247, 208, 128),
+            "style=\"background-color:hsl(142, 77%, 85%)\"" to Color.Yellow,
+        ).forEach { (attribute, color) ->
+            assertEquals(setOf(color), backgrounds(stateOf("<p><mark $attribute>x</mark></p>")), attribute)
+        }
+    }
+
+    @Test
+    fun `an almost transparent mark does not come back yellow`() {
+        val html = stateOf("<p><mark data-color=\"#bbf7d001\">x</mark></p>").toHtml()
+        assertFalse(Color.Yellow in backgrounds(stateOf(html)), html)
+    }
+
+    @Test
     fun `cleared highlight does not come back yellow`() {
         listOf(Color.White, Color.Transparent).forEach { cleared ->
             val state = stateOf("<p><mark style=\"background-color:#bbf7d0\">x</mark></p>")

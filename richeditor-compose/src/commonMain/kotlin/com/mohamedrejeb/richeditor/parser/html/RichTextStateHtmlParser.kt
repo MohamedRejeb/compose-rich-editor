@@ -60,6 +60,9 @@ import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import com.mohamedrejeb.richeditor.utils.diff
 import kotlin.math.roundToInt
 
+/** The style writes the alpha with two decimals. A mark below this would be written as transparent, and load as yellow. */
+private const val MinMarkAlpha = 0.005f
+
 internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
     @OptIn(ExperimentalRichTextApi::class)
@@ -1265,7 +1268,7 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         // A mark with its own color exports as its own <mark> element (#885).
         val markColor = richSpan.spanStyle.background.takeIf {
             richSpan.richSpanStyle is MarkRichSpanStyle && it.isSpecified && it != MarkBackgroundColor &&
-                !with(CssEncoder) { it.isNeutralBackground() }
+                !with(CssEncoder) { it.isNeutralBackground() } && it.alpha >= MinMarkAlpha
         }
         val tagName = if (markColor != null) "mark" else spanHtml.first
         val tagAttributes =
@@ -1394,7 +1397,9 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
             ?.let { Regex("""(^|;)\s*background(-color)?\s*:""", RegexOption.IGNORE_CASE).containsMatchIn(it) }
             ?: false
         if (declaresInlineBackground) return null
-        return attributes["data-color"]?.let { CssEncoder.parseMarkDataColor(it) }
+        return attributes["data-color"]
+            ?.let { CssEncoder.parseCssColor(it) }
+            ?.takeUnless { with(CssEncoder) { it.isNeutralBackground() } }
     }
 
     private fun SpanStyle.withMarkColor(markColor: Color?): SpanStyle =

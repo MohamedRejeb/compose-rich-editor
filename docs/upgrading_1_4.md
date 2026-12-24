@@ -311,6 +311,8 @@ text. In 1.3 it threw a `SerializationException`.
   [Notes](html_import_export.md#notes).
 - A `<mark>` with its own color now keeps it, and `toHtml` writes it as
   `<mark data-color="#rrggbb" style="background-color: #rrggbb">`. In 1.3 it became yellow.
+- Colors such as `rgb(187,247,208)`, `rgb(187 247 208 / 50%)` and `#bbf7d080` are read as written. In 1.3 the first two became
+  another, dark color, and the last one lost its transparency. Forms that are not read, such as `hsl()`, give no color.
 
 ## Code blocks
 
@@ -356,6 +358,8 @@ See [Limits](rich_text_state.md#limits).
 - `addLink` with the caret behind an image or a mention puts the link in the same paragraph, and deleting text next to code in a link keeps the link.
 - When `config.codeBlockTokenizer` throws an exception, it is printed and the library colours the
   block. In 1.3 the exception reached the caller and left the state half updated.
+- `removeCodeSpan`, `toggleCodeSpan` and `removeRichSpan` remove a style from all of the selected text when a part of it is
+  also bold or has another style. In 1.3 that part kept it.
 - The background of inline code that wraps in a list item or a quote starts at the text and no longer covers the
   indent. The boxes of `getBoundingBoxes` leave the indent out too, except the one box around several whole paragraphs
   (`flattenForFullParagraphs`). Right to left paragraphs are as before. Remove code in a custom span that corrects for the

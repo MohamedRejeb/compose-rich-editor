@@ -39,6 +39,9 @@ Read for any change to the state, the edit pipeline, spans or paragraphs. The fu
   or for a format that `RichTextConfig.features` turns off. (#907)
 - **T11. App code that throws or calls back.** A callback or extension of the app runs in the middle of an update.
   Is the state whole when it throws, or when it reads or changes the state? (#906)
+- **T12. The style is around the span, not on it.** A text can have its link, code or mark from a parent, or from two spans
+  around it. Compare what reports a style (`fullStyle`) with what adds, removes or replaces it: load the style with a
+  bold part or a mark inside it, then remove it from all of the text and from a part. (#890)
 
 ## Lists (L)
 

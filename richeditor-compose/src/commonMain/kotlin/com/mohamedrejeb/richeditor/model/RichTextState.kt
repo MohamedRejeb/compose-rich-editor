@@ -4132,7 +4132,11 @@ public class RichTextState internal constructor(
 
             if (
                 (isToAddRemoveSpanStyleEmpty && isToAddRemoveRichSpanStyleEmpty) ||
-                (newSpanStyle == activeRichSpanFullSpanStyle && newRichSpanStyle::class == activeRichSpan.richSpanStyle::class)
+                (
+                    newSpanStyle == activeRichSpanFullSpanStyle &&
+                        newRichSpanStyle::class == activeRichSpan.richSpanStyle::class &&
+                        !activeRichSpan.losesStyleAroundIt()
+                )
             ) {
                 activeRichSpan.text = beforeText + typedText + afterText
 
@@ -5358,11 +5362,18 @@ public class RichTextState internal constructor(
             },
         isTyped: Boolean = false,
     ) {
+        val losesStyleAroundIt = richSpan.losesStyleAroundIt()
+
         // Reference comparison: a same-class rich span style with a different value (or a
         // re-applied equal instance carrying a new payload) must still replace the stored one.
-        if (richSpanFullSpanStyle == newSpanStyle && newRichSpanStyle === richSpan.richSpanStyle) return
+        if (
+            richSpanFullSpanStyle == newSpanStyle &&
+            newRichSpanStyle === richSpan.richSpanStyle &&
+            !losesStyleAroundIt
+        ) return
 
         if (
+            !losesStyleAroundIt &&
             (toRemoveSpanStyle == SpanStyle() || !richSpanFullSpanStyle.isSpecifiedFieldsEquals(
                 toRemoveSpanStyle
             )) &&
@@ -5389,6 +5400,13 @@ public class RichTextState internal constructor(
         }
     }
 
+    /** Whether the style to remove, such as inline code, is not on this span but around it. The mark of the span stays. */
+    private fun RichSpan.losesStyleAroundIt(): Boolean =
+        (richSpanStyle is RichSpanStyle.Default || richSpanStyle is MarkRichSpanStyle) &&
+            toAddRichSpanStyle is RichSpanStyle.Default &&
+            toRemoveRichSpanStyleKClass != RichSpanStyle.Default::class &&
+            toRemoveRichSpanStyleKClass == fullStyle::class
+
     /**
      * Handles applying a new [SpanStyle] and a new [RichSpanStyle] to a [RichSpan].
      *
@@ -5407,8 +5425,12 @@ public class RichTextState internal constructor(
     ) {
         val fullSpanStyle = richSpan.fullSpanStyle
 
+        // A link or inline code goes inside the mark instead of replacing it.
+        val staysAround = richSpan.richSpanStyle is MarkRichSpanStyle && toAddRichSpanStyle !is RichSpanStyle.Default
+
         // Simplify the richSpan tree if possible, by avoiding creating a new RichSpan.
         if (
+            !staysAround &&
             beforeText.isEmpty() &&
             afterText.isEmpty() &&
             richSpan.children.isEmpty()
@@ -5456,6 +5478,7 @@ public class RichTextState internal constructor(
 
         if (middleText.isNotEmpty()) {
             if (
+                !staysAround &&
                 (isRichSpanStylingEmpty || richSpan.text.isEmpty()) &&
                 index != -1 &&
                 richSpan.children.isEmpty()
@@ -5652,12 +5675,12 @@ public class RichTextState internal constructor(
             container.children.subList(index + 1, container.children.size).clear()
             if (topRichSpan.hasNoText()) container.children.removeAt(index)
 
-            // Text inside a link stays in that link when it loses a style such as bold. An image or
-            // a token that holds other text is not repeated around it.
+            // Text inside a link stays in that link when it loses a style such as bold, and text inside a
+            // mark always stays in it. An image or a token that holds other text is not repeated around it.
             val style = container.richSpanStyle.takeUnless { it.isAtomic } ?: RichSpanStyle.Default
             if (
                 style !is RichSpanStyle.Default &&
-                toRemoveRichSpanStyleKClass == RichSpanStyle.Default::class &&
+                (toRemoveRichSpanStyleKClass == RichSpanStyle.Default::class || style is MarkRichSpanStyle) &&
                 linkAroundTypedText == null
             )
                 middle = middle.wrappedIn(style)

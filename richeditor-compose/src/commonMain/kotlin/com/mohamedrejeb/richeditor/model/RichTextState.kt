@@ -5650,7 +5650,8 @@ public class RichTextState internal constructor(
             toRemoveRichSpanStyleKClass == RichSpanStyle.Default::class ->
                 richSpan.fullStyle.takeIf { newRichSpanStyle === richSpan.richSpanStyle }
             toClearRichSpanStyles || toAddRichSpanStyle !is RichSpanStyle.Default -> null
-            else -> spansAround.map { it.fullStyle }.firstOrNull { it::class != toRemoveRichSpanStyleKClass }
+            else -> spansAround.map { it.fullStyle }
+                .firstOrNull { it::class != toRemoveRichSpanStyleKClass && !it.acceptsNewTextAtEdges }
         }?.takeUnless { it.acceptsNewTextAtEdges }
         val linkAroundTypedText = spansAround.firstOrNull {
             styleAroundTypedText != null &&
@@ -5715,8 +5716,8 @@ public class RichTextState internal constructor(
             if (
                 style !is RichSpanStyle.Default &&
                 style::class != toRemoveRichSpanStyleKClass &&
-                (style is MarkRichSpanStyle || !toClearRichSpanStyles || toRemoveRichSpanStyleKClass == RichSpanStyle.Default::class) &&
-                linkAroundTypedText == null
+                style != linkAroundTypedText?.fullStyle &&
+                (style is MarkRichSpanStyle || !toClearRichSpanStyles || toRemoveRichSpanStyleKClass == RichSpanStyle.Default::class)
             )
                 middle = middle.wrappedIn(style)
 

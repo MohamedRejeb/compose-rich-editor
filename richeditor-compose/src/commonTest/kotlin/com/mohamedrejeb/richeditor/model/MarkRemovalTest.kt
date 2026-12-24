@@ -1,6 +1,7 @@
 package com.mohamedrejeb.richeditor.model
 
 import androidx.compose.foundation.text.input.toTextFieldBuffer
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import kotlin.test.Test
@@ -179,6 +180,27 @@ class MarkRemovalTest {
             "$link$open<code>he</code>xyz<code>llo</code></mark></a>",
             "$link$open<code>hello</code></mark></a>".after { typeWithoutCode(2) },
         )
+    }
+
+    @Test
+    fun `text typed without code keeps every style between the code and the link`() {
+        assertEquals(
+            "$link<code>$open<b>he</b></mark></code>$open<b>xyz</b></mark><code>$open<b>llo</b></mark></code></a>",
+            "$link<code>$open<b>hello</b></mark></code></a>".after { typeWithoutCode(2) },
+        )
+
+        val custom = object : RichSpanStyle {
+            override fun getSpanStyle(config: RichTextConfig): SpanStyle = SpanStyle()
+        }
+        val state = RichTextState().setHtml("<p>${link}abcdefgh</a></p>")
+        state.addRichSpan(custom, TextRange(1, 7))
+        state.addRichSpan(RichSpanStyle.Code(), TextRange(2, 6))
+        state.typeWithoutCode(4)
+        assertEquals("abcdxyzefgh", state.annotatedString.text)
+        val typed = state.getRichSpanByTextIndex(5)!!
+        assertEquals("xyz", typed.text)
+        assertEquals(custom, typed.fullStyle)
+        assertTrue(generateSequence(typed) { it.parent }.any { it.richSpanStyle is RichSpanStyle.Link })
     }
 
     @Test

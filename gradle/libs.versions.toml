@@ -4,7 +4,6 @@ kotlin = "2.4.20"
 compose = "1.12.1"
 material3 = "1.12.0-alpha03"
 material-icons-extended = "1.7.3"
-dokka = "2.2.0"
 
 ksoup = "0.6.0"
 jetbrainsMarkdown = "0.7.16"
@@ -81,4 +80,3 @@ androidApplication = { id = "com.android.application", version.ref = "agp" }
 kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 composeMultiplatform = { id = "org.jetbrains.compose", version.ref = "compose" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
-dokka = { id = "org.jetbrains.dokka", version.ref = "dokka" }

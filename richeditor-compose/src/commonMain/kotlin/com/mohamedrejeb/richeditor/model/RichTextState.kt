@@ -1977,7 +1977,7 @@ public class RichTextState internal constructor(
 
     /**
      * Remove an existing [RichSpanStyle] from the selected text or from the text
-     * that is going to be typed if the selection is collapsed.
+     * that is going to be typed if the selection is collapsed. Other styles around it, such as a link, stay.
      *
      * @param spanStyle the rich span style that is going to be removed.
      */
@@ -1997,7 +1997,7 @@ public class RichTextState internal constructor(
     }
 
     /**
-     * Remove an existing [RichSpanStyle] from a specific [TextRange].
+     * Remove an existing [RichSpanStyle] from a specific [TextRange]. Other styles around it, such as a link, stay.
      *
      * @param spanStyle the rich span style that is going to be removed.
      * @param textRange the text range where the rich span style is going to be removed.
@@ -2027,7 +2027,7 @@ public class RichTextState internal constructor(
     }
 
     /**
-     * Clear all [RichSpanStyle]s.
+     * Clear all [RichSpanStyle]s, such as a link and the inline code in it. The color of a mark stays.
      */
     public fun clearRichSpans(): Unit = recordHistory(
         trigger = CommitTrigger.Formatting,
@@ -2037,7 +2037,8 @@ public class RichTextState internal constructor(
     }
 
     /**
-     * Clear all [RichSpanStyle]s from a specific [TextRange].
+     * Clear all [RichSpanStyle]s from a specific [TextRange], such as a link and the inline code in it. The color of
+     * a mark stays.
      */
     public fun clearRichSpans(textRange: TextRange): Unit = recordHistory(
         trigger = CommitTrigger.Formatting,
@@ -3339,7 +3340,8 @@ public class RichTextState internal constructor(
                 if (replaced.spanStyle != SpanStyle()) addSpanStyle(replaced.spanStyle, range)
             }
             if (richDiffers) {
-                if (currentRichSpanStyle !is RichSpanStyle.Default) removeRichSpan(currentRichSpanStyle, range)
+                if (currentRichSpanStyle !is RichSpanStyle.Default)
+                    removeRichSpan(currentRichSpanStyle, range, clearAll = true)
                 if (replaced.richSpanStyle !is RichSpanStyle.Default) addRichSpan(replaced.richSpanStyle, range)
             }
         } finally {

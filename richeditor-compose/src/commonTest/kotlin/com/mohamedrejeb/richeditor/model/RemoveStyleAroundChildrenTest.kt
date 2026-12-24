@@ -261,6 +261,17 @@ class RemoveStyleAroundChildrenTest {
     }
 
     @Test
+    fun `text that replaces plain text before a link with code at its start is plain`() {
+        for (code in listOf("<code>my</code>", "<code><b>my</b></code>")) {
+            val state = RichTextState().setHtml("<p>See <a href=\"https://a.b\">$code link</a></p>")
+            state.selection = TextRange(0, 4)
+            state.onTextFieldValueChange(TextFieldValue("Qmy link", TextRange(1)))
+            assertEquals("Q [] []", state.characters().first())
+            assertEquals(7, state.characters().count { "link https://a.b" in it }, state.characters().toString())
+        }
+    }
+
+    @Test
     fun `a link can be removed from text that lost bold inside it`() {
         val state = RichTextState().setHtml("<p><a href=\"https://a.b\">a<b>bcd</b>e</a></p>")
         state.selection = TextRange(1, 4)

@@ -3,12 +3,15 @@ package com.mohamedrejeb.richeditor.parser.html
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.mohamedrejeb.richeditor.model.RichTextState
 import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -296,6 +299,40 @@ class CssEncoderTest {
             ),
             CssEncoder.parseCssTextShadow(textShadow4)
         )
+    }
+
+    @Test
+    fun testParseCssTextShadowWithSpacesInItsColor() {
+        val shadow = Shadow(color = Color(10, 20, 30, 127), offset = Offset(1f, -2f), blurRadius = 3f)
+
+        listOf(
+            "1px -2px 3px rgba(10, 20, 30, 0.5)",
+            "rgba(10, 20, 30, 0.5) 1px -2px 3px",
+            "rgba( 10 , 20 , 30 , 0.5 )  1px\n-2px 3px ",
+            "1px -2px 3px rgb(10 20 30 / 50%)",
+            "1px -2px 3px rgba(10,20,30,0.5)",
+        ).forEach { assertEquals(shadow, CssEncoder.parseCssTextShadow(it), it) }
+        assertEquals(shadow.copy(blurRadius = 0f), CssEncoder.parseCssTextShadow("1px -2px rgba(10, 20, 30, 0.5)"))
+        listOf("", " ", "1px 1px 2px rgba(10, 20", "rgba(10, 20, 30, 0.5)", "1px 1px 2px hsl(0, 100%, 50%)", ")) ((")
+            .forEach { assertEquals(null, CssEncoder.parseCssTextShadow(it), it) }
+    }
+
+    @Test
+    fun aTextShadowIsKeptInSavedHtml() {
+        listOf(
+            Shadow(Color.Black, Offset(1f, 1f), 2f),
+            Shadow(Color(255, 0, 0, 51), Offset(-1.5f, 0f), 0f),
+            Shadow(Color.Blue, Offset(0.0001f, 2f), 0.00001f),
+        ).forEach { shadow ->
+            val state = RichTextState().setHtml("<p>one two</p>")
+            state.addSpanStyle(SpanStyle(shadow = shadow), TextRange(0, 3))
+            val html = state.toHtml()
+            val loaded = RichTextState().setHtml(html)
+
+            assertEquals(html, loaded.toHtml())
+            assertEquals(shadow, loaded.getSpanStyle(TextRange(0, 3)).shadow)
+            assertEquals(null, loaded.getSpanStyle(TextRange(3, 7)).shadow)
+        }
     }
 
     @Test

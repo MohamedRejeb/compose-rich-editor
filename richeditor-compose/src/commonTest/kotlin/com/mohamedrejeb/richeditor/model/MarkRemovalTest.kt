@@ -130,6 +130,79 @@ class MarkRemovalTest {
         )
     }
 
+    @Test
+    fun `inline code around several styles can be removed`() {
+        assertEquals("<b><i>hello</i></b>", "<code><b><i>hello</i></b></code>".after { selection = all; toggleCodeSpan() })
+        assertEquals(
+            "$open<b><i>hello</i></b></mark>",
+            "<code>$open<b><i>hello</i></b></mark></code>".after { selection = all; toggleCodeSpan() },
+        )
+        listOf(
+            "<code>ab<b>cd<i>ef</i></b></code>",
+            "<code><b>ab<i>cd</i>ef</b></code>",
+            "<code><b>ab<span>cd</span></b>ef</code>",
+            "<b><code>ab<i>cd</i>ef</code></b>",
+        ).forEach { html ->
+            val withoutCode = html.replace("<code>", "").replace("</code>", "").after { }
+            // Selected and typed text have the same styles as if the code was never there.
+            assertEquals(withoutCode.characters(), html.after { selection = TextRange(0, 6); removeCodeSpan() }.characters())
+            for (index in 1..5) {
+                val typed = html.after { selection = TextRange(index); toggleCodeSpan(); replace(selection, "x") }
+                assertFalse("code" in typed.characters()[index], typed)
+            }
+        }
+    }
+
+    @Test
+    fun `removing inline code keeps the link around it`() {
+        listOf("hello", "<b>hello</b>", "<b><i>hello</i></b>").forEach { text ->
+            val html = "$link<code>$text</code></a>"
+            assertEquals("$link$text</a>", html.after { selection = all; toggleCodeSpan() })
+            val part = html.after { selection = middle; toggleCodeSpan() }.characters()
+            assertEquals(5, part.count { "link" in it }, part.toString())
+            assertEquals(2, part.count { "code" in it }, part.toString())
+            val typed = html.after { selection = TextRange(2); toggleCodeSpan(); replace(selection, "x") }.characters()
+            assertEquals(6, typed.count { "link" in it }, typed.toString())
+            assertFalse("code" in typed[2], typed.toString())
+        }
+        assertEquals(
+            "$link${open}hello</mark></a>",
+            "$link<code>${open}hello</mark></code></a>".after { selection = all; toggleCodeSpan() },
+        )
+    }
+
+    @Test
+    fun `clearing takes the link and the code`() {
+        listOf("hello", "<b>hello</b>", "${open}hello</mark>").forEach { text ->
+            val html = "$link<code>$text</code></a>"
+            assertEquals(text, html.after { selection = all; clearRichSpans() })
+            assertEquals(text, html.after { selection = TextRange(2); clearRichSpans(all) })
+            val typed = html.after { selection = TextRange(2); clearRichSpans(); replace(selection, "x") }.characters()
+            assertFalse("link" in typed[2] || "code" in typed[2], typed.toString())
+        }
+    }
+
+    @Test
+    fun `clearing part of a link takes only that part out of it`() {
+        val html = "${link}ab<b>cd</b>ef</a>"
+
+        assertEquals("${link}ab</a><b>cd</b>${link}ef</a>", html.after { selection = TextRange(2, 4); clearRichSpans() })
+    }
+
+    /** The styles of every character of this HTML, without how the tags are nested. */
+    private fun String.characters(): List<String> {
+        val open = mutableListOf<String>()
+        return Regex("<[^>]*>|[^<]").findAll(this).mapNotNull { match ->
+            val part = match.value
+            when {
+                part.startsWith("</") -> { open.removeAt(open.lastIndex); null }
+                part.startsWith("<a ") -> { open += "link"; null }
+                part.startsWith("<") -> { open += part.drop(1).dropLast(1); null }
+                else -> part + open.sorted()
+            }
+        }.toList()
+    }
+
     /** One user edit through the pipeline, then the write-back the editor does after it. */
     private fun RichTextState.replace(range: TextRange, text: String) {
         val buffer = textFieldState.toTextFieldBuffer()

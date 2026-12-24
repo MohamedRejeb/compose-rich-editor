@@ -63,7 +63,28 @@ internal class RichSpan(
         return spanStyle
     }
 
+    /**
+     * The rich span style the editor reports for this span: its own or the closest parent's.
+     * [MarkRichSpanStyle] only marks the HTML tag, so it is looked through like
+     * [RichSpanStyle.Default] and never returned.
+     */
     val fullStyle: RichSpanStyle get() {
+        var style = this.richSpanStyle
+        var parent = this.parent
+
+        while (parent != null && (style::class == RichSpanStyle.Default::class || style is MarkRichSpanStyle)) {
+            style = parent.richSpanStyle
+            parent = parent.parent
+        }
+
+        return if (style is MarkRichSpanStyle) RichSpanStyle.Default else style
+    }
+
+    /**
+     * The style to write back into a span when it is moved or restyled. Unlike [fullStyle]
+     * it keeps [MarkRichSpanStyle], so a `<mark>` stays a mark.
+     */
+    val storedStyle: RichSpanStyle get() {
         var style = this.richSpanStyle
         var parent = this.parent
 

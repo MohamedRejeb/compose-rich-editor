@@ -16,6 +16,7 @@ import com.mohamedrejeb.richeditor.paragraph.isOnlyDivider
 import com.mohamedrejeb.richeditor.paragraph.isQuoteEdge
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.HeadingStyle
+import com.mohamedrejeb.richeditor.model.MarkRichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
@@ -212,7 +213,8 @@ internal object RichTextDocumentEncoder {
 
     private fun RichSpanStyle.isCustom(): Boolean =
         this !is RichSpanStyle.Default && this !is RichSpanStyle.Link && this !is RichSpanStyle.Code &&
-            this !is RichSpanStyle.Image && this !is RichSpanStyle.Token && this !is FormulaSource
+            this !is RichSpanStyle.Image && this !is RichSpanStyle.Token && this !is FormulaSource &&
+            this !is MarkRichSpanStyle
 
     private fun RichSpan.linkUrl(): String? {
         var span: RichSpan? = this

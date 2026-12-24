@@ -282,7 +282,7 @@ internal class RichParagraph(
         }
 
         deepFirstChild.spanStyle = deepFirstChild.fullSpanStyle
-        deepFirstChild.richSpanStyle = deepFirstChild.fullStyle
+        deepFirstChild.richSpanStyle = deepFirstChild.storedStyle
         deepFirstChild.children.clear()
         deepFirstChild.parent = null
 

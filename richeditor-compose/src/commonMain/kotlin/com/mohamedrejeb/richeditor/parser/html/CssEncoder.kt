@@ -189,8 +189,28 @@ internal object CssEncoder {
         return color.takeUnless { it.isNeutralBackground() }
     }
 
-    private fun Color.isNeutralBackground(): Boolean =
+    internal fun Color.isNeutralBackground(): Boolean =
         alpha == 0f || (red == 1f && green == 1f && blue == 1f)
+
+    /**
+     * Parses a `<mark data-color>` value: `#rgb`, `#rrggbb`, `#rrggbbaa` or any color
+     * [parseCssColor] understands. White, transparent and unparseable values give `null`.
+     */
+    internal fun parseMarkDataColor(value: String): Color? {
+        val trimmed = value.trim()
+        val hex = Regex("""^#([A-Fa-f0-9]{8})$""").matchEntire(trimmed)?.groupValues?.get(1)
+        val color =
+            if (hex != null)
+                Color(
+                    hex.substring(0, 2).toInt(16),
+                    hex.substring(2, 4).toInt(16),
+                    hex.substring(4, 6).toInt(16),
+                    hex.substring(6, 8).toInt(16),
+                )
+            else
+                parseCssColor(trimmed)
+        return color?.takeUnless { it.isNeutralBackground() }
+    }
 
     internal fun parseCssColor(cssColor: String): Color? {
         val rgbRegex = Regex("""rgb\(([0-9]+), ([0-9]+), ([0-9]+)\)""")

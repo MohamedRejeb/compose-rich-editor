@@ -309,6 +309,8 @@ text. In 1.3 it threw a `SerializationException`.
   A few other broken texts that threw, such as `<script></script></1 x`, load as their source.
 - `setHtml` nests inline tags 100 deep. Deeper text and images are kept, deeper formatting is dropped. See
   [Notes](html_import_export.md#notes).
+- A `<mark>` with its own color now keeps it, and `toHtml` writes it as
+  `<mark data-color="#rrggbb" style="background-color: #rrggbb">`. In 1.3 it became yellow.
 
 ## Code blocks
 

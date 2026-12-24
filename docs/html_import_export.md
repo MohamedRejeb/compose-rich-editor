@@ -55,7 +55,7 @@ The following HTML tags are supported:
 - `<u>`, `<ins>` - Underlined text
 - `<s>`, `<strike>`, `<del>` - Strikethrough text
 - `<sub>`, `<sup>` - Subscript and superscript
-- `<mark>` - Highlighted text
+- `<mark>` - Highlighted text. Its color is read from the inline `background`/`background-color`. `data-color` is only read when the `style` has neither of them; a color other than yellow is written back as `data-color` and `background-color`, and a mark without a usable color stays yellow. The color is kept, but it is written as a `<span>` instead of a `<mark>` in a table cell, after a JSON round trip, or when `config.features` leaves out something other than `Highlight`. Without `Highlight` in `config.features`, the color is removed
 - `<small>` - Smaller text
 - `<code>` - Code spans
 

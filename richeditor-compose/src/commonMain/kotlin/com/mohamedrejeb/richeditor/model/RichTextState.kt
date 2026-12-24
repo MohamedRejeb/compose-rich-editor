@@ -3285,11 +3285,15 @@ public class RichTextState internal constructor(
             insertedRange = TextRange(selMin, selMin + insertedLength),
             expectedTextLength = textFieldValue.text.length - replacedRange.length + insertedLength,
             spanStyle = selectionStartSpan.fullSpanStyle,
-            richSpanStyle = selectionStartSpan.fullStyle,
+            richSpanStyle = selectionStartSpan.inheritableStyle,
             separatorParagraph =
                 selectionStartSpan.paragraph.takeIf { isParagraphSeparatorIndex(selMin) },
         )
     }
+
+    /** The link, code or other style around a span, or its mark when there is none. */
+    private val RichSpan.inheritableStyle: RichSpanStyle
+        get() = fullStyle.takeUnless { it is RichSpanStyle.Default } ?: storedStyle
 
     /**
      * Restyles the text that replaced a selection to the captured selection-start styles.
@@ -3305,7 +3309,7 @@ public class RichTextState internal constructor(
         val separatorParagraph = replaced.separatorParagraph
         if (separatorParagraph != null && insertedSpan.paragraph !== separatorParagraph) return
         val currentSpanStyle = insertedSpan.fullSpanStyle
-        val currentRichSpanStyle = insertedSpan.fullStyle
+        val currentRichSpanStyle = insertedSpan.inheritableStyle
 
         val inheritRich = replaced.richSpanStyle.acceptsNewTextAtEdges && !replaced.richSpanStyle.isAtomic
         val spanDiffers = currentSpanStyle != replaced.spanStyle
@@ -4532,8 +4536,14 @@ public class RichTextState internal constructor(
 
             minParagraphFirstRichSpan.spanStyle = currentAppliedSpanStyle
             // An atomic span that was removed whole must not come back as an empty one
-            minParagraphFirstRichSpan.richSpanStyle =
+            val appliedStyle =
                 currentAppliedRichSpanStyle.takeUnless { it.isAtomic } ?: RichSpanStyle.Default
+            // The applied style never reports a mark, so it is taken from the removed span.
+            minParagraphFirstRichSpan.richSpanStyle =
+                if (appliedStyle === RichSpanStyle.Default && minRichSpan.storedStyle is MarkRichSpanStyle)
+                    MarkRichSpanStyle
+                else
+                    appliedStyle
         }
 
         // A code block emptied at the very top has no Backspace left that could leave it.
@@ -5104,7 +5114,11 @@ public class RichTextState internal constructor(
                     isSelectionAtNewRichSpan
                 ) {
                     newParagraphFirstRichSpan.spanStyle = currentSpanStyle
-                    newParagraphFirstRichSpan.richSpanStyle = currentRichSpanStyle
+                    newParagraphFirstRichSpan.richSpanStyle =
+                        if (currentRichSpanStyle === RichSpanStyle.Default && richSpan.storedStyle is MarkRichSpanStyle)
+                            MarkRichSpanStyle
+                        else
+                            currentRichSpanStyle
                 }
             }
 
@@ -5722,13 +5736,16 @@ public class RichTextState internal constructor(
             richSpanStyle = style
             return this
         }
+        // The background of a mark is its color, so it stays on the mark.
+        val markColor =
+            if (richSpanStyle is MarkRichSpanStyle) spanStyle.background else Color.Unspecified
         val wrapper = RichSpan(
             paragraph = paragraph,
             textRange = TextRange(textRange.min),
-            spanStyle = spanStyle,
+            spanStyle = if (richSpanStyle is MarkRichSpanStyle) spanStyle.copy(background = Color.Unspecified) else spanStyle,
             richSpanStyle = style,
         )
-        spanStyle = SpanStyle()
+        spanStyle = SpanStyle(background = markColor)
         parent = wrapper
         wrapper.children += this
         return wrapper
@@ -5929,12 +5946,12 @@ public class RichTextState internal constructor(
         // parts inside the span follow. Empty tails start
         // clean (the empty-paragraph case is styled by preserveStyleOnEmptyLine), and an
         // atomic span's style is only carried along when the whole span moves.
-        val richSpanFullStyle = richSpan.fullStyle
+        val richSpanStoredStyle = richSpan.storedStyle
         val newRichSpanStyle =
-            if ((afterText.isEmpty() && richSpan.children.all { it.isEmpty() }) || (richSpanFullStyle.isAtomic && beforeText.isNotEmpty()))
+            if ((afterText.isEmpty() && richSpan.children.all { it.isEmpty() }) || (richSpanStoredStyle.isAtomic && beforeText.isNotEmpty()))
                 RichSpanStyle.Default
             else
-                richSpanFullStyle
+                richSpanStoredStyle
         val newRichSpan = RichSpan(
             paragraph = newRichParagraph,
             parent = null,

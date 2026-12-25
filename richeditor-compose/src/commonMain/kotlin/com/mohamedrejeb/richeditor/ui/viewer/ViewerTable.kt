@@ -40,6 +40,12 @@ import androidx.compose.ui.util.fastAny
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 import com.mohamedrejeb.richeditor.document.RichTextTable
+import com.mohamedrejeb.richeditor.document.RichTextTableCell
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.key
+import androidx.compose.ui.text.style.TextAlign
+import com.mohamedrejeb.richeditor.ui.RichTextStyle
+import com.mohamedrejeb.richeditor.ui.RichTextViewerSlots
 import com.mohamedrejeb.richeditor.ui.TableCopyButton
 import com.mohamedrejeb.richeditor.ui.TableStyle
 
@@ -105,28 +111,14 @@ private fun TableGrid(table: RichTextTable, context: ViewerContext, room: TableR
     Layout(
         content = {
             (listOf(table.header) + table.rows).forEachIndexed { row, cells ->
-                cells.forEachIndexed { column, cell ->
-                    // A short table can be filled up with thousands of empty cells. The first cell of a
-                    // row gives an empty row its height.
-                    if (column > 0 && cell.text.isEmpty()) return@forEachIndexed
-                    Box(
-                        modifier = Modifier
-                            .then(CellPosition(row, column, hasImage = cell.spans.fastAny { it is RichTextSpanMark.Image }))
-                            .semantics { collectionItemInfo = CollectionItemInfo(row, 1, column, 1) }
-                            .padding(style.cellPadding),
-                        // The text is as wide as its column, so its alignment shows.
-                        propagateMinConstraints = true,
-                    ) {
-                        ViewerText(
-                            text = cell.text,
-                            spans = cell.spans,
-                            textStyle = (if (row == 0) headerTextStyle else context.textStyle)
-                                .merge(TextStyle(textAlign = table.columnAlignments[column])),
-                            style = context.style,
-                            entries = context.inlineEntries,
-                            imageLimit = imageLimit,
-                        )
-                    }
+                key(row) {
+                    TableRowCells(
+                        row = TableRow(row, cells, table.columnAlignments),
+                        textStyle = if (row == 0) headerTextStyle else context.textStyle,
+                        style = context.style,
+                        entries = context.inlineEntries,
+                        imageLimit = imageLimit,
+                    )
                 }
             }
         },
@@ -135,6 +127,38 @@ private fun TableGrid(table: RichTextTable, context: ViewerContext, room: TableR
             .drawBehind { lines?.let { drawTable(it, style) } },
         measurePolicy = measurePolicy,
     )
+}
+
+/** What a row shows. It is compared by its content, so a row that stays is not composed again when others are added. */
+@OptIn(ExperimentalRichTextApi::class)
+@Immutable
+private data class TableRow(val index: Int, val cells: List<RichTextTableCell>, val alignments: List<TextAlign>)
+
+@OptIn(ExperimentalRichTextApi::class)
+@Composable
+private fun TableRowCells(row: TableRow, textStyle: TextStyle, style: RichTextStyle, entries: RichTextViewerSlots?, imageLimit: Int) {
+    row.cells.forEachIndexed { column, cell ->
+        // A short table can be filled up with thousands of empty cells. The first cell of a
+        // row gives an empty row its height.
+        if (column > 0 && cell.text.isEmpty()) return@forEachIndexed
+        Box(
+            modifier = Modifier
+                .then(CellPosition(row.index, column, hasImage = cell.spans.fastAny { it is RichTextSpanMark.Image }))
+                .semantics { collectionItemInfo = CollectionItemInfo(row.index, 1, column, 1) }
+                .padding(style.table.cellPadding),
+            // The text is as wide as its column, so its alignment shows.
+            propagateMinConstraints = true,
+        ) {
+            ViewerText(
+                text = cell.text,
+                spans = cell.spans,
+                textStyle = textStyle.merge(TextStyle(textAlign = row.alignments[column])),
+                style = style,
+                entries = entries,
+                imageLimit = imageLimit,
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalRichTextApi::class)

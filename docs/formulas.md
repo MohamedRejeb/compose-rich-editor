@@ -4,7 +4,7 @@ The editor shows a formula as its LaTeX source in the font of [code](code_blocks
 
 !!! note
 
-    Formulas in the editor need version 1.4. To show them drawn as formulas, use the [document viewer](viewer.md#replacing-formulas-and-links-in-text) with a formula renderer of your choice.
+    Formulas in the editor need version 1.4. To show them drawn as formulas, use the [document viewer](viewer.md#replacing-formulas-and-links-in-text) with a formula renderer of your choice, or since version 1.5 a [block in the editor](editor_blocks.md).
 
 ## Basic Usage
 
@@ -28,7 +28,7 @@ A formula inside a text is shown between dollar signs, `$\pi r^2$`. One on a lin
 - Several lines of `$$` formula work like a [code block](code_blocks.md): `Enter` adds a line, and pasted text becomes plain lines. Text added above or below the formula in the same block is saved as it was typed, in paragraphs around the formula.
 - A link on a part of a formula in a text is put on all of it, and `addLink` with the caret in a formula puts the link behind it. `removeLink` removes the link of a formula, and `clearRichSpans` does not. Bold, a color or another style can be on a part. HTML and Markdown have it on the whole formula. A formula on a line of its own has no formatting.
 - Inline code or a custom span style on a formula takes its place, so the source is saved as text.
-- There is no function to insert a formula yet. Insert it as Markdown or HTML:
+- `insertMathBlock(latex)` adds a formula on a line of its own since version 1.5 and is experimental. Insert one inside text as Markdown or HTML:
 
 ```kotlin
 richTextState.insertMarkdownAfterSelection("${'$'}x^2${'$'}")

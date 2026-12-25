@@ -42,6 +42,13 @@ Read for any change to the state, the edit pipeline, spans or paragraphs. The fu
 - **T12. The style is around the span, not on it.** A text can have its link, code or mark from a parent, or from two spans
   around it. Compare what reports a style (`fullStyle`) with what adds, removes or replaces it: load the style with a
   bold part or a mark inside it, then remove it from all of the text and from a part. (#890)
+- **T13. A split that leaves the unit behind.** When text is split at the edge of an image or another atomic span, the
+  empty half keeps its style, and an image is drawn a second time without a character in the text. Does the empty half
+  get the default style, also when the split is a paste, an insert or Enter, and also in a quote? (random edits of the
+  editor blocks)
+- **T14. Neighbours that become one.** Two blocks that are stored the same way in the editor, such as a table and code,
+  are read back as one when nothing marks where the second starts. Is a document with each pair of kinds, one directly
+  below the other, the same after loading and saving? (random edits of the editor blocks)
 
 ## Lists (L)
 
@@ -126,6 +133,9 @@ Read when a composable, a modifier, drawing, a gesture or the clipboard changes.
   than the limit? Text of short words passes. (#973)
 - **U15. A paragraph style on a paragraph that wraps.** A line height or indent meant for the edge of a paragraph counts
   for every row of it. Was it tried with a paragraph that wraps, in a narrow view and inside a list item? (#974)
+- **U16. A rule for words applied to something that is no word.** Selection handles, word selection and tap rules guess
+  what the user means from the text. Were they tried with a divider, a block or an image next to the text? A handle
+  could not be dragged onto a block, because the rule took its character for a word.
 
 ## Cost and hostile input (C)
 

@@ -69,7 +69,7 @@ public fun RichTextEditor(
             RichTextEditorDefaults.richTextEditorWithLabelPadding()
         },
     undoBehavior: UndoBehavior = UndoBehavior.Enabled,
-    blocksStyle: RichTextStyle = RichTextViewerDefaults.style(),
+    blocksStyle: RichTextStyle = RichTextViewerDefaults.editorStyle(),
 ) {
     val outer = LocalEditorBlocksStyle.current
     val blocksStyle = remember(blocks, blocksStyle, outer) { EditorBlocksStyle(blocks, blocksStyle, outer.tableEditor) }
@@ -141,7 +141,7 @@ public fun OutlinedRichTextEditor(
     colors: RichTextEditorColors = RichTextEditorDefaults.outlinedRichTextEditorColors(),
     contentPadding: PaddingValues = RichTextEditorDefaults.outlinedRichTextEditorPadding(),
     undoBehavior: UndoBehavior = UndoBehavior.Enabled,
-    blocksStyle: RichTextStyle = RichTextViewerDefaults.style(),
+    blocksStyle: RichTextStyle = RichTextViewerDefaults.editorStyle(),
 ) {
     val outer = LocalEditorBlocksStyle.current
     val blocksStyle = remember(blocks, blocksStyle, outer) { EditorBlocksStyle(blocks, blocksStyle, outer.tableEditor) }

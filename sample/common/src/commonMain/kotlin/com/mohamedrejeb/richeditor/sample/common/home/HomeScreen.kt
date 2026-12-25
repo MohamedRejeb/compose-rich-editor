@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Commit
+import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.DataObject
 import androidx.compose.material.icons.outlined.FormatBold
 import androidx.compose.material.icons.outlined.FormatItalic
@@ -88,6 +89,7 @@ private val groups = listOfNotNull(
         "Rich content",
         listOf(
             Demo("Document viewer", "Tables, quotes, tasks and your own blocks", Icons.AutoMirrored.Outlined.Article, Route.VIEWER),
+            Demo("Editor blocks", "Tables, images and a poll inside the editor", Icons.Outlined.Dashboard, Route.EDITOR_BLOCKS),
             Demo("Code blocks", "Syntax highlighting and copy", Icons.Outlined.DataObject, Route.CODE_BLOCKS),
             Demo("Mentions and triggers", "@ mentions, # tags and / commands", Icons.Outlined.AlternateEmail, Route.MENTIONS),
             Demo("Expandable text", "Long text with See more", Icons.Outlined.UnfoldMore, Route.EXPANDABLE),

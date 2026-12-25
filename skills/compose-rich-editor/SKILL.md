@@ -75,9 +75,10 @@ fun NoteEditor(onSave: (html: String) -> Unit) {
 | Read-only text without Material | `BasicRichText` | `com.mohamedrejeb.richeditor.ui` |
 | The Markdown answer of an AI model, also while it comes in, since 1.4.0 | `RichTextViewer(markdown = text, isStreaming = isGenerating)`, or `BasicRichTextViewer` without Material, see [references/viewer.md](references/viewer.md) | `ui.material3` or `ui` |
 | A whole `RichTextDocument` with tables, quotes, tasks or formulas, since 1.4.0 | `RichTextViewer`, or `BasicRichTextViewer` without Material, see [references/viewer.md](references/viewer.md) | `ui.material3` or `ui` |
+| Tables, images, or the app's own blocks as composables inside an editor, since 1.5.0 | The editors above with `blocks = { }`, see [references/code-and-images.md](references/code-and-images.md) | |
 | Read-only text with "See more" | `ExpandableRichText` | `ui.material3` |
 
-To show the content of a `RichTextState`, use `RichText`. Do not use an editor with `readOnly = true` for that: an editor draws no images and does not react to taps on links and tokens.
+To show the content of a `RichTextState`, use `RichText`. Do not use an editor with `readOnly = true` for that: an editor draws no images unless `config.embeddedBlocks` turns them on (since 1.5.0), and does not react to taps on links and tokens.
 
 ## Rules that prevent the common mistakes
 
@@ -86,7 +87,7 @@ To show the content of a `RichTextState`, use `RichText`. Do not use an editor w
 - **Toolbar buttons must not take focus.** A focused button collapses the selection, so the style applies to nothing. Put `Modifier.focusProperties { canFocus = false }` on each one.
 - **Test decorations with `contains`.** Underline and strikethrough share `textDecoration`, so `== TextDecoration.Underline` is false when both are on.
 - **Use the dedicated calls for structure.** Headings are `setHeadingStyle(HeadingStyle.H1)`, not a large bold `SpanStyle`. Lists are `toggleUnorderedList()` and `toggleOrderedList()`, not typed bullet characters.
-- **Inline code and code blocks are different.** `toggleCodeSpan()` is inline code. A code block is only created by loading or pasting one; no call turns a paragraph into a code block.
+- **Inline code and code blocks are different.** `toggleCodeSpan()` is inline code. A code block is only created by loading or pasting one, or since 1.5.0 with `insertCodeBlock(code, language)`; no call turns a paragraph into a code block.
 - **Loading replaces everything.** The `set...` functions clear the undo history. Use `insertHtml` or `insertMarkdown` to add to what is there. Each call is one undo step. Before 1.4 those two do not record a step, and the next undo also discards what they inserted.
 - **Ranges count list markers.** Selections, ranges and highlights are offsets in `annotatedString.text`, where a list item starts with its marker, such as `• `. The `text` of a `RichTextBlock` has no markers, so its offsets differ.
 - **Experimental API needs an opt-in.** Annotate with `@OptIn(ExperimentalRichTextApi::class)` from `com.mohamedrejeb.richeditor.annotation`. `RichText` and `BasicRichText` need it too, because some of their parameters have experimental types. It is also needed for JSON, the document model, mentions, images, code block options, highlights and `config.features`.
@@ -106,6 +107,7 @@ To show the content of a `RichTextState`, use `RichText`. Do not use an editor w
 | List nesting | `increaseListLevel()`, `decreaseListLevel()` | `canIncreaseListLevel`, `canDecreaseListLevel` |
 | Inline code | `toggleCodeSpan()` | `isCodeSpan` |
 | Link on the selection | `addLinkToSelection(url)` | `isLink`, `selectedLinkUrl`, `selectedLinkText` |
+| Table, image, formula, code block (since 1.5.0, experimental) | `insertTable(table)`, `insertImage(url)`, `insertMathBlock(latex)`, `insertCodeBlock(code, language)` | none |
 | Link with new text | `addLink(text, url)` | |
 | Change, remove a link | `updateLink(url)`, `removeLink()` | |
 | Undo, redo | `history.undo()`, `history.redo()` | `history.canUndo`, `history.canRedo` |

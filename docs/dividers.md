@@ -26,7 +26,7 @@ At the start of a paragraph the divider goes above it. In the middle it splits t
 
 ## Appearance
 
-The line has the color `config.dividerColor`, a translucent grey by default. The [document viewer](viewer.md) has its own setting in `RichTextStyle`.
+The line has the color `config.dividerColor`, a translucent grey by default. Since version 1.5 a composable can [replace it](editor_blocks.md). The [document viewer](viewer.md) has its own setting in `RichTextStyle`.
 
 ```kotlin
 richTextState.config.dividerColor = Color.LightGray

@@ -13,6 +13,7 @@ import androidx.navigation.compose.rememberNavController
 import com.mohamedrejeb.richeditor.sample.common.aichat.AiChatScreen
 import com.mohamedrejeb.richeditor.sample.common.claude.ClaudeDemoScreen
 import com.mohamedrejeb.richeditor.sample.common.codeblocks.CodeBlocksSampleScreen
+import com.mohamedrejeb.richeditor.sample.common.editorblocks.EditorBlocksSampleScreen
 import com.mohamedrejeb.richeditor.sample.common.expandable.ExpandableTextSampleScreen
 import com.mohamedrejeb.richeditor.sample.common.github.GitHubDemoScreen
 import com.mohamedrejeb.richeditor.sample.common.headings.HeadingsSampleScreen
@@ -50,6 +51,7 @@ internal object Route {
     const val EDITOR_LAB = "editorLab"
     const val CODE_BLOCKS = "codeBlocks"
     const val VIEWER = "viewer"
+    const val EDITOR_BLOCKS = "editorBlocks"
 }
 
 @Composable
@@ -172,6 +174,12 @@ fun NavGraph() {
 
         composable(Route.VIEWER) {
             ViewerSampleScreen(
+                navigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(Route.EDITOR_BLOCKS) {
+            EditorBlocksSampleScreen(
                 navigateBack = { navController.popBackStack() }
             )
         }

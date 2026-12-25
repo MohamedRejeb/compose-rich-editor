@@ -131,5 +131,7 @@ fun BlockEditor(markdown: String) {
 
 - The entries are `divider`, `image`, `table`, `math`, `codeBlock` and `taskCheckbox`. A kind without an entry has a default look. `DefaultContent()` draws it inside an entry.
 - The Material 3 editors open a table dialog on a tap. In the other editors, open `RichTextTableEditorDialog` or an editor of your own from a `table` entry.
+- To edit cells in place, put a `BasicRichTextEditor` with a state of its own and `singleParagraph = true` in the cell that is in use, and `BasicRichText` in the others. Pass a new `RichTextTable` to `onTableChange` when the cell differs from the table. Give the toolbar the state of the focused cell. [InPlaceTable.kt](https://github.com/MohamedRejeb/compose-rich-editor/blob/main/sample/common/src/commonMain/kotlin/com/mohamedrejeb/richeditor/sample/common/editorblocks/InPlaceTable.kt) in the sample app is a complete one to copy.
+- The library draws no formulas or diagrams. Any composable renderer fits into `math { }` and `codeBlock("mermaid") { }`, in an editor and in `RichTextViewer`. The sample app uses `io.github.huarangmeng:latex-renderer` with `latex-fonts-katex`, and `io.github.huarangmeng:diagram-render`. Give the drawing a `contentDescription`.
 - A block is one character, `U+FFFC`, in `annotatedString.text`. Saved HTML, Markdown and JSON do not have it.
 - Images between words, in the first line of a list item and in headings are still not drawn in an editor.

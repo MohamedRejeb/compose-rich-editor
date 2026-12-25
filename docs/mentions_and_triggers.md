@@ -215,6 +215,105 @@ onSelect = { user ->
 }
 ```
 
+## Slash Menu
+
+A `/` menu that changes the line or adds a block is a trigger without a token. `TriggerSuggestions` always commits a token, so draw the menu yourself from `activeTriggerQuery`. When the user picks a command, remove the text of the query, cancel the trigger, and call the function on the state:
+
+```kotlin
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.model.HeadingStyle
+import com.mohamedrejeb.richeditor.model.RichTextState
+import com.mohamedrejeb.richeditor.model.trigger.Trigger
+import com.mohamedrejeb.richeditor.ui.material3.RichTextEditor
+
+private class Command(val label: String, val run: RichTextState.() -> Unit)
+
+private val commands = listOf(
+    Command("Heading") { setHeadingStyle(HeadingStyle.H2) },
+    Command("Bulleted list") { addUnorderedList() },
+    Command("Task") { addTaskList() },
+    Command("Divider") { insertDivider() },
+    Command("Formula") { insertMathBlock("x^2") },
+)
+
+@OptIn(ExperimentalRichTextApi::class)
+private fun RichTextState.commit(command: Command) {
+    val query = activeTriggerQuery ?: return
+    removeTextRange(query.range) // the slash and what was typed after it
+    cancelActiveTrigger()
+    command.run(this)
+}
+
+@OptIn(ExperimentalRichTextApi::class)
+@Composable
+fun SlashEditor(state: RichTextState) {
+    LaunchedEffect(state) { state.registerTrigger(Trigger(id = "command", char = '/')) }
+
+    val query = state.activeTriggerQuery?.takeIf { it.triggerId == "command" }
+    val matches = if (query == null) emptyList() else commands.filter { it.label.contains(query.query, ignoreCase = true) }
+
+    Box {
+        RichTextEditor(
+            state = state,
+            modifier = Modifier.fillMaxWidth().onPreviewKeyEvent { event ->
+                val first = matches.firstOrNull()
+                if (first == null || event.key != Key.Enter) return@onPreviewKeyEvent false
+                if (event.type == KeyEventType.KeyDown) state.commit(first)
+                true
+            },
+        )
+
+        val caret = query?.caretRect
+        if (caret != null && matches.isNotEmpty()) {
+            Popup(offset = IntOffset(caret.left.toInt(), caret.bottom.toInt())) {
+                Surface(shadowElevation = 8.dp) {
+                    Column(Modifier.width(200.dp)) {
+                        matches.forEach { command ->
+                            Text(
+                                text = command.label,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusProperties { canFocus = false } // the editor keeps the focus
+                                    .clickable { state.commit(command) }
+                                    .padding(12.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+```
+
+- `caretRect` is in the coordinates of the editor, so the popup is in the same `Box`.
+- Items that take the focus would close the keyboard and move the caret, so they have `canFocus = false`.
+- [Tables, images, formulas and blocks of your app](editor_blocks.md#inserting-blocks) can be commands too, since version 1.5.
+- Removing the query and running the command are separate undo steps.
+
+The Notion demo in the [sample app](https://github.com/MohamedRejeb/compose-rich-editor/tree/main/sample/common/src/commonMain/kotlin/com/mohamedrejeb/richeditor/sample/common/notion) has a full menu with a highlighted row and arrow keys.
+
 ## Committing a Token Programmatically
 
 You can bypass the popup and commit a token directly:

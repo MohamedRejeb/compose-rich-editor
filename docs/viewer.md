@@ -174,7 +174,7 @@ fun RichTextViewerScope.appBlocks() {
 RichTextViewer(document = document) { appBlocks() }
 ```
 
-- The library has no formula renderer. Without a `math` entry the source is shown in a fixed-width font.
+- The library has no formula renderer. Without a `math` entry the source is shown in a fixed-width font. [Formulas and diagrams](editor_blocks.md#formulas-and-diagrams) names two libraries that fit.
 - Text, list items and images between words cannot be replaced.
 
 ## Replacing formulas and links in text

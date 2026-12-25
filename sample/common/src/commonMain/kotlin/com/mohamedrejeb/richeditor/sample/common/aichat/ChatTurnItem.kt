@@ -34,14 +34,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextStreamState
 import com.mohamedrejeb.richeditor.sample.common.components.CopyButton
+import com.mohamedrejeb.richeditor.sample.common.components.Formula
+import com.mohamedrejeb.richeditor.sample.common.components.MermaidDiagram
 import com.mohamedrejeb.richeditor.ui.RichTextViewerScope
 import com.mohamedrejeb.richeditor.ui.material3.RichTextViewer
 
@@ -97,8 +95,11 @@ private fun RichTextViewerScope.answerBlocks(openSource: (url: String) -> Unit) 
         // Half a diagram makes no sense, so its source is shown until it is whole.
         if (block.isComplete) FlowDiagram(steps = block.code.split("->").map { it.trim() }) else DefaultContent()
     }
+    codeBlock("mermaid") { block ->
+        if (block.isComplete) MermaidDiagram(block.code) else DefaultContent()
+    }
     math { formula ->
-        Formula(formula.latex, MaterialTheme.typography.titleLarge, Modifier.fillMaxWidth())
+        Formula(formula.latex, MaterialTheme.typography.titleLarge)
     }
     inlineMath { formula ->
         Formula(formula.latex, formula.textStyle)
@@ -120,17 +121,6 @@ private fun Citation(number: String, onClick: (() -> Unit)?) {
             .background(MaterialTheme.colorScheme.secondaryContainer)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 6.dp),
-    )
-}
-
-/** Stands in for a LaTeX renderer, which an app brings itself. It only knows what the demo's answers use. */
-@Composable
-private fun Formula(latex: String, style: TextStyle, modifier: Modifier = Modifier) {
-    Text(
-        text = latex.trim().replace("\\log", "log"),
-        style = style.copy(fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic),
-        textAlign = TextAlign.Center,
-        modifier = modifier,
     )
 }
 

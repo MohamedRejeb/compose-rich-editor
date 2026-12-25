@@ -22,6 +22,8 @@ coroutines = "1.11.0"
 # The version that Compose brings, so the library does not raise it for apps.
 coroutines-library = "1.9.0"
 ktor = "3.6.2"
+huarangmeng-latex = "1.9.1"
+huarangmeng-diagram = "1.1.0"
 android-minSdk = "23"
 # Navigation 2.10.0-beta01, the pairing for Compose Multiplatform 1.12.1, needs 24. The libraries stay on 23.
 android-sample-minSdk = "24"
@@ -70,6 +72,11 @@ ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "kto
 ktor-client-darwin = { module = "io.ktor:ktor-client-darwin", version.ref = "ktor" }
 ktor-client-js = { module = "io.ktor:ktor-client-js", version.ref = "ktor" }
 ktor-client-wasm = { module = "io.ktor:ktor-client-js-wasm-js", version.ref = "ktor" }
+
+# Formulas and diagrams in the sample
+latex-renderer = { module = "io.github.huarangmeng:latex-renderer", version.ref = "huarangmeng-latex" }
+latex-fonts-katex = { module = "io.github.huarangmeng:latex-fonts-katex", version.ref = "huarangmeng-latex" }
+diagram-render = { module = "io.github.huarangmeng:diagram-render", version.ref = "huarangmeng-diagram" }
 
 lifecycle-viewmodel-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 navigation-compose = { module = "org.jetbrains.androidx.navigation:navigation-compose", version.ref = "navigation" }

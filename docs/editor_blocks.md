@@ -114,6 +114,46 @@ table { table, onTableChange ->
 
 The basic and the Material 2 editor open nothing by themselves.
 
+### Editing Cells in Place
+
+A `table` entry can also hold editors, so that a tap on a cell puts the caret in it. The library has no such table yet. The sample app has one to copy: [InPlaceTable.kt](https://github.com/MohamedRejeb/compose-rich-editor/blob/main/sample/common/src/commonMain/kotlin/com/mohamedrejeb/richeditor/sample/common/editorblocks/InPlaceTable.kt), with formatting in cells, buttons for rows and columns, and `Tab` and `Enter` to go to the next cell.
+
+If you write your own, these parts matter:
+
+- Give each cell a `RichTextState`, and make only the cell in use a `BasicRichTextEditor`. The others are `BasicRichText`. A long table stays quick that way.
+- Set `singleParagraph = true` on the editor of a cell, so that `Enter` adds no line.
+- Call `onTableChange` with a new `RichTextTable` when the text of the cell changes. Compare it with the cell first: an undo in the text around the table also changes the cell.
+- A toolbar works on one state. Keep the state of the focused cell, and give the toolbar that one, or the state of the editor when no cell is in use.
+- Something that disappears when a cell loses the focus moves the text below while the finger is still down, and the tap is lost. Let it go a moment later.
+
+## Formulas and Diagrams
+
+The library draws no formulas or diagrams. Any renderer that is a composable fits into an entry. The sample app uses [latex](https://github.com/huarangmeng/latex) and [diagram](https://github.com/huarangmeng/diagram), two separate projects for Android, iOS, desktop and web:
+
+```kotlin
+// implementation("io.github.huarangmeng:latex-renderer:1.9.1")
+// implementation("io.github.huarangmeng:latex-fonts-katex:1.9.1")
+// implementation("io.github.huarangmeng:diagram-render:1.1.0")
+
+state.config.embeddedBlocks = EmbeddedBlocks(math = true, codeLanguages = setOf("mermaid"))
+
+RichTextEditor(
+    state = state,
+    blocks = {
+        math { formula, _ ->
+            Latex(formula.latex, Modifier.semantics { contentDescription = formula.latex })
+        }
+        codeBlock("mermaid") { block, _ ->
+            DiagramView(block.code, modifier = Modifier.fillMaxWidth())
+        }
+    },
+)
+```
+
+The same renderers work in the [document viewer](viewer.md#replacing-formulas-and-links-in-text), also for formulas between words. In the editor a formula between words is shown as its source.
+
+To let the user edit a formula or a diagram, show a text field with the source after a tap, and pass the result to `onLatexChange` or `onCodeChange`, as the [Editor blocks screen](https://github.com/MohamedRejeb/compose-rich-editor/blob/main/sample/common/src/commonMain/kotlin/com/mohamedrejeb/richeditor/sample/common/editorblocks/EditorBlocksSampleScreen.kt) of the sample does.
+
 ## Inserting Blocks
 
 ```kotlin
@@ -125,6 +165,8 @@ state.insertDivider()
 ```
 
 Each one adds the block after the selection and is one undo step. The functions also work for a kind that is not a block, which the editor then shows as text. They do nothing in a code block, for a feature that is not in `config.features`, and in an editor with `singleParagraph = true`.
+
+To offer them in a menu that opens with `/`, see [Slash Menu](mentions_and_triggers.md#slash-menu).
 
 ## Keyboard and Text Offsets
 

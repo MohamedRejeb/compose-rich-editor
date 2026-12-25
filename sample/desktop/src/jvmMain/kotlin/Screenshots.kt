@@ -2,6 +2,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import com.mohamedrejeb.richeditor.sample.common.codeblocks.CodeBlocksSampleScreen
+import com.mohamedrejeb.richeditor.sample.common.editorblocks.EditorBlocksSampleScreen
 import com.mohamedrejeb.richeditor.sample.common.expandable.ExpandableTextSampleScreen
 import com.mohamedrejeb.richeditor.sample.common.headings.HeadingsSampleScreen
 import com.mohamedrejeb.richeditor.sample.common.home.HomeScreen
@@ -10,9 +11,11 @@ import com.mohamedrejeb.richeditor.sample.common.links.LinksSampleScreen
 import com.mohamedrejeb.richeditor.sample.common.listsconfig.ListsConfigSampleScreen
 import com.mohamedrejeb.richeditor.sample.common.markdowneditor.MarkdownEditorContent
 import com.mohamedrejeb.richeditor.sample.common.mentions.MentionsSampleScreen
+import com.mohamedrejeb.richeditor.sample.common.notion.NotionDemoScreen
 import com.mohamedrejeb.richeditor.sample.common.richeditor.RichEditorScreen
 import com.mohamedrejeb.richeditor.sample.common.ui.theme.ComposeRichEditorTheme
 import com.mohamedrejeb.richeditor.sample.common.undoredo.UndoRedoSampleScreen
+import com.mohamedrejeb.richeditor.sample.common.viewer.ViewerSampleScreen
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 
@@ -20,6 +23,8 @@ private val screens: Map<String, @Composable () -> Unit> = mapOf(
     "home" to { HomeScreen(onOpen = {}) },
     "editors" to { RichEditorScreen(navigateBack = {}) },
     "code-blocks" to { CodeBlocksSampleScreen(navigateBack = {}) },
+    "editor-blocks" to { EditorBlocksSampleScreen(navigateBack = {}) },
+    "notion" to { NotionDemoScreen(navigateBack = {}) },
     "headings" to { HeadingsSampleScreen(navigateBack = {}) },
     "lists" to { ListsConfigSampleScreen(navigateBack = {}) },
     "links" to { LinksSampleScreen(navigateBack = {}) },
@@ -27,6 +32,7 @@ private val screens: Map<String, @Composable () -> Unit> = mapOf(
     "html" to { HtmlEditorContent(navigateBack = {}) },
     "markdown" to { MarkdownEditorContent(navigateBack = {}) },
     "undo-redo" to { UndoRedoSampleScreen(navigateBack = {}) },
+    "viewer" to { ViewerSampleScreen(navigateBack = {}) },
     "expandable" to { ExpandableTextSampleScreen(navigateBack = {}) },
 )
 

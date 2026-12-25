@@ -55,6 +55,20 @@ Rules:
 - `TriggerSuggestions` is Material 3. For another design, draw your own popup from `state.activeTriggerQuery` and commit with `state.insertToken(triggerId, id, label)`. That call throws when no query for the trigger is active.
 - Two triggers on one state cannot share a character. Registering a trigger with an `id` that is already used replaces the old one. Do that when the theme changes, then call `state.invalidateStyles()` to redraw the tokens.
 
+## A slash menu that changes the line
+
+`TriggerSuggestions` always commits a token. For a `/` menu that makes a heading or inserts a block, register the trigger and draw the menu from `state.activeTriggerQuery`, whose `caretRect` is in the coordinates of the editor. When the user picks a command:
+
+```kotlin
+val query = state.activeTriggerQuery ?: return
+state.removeTextRange(query.range) // the slash and what was typed after it
+state.cancelActiveTrigger()
+state.setHeadingStyle(HeadingStyle.H2) // or insertTable(table), addTaskList(), insertDivider()
+```
+
+- Give the items `Modifier.focusProperties { canFocus = false }`, or the editor loses the caret and the keyboard.
+- Handle Enter, the arrow keys and Escape in `Modifier.onPreviewKeyEvent` of the editor while the query is active.
+
 ## Show tokens and handle clicks
 
 Clicks work in `RichText`, not in the editors.

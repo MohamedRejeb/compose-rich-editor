@@ -68,6 +68,11 @@ kotlin {
         implementation(libs.coil.svg)
         implementation(libs.coil.network.ktor)
 
+        // Formulas and diagrams. The library itself does not need them
+        implementation(libs.latex.renderer)
+        implementation(libs.latex.fonts.katex)
+        implementation(libs.diagram.render)
+
         // Ktor
         implementation(libs.ktor.client.core)
 

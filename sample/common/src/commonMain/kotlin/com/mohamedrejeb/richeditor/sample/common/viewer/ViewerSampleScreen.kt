@@ -17,13 +17,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.document.fromMarkdown
 import com.mohamedrejeb.richeditor.model.RichTextStreamState
+import com.mohamedrejeb.richeditor.sample.common.components.Formula
 import com.mohamedrejeb.richeditor.sample.common.components.SampleColumn
 import com.mohamedrejeb.richeditor.sample.common.components.SampleIntro
 import com.mohamedrejeb.richeditor.sample.common.components.SamplePanel
@@ -95,12 +94,7 @@ fun ViewerSampleScreen(navigateBack: () -> Unit) {
 
             SamplePanel(title = "With its own blocks") {
                 RichTextViewer(document = answer) {
-                    inlineMath { formula ->
-                        Text(
-                            text = formula.latex,
-                            style = formula.textStyle.copy(fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic),
-                        )
-                    }
+                    inlineMath { formula -> Formula(formula.latex, formula.textStyle) }
                     link(matches = { it.url.startsWith("cite:") }) { link -> Citation(link.text) }
                     codeBlock("flow") { block -> FlowDiagram(steps = block.code.split(" -> ")) }
                     codeBlock { block ->

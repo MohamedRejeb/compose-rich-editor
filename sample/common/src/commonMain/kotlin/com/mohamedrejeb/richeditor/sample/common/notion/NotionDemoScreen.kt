@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -44,23 +45,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.model.EmbeddedBlocks
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.rememberRichTextState
 import com.mohamedrejeb.richeditor.model.trigger.Trigger
+import com.mohamedrejeb.richeditor.sample.common.editorblocks.EditableFormula
+import com.mohamedrejeb.richeditor.sample.common.editorblocks.InPlaceTable
 import com.mohamedrejeb.richeditor.ui.BasicRichTextEditor
 import com.mohamedrejeb.richeditor.ui.material3.TriggerSuggestions
 
@@ -94,6 +101,7 @@ fun NotionDemoScreen(
     var highlightedCommand by remember { mutableStateOf(0) }
 
     LaunchedEffect(Unit) {
+        editorState.config.embeddedBlocks = EmbeddedBlocks(tables = true, math = true)
         editorState.config.linkColor = NotionColors.Link
         editorState.config.codeSpanColor = NotionColors.CodeText
         editorState.config.codeSpanBackgroundColor = NotionColors.CodeBackground
@@ -116,12 +124,12 @@ fun NotionDemoScreen(
 
         editorState.setMarkdown(
             "# Welcome to your Notion-style page\n\n" +
-                "Press **/** on any line to transform it into a heading, list, quote, divider, " +
-                "or code block.\n\n" +
+                "Press **/** on any line to transform it into a heading, list, quote, table, " +
+                "equation, or code block.\n\n" +
                 "## What you can do\n\n" +
                 "- Turn a paragraph into **Heading 1**, **Heading 2**, or **Heading 3** on the fly.\n" +
                 "- Toggle between bulleted and numbered lists.\n" +
-                "- Drop a horizontal divider, quote a line, or wrap something in code.\n" +
+                "- Drop a table, a block equation, or a divider between two lines.\n" +
                 "- Mention teammates by typing **@** anywhere.\n\n" +
                 "Pick any existing paragraph and hit **/** to see it transform.\n"
         )
@@ -206,6 +214,7 @@ private fun PageBody(
     slashKeyHandler: (KeyEvent) -> Boolean,
 ) {
     val scrollState = rememberScrollState()
+    val editorFocus = remember { FocusRequester() }
 
     Box(
         modifier = Modifier
@@ -246,9 +255,31 @@ private fun PageBody(
                                 innerTextField()
                             }
                         },
+                        blocks = {
+                            divider { HorizontalDivider(color = NotionColors.Divider) }
+                            table { table, onTableChange ->
+                                InPlaceTable(
+                                    table = table,
+                                    onTableChange = onTableChange,
+                                    isEditable = isEditable,
+                                    textStyle = TextStyle(color = NotionColors.TextPrimary, fontSize = 14.sp),
+                                    onFocusedCellChange = {},
+                                    onLeave = { forward ->
+                                        select()
+                                        editorState.selection =
+                                            TextRange(if (forward) editorState.selection.max else editorState.selection.min)
+                                        editorFocus.requestFocus()
+                                    },
+                                    borderColor = NotionColors.Divider,
+                                    headerColor = NotionColors.SidebarSurface,
+                                )
+                            }
+                            math { formula, onLatexChange -> EditableFormula(formula.latex, isEditable, onLatexChange) }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 320.dp)
+                            .focusRequester(editorFocus)
                             .onPreviewKeyEvent(slashKeyHandler),
                     )
 

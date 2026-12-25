@@ -4,7 +4,7 @@ The editor shows a formula as its LaTeX source in the font of [code](code_blocks
 
 !!! note
 
-    Formulas in the editor need version 1.4. To show them drawn as formulas, use the [document viewer](viewer.md#replacing-formulas-and-links-in-text) with a formula renderer of your choice, or since version 1.5 a [block in the editor](editor_blocks.md).
+    Formulas in the editor need version 1.4. To show them drawn as formulas, use the [document viewer](viewer.md#replacing-formulas-and-links-in-text) with a formula renderer of your choice, or since version 1.5 a [block in the editor](editor_blocks.md#formulas-and-diagrams).
 
 ## Basic Usage
 

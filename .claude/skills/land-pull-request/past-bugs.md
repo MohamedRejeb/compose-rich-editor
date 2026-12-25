@@ -126,6 +126,9 @@ Read when a composable, a modifier, drawing, a gesture or the clipboard changes.
   than the limit? Text of short words passes. (#973)
 - **U15. A paragraph style on a paragraph that wraps.** A line height or indent meant for the edge of a paragraph counts
   for every row of it. Was it tried with a paragraph that wraps, in a narrow view and inside a list item? (#974)
+- **U16. The browser has a caret of its own.** On web, Compose hands a new text to a hidden field, whose caret goes to
+  the end, and the selection only when its offsets changed. Then the caret of the editor jumps there. After a change by
+  code, is the caret tried in a browser with an unchanged offset, also with composed input?
 
 ## Cost and hostile input (C)
 

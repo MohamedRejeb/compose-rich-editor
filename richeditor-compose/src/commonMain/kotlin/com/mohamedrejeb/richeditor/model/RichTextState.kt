@@ -4,6 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.input.OutputTransformation
+import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
@@ -270,6 +271,24 @@ public class RichTextState internal constructor(
      */
     internal var isApplyingProgrammaticSync: Boolean = false
 
+    /**
+     * Set when code changed the text on web. Compose hands the new text to the browser, which moves its own caret to the
+     * end, but the selection only when it is another one than before. Then the browser reports its caret.
+     */
+    private var mayBrowserCaretJump = false
+
+    /**
+     * Whether [buffer] holds nothing but the caret at the end that the browser reports after [mayBrowserCaretJump],
+     * where nobody has put it. Unlike a selection by the user, it comes as a change of the text to the same text.
+     */
+    @OptIn(ExperimentalFoundationApi::class)
+    internal fun isBrowserCaretJump(buffer: TextFieldBuffer): Boolean {
+        if (!mayBrowserCaretJump) return false
+        mayBrowserCaretJump = buffer.changes.changeCount > 0 && buffer.selection == TextRange(buffer.length) &&
+            buffer.asCharSequence().contentEquals(buffer.originalText)
+        return mayBrowserCaretJump
+    }
+
     internal fun setTextFieldStateFromValue(text: String, selection: TextRange) {
         if (skipTextFieldStateSync) {
             pendingTextDuringSync = text
@@ -281,6 +300,7 @@ public class RichTextState internal constructor(
         val currentText = textFieldState.text.toString()
         val currentSelection = textFieldState.selection
         if (currentText == text && currentSelection == selection) return
+        if (currentPlatform.isWeb && currentText != text) mayBrowserCaretJump = true
         val previous = isApplyingProgrammaticSync
         isApplyingProgrammaticSync = true
         try {

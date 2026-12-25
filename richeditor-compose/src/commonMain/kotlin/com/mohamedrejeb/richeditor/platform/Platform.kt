@@ -1,5 +1,7 @@
 package com.mohamedrejeb.richeditor.platform
 
+import androidx.compose.ui.text.TextRange
+
 internal enum class Platform {
     Android, IOS, Desktop, WebJs, WebWasm;
 
@@ -17,9 +19,15 @@ internal enum class Platform {
 
     val isWebWasm: Boolean
         get() = this == WebWasm
+
+    val isWeb: Boolean
+        get() = isWebJs || isWebWasm
 }
 
 internal expect val currentPlatform: Platform
 
 /** Whether text is drawn with Apple's system fonts: iOS, and desktop on macOS. */
 internal expect val usesAppleFonts: Boolean
+
+/** Puts the caret of the browser's own focused text field at [selection]. Does nothing outside of web. */
+internal expect fun selectInBrowser(selection: TextRange)

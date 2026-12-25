@@ -47,6 +47,24 @@ The block is an initializer, not a binding:
 - It does not run when the state is restored from saved instance state. The saved content wins, so the user's edits survive a configuration change.
 - What it does is the starting point of the undo history, not a step in it. Undo after typing returns to the initial content.
 
+### Settings of the state
+
+To create the state with its own settings, pass a `config` block. It sets the same properties as `state.config`:
+
+```kotlin
+@OptIn(ExperimentalRichTextApi::class)
+val state = rememberRichTextState(
+    config = {
+        autoLinkEnabled = false
+        unorderedListStyleType = UnorderedListStyleType.from("•", "–")
+    },
+) {
+    setMarkdown(markdown)
+}
+```
+
+It runs before the content is loaded, and again when the state is restored after a configuration change, so the settings are never lost. Like the content block, it does not run again when the values it reads change. For a value that changes while the state is on screen, such as a color of the theme, set `state.config` in an effect.
+
 Outside composition, the setters return the state, so `RichTextState().setHtml(html)` does the same.
 
 ### Loading an AnnotatedString
@@ -281,13 +299,14 @@ richTextState.setMarkdown(savedMarkdown)
 
 ### What `rememberRichTextState` keeps
 
-`rememberRichTextState` survives a configuration change by saving the content as HTML, together with the selection and the blocks of an [unknown type](rich_text_document.md#limitations) with all of their JSON. It does not keep the undo history, `config`, registered triggers, the `spanStyleRegistry` or `highlights`, and `coalesceWindowMs` goes back to its default. Before 1.4 `historyLimit` does too. Set those in an effect that has the state as its key, so that a restored state gets them again:
+`rememberRichTextState` survives a configuration change by saving the content as HTML, together with the selection and the blocks of an [unknown type](rich_text_document.md#limitations) with all of their JSON. It does not keep the undo history, registered triggers, the `spanStyleRegistry`, `highlights` or what was set on `state.config`. Settings made in the [`config` block](#settings-of-the-state) are applied again. Set the others in an effect that has the state as its key, so that a restored state gets them again:
 
 ```kotlin
 val state = rememberRichTextState()
+val linkColor = MaterialTheme.colorScheme.primary
 
-LaunchedEffect(state) {
-    state.config.linkColor = Color.Blue
+LaunchedEffect(state, linkColor) {
+    state.config.linkColor = linkColor
 }
 ```
 

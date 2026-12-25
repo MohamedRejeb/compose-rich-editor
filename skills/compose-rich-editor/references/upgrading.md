@@ -16,6 +16,7 @@
 | `RichTextDocument.fromMarkdown` and `toMarkdown`, and `fromJson` and `toJson` in `richeditor-compose-json` | 1.4.0 |
 | `RichTextViewer`, `BasicRichTextViewer`, `RichTextStyle`, `TableCopyButton` | 1.4.0 |
 | `RichTextStreamState`, and `RichTextViewer(markdown, isStreaming)` for AI answers | 1.4.0 |
+| `rememberRichTextState(config = { })`, settings that a restored state gets too | 1.5.0 |
 
 | Compose Rich Editor | Kotlin | Compose Multiplatform |
 |---|---|---|

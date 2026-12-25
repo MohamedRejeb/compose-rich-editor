@@ -134,7 +134,7 @@ public fun rememberRichTextState(
     historyLimit: Int = 100,
     coalesceWindowMs: Long = 500L,
 ): RichTextState {
-    return rememberSaveable(saver = RichTextState.Saver) {
+    return rememberSaveable(saver = remember { RichTextState.saver(coalesceWindowMs) }) {
         RichTextState(historyLimit = historyLimit, coalesceWindowMs = coalesceWindowMs)
     }
 }
@@ -163,8 +163,47 @@ public fun rememberRichTextState(
     coalesceWindowMs: Long = 500L,
     initialContent: RichTextState.() -> Unit,
 ): RichTextState {
-    return rememberSaveable(saver = RichTextState.Saver) {
+    return rememberSaveable(saver = remember { RichTextState.saver(coalesceWindowMs) }) {
         RichTextState(historyLimit = historyLimit, coalesceWindowMs = coalesceWindowMs).apply {
+            initialContent()
+            history.onProgrammaticReplace()
+        }
+    }
+}
+
+/**
+ * Creates and remembers a [RichTextState] with settings of its own.
+ *
+ * [config] runs once on every state this returns: on a new one before [initialContent], and on one
+ * that is restored from saved instance state, for example after a rotation. Settings made in
+ * [initialContent] or later on the state are not kept by a restore.
+ *
+ * ```
+ * val state = rememberRichTextState(
+ *     config = { autoLinkEnabled = false },
+ * ) {
+ *     setMarkdown(markdown)
+ * }
+ * ```
+ *
+ * Neither block is a binding: they do not run again when the values they read change. To follow such
+ * a value, set it on [RichTextState.config] in an effect that has the state as a key.
+ *
+ * @param config the settings of the state.
+ * @param initialContent the content a new state starts with. It does not run on a restored state,
+ * where the saved content wins.
+ */
+@ExperimentalRichTextApi
+@Composable
+public fun rememberRichTextState(
+    historyLimit: Int = 100,
+    coalesceWindowMs: Long = 500L,
+    config: RichTextConfig.() -> Unit,
+    initialContent: RichTextState.() -> Unit = {},
+): RichTextState {
+    return rememberSaveable(saver = remember { RichTextState.saver(coalesceWindowMs, config) }) {
+        RichTextState(historyLimit = historyLimit, coalesceWindowMs = coalesceWindowMs).apply {
+            this.config.config()
             initialContent()
             history.onProgrammaticReplace()
         }
@@ -8003,7 +8042,13 @@ public class RichTextState internal constructor(
         else richParagraphList.withReadSources().saveUnknownBlocks()
 
     public companion object {
-        public val Saver: Saver<RichTextState, *> = listSaver(
+        public val Saver: Saver<RichTextState, *> = saver()
+
+        /** A [Saver] whose restored state has these settings, which are not saved themselves. */
+        internal fun saver(
+            coalesceWindowMs: Long = 500L,
+            config: RichTextConfig.() -> Unit = {},
+        ): Saver<RichTextState, *> = listSaver(
             save = {
                 listOf(
                     it.toHtml(),
@@ -8017,7 +8062,11 @@ public class RichTextState internal constructor(
                 val selectionStart = it[1].toInt()
                 val selectionEnd = it[2].toInt()
                 val selection = TextRange(selectionStart, selectionEnd)
-                val richTextState = RichTextState()
+                val richTextState = RichTextState(coalesceWindowMs = coalesceWindowMs)
+                richTextState.config.config()
+                // The features filter what enters the state, and the saved content is in it already.
+                val features = richTextState.config.features
+                richTextState.config.features = RichTextFeature.All
                 // Missing in what an older version of the library saved.
                 it.getOrNull(3)?.let { limit -> richTextState.history.limit = limit.toInt() }
                 richTextState.setHtml(html)
@@ -8027,6 +8076,7 @@ public class RichTextState internal constructor(
                         selection = selection
                     )
                 )
+                richTextState.config.features = features
                 richTextState
             }
         )

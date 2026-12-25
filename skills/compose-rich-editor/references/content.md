@@ -143,7 +143,9 @@ fun AutoSave(state: RichTextState, save: suspend (html: String) -> Unit) {
 
 ## What survives a configuration change
 
-`rememberRichTextState` saves the HTML, the selection and, since 1.4.0, the blocks of an unknown type. It does not save the undo history, `config`, registered triggers, the `spanStyleRegistry` or `highlights`, and `coalesceWindowMs` goes back to its default. Before 1.4 `historyLimit` does too. Apply those in an effect with the state as its key, so that a restored state gets them again:
+`rememberRichTextState` saves the HTML, the selection and, since 1.4.0, the blocks of an unknown type. It does not save the undo history, `config`, registered triggers, the `spanStyleRegistry` or `highlights`. Before 1.5 `coalesceWindowMs` goes back to its default, and before 1.4 `historyLimit` does too.
+
+Since 1.5.0, settings that do not change go into the `config` block, which also runs on a restored state: `rememberRichTextState(config = { autoLinkEnabled = false }) { setHtml(html) }` (experimental). Apply everything else in an effect with the state as its key, so that a restored state gets them again:
 
 ```kotlin
 import androidx.compose.material3.MaterialTheme

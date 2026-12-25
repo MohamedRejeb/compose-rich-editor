@@ -115,6 +115,22 @@ final class Compose_Rich_EditorUITests: XCTestCase {
         if field.exists { field.tap(); step("tap the field"); app.typeText("hello"); step("typed hello in the field"); shot("field-typed") }
     }
 
+    /// What a Japanese keyboard does, see runMarkedTextCommands in main.ios.kt.
+    func testComposing() {
+        for fix in ["1", "0"] {
+            for place in ["above", "beside"] {
+                open("ime-\(place)-fix\(fix)", "fix=" + fix)
+                let b = box()
+                at(CGPoint(x: 380, y: place == "above" ? b.y - 70 : b.y)).tap(); step("caret " + place)
+                for (i, c) in ["mark n", "mark ni", "mark に", "mark にほ", "mark 日本", "commit"].enumerated() {
+                    try? "\(place)\(fix)\(i) \(c)".write(toFile: dir + "/ime", atomically: true, encoding: .utf8)
+                    step(c)
+                }
+                shot("ime-\(place)-fix\(fix)-end")
+            }
+        }
+    }
+
     func testScroll() {
         for mode in ["editor", "page"] {
             open("scroll-" + mode, "count=20&scroll=" + mode)

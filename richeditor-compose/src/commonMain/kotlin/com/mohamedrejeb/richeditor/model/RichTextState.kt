@@ -3785,7 +3785,7 @@ public class RichTextState internal constructor(
                 }
             }
 
-            if ((skipTextFieldStateSync || textFieldState.composition != null) && styledRichSpanList.any { it.richSpanStyle is LineBlockSpanStyle }) {
+            if (separateBlocksAfterInput && (skipTextFieldStateSync || textFieldState.composition != null) && styledRichSpanList.any { it.richSpanStyle is LineBlockSpanStyle }) {
                 // See [separateLineBlocksAfterInput].
                 hasInputBesideLineBlock = true
             } else if (styledRichSpanList.any { it.richSpanStyle is LineBlockSpanStyle }) {
@@ -8215,3 +8215,6 @@ public class RichTextState internal constructor(
         )
     }
 }
+
+/** Only on the test branch: false gives the behavior without the fix, to compare the two in one build. */
+public var separateBlocksAfterInput: Boolean = true

@@ -58,7 +58,7 @@ import com.mohamedrejeb.richeditor.ui.BasicRichTextEditor
  */
 @OptIn(ExperimentalRichTextApi::class)
 @Composable
-fun BlocksProbe(args: String, font: FontFamily = FontFamily.Default) {
+fun BlocksProbe(args: String, font: FontFamily = FontFamily.Default, log: (String) -> Unit = ::println) {
     val options = remember(args) {
         args.removePrefix("#").split("&").filter { "=" in it }.associate { it.substringBefore("=") to it.substringAfter("=") }
     }
@@ -77,6 +77,7 @@ fun BlocksProbe(args: String, font: FontFamily = FontFamily.Default) {
                     count = options["count"]?.toInt() ?: 1,
                     auto = options["auto"] == "1",
                     font = font,
+                    log = log,
                 )
             }
         }
@@ -93,12 +94,13 @@ private fun document(arabic: Boolean, count: Int): String = buildString {
         append("| a | b |\n|---|---|\n| one | two |\n| three | four |\n\n")
         append("$below\n\n---\n\n- [ ] task one\n- [x] task two\n\n```field\n60\n```\n\n")
     }
+    append("> quoted\n>\n> ```box\n> 51\n> ```\n\n- item\n\n  ```box\n  52\n  ```\n\n")
     append(end)
 }
 
 @OptIn(ExperimentalRichTextApi::class)
 @Composable
-private fun ProbeEditor(arabic: Boolean, page: Boolean, count: Int, auto: Boolean, font: FontFamily) {
+private fun ProbeEditor(arabic: Boolean, page: Boolean, count: Int, auto: Boolean, font: FontFamily, log: (String) -> Unit) {
     val density = LocalDensity.current
     val state = remember {
         RichTextState().apply {
@@ -131,14 +133,14 @@ private fun ProbeEditor(arabic: Boolean, page: Boolean, count: Int, auto: Boolea
                     val b = it.value
                     "${it.key}(x=${r((b.left - origin.x) / d)} y=${r(b.top / d)} w=${r(b.width / d)} h=${r(b.height / d)})"
                 }
-                println(
+                log(
                     "PROBE sel=${state.selection.start}..${state.selection.end} len=${text.length} blocks=${text.count { it == '\uFFFC' }}" +
                         " width=${r(result.size.width / d)} caret=(${r((caret.left + origin.x) / d)},${r((caret.top + origin.y - state.scrollState.value) / d)},h=${r(caret.height / d)})" +
                         " scroll=${state.scrollState.value} lines=$lines shown=$shown"
                 )
             }
     }
-    if (auto) LaunchedEffect(state) { measureScroll(state) }
+    if (auto) LaunchedEffect(state) { measureScroll(state, log) }
 
     Box(if (page) Modifier.fillMaxSize().verticalScroll(pageScroll) else Modifier.fillMaxSize()) {
         BasicRichTextEditor(
@@ -150,7 +152,7 @@ private fun ProbeEditor(arabic: Boolean, page: Boolean, count: Int, auto: Boolea
                         Modifier.width(240.dp).height(block.code.trim().toInt().dp)
                             .onGloballyPositioned { blocks["box${block.code.trim()}"] = Rect(it.positionInRoot(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }
                             .background(Color(0xCCFFCC80)).border(1.dp, Color.Red)
-                            .clickable { taps++; println("PROBE tap $taps") }
+                            .clickable { taps++; log("PROBE tap $taps") }
                             .semantics { contentDescription = "Box block" },
                     ) { BasicText("Box, taps $taps", style = TextStyle(fontSize = 16.sp)) }
                 }
@@ -162,7 +164,7 @@ private fun ProbeEditor(arabic: Boolean, page: Boolean, count: Int, auto: Boolea
                             .semantics { contentDescription = "Field in a block" },
                         textStyle = TextStyle(fontSize = 16.sp),
                     )
-                    LaunchedEffect(inner) { snapshotFlow { inner.text.toString() }.collect { println("PROBE inner=$it") } }
+                    LaunchedEffect(inner) { snapshotFlow { inner.text.toString() }.collect { log("PROBE inner=$it") } }
                 }
             },
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Document" },
@@ -176,7 +178,7 @@ private fun ProbeEditor(arabic: Boolean, page: Boolean, count: Int, auto: Boolea
 }
 
 /** Scrolls down at a steady speed and prints how long the frames were. */
-private suspend fun measureScroll(state: RichTextState) {
+private suspend fun measureScroll(state: RichTextState, log: (String) -> Unit) {
     repeat(60) { withFrameNanos { } }
     val frames = mutableListOf<Long>()
     var last = withFrameNanos { it }
@@ -187,7 +189,7 @@ private suspend fun measureScroll(state: RichTextState) {
         last = now
     }
     val sorted = frames.sorted()
-    println("PROBE frames median=${sorted[150]}us p95=${sorted[285]}us max=${sorted.last()}us over20ms=${sorted.count { it > 20_000 }}")
+    log("PROBE frames median=${sorted[150]}us p95=${sorted[285]}us max=${sorted.last()}us over20ms=${sorted.count { it > 20_000 }}")
 }
 
 private fun r(value: Float): String = ((value * 10).toInt() / 10f).toString()

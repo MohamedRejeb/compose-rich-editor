@@ -17,7 +17,16 @@ fun MainViewController(): UIViewController {
         ) {
             // simctl launch ... -probe "rtl=1&font=2"
             val args = NSUserDefaults.standardUserDefaults.stringForKey("probe")
-            if (args != null) BlocksProbe(args) else App()
+            if (args != null) BlocksProbe(args, log = ::probeLog) else App()
         }
     }
+}
+
+/** A simulator writes to the disk of the Mac, so the lines are there to read after a test. */
+@OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+private fun probeLog(line: String) {
+    println(line)
+    val file = platform.posix.fopen("/tmp/blocks-probe/log.txt", "a") ?: return
+    platform.posix.fputs(line + "\n", file)
+    platform.posix.fclose(file)
 }

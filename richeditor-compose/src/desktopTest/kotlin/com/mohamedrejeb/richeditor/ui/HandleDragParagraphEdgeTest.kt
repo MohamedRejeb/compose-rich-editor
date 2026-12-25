@@ -97,7 +97,7 @@ class HandleDragParagraphEdgeTest {
     fun `an end handle moves from a paragraph end onto a block below it`() {
         val state = RichTextState()
         state.config.embeddedBlocks = EmbeddedBlocks(tables = true)
-        state.setMarkdown("Above\n\n| a |\n|---|\n| b |\n\nBelow")
+        state.setMarkdown("Above\n\n| a |\n|---|\n| b |\n\nBelow it")
         state.treatSelectionChangesAsGesture = true
 
         state.handleTick(TextRange(0, 5))
@@ -111,7 +111,7 @@ class HandleDragParagraphEdgeTest {
     @Test
     fun `an end handle moves from a paragraph end onto a divider below it`() {
         val state = RichTextState()
-        state.setMarkdown("Above\n\n---\n\nBelow")
+        state.setHtml("<p>Above</p><hr><p>Below it</p>")
         state.treatSelectionChangesAsGesture = true
 
         state.handleTick(TextRange(0, 5))

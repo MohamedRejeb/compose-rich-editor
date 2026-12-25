@@ -75,6 +75,7 @@ nav:
     - 'Formulas': formulas.md
     - 'Tables': tables.md
     - 'Images': images.md
+    - 'Blocks in the editor': editor_blocks.md
     - 'Mentions & Triggers': mentions_and_triggers.md
   - 'Read-only views':
     - 'Document viewer': viewer.md

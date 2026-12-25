@@ -346,7 +346,8 @@ A `Text` of your own, for example with `highlightCode`, needs
   open it. The drawing of a [custom span style](custom_span_styles.md), such as the box of an inline
   code span, is not placed on the code either.
 - There is no editor action yet to turn text into a code block or to leave one. A code block
-  that was loaded can be edited, and Enter adds a line to it.
+  in the editor can be edited, and Enter adds a line to it. `insertCodeBlock(code, language)` adds
+  one since version 1.5 and is experimental.
 - Only fenced Markdown code is a code block. Code indented by four spaces is not, except in
   `RichTextDocument.fromMarkdown`.
 - HTML, XML, CSS and diffs are not coloured yet.
@@ -374,4 +375,5 @@ A `Text` of your own, for example with `highlightCode`, needs
 - For format details, see [HTML Import and Export](html_import_export.md),
   [Markdown Import and Export](markdown_import_export.md) and
   [JSON Import and Export](json_import_export.md).
+- To show the blocks of a language as a composable in the editor, see [Blocks in the editor](editor_blocks.md).
 - For the block model behind the JSON format, see [Rich Text Document](rich_text_document.md).

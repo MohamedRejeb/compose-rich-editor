@@ -161,7 +161,7 @@ richTextState.config.features = RichTextFeature.All - RichTextFeature.TaskList
 - The checkboxes are the characters `☐` (U+2610) and `☑` (U+2611), on iOS and macOS `☒` (U+2612), because these draw `☑` as an emoji that ignores the text color. They are drawn by the font of the text. A font without these characters falls back to a system font, and where no fallback has them they do not render. They cannot be replaced by other characters or by a custom drawing.
 - A tap toggles an item in the editors, except when `singleParagraph` is true.
 - `addTaskList` and `toggleTaskList` make tasks without a number. A numbered task comes from loaded content or from typing `[ ] ` in a numbered item. `isOrderedList` is true for it too, and tapping its number does nothing.
-- The checkbox is not a separate accessibility element: it is read as part of the text of the editor.
+- The checkbox is not a separate accessibility element: it is read as part of the text of the editor. Since version 1.5 an app can put [its own checkbox](editor_blocks.md) there.
 
 ## Related
 

@@ -37,7 +37,7 @@ fun AnswerBody(markdown: String) {
 
 - `codeBlockAction` and `codeBlockOverflow` exist on `RichText` and `BasicRichText` only. Editors always wrap and draw no action.
 - Before 1.4, a block with `CodeBlockOverflow.Scroll` draws neither `state.highlights` nor styles set on the code. Do not add links or mentions to the code of such a block: taps do not find them.
-- No call creates a code block in the editor. A loaded block can be edited. A list call, such as `toggleUnorderedList()`, turns the line at the caret into a list item and splits the block.
+- Before 1.5, no call creates a code block in the editor. A loaded block can be edited. A list call, such as `toggleUnorderedList()`, turns the line at the caret into a list item and splits the block.
 - Change token colors with `config.codeBlockColors = CodeBlockColors.Default.copy(keyword = SpanStyle(...))`. The parameters are `keyword`, `string`, `number`, `comment`, `annotation` and `other`. The default colors and the translucent default background are readable in light and dark themes.
 - For a language without built-in coloring, set `config.codeBlockTokenizer` to one remembered or top-level `CodeTokenizer`.
 - Built-in languages: Kotlin, Java, JavaScript, TypeScript, Python, Swift, Go, Rust, C, C++, C#, Dart, Shell, SQL, JSON, YAML.
@@ -87,7 +87,49 @@ fun Article(html: String) {
 
 To set it for a whole screen, provide `LocalImageLoader` with `CompositionLocalProvider`.
 
-- Images are drawn in `RichText` and, since 1.4.0, in `RichTextViewer`. An editor reserves their space and does not draw them.
+- Images are drawn in `RichText` and, since 1.4.0, in `RichTextViewer`. An editor reserves their space and does not draw them, except as blocks, see below.
 - Images come from `<img>` in HTML or `![alt](url)` in Markdown. To add one to existing content, use `insertHtml` with an `<img>` tag.
 - An image wider than the container is scaled down.
 - Before 1.4, an HTML round trip loses image sizes on most targets, and `toHtml()` does not write `alt`. The restore of `rememberRichTextState` uses HTML and has the same limits. With those versions, use JSON to keep sizes and descriptions.
+
+## Blocks inside an editor (since 1.5.0)
+
+An editor can show tables, images, formulas and the app's own blocks as composables. A block of the app is a code block with a language that the app names, and its code holds the data. Set `config.embeddedBlocks` before loading the content.
+
+```kotlin
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.model.EmbeddedBlocks
+import com.mohamedrejeb.richeditor.model.RichTextState
+import com.mohamedrejeb.richeditor.ui.material3.RichTextEditor
+
+@OptIn(ExperimentalRichTextApi::class)
+@Composable
+fun BlockEditor(markdown: String) {
+    val state = remember(markdown) {
+        RichTextState().apply {
+            config.embeddedBlocks = EmbeddedBlocks(tables = true, images = true, codeLanguages = setOf("counter"))
+            setMarkdown(markdown)
+        }
+    }
+
+    RichTextEditor(
+        state = state,
+        blocks = {
+            // ```counter in Markdown. Read the code defensively, it can come from a paste.
+            codeBlock("counter") { block, onCodeChange ->
+                val count = block.code.toIntOrNull() ?: 0
+                Button(onClick = { onCodeChange("${count + 1}") }, enabled = isEditable) { Text("$count") }
+            }
+        },
+    )
+}
+```
+
+- The entries are `divider`, `image`, `table`, `math`, `codeBlock` and `taskCheckbox`. A kind without an entry has a default look. `DefaultContent()` draws it inside an entry.
+- The Material 3 editors open a table dialog on a tap. In the other editors, open `RichTextTableEditorDialog` or an editor of your own from a `table` entry.
+- A block is one character, `U+FFFC`, in `annotatedString.text`. Saved HTML, Markdown and JSON do not have it.
+- Images between words, in the first line of a list item and in headings are still not drawn in an editor.

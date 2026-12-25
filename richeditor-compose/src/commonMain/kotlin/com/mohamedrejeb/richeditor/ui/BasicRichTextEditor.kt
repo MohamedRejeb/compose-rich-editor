@@ -53,6 +53,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.editableText
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
@@ -384,6 +387,8 @@ public fun BasicRichTextEditor(
         BasicTextField(
             state = state.textFieldState,
             modifier = modifier
+                // The paragraphs are one line in the text of the field. The text has the same length, so offsets still fit.
+                .semantics { editableText = state.annotatedString.withLineBreaks() }
                 .focusRequester(focusRequester)
                 .onFocusChanged { focusState ->
                     state.onFocusChanged(focusState.isFocused)
@@ -548,6 +553,13 @@ public fun BasicRichTextEditor(
             scrollState = state.scrollState,
         )
     }
+}
+
+/** This text with a line break in place of the space between two paragraphs. */
+private fun AnnotatedString.withLineBreaks(): AnnotatedString {
+    val chars = text.toCharArray()
+    paragraphStyles.forEach { if (it.end < chars.size && it.end > 0 && chars[it.end - 1] == ' ') chars[it.end - 1] = '\n' }
+    return AnnotatedString(chars.concatToString())
 }
 
 /** Ctrl or Cmd with C, X or V, and the Insert and Delete forms (Ctrl+Insert, Shift+Insert, Shift+Delete). */

@@ -76,6 +76,7 @@ fun BlocksProbe(args: String, font: FontFamily = FontFamily.Default, log: (Strin
                     page = options["scroll"] == "page",
                     count = options["count"]?.toInt() ?: 1,
                     auto = options["auto"] == "1",
+                    full = options["full"] == "1",
                     font = font,
                     log = log,
                 )
@@ -100,7 +101,7 @@ private fun document(arabic: Boolean, count: Int): String = buildString {
 
 @OptIn(ExperimentalRichTextApi::class)
 @Composable
-private fun ProbeEditor(arabic: Boolean, page: Boolean, count: Int, auto: Boolean, font: FontFamily, log: (String) -> Unit) {
+private fun ProbeEditor(arabic: Boolean, page: Boolean, count: Int, auto: Boolean, full: Boolean, font: FontFamily, log: (String) -> Unit) {
     val density = LocalDensity.current
     val state = remember {
         RichTextState().apply {
@@ -149,7 +150,7 @@ private fun ProbeEditor(arabic: Boolean, page: Boolean, count: Int, auto: Boolea
                 codeBlock("box") { block, _ ->
                     var taps by remember { mutableIntStateOf(0) }
                     Box(
-                        Modifier.width(240.dp).height(block.code.trim().toInt().dp)
+                        (if (full) Modifier.fillMaxWidth() else Modifier.width(240.dp)).height(block.code.trim().toInt().dp)
                             .onGloballyPositioned { blocks["box${block.code.trim()}"] = Rect(it.positionInRoot(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }
                             .background(Color(0xCCFFCC80)).border(1.dp, Color.Red)
                             .clickable { taps++; log("PROBE tap $taps") }

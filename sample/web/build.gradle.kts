@@ -26,5 +26,6 @@ kotlin {
 
     sourceSets.commonMain.dependencies {
         implementation(projects.sample.common)
+        implementation(projects.richeditorCompose)
     }
 }

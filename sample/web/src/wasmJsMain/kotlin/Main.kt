@@ -12,6 +12,7 @@ private fun hash(): String = js("location.hash")
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
     val args = hash()
+    com.mohamedrejeb.richeditor.model.separateBlocksAfterInput = "fix=0" !in args
     ComposeViewport(viewportContainerId = "composeApp") {
         Box(Modifier.fillMaxSize()) {
             if ("probe=1" in args) BlocksProbe(args) else App()

@@ -12,6 +12,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,6 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
@@ -27,6 +29,7 @@ import com.mohamedrejeb.richeditor.document.toMarkdown
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.rememberRichTextState
 import com.mohamedrejeb.richeditor.ui.material3.RichTextEditor
+import com.mohamedrejeb.richeditor.ui.material3.RichTextEditorDefaults
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -46,6 +49,8 @@ internal fun AnswerEditor(
         // The buttons below work on the selection.
         config.preserveSelectionOnFocusLoss = true
     }
+    val linkColor = MaterialTheme.colorScheme.primary
+    LaunchedEffect(state, linkColor) { state.config.linkColor = linkColor }
     val scope = rememberCoroutineScope()
     var job by remember { mutableStateOf<Job?>(null) }
     var hasFailed by remember { mutableStateOf(false) }
@@ -66,7 +71,12 @@ internal fun AnswerEditor(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier) {
-        RichTextEditor(state = state, modifier = Modifier.weight(1f).fillMaxWidth())
+        RichTextEditor(
+            state = state,
+            // Quote bars and code backgrounds are drawn behind the container, so it has no color.
+            colors = RichTextEditorDefaults.richTextEditorColors(containerColor = Color.Transparent),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        )
         if (hasFailed) Text("The connection was lost.", color = MaterialTheme.colorScheme.error)
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -1,0 +1,105 @@
+package com.mohamedrejeb.richeditor.model
+
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.document.RichTextBlockType
+import com.mohamedrejeb.richeditor.paragraph.RichParagraph
+import com.mohamedrejeb.richeditor.paragraph.codeBlockGroups
+import com.mohamedrejeb.richeditor.paragraph.isDivider
+import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
+import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
+import com.mohamedrejeb.richeditor.paragraph.type.DefaultParagraph
+
+/**
+ * The place a suggested text goes to: the paragraph at [index] in [paragraphs], from which the replaced text is already
+ * removed.
+ */
+internal class SuggestedEditTarget(
+    private val paragraphs: List<RichParagraph>,
+    private val index: Int,
+    private val hasTextBefore: Boolean,
+    private val hasTextBehind: Boolean,
+    /** The character in front of the new text and the one behind it. */
+    private val charBefore: Char?,
+    private val charBehind: Char?,
+    private val replacedText: String,
+) {
+    private val target = paragraphs[index]
+    private val code = target.type as? CodeBlock
+
+    val isCode: Boolean get() = code != null
+
+    private val isWholeBlock = code != null && !hasTextBefore && !hasTextBehind &&
+        paragraphs.codeBlockGroups().any { it.first == index && it.last == index }
+
+    /**
+     * Whether [parsed], the paragraphs of an answer, take the place of the whole code block, table or formula. An answer
+     * without a fence is more code for a code block.
+     */
+    fun replacesBlock(parsed: List<RichParagraph>): Boolean =
+        isWholeBlock && (code?.source != null || parsed.any { it.type is CodeBlock })
+
+    /**
+     * The paragraphs to insert for an answer of a model. It often answers with less than it was asked about: the text of
+     * a list item without its marker, or code without a fence.
+     *
+     * @param markdown the answer as it was received
+     * @param parsed what it is as Markdown
+     */
+    fun paragraphsOf(markdown: String, parsed: List<RichParagraph>): List<RichParagraph> = when {
+        replacesBlock(parsed) -> parsed
+        code != null -> {
+            val codeLines = parsed.filter { it.type is CodeBlock && (it.type as CodeBlock).source == null }
+            // Words around a fence are for the user of a chat and not for the code.
+            codeLines.ifEmpty { sourceLines(markdown).map(::plainParagraph) }
+        }
+        else -> parsed.also {
+            keepOuterSpaces(markdown, parsed)
+            keepListItem(parsed)
+        }
+    }
+
+    /** Code is no Markdown: a `*` in it is a character. The source of a table is Markdown, but one line for each row. */
+    @OptIn(ExperimentalRichTextApi::class)
+    private fun sourceLines(markdown: String): List<String> {
+        val text = markdown.trim('\n', '\r').dropLastWhile { it.isHighSurrogate() }.trimEnd()
+        val lines = text.lines()
+        val isInRow = code?.source?.block?.type is RichTextBlockType.Table && (hasTextBefore || hasTextBehind)
+        if (!isInRow) return lines
+        val row = lines.filter { it.isNotBlank() }.joinToString(" ") { it.trim() }
+        // A bar would start another cell, unless the answer is for several of them.
+        return listOf(if ('|' in replacedText) row else row.replace(BareBar, "\\\\|"))
+    }
+
+    private fun plainParagraph(text: String): RichParagraph =
+        RichParagraph().also { it.children += RichSpan(paragraph = it, text = text) }
+
+    /** Markdown has no spaces at its edges, but a text that goes on in the middle of a line can start with one. */
+    private fun keepOuterSpaces(markdown: String, parsed: List<RichParagraph>) {
+        val first = parsed.first()
+        if (markdown.startsWith(' ') && first.isText && hasTextBefore && charBefore?.isWhitespace() == false)
+            first.children.add(0, RichSpan(paragraph = first, text = " "))
+        val last = parsed.last()
+        if (markdown.endsWith(' ') && last.isText && hasTextBehind && charBehind?.isWhitespace() == false)
+            last.children += RichSpan(paragraph = last, text = " ")
+    }
+
+    /** A rewritten list item stays an item at its level. */
+    private fun keepListItem(parsed: List<RichParagraph>) {
+        val item = target.type as? ConfigurableListLevel ?: return
+        if (hasTextBefore) return
+        val depth = item.level - 1
+        parsed.forEach { paragraph ->
+            val type = paragraph.type
+            if (type is ConfigurableListLevel) type.level += depth
+            else if (paragraph.listDepth > 0) paragraph.listDepth += depth
+        }
+        val first = parsed.first()
+        if (first.isText && first.headingStyle == HeadingStyle.Normal && first.quote == null) first.type = target.type.copy()
+    }
+
+    private val RichParagraph.isText: Boolean get() = type is DefaultParagraph && isNotEmpty() && !isDivider
+
+    private companion object {
+        val BareBar = Regex("(?<!\\\\)\\|")
+    }
+}

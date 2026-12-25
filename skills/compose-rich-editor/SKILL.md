@@ -119,6 +119,7 @@ The toggles act on the selection. With no selection they set the style of the te
 - `@mentions`, `#tags`, `/commands`: [references/mentions.md](references/mentions.md)
 - Code blocks, syntax highlighting, images: [references/code-and-images.md](references/code-and-images.md)
 - Show an AI answer or a document with tables, quotes and tasks, or replace how blocks, formulas and links are drawn (since 1.4.0): [references/viewer.md](references/viewer.md)
+- Let an AI model rewrite or continue text in the editor, with accept and reject (since 1.5.0): [references/ai-editing.md](references/ai-editing.md)
 - Limit formatting, Markdown shortcuts, colors, lists, search highlights, custom spans: [references/configuration.md](references/configuration.md)
 - Another library version, or code that no longer compiles: [references/upgrading.md](references/upgrading.md)
 

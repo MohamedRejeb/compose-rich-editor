@@ -290,6 +290,55 @@ class RichTextSuggestedEditTest {
         assertNotNull(state.suggestedEdit)
     }
 
+    private fun assertSuggests(expected: String, markdown: String, part: String, original: String) {
+        val state = state(original)
+        state.suggestMarkdown(markdown, textRange = state.rangeOf(part))
+        val case = "$part in:\n$original"
+        assertEquals(expected, state.toRichTextDocument().toMarkdown(), case)
+        state.suggestedEdit?.reject()
+        assertEquals(state(original).toHtml(), state.toHtml(), case)
+
+        // The same in pieces, each one shown.
+        val edit = RichTextSuggestedEditDriver(state, state.rangeOf(part))
+        for (end in 1..markdown.length) edit.show(markdown.substring(0, end))
+        edit.finish()
+        assertEquals(expected, state.toRichTextDocument().toMarkdown(), case)
+    }
+
+    @Test
+    fun `a rewritten list item stays an item at its level`() {
+        val list = "- one\n- two\n    - three\n- four"
+        assertSuggests("- one\n- **new**\n    - three\n- four", "**new**", "two", list)
+        assertSuggests("- one\n- new\n    - three\n- four", "- new", "two", list)
+        assertSuggests("- one\n- two\n    - new\n- four", "new", "three", list)
+        assertSuggests("- one\n- two\n    - new\n- four", "- new", "three", list)
+        assertSuggests("- one\n- two\n    - a\n        - b\n    - c\n- four", "- a\n    - b\n- c", "three", list)
+        assertSuggests("- new two\n- three", "new", "one", "- one two\n- three")
+        assertSuggests("1. one\n2. new\n3. three", "new", "two", "1. one\n2. two\n3. three")
+        assertSuggests("- [x] one\n- [x] new", "new", "two", "- [x] one\n- [x] two")
+    }
+
+    @Test
+    fun `code is taken as it is`() {
+        val code = "```kotlin\nval a = 1\nval b = 2\n```"
+        assertSuggests("```kotlin\nval a = 2 * 3 * 4\nval b = 2\n```", "val a = 2 * 3 * 4", "val a = 1", code)
+        assertSuggests("```kotlin\nval a = __x__\nval c = 3\nval b = 2\n```", "Sure:\n\n```\nval a = __x__\nval c = 3\n```", "val a = 1", code)
+        assertSuggests("```kotlin\n# no heading\n```", "# no heading", "val a = 1 val b = 2", code)
+        assertSuggests("```python\na = 1\n```", "```python\na = 1\n```", "val a = 1 val b = 2", code)
+        assertSuggests("Here:\n\n```python\na = 1\n```", "Here:\n```python\na = 1\n```", "val a = 1 val b = 2", code)
+    }
+
+    @Test
+    fun `a table stays a table`() {
+        val table = "| Name | Age |\n| --- | --- |\n| Mia | 30 |"
+        assertSuggests(table.replace("Mia", "**Maya**"), "**Maya**", "Mia", table)
+        assertSuggests(table.replace("Mia", "Maya or Ada"), "Maya\n\nor Ada", "Mia", table)
+        assertSuggests(table.replace("Mia", "a\\|b"), "a|b", "Mia", table)
+        assertSuggests(table.replace("Mia | 30", "Ada | 40"), "Ada | 40", "Mia | 30", table)
+        assertSuggests("$table\n| Ada | 40 |", "| Mia | 30 |\n| Ada | 40 |", "| Mia | 30 |", table)
+        assertSuggests("Mia is *30*.", "Mia is *30*.", "| Name | Age | | --- | --- | | Mia | 30 |", table)
+    }
+
     @Test
     fun `random edits in random documents`() {
         val blocks = listOf(

@@ -1119,6 +1119,9 @@ final class com.mohamedrejeb.richeditor.model/RichTextConfig { // com.mohamedrej
     final var richClipboardEnabled // com.mohamedrejeb.richeditor.model/RichTextConfig.richClipboardEnabled|{}richClipboardEnabled[0]
         final fun <get-richClipboardEnabled>(): kotlin/Boolean // com.mohamedrejeb.richeditor.model/RichTextConfig.richClipboardEnabled.<get-richClipboardEnabled>|<get-richClipboardEnabled>(){}[0]
         final fun <set-richClipboardEnabled>(kotlin/Boolean) // com.mohamedrejeb.richeditor.model/RichTextConfig.richClipboardEnabled.<set-richClipboardEnabled>|<set-richClipboardEnabled>(kotlin.Boolean){}[0]
+    final var suggestedEditStyle // com.mohamedrejeb.richeditor.model/RichTextConfig.suggestedEditStyle|{}suggestedEditStyle[0]
+        final fun <get-suggestedEditStyle>(): androidx.compose.ui.text/SpanStyle // com.mohamedrejeb.richeditor.model/RichTextConfig.suggestedEditStyle.<get-suggestedEditStyle>|<get-suggestedEditStyle>(){}[0]
+        final fun <set-suggestedEditStyle>(androidx.compose.ui.text/SpanStyle) // com.mohamedrejeb.richeditor.model/RichTextConfig.suggestedEditStyle.<set-suggestedEditStyle>|<set-suggestedEditStyle>(androidx.compose.ui.text.SpanStyle){}[0]
     final var unorderedListIndent // com.mohamedrejeb.richeditor.model/RichTextConfig.unorderedListIndent|{}unorderedListIndent[0]
         final fun <get-unorderedListIndent>(): kotlin/Int // com.mohamedrejeb.richeditor.model/RichTextConfig.unorderedListIndent.<get-unorderedListIndent>|<get-unorderedListIndent>(){}[0]
         final fun <set-unorderedListIndent>(kotlin/Int) // com.mohamedrejeb.richeditor.model/RichTextConfig.unorderedListIndent.<set-unorderedListIndent>|<set-unorderedListIndent>(kotlin.Int){}[0]
@@ -1204,6 +1207,8 @@ final class com.mohamedrejeb.richeditor.model/RichTextState { // com.mohamedreje
     final var selection // com.mohamedrejeb.richeditor.model/RichTextState.selection|{}selection[0]
         final fun <get-selection>(): androidx.compose.ui.text/TextRange // com.mohamedrejeb.richeditor.model/RichTextState.selection.<get-selection>|<get-selection>(){}[0]
         final fun <set-selection>(androidx.compose.ui.text/TextRange) // com.mohamedrejeb.richeditor.model/RichTextState.selection.<set-selection>|<set-selection>(androidx.compose.ui.text.TextRange){}[0]
+    final var suggestedEdit // com.mohamedrejeb.richeditor.model/RichTextState.suggestedEdit|{}suggestedEdit[0]
+        final fun <get-suggestedEdit>(): com.mohamedrejeb.richeditor.model/RichTextSuggestedEdit? // com.mohamedrejeb.richeditor.model/RichTextState.suggestedEdit.<get-suggestedEdit>|<get-suggestedEdit>(){}[0]
 
     final fun addCode() // com.mohamedrejeb.richeditor.model/RichTextState.addCode|addCode(){}[0]
     final fun addCodeSpan() // com.mohamedrejeb.richeditor.model/RichTextState.addCodeSpan|addCodeSpan(){}[0]
@@ -1270,6 +1275,7 @@ final class com.mohamedrejeb.richeditor.model/RichTextState { // com.mohamedreje
     final fun setTaskListItemsChecked(kotlin/Boolean) // com.mohamedrejeb.richeditor.model/RichTextState.setTaskListItemsChecked|setTaskListItemsChecked(kotlin.Boolean){}[0]
     final fun setText(kotlin/String, androidx.compose.ui.text/TextRange = ...): com.mohamedrejeb.richeditor.model/RichTextState // com.mohamedrejeb.richeditor.model/RichTextState.setText|setText(kotlin.String;androidx.compose.ui.text.TextRange){}[0]
     final fun setUnorderedListStyleType(com.mohamedrejeb.richeditor.paragraph.type/UnorderedListStyleType?) // com.mohamedrejeb.richeditor.model/RichTextState.setUnorderedListStyleType|setUnorderedListStyleType(com.mohamedrejeb.richeditor.paragraph.type.UnorderedListStyleType?){}[0]
+    final fun suggestMarkdown(kotlin/String, androidx.compose.ui.text/TextRange = ...) // com.mohamedrejeb.richeditor.model/RichTextState.suggestMarkdown|suggestMarkdown(kotlin.String;androidx.compose.ui.text.TextRange){}[0]
     final fun toHtml(): kotlin/String // com.mohamedrejeb.richeditor.model/RichTextState.toHtml|toHtml(){}[0]
     final fun toHtml(androidx.compose.ui.text/TextRange): kotlin/String // com.mohamedrejeb.richeditor.model/RichTextState.toHtml|toHtml(androidx.compose.ui.text.TextRange){}[0]
     final fun toMarkdown(): kotlin/String // com.mohamedrejeb.richeditor.model/RichTextState.toMarkdown|toMarkdown(){}[0]
@@ -1291,6 +1297,7 @@ final class com.mohamedrejeb.richeditor.model/RichTextState { // com.mohamedreje
     final fun unregisterTrigger(kotlin/String) // com.mohamedrejeb.richeditor.model/RichTextState.unregisterTrigger|unregisterTrigger(kotlin.String){}[0]
     final fun updateLink(kotlin/String) // com.mohamedrejeb.richeditor.model/RichTextState.updateLink|updateLink(kotlin.String){}[0]
     final inline fun <#A1: reified com.mohamedrejeb.richeditor.model/RichSpanStyle> isRichSpan(): kotlin/Boolean // com.mohamedrejeb.richeditor.model/RichTextState.isRichSpan|isRichSpan(){0§<com.mohamedrejeb.richeditor.model.RichSpanStyle>}[0]
+    final suspend fun suggestMarkdown(kotlinx.coroutines.flow/Flow<kotlin/String>, androidx.compose.ui.text/TextRange = ...) // com.mohamedrejeb.richeditor.model/RichTextState.suggestMarkdown|suggestMarkdown(kotlinx.coroutines.flow.Flow<kotlin.String>;androidx.compose.ui.text.TextRange){}[0]
 
     final object Companion { // com.mohamedrejeb.richeditor.model/RichTextState.Companion|null[0]
         final val Saver // com.mohamedrejeb.richeditor.model/RichTextState.Companion.Saver|{}Saver[0]
@@ -1313,6 +1320,21 @@ final class com.mohamedrejeb.richeditor.model/RichTextStreamState { // com.moham
     final suspend fun appendAll(kotlinx.coroutines.flow/Flow<kotlin/String>) // com.mohamedrejeb.richeditor.model/RichTextStreamState.appendAll|appendAll(kotlinx.coroutines.flow.Flow<kotlin.String>){}[0]
     final suspend fun finish() // com.mohamedrejeb.richeditor.model/RichTextStreamState.finish|finish(){}[0]
     final suspend fun setMarkdown(kotlin/String) // com.mohamedrejeb.richeditor.model/RichTextStreamState.setMarkdown|setMarkdown(kotlin.String){}[0]
+}
+
+final class com.mohamedrejeb.richeditor.model/RichTextSuggestedEdit { // com.mohamedrejeb.richeditor.model/RichTextSuggestedEdit|null[0]
+    final val originalDocument // com.mohamedrejeb.richeditor.model/RichTextSuggestedEdit.originalDocument|{}originalDocument[0]
+        final fun <get-originalDocument>(): com.mohamedrejeb.richeditor.document/RichTextDocument // com.mohamedrejeb.richeditor.model/RichTextSuggestedEdit.originalDocument.<get-originalDocument>|<get-originalDocument>(){}[0]
+
+    final var isStreaming // com.mohamedrejeb.richeditor.model/RichTextSuggestedEdit.isStreaming|{}isStreaming[0]
+        final fun <get-isStreaming>(): kotlin/Boolean // com.mohamedrejeb.richeditor.model/RichTextSuggestedEdit.isStreaming.<get-isStreaming>|<get-isStreaming>(){}[0]
+    final var markdown // com.mohamedrejeb.richeditor.model/RichTextSuggestedEdit.markdown|{}markdown[0]
+        final fun <get-markdown>(): kotlin/String // com.mohamedrejeb.richeditor.model/RichTextSuggestedEdit.markdown.<get-markdown>|<get-markdown>(){}[0]
+    final var textRange // com.mohamedrejeb.richeditor.model/RichTextSuggestedEdit.textRange|{}textRange[0]
+        final fun <get-textRange>(): androidx.compose.ui.text/TextRange // com.mohamedrejeb.richeditor.model/RichTextSuggestedEdit.textRange.<get-textRange>|<get-textRange>(){}[0]
+
+    final fun accept() // com.mohamedrejeb.richeditor.model/RichTextSuggestedEdit.accept|accept(){}[0]
+    final fun reject() // com.mohamedrejeb.richeditor.model/RichTextSuggestedEdit.reject|reject(){}[0]
 }
 
 final class com.mohamedrejeb.richeditor.model/TextPaddingValues { // com.mohamedrejeb.richeditor.model/TextPaddingValues|null[0]
@@ -1685,6 +1707,7 @@ final val com.mohamedrejeb.richeditor.model/com_mohamedrejeb_richeditor_model_Ri
 final val com.mohamedrejeb.richeditor.model/com_mohamedrejeb_richeditor_model_RichTextHighlight$stableprop // com.mohamedrejeb.richeditor.model/com_mohamedrejeb_richeditor_model_RichTextHighlight$stableprop|#static{}com_mohamedrejeb_richeditor_model_RichTextHighlight$stableprop[0]
 final val com.mohamedrejeb.richeditor.model/com_mohamedrejeb_richeditor_model_RichTextState$stableprop // com.mohamedrejeb.richeditor.model/com_mohamedrejeb_richeditor_model_RichTextState$stableprop|#static{}com_mohamedrejeb_richeditor_model_RichTextState$stableprop[0]
 final val com.mohamedrejeb.richeditor.model/com_mohamedrejeb_richeditor_model_RichTextStreamState$stableprop // com.mohamedrejeb.richeditor.model/com_mohamedrejeb_richeditor_model_RichTextStreamState$stableprop|#static{}com_mohamedrejeb_richeditor_model_RichTextStreamState$stableprop[0]
+final val com.mohamedrejeb.richeditor.model/com_mohamedrejeb_richeditor_model_RichTextSuggestedEdit$stableprop // com.mohamedrejeb.richeditor.model/com_mohamedrejeb_richeditor_model_RichTextSuggestedEdit$stableprop|#static{}com_mohamedrejeb_richeditor_model_RichTextSuggestedEdit$stableprop[0]
 final val com.mohamedrejeb.richeditor.model/com_mohamedrejeb_richeditor_model_TextPaddingValues$stableprop // com.mohamedrejeb.richeditor.model/com_mohamedrejeb_richeditor_model_TextPaddingValues$stableprop|#static{}com_mohamedrejeb_richeditor_model_TextPaddingValues$stableprop[0]
 final val com.mohamedrejeb.richeditor.paragraph.type/com_mohamedrejeb_richeditor_paragraph_type_OrderedListStyleType_Arabic$stableprop // com.mohamedrejeb.richeditor.paragraph.type/com_mohamedrejeb_richeditor_paragraph_type_OrderedListStyleType_Arabic$stableprop|#static{}com_mohamedrejeb_richeditor_paragraph_type_OrderedListStyleType_Arabic$stableprop[0]
 final val com.mohamedrejeb.richeditor.paragraph.type/com_mohamedrejeb_richeditor_paragraph_type_OrderedListStyleType_ArabicIndic$stableprop // com.mohamedrejeb.richeditor.paragraph.type/com_mohamedrejeb_richeditor_paragraph_type_OrderedListStyleType_ArabicIndic$stableprop|#static{}com_mohamedrejeb_richeditor_paragraph_type_OrderedListStyleType_ArabicIndic$stableprop[0]
@@ -1789,6 +1812,7 @@ final fun com.mohamedrejeb.richeditor.model/com_mohamedrejeb_richeditor_model_Ri
 final fun com.mohamedrejeb.richeditor.model/com_mohamedrejeb_richeditor_model_RichTextHighlight$stableprop_getter(): kotlin/Int // com.mohamedrejeb.richeditor.model/com_mohamedrejeb_richeditor_model_RichTextHighlight$stableprop_getter|com_mohamedrejeb_richeditor_model_RichTextHighlight$stableprop_getter(){}[0]
 final fun com.mohamedrejeb.richeditor.model/com_mohamedrejeb_richeditor_model_RichTextState$stableprop_getter(): kotlin/Int // com.mohamedrejeb.richeditor.model/com_mohamedrejeb_richeditor_model_RichTextState$stableprop_getter|com_mohamedrejeb_richeditor_model_RichTextState$stableprop_getter(){}[0]
 final fun com.mohamedrejeb.richeditor.model/com_mohamedrejeb_richeditor_model_RichTextStreamState$stableprop_getter(): kotlin/Int // com.mohamedrejeb.richeditor.model/com_mohamedrejeb_richeditor_model_RichTextStreamState$stableprop_getter|com_mohamedrejeb_richeditor_model_RichTextStreamState$stableprop_getter(){}[0]
+final fun com.mohamedrejeb.richeditor.model/com_mohamedrejeb_richeditor_model_RichTextSuggestedEdit$stableprop_getter(): kotlin/Int // com.mohamedrejeb.richeditor.model/com_mohamedrejeb_richeditor_model_RichTextSuggestedEdit$stableprop_getter|com_mohamedrejeb_richeditor_model_RichTextSuggestedEdit$stableprop_getter(){}[0]
 final fun com.mohamedrejeb.richeditor.model/com_mohamedrejeb_richeditor_model_TextPaddingValues$stableprop_getter(): kotlin/Int // com.mohamedrejeb.richeditor.model/com_mohamedrejeb_richeditor_model_TextPaddingValues$stableprop_getter|com_mohamedrejeb_richeditor_model_TextPaddingValues$stableprop_getter(){}[0]
 final fun com.mohamedrejeb.richeditor.model/rememberRichTextState(kotlin/Int, kotlin/Long, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int): com.mohamedrejeb.richeditor.model/RichTextState // com.mohamedrejeb.richeditor.model/rememberRichTextState|rememberRichTextState(kotlin.Int;kotlin.Long;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]
 final fun com.mohamedrejeb.richeditor.model/rememberRichTextState(kotlin/Int, kotlin/Long, kotlin/Function1<com.mohamedrejeb.richeditor.model/RichTextState, kotlin/Unit>, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int): com.mohamedrejeb.richeditor.model/RichTextState // com.mohamedrejeb.richeditor.model/rememberRichTextState|rememberRichTextState(kotlin.Int;kotlin.Long;kotlin.Function1<com.mohamedrejeb.richeditor.model.RichTextState,kotlin.Unit>;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]

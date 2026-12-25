@@ -258,7 +258,7 @@ More about these entries is in [Replacing a block](viewer.md#replacing-a-block) 
 
 - **Copy.** Offer a button that copies `answer.markdown`. A selection has no formulas or links that your own entries draw.
 - **Save.** Store `answer.markdown` when `appendAll` or `finish` has returned, and show it later with `RichTextViewer(markdown = savedText)`. The viewer reads the text during composition, again each time the item scrolls back into view. For very long answers, keep a `RichTextStreamState` for each one in the view model and fill it with `setMarkdown`, which reads in the background.
-- **Edit.** `editorState.setRichTextDocument(answer.document)` opens the answer in an editor.
+- **Edit.** `editorState.setRichTextDocument(answer.document)` opens the answer in an editor. There the model can also write a part of it again, and the user accepts or rejects that, see [AI editing](ai_editing.md) (new in 1.5).
 
 ## Before you ship
 

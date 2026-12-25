@@ -11,6 +11,7 @@ import com.mohamedrejeb.richeditor.model.history.PendingEdit
 import com.mohamedrejeb.richeditor.model.history.RichTextSnapshot
 import com.mohamedrejeb.richeditor.model.history.deepCopy
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
+import com.mohamedrejeb.richeditor.paragraph.codeBlockGroups
 import com.mohamedrejeb.richeditor.paragraph.isDivider
 import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
 import com.mohamedrejeb.richeditor.paragraph.type.DefaultParagraph
@@ -65,7 +66,8 @@ public class RichTextSuggestedEdit internal constructor(
 
     // The content without the replaced text, and where the new one goes. Each new piece starts from it.
     private var gap: Gap? = null
-    private var shownMarkdown: String? = null
+    private var shownText: String? = null
+    private var shownSource: String? = null
 
     internal val isActive: Boolean get() = state.suggestedEdit === this
 
@@ -122,24 +124,27 @@ public class RichTextSuggestedEdit internal constructor(
         if (!isShown) end()
     }
 
-    private fun show(markdown: String) {
-        if (markdown == shownMarkdown) return
-        shownMarkdown = markdown
-        val paragraphs = state.admit(state.paragraphsOfMarkdown(markdown))
-        val hasContent = paragraphs.any { it.isNotEmpty() || it.isDivider || it.unknownBlock != null } ||
-            paragraphs.any { it.type is CodeBlock }
+    /** Shows [text], which is the text so far or what it will most likely be. */
+    private fun show(text: String) {
+        // Code is shown as it was received, and not as what it will be in Markdown.
+        val source = if (gap?.target?.isCode == false) text else markdown
+        if (text == shownText && source == shownSource) return
+        shownText = text
+        shownSource = source
+        val parsed = state.admit(state.paragraphsOfMarkdown(text))
+        val hasContent = parsed.any { it.isNotEmpty() || it.isDivider || it.unknownBlock != null || it.type is CodeBlock }
         // The original text stays until there is something to put in its place.
         if (!hasContent && !isShown) return
 
         val oldRange = textRange
         val oldSelection = state.selection
-        textRange = state.changeForSuggestedEdit { fillGap(paragraphs, markdown) }
+        textRange = state.changeForSuggestedEdit { fillGap(parsed) }
         isShown = true
         state.selection = oldSelection.movedWith(oldRange, textRange)
     }
 
-    /** Puts [paragraphs] where the replaced text was, and returns the range they take. */
-    private fun fillGap(paragraphs: List<RichParagraph>, markdown: String): TextRange {
+    /** Puts the text so far, which is [parsed] as Markdown, where the replaced text was, and returns the range they take. */
+    private fun fillGap(parsed: List<RichParagraph>): TextRange {
         val gap = gap?.also {
             state.updateRichParagraphList(
                 newRichParagraphList = it.paragraphs.map { paragraph -> paragraph.deepCopy() },
@@ -147,31 +152,43 @@ public class RichTextSuggestedEdit internal constructor(
             )
         } ?: makeGap().also { gap = it }
 
-        // Markdown has no spaces at its edges, but a text that goes on in the middle of a line can start with one.
-        val text = state.annotatedString.text
-        val first = paragraphs.first()
-        if (markdown.startsWith(' ') && first.isText && gap.hasTextBefore && !text[gap.position - 1].isWhitespace())
-            first.children.add(0, RichSpan(paragraph = first, text = " "))
-        val last = paragraphs.last()
-        if (markdown.endsWith(' ') && last.isText && gap.lengthBehind > 0 && !text[gap.position].isWhitespace())
-            last.children += RichSpan(paragraph = last, text = " ")
-
+        if (gap.target.replacesBlock(parsed)) state.richParagraphList[gap.index].type = DefaultParagraph()
+        val paragraphs = gap.target.paragraphsOf(markdown, parsed)
         state.insertParagraphs(newParagraphs = paragraphs, position = gap.position)
         return gap.filledRange()
     }
 
     private fun makeGap(): Gap {
+        val replacedText = state.annotatedString.text.substring(textRange.min, textRange.max)
+        val list = state.richParagraphList
+        val block = list.codeBlockGroups().find {
+            state.paragraphStart(it.first) == textRange.min && state.paragraphEnd(it.last) == textRange.max
+        }?.let { list[it.first].type.copy() }
         state.removeTextRange(textRange)
         // Not where the range began: the marker of an item can go too, and a line break beside a divider can stay.
         val position = if (textRange.collapsed) textRange.min else state.textFieldValue.selection.min
         val index = state.richParagraphList.indices.last { it == 0 || state.paragraphStart(it) <= position }
+        // Without any text left, the document has forgotten that it was code.
+        if (block != null && list[index].type is DefaultParagraph && list[index].isEmpty()) list[index].type = block
+        val text = state.annotatedString.text
+        val paragraphs = state.richParagraphList.map { it.deepCopy() }
+        val hasTextBefore = position > state.paragraphStart(index) + paragraphs[index].type.startText.length
+        val lengthBehind = (state.paragraphEnd(index) - position).coerceAtLeast(0)
         return Gap(
-            paragraphs = state.richParagraphList.map { it.deepCopy() },
+            paragraphs = paragraphs,
             position = position,
             index = index,
-            hasTextBefore = position > state.paragraphStart(index) + state.richParagraphList[index].type.startText.length,
-            marker = state.richParagraphList[index].type.startText,
-            lengthBehind = (state.paragraphEnd(index) - position).coerceAtLeast(0),
+            hasTextBefore = hasTextBefore,
+            lengthBehind = lengthBehind,
+            target = SuggestedEditTarget(
+                paragraphs = paragraphs,
+                index = index,
+                hasTextBefore = hasTextBefore,
+                hasTextBehind = lengthBehind > 0,
+                charBefore = text.getOrNull(position - 1),
+                charBehind = text.getOrNull(position),
+                replacedText = replacedText,
+            ),
         )
     }
 
@@ -190,7 +207,7 @@ public class RichTextSuggestedEdit internal constructor(
         }
         val first = list[index.coerceIn(list.indices)]
         // A list marker that came with the new text is a part of it.
-        val start = if (!hasTextBefore && first.type.startText != marker) state.paragraphStart(index) else position
+        val start = if (!hasTextBefore && first.type.startText != paragraphs[index].type.startText) state.paragraphStart(index) else position
         return TextRange(start, end.coerceIn(start, state.annotatedString.text.length))
     }
 
@@ -200,9 +217,9 @@ public class RichTextSuggestedEdit internal constructor(
         /** The paragraph that [position] is in. */
         val index: Int,
         val hasTextBefore: Boolean,
-        val marker: String,
         /** How much of that paragraph is behind [position]. */
         val lengthBehind: Int,
+        val target: SuggestedEditTarget,
     )
 }
 
@@ -217,8 +234,6 @@ private fun TextRange.movedWith(old: TextRange, new: TextRange): TextRange {
     }
     return TextRange(move(start), move(end))
 }
-
-private val RichParagraph.isText: Boolean get() = type is DefaultParagraph && isNotEmpty() && !isDivider
 
 private fun RichTextState.paragraphStart(index: Int): Int =
     richParagraphList[index].type.startRichSpan.textRange.min

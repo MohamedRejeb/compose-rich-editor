@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.onFocusChanged
@@ -523,7 +524,9 @@ public fun BasicRichTextEditor(
             onKeyboardAction = keyboardActions.toKeyboardActionHandler(keyboardOptions.imeAction, singleLine),
             lineLimits = computeLineLimits(singleLine, minLines, maxLines),
             onTextLayout = textLayoutCallback@{ resultProvider ->
-                val result = resultProvider() ?: return@textLayoutCallback
+                // Called while the field measures. An observed read would make a parent that asks for the
+                // height first, such as a Row with IntrinsicSize.Min, measure the editor again forever.
+                val result = Snapshot.withoutReadObservation { resultProvider() } ?: return@textLayoutCallback
                 textLayoutSource.layoutResult = result
                 state.onEditorLayout(textLayoutSource)
                 onTextLayout(result)

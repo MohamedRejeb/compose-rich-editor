@@ -3,6 +3,7 @@
 package com.mohamedrejeb.richeditor.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -118,6 +119,21 @@ class LookPerComposableTest {
         mainClock.advanceTimeBy(2_000)
         waitForIdle()
         assertEquals(0, layouts)
+    }
+
+    @Test
+    fun `an editor in a row with intrinsic height comes to rest`() = runDesktopComposeUiTest {
+        val state = RichTextState().setMarkdown(markdown)
+        var layouts = 0
+        // Off, so a layout that never ends fails the test instead of hanging it.
+        mainClock.autoAdvance = false
+        setContent {
+            androidx.compose.foundation.layout.Row(
+                Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+            ) { editor(state, look(Color.Red)) { check(++layouts < 200) { "The editor measures itself forever" } } }
+        }
+        repeat(20) { mainClock.advanceTimeByFrame() }
+        assertTrue(layouts in 1 until 200)
     }
 
     @Test

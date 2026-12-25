@@ -26,6 +26,12 @@
 
 When the project cannot move to the version that has an API, say so. Do not imitate the API with internal classes.
 
+## From 1.4 to 1.5
+
+1.5 is not released yet.
+
+- `toJson` writes a code block as one object with all its lines in `text`, no longer one object for each line. Old JSON still loads, and 1.3 and 1.4 read the new form. Only code that compares JSON strings or reads the JSON itself has to change.
+
 ## From 1.3 to 1.4
 
 1.4 is not released yet.

@@ -64,7 +64,7 @@ The same block in each format:
 |---|---|
 | Markdown | A fence of three or more backticks with the language after it. Export uses a fence longer than any backtick run in the code |
 | HTML | `<pre><code class="language-kotlin">...</code></pre>`. A `<pre>` without `<code>` or without a class is a block with no language |
-| JSON | One `"type": "code-block"` block per line of code, each with the `"language"`. `"blockStart": true` on a line starts a new block, which keeps two blocks next to each other apart |
+| JSON | One `"type": "code-block"` object with the `"language"`, and all lines in its `"text"`. `"blockStart": true` starts a new block, which keeps two blocks next to each other apart |
 
 The text inside a block is kept exactly as written: indentation, tabs, blank lines, and Markdown
 or HTML that would otherwise be formatting.

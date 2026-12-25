@@ -69,7 +69,7 @@ Block fields:
 | `level` | headings | Heading level 1 to 6 |
 | `ordered`, `indent`, `start` | list items | Ordered flag, 0-based nesting, numbering restart |
 | `listStyle` | list items with a style of their own | CSS `list-style-type` keyword of the item's list (`lower-alpha`, `square`, ...) |
-| `language`, `blockStart` | code blocks | One block per line of code: the language tag as written on each line, and `blockStart: true` on a line that starts a new block, which keeps two blocks next to each other apart (see [Code Blocks](code_blocks.md)). A library version from before code blocks rejects a document that contains one as malformed |
+| `language`, `blockStart` | code blocks | The language tag, and `blockStart: true` on a block that starts right below another one, which keeps the two apart (see [Code Blocks](code_blocks.md)). `text` holds all lines of the block with `\n` between them. A `code-block` without `blockStart` continues the one right above it: versions before 1.5 wrote one object for each line, which still loads. A library version from before code blocks rejects a document that contains one as malformed |
 | `checked` | tasks | `true` or `false`, on a `list-item` |
 | `quote` | quoted blocks | `{"depth": 2, "alert": "note", "start": true}`. A depth of 1, a quote that is not an alert and a `start` of `false` are left out, so a plain quote is `{}` |
 | `listDepth` | blocks inside a list item | How many list items the block sits in |

@@ -212,10 +212,8 @@ private fun JsonObject.requireBlockInt(key: String): Int =
 
 internal fun encodeBlock(
     block: RichTextBlock,
-    index: Int,
     registry: RichSpanStyleRegistry,
 ): JsonObject = buildJsonObject {
-    put("id", "b$index")
     val type = block.type
     if (type is RichTextBlockType.Unknown) {
         // The raw block holds everything it was read with. rawJson is a public field, so one that

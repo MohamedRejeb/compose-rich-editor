@@ -8,7 +8,9 @@ import com.mohamedrejeb.richeditor.json.internal.MaxJsonDepth
 import com.mohamedrejeb.richeditor.json.internal.decodeBlock
 import com.mohamedrejeb.richeditor.json.internal.encodeBlock
 import com.mohamedrejeb.richeditor.json.internal.isNestedDeeperThan
+import com.mohamedrejeb.richeditor.json.internal.joinCodeLines
 import com.mohamedrejeb.richeditor.json.internal.requiredVersion
+import com.mohamedrejeb.richeditor.json.internal.splitCodeLines
 import com.mohamedrejeb.richeditor.model.RichSpanStyleRegistry
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -42,8 +44,8 @@ internal object RichTextDocumentCodec {
         put(
             "blocks",
             buildJsonArray {
-                document.blocks.forEachIndexed { index, block ->
-                    add(encodeBlock(block, index, registry))
+                document.blocks.map { encodeBlock(it, registry) }.joinCodeLines().forEachIndexed { index, block ->
+                    add(JsonObject(mapOf("id" to JsonPrimitive("b$index")) + block))
                 }
             },
         )
@@ -89,10 +91,10 @@ internal object RichTextDocumentCodec {
 
         val blocks = json["blocks"] as? JsonArray
             ?: throw MalformedRichTextJsonException("Missing \"blocks\" array")
-        val decoded = blocks.map { blockElement ->
+        val decoded = blocks.flatMap { blockElement ->
             val blockObject = blockElement as? JsonObject
                 ?: throw MalformedRichTextJsonException("Block must be an object")
-            decodeBlock(blockObject, version, registry)
+            blockObject.splitCodeLines().map { decodeBlock(it, version, registry) }
         }
         return try {
             RichTextDocument(blocks = decoded.ifEmpty { RichTextDocument.empty().blocks })

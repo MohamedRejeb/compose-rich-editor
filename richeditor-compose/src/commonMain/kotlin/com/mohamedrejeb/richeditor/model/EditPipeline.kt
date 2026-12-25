@@ -458,6 +458,7 @@ private fun RichTextState.applyStylesOfWindow(
         buffer.addStyle(style, map.toLayout(range.start), map.toLayout(range.end))
     }
     if (trailingEmpty != null) buffer.addStyle(trailingEmpty.item, buffer.length - 1, buffer.length)
+    applyEmptyParagraphFonts(buffer, ranges, map.modelLength, map)
 }
 
 /**
@@ -497,6 +498,7 @@ private fun RichTextState.applyEmptyParagraphFonts(
     buffer: TextFieldBuffer,
     paragraphRanges: List<AnnotatedString.Range<ParagraphStyle>>,
     modelLength: Int,
+    map: OffsetMap = OffsetMap.None,
 ) {
     if (paragraphRanges.size != richParagraphList.size) return
     val caret = selection.takeIf { it.collapsed }?.min
@@ -505,15 +507,16 @@ private fun RichTextState.applyEmptyParagraphFonts(
         if (!paragraph.isEmpty(ignoreStartRichSpan = false)) return@forEachIndexed
         val range = paragraphRanges[index]
         val charStart = if (range.start == range.end) modelLength else range.end - 1
-        if (charStart != range.start || charStart >= buffer.length) return@forEachIndexed
+        val at = map.toLayout(charStart)
+        if (charStart != range.start || at >= buffer.length || map.isHidden(TextRange(charStart, charStart + 1))) return@forEachIndexed
 
         val style = (if (caret == charStart) currentSpanStyle else paragraph.getStartTextSpanStyle())
             ?: return@forEachIndexed
-        buffer.addStyle(style.fontOnly(), charStart, charStart + 1)
+        buffer.addStyle(style.fontOnly(), at, at + 1)
     }
 }
 
-private fun SpanStyle.fontOnly(): SpanStyle =
+internal fun SpanStyle.fontOnly(): SpanStyle =
     SpanStyle(
         fontSize = fontSize,
         fontFamily = fontFamily,

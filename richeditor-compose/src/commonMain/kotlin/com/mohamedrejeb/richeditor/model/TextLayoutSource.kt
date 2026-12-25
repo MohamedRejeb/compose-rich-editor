@@ -26,7 +26,7 @@ internal class TextLayoutSource(state: RichTextState, val isEditor: Boolean) {
         OutputTransformation { state.applyRichTextStyles(this, this@TextLayoutSource) }
 
     /** The part that is laid out, in an editor with [RichTextConfig.lazyLayoutEnabled]. */
-    val window: LayoutWindow? = if (isEditor && (LayoutWindow.isEnabled || state.config.lazyLayoutEnabled)) LayoutWindow() else null
+    val window: LayoutWindow? = if (isEditor && (LayoutWindow.isEnabled || state.config.lazyLayoutEnabled)) LayoutWindow(state) else null
 
     var isFocused: Boolean = false
 

@@ -41,7 +41,7 @@ internal object WindowCheck {
         fun settle(): Image { repeat(8) { frame().close() }; return frame() }
         fun wheel(lines: Float) { scene.sendPointerEvent(PointerEventType.Move, Offset(500f, 900f)); scene.sendPointerEvent(PointerEventType.Scroll, Offset(500f, 900f), Offset(0f, lines)); repeat(3) { frame().close() } }
     }
-    private fun differing(a: Image, b: Image): Int {
+    fun differing(a: Image, b: Image): Int {
         val x = org.jetbrains.skia.Bitmap.makeFromImage(a).readPixels()!!; val y = org.jetbrains.skia.Bitmap.makeFromImage(b).readPixels()!!
         var n = 0; for (i in x.indices step 4) if (x[i] != y[i] || x[i + 1] != y[i + 1] || x[i + 2] != y[i + 2]) n++
         return n

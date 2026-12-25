@@ -77,9 +77,12 @@ import com.mohamedrejeb.richeditor.model.correctPressCaret
 import com.mohamedrejeb.richeditor.model.correctTripleClickSelection
 import com.mohamedrejeb.richeditor.model.holdCaretHandleOnParagraphEnd
 import com.mohamedrejeb.richeditor.model.keepDragStart
-import com.mohamedrejeb.richeditor.model.paragraphsBetween
+import com.mohamedrejeb.richeditor.model.LayoutEnvironment
+import com.mohamedrejeb.richeditor.model.ParagraphHeights
+import com.mohamedrejeb.richeditor.model.TextLayoutSource
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import com.mohamedrejeb.richeditor.model.reconcileBufferWithModel
-import com.mohamedrejeb.richeditor.model.topOf
 import kotlin.math.abs
 
 /**
@@ -272,7 +275,7 @@ public fun BasicRichTextEditor(
     val window = textLayoutSource.window
     if (window != null) {
         window.emPx = with(density) { textStyle.fontSize.let { if (it.isSp) it else 14.sp }.toPx() }
-        KeepWindowAroundScreen(state, window)
+        MeasureFarParagraphs(state, textLayoutSource, window)
     }
 
     // rememberRichTextState can restore content before the editor composes, so the buffer
@@ -553,6 +556,9 @@ public fun BasicRichTextEditor(
             onTextLayout = textLayoutCallback@{ resultProvider ->
                 val result = resultProvider() ?: return@textLayoutCallback
                 window?.widthPx = result.layoutInput.constraints.maxWidth
+                window?.environment = with(result.layoutInput) {
+                    LayoutEnvironment(constraints.maxWidth, style, this.density, layoutDirection, fontFamilyResolver)
+                }
                 state.onTextLayout(textLayoutResult = result, density = density, source = textLayoutSource)
                 onTextLayout(result)
             },
@@ -583,28 +589,31 @@ private fun Modifier.wholeTextSemantics(state: RichTextState, enabled: Boolean):
     }
 }
 
-/** Moves the part that is laid out along with the screen, before its end comes into view. */
+/** Measures what is not laid out, so the text is as high as if it was. */
 @Composable
-private fun KeepWindowAroundScreen(state: RichTextState, window: LayoutWindow) {
+private fun MeasureFarParagraphs(state: RichTextState, source: TextLayoutSource, window: LayoutWindow) {
+    LaunchedEffect(state, source, window) {
+        val heights = ParagraphHeights(state, source, window)
+        var isFirst = true
+        snapshotFlow { state.annotatedString to window.environment }.collectLatest { (_, environment) ->
+            if (environment == null) return@collectLatest
+            // Not between two keys.
+            if (!isFirst) delay(200)
+            heights.measureAll(environment)
+            isFirst = false
+        }
+    }
     LaunchedEffect(state, window) {
-        snapshotFlow { Triple(state.scrollState.value, window.visible, state.annotatedString) }
-            .collect { (scroll, shown, _) ->
-                if (shown == null) return@collect
-                val top = scroll + shown.first
-                val height = shown.last - shown.first + 1
-                val needed = state.paragraphsBetween(window, top - height * 0.75f, top + height * 1.75f)
-                if (needed.first >= window.near.first && needed.last <= window.near.last) return@collect
-                val visible = state.paragraphsBetween(window, top.toFloat(), top + height.toFloat())
-                val before = state.topOf(window, visible.first)
-                window.near = state.paragraphsBetween(window, top - height * 2f, top + height * 3f)
-                withFrameNanos { }
-                // The text field scrolls to the caret when the height of the text changes, and it does when a guess
-                // was wrong. Nobody typed here, so the text goes back to where it was.
-                val jump = state.scrollState.value - scroll
-                val back = if (!state.scrollState.isScrollInProgress || abs(jump) > height) -jump else 0
-                // Heights that were a guess are known now, so what is on the screen stays where it is.
-                state.scrollState.dispatchRawDelta(back + state.topOf(window, visible.first) - before)
-            }
+        snapshotFlow { window.hold }.collectLatest { hold ->
+            if (hold == null) return@collectLatest
+            withFrameNanos { }
+            // The text field scrolls to the caret when the height of the text changes. Nobody typed here, so the text
+            // goes back to where it was.
+            val jump = state.scrollState.value - hold.scroll
+            val page = state.scrollState.viewportSize
+            if (window.laidOut == hold.laidOut && (!state.scrollState.isScrollInProgress || abs(jump) > page))
+                state.scrollState.dispatchRawDelta(-jump.toFloat())
+        }
     }
 }
 

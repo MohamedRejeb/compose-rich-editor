@@ -185,6 +185,22 @@ class LazyLayoutTest {
     }
 
     @Test
+    fun `the text is as high as in an editor that lays out everything`() {
+        fun height(lazy: Boolean): Int {
+            var height = 0
+            runLongEditor(lazy = lazy) { state ->
+                waitForIdle()
+                height = state.scrollState.maxValue
+                state.scrollState.dispatchRawDelta(height / 2f)
+                waitForIdle()
+                assertEquals(height, state.scrollState.maxValue)
+            }
+            return height
+        }
+        assertEquals(height(lazy = false), height(lazy = true))
+    }
+
+    @Test
     fun `an undo keeps the known heights`() = runLongEditor { state ->
         val at = state.annotatedString.text.indexOf("Paragraph 200 ")
         click(state, at)

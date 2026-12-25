@@ -16,7 +16,10 @@ import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextAlert
 import com.mohamedrejeb.richeditor.highlight.CodeBlockColors
+import com.mohamedrejeb.richeditor.highlight.CodeTokenizer
 import com.mohamedrejeb.richeditor.model.HeadingStyle
+import com.mohamedrejeb.richeditor.paragraph.type.ListMarkerStyleBehavior
+import com.mohamedrejeb.richeditor.paragraph.type.ListPrefixAlignment
 
 private val MidGrey: Color = Color(0xFF8A8F98)
 private val TranslucentGrey: Color = Color(0x1F808080)
@@ -95,15 +98,19 @@ public class RichTextStyle(
  *
  * @property indent the room each level of a list takes at its start. The marker sits at its end.
  * @property itemSpacing the space between two items.
- * @property markerColor the colour of bullets, numbers and checkboxes, or [Color.Unspecified] for
- * the colour of the text.
+ * @property markerStyle the style of bullets, numbers and checkboxes, over the one of the text.
+ * @property markerStyleBehavior whether markers follow the styles of the text of their item, such as bold. A viewer
+ * never does that.
+ * @property markerAlignment whether markers end or start at the indent. A viewer always ends them there.
  */
 @ExperimentalRichTextApi
 @Immutable
 public class ListStyle(
     public val indent: Dp = 28.dp,
     public val itemSpacing: Dp = 4.dp,
-    public val markerColor: Color = Color.Unspecified,
+    public val markerStyle: SpanStyle = SpanStyle(),
+    public val markerStyleBehavior: ListMarkerStyleBehavior = ListMarkerStyleBehavior.InheritFromText,
+    public val markerAlignment: ListPrefixAlignment = ListPrefixAlignment.End,
 ) {
     init {
         requireSize("indent", indent)
@@ -114,19 +121,21 @@ public class ListStyle(
     public fun copy(
         indent: Dp = this.indent,
         itemSpacing: Dp = this.itemSpacing,
-        markerColor: Color = this.markerColor,
-    ): ListStyle = ListStyle(indent, itemSpacing, markerColor)
+        markerStyle: SpanStyle = this.markerStyle,
+        markerStyleBehavior: ListMarkerStyleBehavior = this.markerStyleBehavior,
+        markerAlignment: ListPrefixAlignment = this.markerAlignment,
+    ): ListStyle = ListStyle(indent, itemSpacing, markerStyle, markerStyleBehavior, markerAlignment)
+
+    private val values get() = listOf(indent, itemSpacing, markerStyle, markerStyleBehavior, markerAlignment)
 
     override fun equals(other: Any?): Boolean =
-        this === other || (
-            other is ListStyle && indent == other.indent && itemSpacing == other.itemSpacing &&
-                markerColor == other.markerColor
-            )
+        this === other || (other is ListStyle && values == other.values)
 
-    override fun hashCode(): Int = 31 * (31 * indent.hashCode() + itemSpacing.hashCode()) + markerColor.hashCode()
+    override fun hashCode(): Int = values.hashCode()
 
     override fun toString(): String =
-        "ListStyle(indent=$indent, itemSpacing=$itemSpacing, markerColor=$markerColor)"
+        "ListStyle(indent=$indent, itemSpacing=$itemSpacing, markerStyle=$markerStyle, " +
+            "markerStyleBehavior=$markerStyleBehavior, markerAlignment=$markerAlignment)"
 }
 
 /**
@@ -135,6 +144,10 @@ public class ListStyle(
  * @property textStyle the style of the code. The font is monospace unless it names one.
  * @property background the colour behind the code.
  * @property cornerRadius the radius of the corners of that background.
+ * @property borderColor the colour of the line around that background, or [Color.Unspecified] for no line.
+ * @property borderWidth the width of that line.
+ * @property contentPadding how far the background reaches past the code. It takes no room of its own, so keep it
+ * small.
  */
 @ExperimentalRichTextApi
 @Immutable
@@ -142,9 +155,13 @@ public class InlineCodeStyle(
     public val textStyle: SpanStyle = SpanStyle(fontFamily = FontFamily.Monospace),
     public val background: Color = TranslucentGrey,
     public val cornerRadius: Dp = 4.dp,
+    public val borderColor: Color = Color.Unspecified,
+    public val borderWidth: Dp = 1.dp,
+    public val contentPadding: PaddingValues = PaddingValues(horizontal = 2.dp),
 ) {
     init {
         requireSize("cornerRadius", cornerRadius)
+        requireSize("borderWidth", borderWidth)
     }
 
     /** This style with the given values replaced. */
@@ -152,19 +169,22 @@ public class InlineCodeStyle(
         textStyle: SpanStyle = this.textStyle,
         background: Color = this.background,
         cornerRadius: Dp = this.cornerRadius,
-    ): InlineCodeStyle = InlineCodeStyle(textStyle, background, cornerRadius)
+        borderColor: Color = this.borderColor,
+        borderWidth: Dp = this.borderWidth,
+        contentPadding: PaddingValues = this.contentPadding,
+    ): InlineCodeStyle = InlineCodeStyle(textStyle, background, cornerRadius, borderColor, borderWidth, contentPadding)
+
+    private val values get() =
+        listOf(textStyle, background, cornerRadius, borderColor, borderWidth, contentPadding)
 
     override fun equals(other: Any?): Boolean =
-        this === other || (
-            other is InlineCodeStyle && textStyle == other.textStyle && background == other.background &&
-                cornerRadius == other.cornerRadius
-            )
+        this === other || (other is InlineCodeStyle && values == other.values)
 
-    override fun hashCode(): Int =
-        31 * (31 * textStyle.hashCode() + background.hashCode()) + cornerRadius.hashCode()
+    override fun hashCode(): Int = values.hashCode()
 
     override fun toString(): String =
-        "InlineCodeStyle(textStyle=$textStyle, background=$background, cornerRadius=$cornerRadius)"
+        "InlineCodeStyle(textStyle=$textStyle, background=$background, cornerRadius=$cornerRadius, " +
+            "borderColor=$borderColor, borderWidth=$borderWidth, contentPadding=$contentPadding)"
 }
 
 /**
@@ -180,7 +200,9 @@ public class InlineCodeStyle(
  * @property overflow what happens to a line that is wider than the block: it scrolls sideways or
  * it wraps.
  * @property showCopyButton whether a [CodeBlockCopyButton] is drawn at the top right corner,
- * beside the code.
+ * beside the code. Only a viewer has one.
+ * @property tokenizer finds the tokens that [colors] apply to in place of the library, which still colours what it
+ * returns null for. Null leaves all code to the library. Keep one instance, a new one reads all code again.
  */
 @ExperimentalRichTextApi
 @Immutable
@@ -192,6 +214,7 @@ public class CodeBlockStyle(
     public val colors: CodeBlockColors = CodeBlockColors.Default,
     public val overflow: CodeBlockOverflow = CodeBlockOverflow.Scroll,
     public val showCopyButton: Boolean = true,
+    public val tokenizer: CodeTokenizer? = null,
 ) {
     /** This style with the given values replaced. */
     public fun copy(
@@ -202,10 +225,12 @@ public class CodeBlockStyle(
         colors: CodeBlockColors = this.colors,
         overflow: CodeBlockOverflow = this.overflow,
         showCopyButton: Boolean = this.showCopyButton,
-    ): CodeBlockStyle = CodeBlockStyle(background, shape, contentPadding, textStyle, colors, overflow, showCopyButton)
+        tokenizer: CodeTokenizer? = this.tokenizer,
+    ): CodeBlockStyle =
+        CodeBlockStyle(background, shape, contentPadding, textStyle, colors, overflow, showCopyButton, tokenizer)
 
     private val values get() =
-        listOf(background, shape, contentPadding, textStyle, colors, overflow, showCopyButton)
+        listOf(background, shape, contentPadding, textStyle, colors, overflow, showCopyButton, tokenizer)
 
     override fun equals(other: Any?): Boolean =
         this === other || (other is CodeBlockStyle && values == other.values)
@@ -214,7 +239,7 @@ public class CodeBlockStyle(
 
     override fun toString(): String =
         "CodeBlockStyle(background=$background, shape=$shape, contentPadding=$contentPadding, " +
-            "textStyle=$textStyle, colors=$colors, overflow=$overflow, showCopyButton=$showCopyButton)"
+            "textStyle=$textStyle, colors=$colors, overflow=$overflow, showCopyButton=$showCopyButton, tokenizer=$tokenizer)"
 }
 
 /**

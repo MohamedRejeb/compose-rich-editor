@@ -29,6 +29,8 @@ import androidx.compose.ui.util.fastForEachIndexed
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.paragraph.LineBlockSpanStyle
 import com.mohamedrejeb.richeditor.parser.utils.drawableImageSide
+import com.mohamedrejeb.richeditor.ui.drawInlineCode
+import com.mohamedrejeb.richeditor.ui.viewer.MonospaceSpanStyle
 import com.mohamedrejeb.richeditor.utils.getBoundingBoxes
 import kotlin.random.Random
 
@@ -94,7 +96,7 @@ public interface RichSpanStyle {
         public val url: String,
     ) : RichSpanStyle {
         override fun getSpanStyle(config: RichTextConfig): SpanStyle =
-            SpanStyle(
+            config.style?.let { it.links.style ?: SpanStyle() } ?: SpanStyle(
                 color = config.linkColor,
                 textDecoration = config.linkTextDecoration,
             )
@@ -122,9 +124,7 @@ public interface RichSpanStyle {
      */
     public class Code : RichSpanStyle {
         override fun getSpanStyle(config: RichTextConfig): SpanStyle =
-            SpanStyle(
-                color = config.codeSpanColor,
-            )
+            config.style?.let { MonospaceSpanStyle.merge(it.inlineCode.textStyle) } ?: SpanStyle(color = config.codeSpanColor)
 
         override fun DrawScope.drawCustomStyle(
             layoutResult: TextLayoutResult,
@@ -133,6 +133,10 @@ public interface RichSpanStyle {
             topPadding: Float,
             startPadding: Float,
         ) {
+            config.style?.let {
+                drawInlineCode(it.inlineCode, layoutResult, textRange, Offset(startPadding, topPadding))
+                return
+            }
             val path = Path()
             val backgroundColor = config.codeSpanBackgroundColor
             val strokeColor = config.codeSpanStrokeColor

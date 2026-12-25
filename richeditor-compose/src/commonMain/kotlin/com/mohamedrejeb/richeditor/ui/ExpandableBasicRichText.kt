@@ -98,12 +98,13 @@ public fun ExpandableBasicRichText(
         LinkInteractionListener { expandedListenerState.value(false) }
     }
 
-    val visualString = remember(state.annotatedString, state.renderedCodeBlocks, state.highlights) {
+    val rendered = rememberTextLayoutSource(state, isEditor = false, textStyle = style, style = null).rendered
+    val visualString = remember(rendered.text, rendered.codeBlocks, state.highlights) {
         // Strip paragraph styles so concatenating the See more / See less suffix doesn't push it
         // into a separate paragraph (which would render on a new line). Span styles and link
         // annotations on the content are preserved.
-        state.annotatedString
-            .withCodeBlockStyles(state.renderedCodeBlocks)
+        rendered.text
+            .withCodeBlockStyles(rendered.codeBlocks)
             .withHighlights(state.highlights)
             .flattenToInlineParagraph()
     }

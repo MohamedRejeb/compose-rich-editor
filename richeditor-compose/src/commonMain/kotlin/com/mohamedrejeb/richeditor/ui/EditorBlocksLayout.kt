@@ -91,10 +91,14 @@ internal class EditorBlocksStyle(
     /** Null for the one of the design system. */
     val style: RichTextStyle? = null,
     val tableEditor: TableEditor? = null,
+    /** The look of the text itself, or null for the one in the config of the state. */
+    val look: RichTextStyle? = null,
 )
 
+internal val DefaultEditorBlocksStyle = EditorBlocksStyle()
+
 /** Hands the blocks of an editor of a design system to the [BasicRichTextEditor] in it. */
-internal val LocalEditorBlocksStyle: ProvidableCompositionLocal<EditorBlocksStyle> = compositionLocalOf { EditorBlocksStyle() }
+internal val LocalEditorBlocksStyle: ProvidableCompositionLocal<EditorBlocksStyle> = compositionLocalOf { DefaultEditorBlocksStyle }
 
 /** A style that makes a character that is [natural] pixels wide without letter spacing [wanted] pixels wide. */
 internal expect fun reservedWidthStyle(natural: Float, wanted: Float, density: Density): SpanStyle
@@ -166,7 +170,7 @@ internal fun EditorBlocksLayout(
         content = {
             text()
             // An editor in a block has blocks of its own.
-            CompositionLocalProvider(LocalEditorBlocksStyle provides remember { EditorBlocksStyle() }) {
+            CompositionLocalProvider(LocalEditorBlocksStyle provides DefaultEditorBlocksStyle) {
                 shown.forEach { (id, content) ->
                     key(id) {
                         when (content) {
@@ -238,7 +242,7 @@ private class EditorBlocksMeasurePolicy(
         return layout(text.width, text.height) {
             text.place(0, 0)
             if (ids.isEmpty()) return@layout
-            val layoutResult = source.layoutResult?.takeIf { it.isForModelText(state.annotatedString.length) } ?: return@layout
+            val layoutResult = source.layoutResult?.takeIf { it.isForModelText(source.rendered.text.length) } ?: return@layout
             val laidOut = layoutResult.getLineEnd(layoutResult.lineCount - 1)
             val scrolledBy = scroll()
             val current = state.renderedLineBlocks.associateBy { it.id }
@@ -273,7 +277,7 @@ private class EditorBlocksMeasurePolicy(
 
     /** The room in front of [block] for the quotes and list items it is in. */
     private fun Density.indentOf(block: RenderedLineBlock): Float {
-        val style = state.annotatedString.paragraphStyles.firstOrNull { block.range.min in it.start..<it.end }?.item
+        val style = source.rendered.text.paragraphStyles.firstOrNull { block.range.min in it.start..<it.end }?.item
         val indent = style?.textIndent?.firstLine ?: return 0f
         return if (indent.isSp) indent.toPx() else 0f
     }

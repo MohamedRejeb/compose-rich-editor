@@ -2,7 +2,10 @@ package com.mohamedrejeb.richeditor.ui.material3
 
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -150,6 +153,30 @@ private fun TextStyle.withContentColor(): TextStyle {
     return remember(this, color) { copy(color = color) }
 }
 
+/** The defaults of [RichText], [RichTextEditor] and [RichTextViewer]. */
+@ExperimentalRichTextApi
+public object RichTextDefaults {
+
+    /**
+     * A [RichTextStyle] with the colours and the typography of the [MaterialTheme]. Its backgrounds and lines are
+     * translucent, so they are seen on every surface, also in a filled [RichTextEditor].
+     */
+    @Composable
+    public fun style(): RichTextStyle {
+        val colors = MaterialTheme.colorScheme
+        val typography = MaterialTheme.typography
+        val shapes = MaterialTheme.shapes
+        return remember(colors, typography, shapes) {
+            materialStyle(
+                colors, typography, shapes,
+                lineColor = colors.onSurface.copy(alpha = 0.24f),
+                codeBackground = colors.onSurface.copy(alpha = 0.08f),
+                inlineCodeBackground = colors.onSurface.copy(alpha = 0.1f),
+            )
+        }
+    }
+}
+
 /** The defaults of [RichTextViewer]. */
 @ExperimentalRichTextApi
 public object RichTextViewerDefaults {
@@ -168,24 +195,38 @@ public object RichTextViewerDefaults {
         val typography = MaterialTheme.typography
         val shapes = MaterialTheme.shapes
         return remember(colors, typography, shapes, lineColor) {
-            RichTextStyle(
-                headings = mapOf(
-                    HeadingStyle.H1 to typography.headlineMedium,
-                    HeadingStyle.H2 to typography.headlineSmall,
-                    HeadingStyle.H3 to typography.titleLarge,
-                    HeadingStyle.H4 to typography.titleMedium,
-                    HeadingStyle.H5 to typography.titleSmall,
-                    HeadingStyle.H6 to typography.labelMedium,
-                ),
-                links = TextLinkStyles(
-                    style = SpanStyle(color = colors.primary, textDecoration = TextDecoration.Underline),
-                ),
-                inlineCode = InlineCodeStyle(background = colors.surfaceContainerHighest),
-                codeBlock = CodeBlockStyle(background = colors.surfaceContainerHigh, shape = shapes.small),
-                quote = QuoteStyle(barColor = colors.outlineVariant, textColor = colors.onSurfaceVariant),
-                table = TableStyle(borderColor = lineColor, headerBackground = colors.surfaceContainerHigh),
-                dividerColor = lineColor,
+            materialStyle(
+                colors, typography, shapes, lineColor,
+                codeBackground = colors.surfaceContainerHigh,
+                inlineCodeBackground = colors.surfaceContainerHighest,
+                barColor = colors.outlineVariant,
             )
         }
     }
 }
+
+@OptIn(ExperimentalRichTextApi::class)
+private fun materialStyle(
+    colors: ColorScheme,
+    typography: Typography,
+    shapes: Shapes,
+    lineColor: Color,
+    codeBackground: Color,
+    inlineCodeBackground: Color,
+    barColor: Color = lineColor,
+): RichTextStyle = RichTextStyle(
+    headings = mapOf(
+        HeadingStyle.H1 to typography.headlineMedium,
+        HeadingStyle.H2 to typography.headlineSmall,
+        HeadingStyle.H3 to typography.titleLarge,
+        HeadingStyle.H4 to typography.titleMedium,
+        HeadingStyle.H5 to typography.titleSmall,
+        HeadingStyle.H6 to typography.labelMedium,
+    ),
+    links = TextLinkStyles(style = SpanStyle(color = colors.primary, textDecoration = TextDecoration.Underline)),
+    inlineCode = InlineCodeStyle(background = inlineCodeBackground),
+    codeBlock = CodeBlockStyle(background = codeBackground, shape = shapes.small),
+    quote = QuoteStyle(barColor = barColor, textColor = colors.onSurfaceVariant),
+    table = TableStyle(borderColor = lineColor, headerBackground = codeBackground),
+    dividerColor = lineColor,
+)

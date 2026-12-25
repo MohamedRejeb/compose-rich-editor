@@ -1229,7 +1229,12 @@ public final class com/mohamedrejeb/richeditor/ui/BasicRichTextEditorWithBlocksK
 	public static final fun BasicRichTextEditor (Lcom/mohamedrejeb/richeditor/model/RichTextState;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;ZZLandroidx/compose/ui/text/TextStyle;Landroidx/compose/foundation/text/KeyboardOptions;Landroidx/compose/foundation/text/KeyboardActions;ZIIILkotlin/jvm/functions/Function1;Landroidx/compose/foundation/interaction/MutableInteractionSource;Landroidx/compose/ui/graphics/Brush;Lcom/mohamedrejeb/richeditor/ui/UndoBehavior;Lkotlin/jvm/functions/Function3;Lcom/mohamedrejeb/richeditor/ui/RichTextStyle;Landroidx/compose/runtime/Composer;III)V
 }
 
+public final class com/mohamedrejeb/richeditor/ui/BasicRichTextEditorWithStyleKt {
+	public static final fun BasicRichTextEditor (Lcom/mohamedrejeb/richeditor/model/RichTextState;Lcom/mohamedrejeb/richeditor/ui/RichTextStyle;Landroidx/compose/ui/Modifier;ZZLandroidx/compose/ui/text/TextStyle;Landroidx/compose/foundation/text/KeyboardOptions;Landroidx/compose/foundation/text/KeyboardActions;ZIIILkotlin/jvm/functions/Function1;Landroidx/compose/foundation/interaction/MutableInteractionSource;Landroidx/compose/ui/graphics/Brush;Lcom/mohamedrejeb/richeditor/ui/UndoBehavior;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;III)V
+}
+
 public final class com/mohamedrejeb/richeditor/ui/BasicRichTextKt {
+	public static final fun BasicRichText-FJu3mEA (Lcom/mohamedrejeb/richeditor/model/RichTextState;Lcom/mohamedrejeb/richeditor/ui/RichTextStyle;Landroidx/compose/ui/Modifier;Landroidx/compose/ui/text/TextStyle;Lkotlin/jvm/functions/Function1;IZIILjava/util/Map;Lcom/mohamedrejeb/richeditor/model/ImageLoader;Lcom/mohamedrejeb/richeditor/model/TokenClickHandler;Lcom/mohamedrejeb/richeditor/model/TokenHoverHandler;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;III)V
 	public static final synthetic fun BasicRichText-Jzo1Dmk (Lcom/mohamedrejeb/richeditor/model/RichTextState;Landroidx/compose/ui/Modifier;Landroidx/compose/ui/text/TextStyle;Lkotlin/jvm/functions/Function1;IZIILjava/util/Map;Lcom/mohamedrejeb/richeditor/model/ImageLoader;Lcom/mohamedrejeb/richeditor/model/TokenClickHandler;Lcom/mohamedrejeb/richeditor/model/TokenHoverHandler;Landroidx/compose/runtime/Composer;III)V
 	public static final fun BasicRichText-YmfrvrI (Lcom/mohamedrejeb/richeditor/model/RichTextState;Landroidx/compose/ui/Modifier;Landroidx/compose/ui/text/TextStyle;Lkotlin/jvm/functions/Function1;IZIILjava/util/Map;Lcom/mohamedrejeb/richeditor/model/ImageLoader;Lcom/mohamedrejeb/richeditor/model/TokenClickHandler;Lcom/mohamedrejeb/richeditor/model/TokenHoverHandler;Lkotlin/jvm/functions/Function3;Lcom/mohamedrejeb/richeditor/ui/CodeBlockOverflow;Landroidx/compose/runtime/Composer;III)V
 }
@@ -1268,10 +1273,10 @@ public final class com/mohamedrejeb/richeditor/ui/CodeBlockOverflow$Companion {
 public final class com/mohamedrejeb/richeditor/ui/CodeBlockStyle {
 	public static final field $stable I
 	public fun <init> ()V
-	public synthetic fun <init> (JLandroidx/compose/ui/graphics/Shape;Landroidx/compose/foundation/layout/PaddingValues;Landroidx/compose/ui/text/SpanStyle;Lcom/mohamedrejeb/richeditor/highlight/CodeBlockColors;Lcom/mohamedrejeb/richeditor/ui/CodeBlockOverflow;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JLandroidx/compose/ui/graphics/Shape;Landroidx/compose/foundation/layout/PaddingValues;Landroidx/compose/ui/text/SpanStyle;Lcom/mohamedrejeb/richeditor/highlight/CodeBlockColors;Lcom/mohamedrejeb/richeditor/ui/CodeBlockOverflow;ZLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-euL9pac (JLandroidx/compose/ui/graphics/Shape;Landroidx/compose/foundation/layout/PaddingValues;Landroidx/compose/ui/text/SpanStyle;Lcom/mohamedrejeb/richeditor/highlight/CodeBlockColors;Lcom/mohamedrejeb/richeditor/ui/CodeBlockOverflow;Z)Lcom/mohamedrejeb/richeditor/ui/CodeBlockStyle;
-	public static synthetic fun copy-euL9pac$default (Lcom/mohamedrejeb/richeditor/ui/CodeBlockStyle;JLandroidx/compose/ui/graphics/Shape;Landroidx/compose/foundation/layout/PaddingValues;Landroidx/compose/ui/text/SpanStyle;Lcom/mohamedrejeb/richeditor/highlight/CodeBlockColors;Lcom/mohamedrejeb/richeditor/ui/CodeBlockOverflow;ZILjava/lang/Object;)Lcom/mohamedrejeb/richeditor/ui/CodeBlockStyle;
+	public synthetic fun <init> (JLandroidx/compose/ui/graphics/Shape;Landroidx/compose/foundation/layout/PaddingValues;Landroidx/compose/ui/text/SpanStyle;Lcom/mohamedrejeb/richeditor/highlight/CodeBlockColors;Lcom/mohamedrejeb/richeditor/ui/CodeBlockOverflow;ZLcom/mohamedrejeb/richeditor/highlight/CodeTokenizer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLandroidx/compose/ui/graphics/Shape;Landroidx/compose/foundation/layout/PaddingValues;Landroidx/compose/ui/text/SpanStyle;Lcom/mohamedrejeb/richeditor/highlight/CodeBlockColors;Lcom/mohamedrejeb/richeditor/ui/CodeBlockOverflow;ZLcom/mohamedrejeb/richeditor/highlight/CodeTokenizer;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-yWKOrZg (JLandroidx/compose/ui/graphics/Shape;Landroidx/compose/foundation/layout/PaddingValues;Landroidx/compose/ui/text/SpanStyle;Lcom/mohamedrejeb/richeditor/highlight/CodeBlockColors;Lcom/mohamedrejeb/richeditor/ui/CodeBlockOverflow;ZLcom/mohamedrejeb/richeditor/highlight/CodeTokenizer;)Lcom/mohamedrejeb/richeditor/ui/CodeBlockStyle;
+	public static synthetic fun copy-yWKOrZg$default (Lcom/mohamedrejeb/richeditor/ui/CodeBlockStyle;JLandroidx/compose/ui/graphics/Shape;Landroidx/compose/foundation/layout/PaddingValues;Landroidx/compose/ui/text/SpanStyle;Lcom/mohamedrejeb/richeditor/highlight/CodeBlockColors;Lcom/mohamedrejeb/richeditor/ui/CodeBlockOverflow;ZLcom/mohamedrejeb/richeditor/highlight/CodeTokenizer;ILjava/lang/Object;)Lcom/mohamedrejeb/richeditor/ui/CodeBlockStyle;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBackground-0d7_KjU ()J
 	public final fun getColors ()Lcom/mohamedrejeb/richeditor/highlight/CodeBlockColors;
@@ -1280,6 +1285,7 @@ public final class com/mohamedrejeb/richeditor/ui/CodeBlockStyle {
 	public final fun getShape ()Landroidx/compose/ui/graphics/Shape;
 	public final fun getShowCopyButton ()Z
 	public final fun getTextStyle ()Landroidx/compose/ui/text/SpanStyle;
+	public final fun getTokenizer ()Lcom/mohamedrejeb/richeditor/highlight/CodeTokenizer;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1295,6 +1301,12 @@ public final class com/mohamedrejeb/richeditor/ui/ComposableSingletons$BasicRich
 	public static final field INSTANCE Lcom/mohamedrejeb/richeditor/ui/ComposableSingletons$BasicRichTextEditorWithBlocksKt;
 	public fun <init> ()V
 	public final fun getLambda$-403975135$com_mohamedrejeb_richeditor_richeditor_compose ()Lkotlin/jvm/functions/Function3;
+}
+
+public final class com/mohamedrejeb/richeditor/ui/ComposableSingletons$BasicRichTextEditorWithStyleKt {
+	public static final field INSTANCE Lcom/mohamedrejeb/richeditor/ui/ComposableSingletons$BasicRichTextEditorWithStyleKt;
+	public fun <init> ()V
+	public final fun getLambda$1590389364$com_mohamedrejeb_richeditor_richeditor_compose ()Lkotlin/jvm/functions/Function3;
 }
 
 public final class com/mohamedrejeb/richeditor/ui/ComposableSingletons$EditorBlocksLayoutKt {
@@ -1319,12 +1331,15 @@ public final class com/mohamedrejeb/richeditor/ui/ImageBlockInfo {
 public final class com/mohamedrejeb/richeditor/ui/InlineCodeStyle {
 	public static final field $stable I
 	public fun <init> ()V
-	public synthetic fun <init> (Landroidx/compose/ui/text/SpanStyle;JFILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Landroidx/compose/ui/text/SpanStyle;JFLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-Hht5A8o (Landroidx/compose/ui/text/SpanStyle;JF)Lcom/mohamedrejeb/richeditor/ui/InlineCodeStyle;
-	public static synthetic fun copy-Hht5A8o$default (Lcom/mohamedrejeb/richeditor/ui/InlineCodeStyle;Landroidx/compose/ui/text/SpanStyle;JFILjava/lang/Object;)Lcom/mohamedrejeb/richeditor/ui/InlineCodeStyle;
+	public synthetic fun <init> (Landroidx/compose/ui/text/SpanStyle;JFJFLandroidx/compose/foundation/layout/PaddingValues;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Landroidx/compose/ui/text/SpanStyle;JFJFLandroidx/compose/foundation/layout/PaddingValues;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-pnUKXRg (Landroidx/compose/ui/text/SpanStyle;JFJFLandroidx/compose/foundation/layout/PaddingValues;)Lcom/mohamedrejeb/richeditor/ui/InlineCodeStyle;
+	public static synthetic fun copy-pnUKXRg$default (Lcom/mohamedrejeb/richeditor/ui/InlineCodeStyle;Landroidx/compose/ui/text/SpanStyle;JFJFLandroidx/compose/foundation/layout/PaddingValues;ILjava/lang/Object;)Lcom/mohamedrejeb/richeditor/ui/InlineCodeStyle;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBackground-0d7_KjU ()J
+	public final fun getBorderColor-0d7_KjU ()J
+	public final fun getBorderWidth-D9Ej5fM ()F
+	public final fun getContentPadding ()Landroidx/compose/foundation/layout/PaddingValues;
 	public final fun getCornerRadius-D9Ej5fM ()F
 	public final fun getTextStyle ()Landroidx/compose/ui/text/SpanStyle;
 	public fun hashCode ()I
@@ -1353,14 +1368,16 @@ public final class com/mohamedrejeb/richeditor/ui/LinkInfo {
 public final class com/mohamedrejeb/richeditor/ui/ListStyle {
 	public static final field $stable I
 	public fun <init> ()V
-	public synthetic fun <init> (FFJILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (FFJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-y62ob04 (FFJ)Lcom/mohamedrejeb/richeditor/ui/ListStyle;
-	public static synthetic fun copy-y62ob04$default (Lcom/mohamedrejeb/richeditor/ui/ListStyle;FFJILjava/lang/Object;)Lcom/mohamedrejeb/richeditor/ui/ListStyle;
+	public synthetic fun <init> (FFLandroidx/compose/ui/text/SpanStyle;Lcom/mohamedrejeb/richeditor/paragraph/type/ListMarkerStyleBehavior;Lcom/mohamedrejeb/richeditor/paragraph/type/ListPrefixAlignment;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (FFLandroidx/compose/ui/text/SpanStyle;Lcom/mohamedrejeb/richeditor/paragraph/type/ListMarkerStyleBehavior;Lcom/mohamedrejeb/richeditor/paragraph/type/ListPrefixAlignment;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-ixp7dh8 (FFLandroidx/compose/ui/text/SpanStyle;Lcom/mohamedrejeb/richeditor/paragraph/type/ListMarkerStyleBehavior;Lcom/mohamedrejeb/richeditor/paragraph/type/ListPrefixAlignment;)Lcom/mohamedrejeb/richeditor/ui/ListStyle;
+	public static synthetic fun copy-ixp7dh8$default (Lcom/mohamedrejeb/richeditor/ui/ListStyle;FFLandroidx/compose/ui/text/SpanStyle;Lcom/mohamedrejeb/richeditor/paragraph/type/ListMarkerStyleBehavior;Lcom/mohamedrejeb/richeditor/paragraph/type/ListPrefixAlignment;ILjava/lang/Object;)Lcom/mohamedrejeb/richeditor/ui/ListStyle;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getIndent-D9Ej5fM ()F
 	public final fun getItemSpacing-D9Ej5fM ()F
-	public final fun getMarkerColor-0d7_KjU ()J
+	public final fun getMarkerAlignment ()Lcom/mohamedrejeb/richeditor/paragraph/type/ListPrefixAlignment;
+	public final fun getMarkerStyle ()Landroidx/compose/ui/text/SpanStyle;
+	public final fun getMarkerStyleBehavior ()Lcom/mohamedrejeb/richeditor/paragraph/type/ListMarkerStyleBehavior;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1500,8 +1517,13 @@ public final class com/mohamedrejeb/richeditor/ui/material/RichTextEditorWithBlo
 	public static final fun OutlinedRichTextEditor (Lcom/mohamedrejeb/richeditor/model/RichTextState;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;ZZLandroidx/compose/ui/text/TextStyle;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;ZLandroidx/compose/foundation/text/KeyboardOptions;Landroidx/compose/foundation/text/KeyboardActions;ZIIILandroidx/compose/foundation/interaction/MutableInteractionSource;Landroidx/compose/ui/graphics/Shape;Landroidx/compose/material/TextFieldColors;Lcom/mohamedrejeb/richeditor/ui/UndoBehavior;Lcom/mohamedrejeb/richeditor/ui/RichTextStyle;Landroidx/compose/runtime/Composer;IIII)V
 }
 
+public final class com/mohamedrejeb/richeditor/ui/material/RichTextEditorWithStyleKt {
+	public static final fun OutlinedRichTextEditor (Lcom/mohamedrejeb/richeditor/model/RichTextState;Lcom/mohamedrejeb/richeditor/ui/RichTextStyle;Landroidx/compose/ui/Modifier;ZZLandroidx/compose/ui/text/TextStyle;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;ZLandroidx/compose/foundation/text/KeyboardOptions;Landroidx/compose/foundation/text/KeyboardActions;ZIIILandroidx/compose/foundation/interaction/MutableInteractionSource;Landroidx/compose/ui/graphics/Shape;Landroidx/compose/material/TextFieldColors;Lcom/mohamedrejeb/richeditor/ui/UndoBehavior;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;IIII)V
+}
+
 public final class com/mohamedrejeb/richeditor/ui/material/RichTextKt {
 	public static final fun RichText-8QUT17o (Lcom/mohamedrejeb/richeditor/model/RichTextState;Landroidx/compose/ui/Modifier;JJLandroidx/compose/ui/text/font/FontStyle;Landroidx/compose/ui/text/font/FontWeight;Landroidx/compose/ui/text/font/FontFamily;JLandroidx/compose/ui/text/style/TextDecoration;IJIZIILjava/util/Map;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/text/TextStyle;Lcom/mohamedrejeb/richeditor/model/ImageLoader;Lcom/mohamedrejeb/richeditor/model/TokenClickHandler;Lcom/mohamedrejeb/richeditor/model/TokenHoverHandler;Lkotlin/jvm/functions/Function3;Lcom/mohamedrejeb/richeditor/ui/CodeBlockOverflow;Landroidx/compose/runtime/Composer;IIII)V
+	public static final fun RichText-ayTz-po (Lcom/mohamedrejeb/richeditor/model/RichTextState;Lcom/mohamedrejeb/richeditor/ui/RichTextStyle;Landroidx/compose/ui/Modifier;JLandroidx/compose/ui/text/TextStyle;IZIILjava/util/Map;Lkotlin/jvm/functions/Function1;Lcom/mohamedrejeb/richeditor/model/ImageLoader;Lcom/mohamedrejeb/richeditor/model/TokenClickHandler;Lcom/mohamedrejeb/richeditor/model/TokenHoverHandler;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;III)V
 	public static final synthetic fun RichText-mQfddtU (Lcom/mohamedrejeb/richeditor/model/RichTextState;Landroidx/compose/ui/Modifier;JJLandroidx/compose/ui/text/font/FontStyle;Landroidx/compose/ui/text/font/FontWeight;Landroidx/compose/ui/text/font/FontFamily;JLandroidx/compose/ui/text/style/TextDecoration;IJIZIILjava/util/Map;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/text/TextStyle;Lcom/mohamedrejeb/richeditor/model/ImageLoader;Lcom/mohamedrejeb/richeditor/model/TokenClickHandler;Lcom/mohamedrejeb/richeditor/model/TokenHoverHandler;Landroidx/compose/runtime/Composer;IIII)V
 }
 
@@ -1517,6 +1539,12 @@ public final class com/mohamedrejeb/richeditor/ui/material3/ExpandableRichTextKt
 
 public final class com/mohamedrejeb/richeditor/ui/material3/OutlinedRichTextEditorKt {
 	public static final fun OutlinedRichTextEditor (Lcom/mohamedrejeb/richeditor/model/RichTextState;Landroidx/compose/ui/Modifier;ZZLandroidx/compose/ui/text/TextStyle;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;ZLandroidx/compose/foundation/text/KeyboardOptions;Landroidx/compose/foundation/text/KeyboardActions;ZIIILkotlin/jvm/functions/Function1;Landroidx/compose/foundation/interaction/MutableInteractionSource;Landroidx/compose/ui/graphics/Shape;Lcom/mohamedrejeb/richeditor/ui/material3/RichTextEditorColors;Landroidx/compose/foundation/layout/PaddingValues;Lcom/mohamedrejeb/richeditor/ui/UndoBehavior;Landroidx/compose/runtime/Composer;IIII)V
+}
+
+public final class com/mohamedrejeb/richeditor/ui/material3/RichTextDefaults {
+	public static final field $stable I
+	public static final field INSTANCE Lcom/mohamedrejeb/richeditor/ui/material3/RichTextDefaults;
+	public final fun style (Landroidx/compose/runtime/Composer;I)Lcom/mohamedrejeb/richeditor/ui/RichTextStyle;
 }
 
 public final class com/mohamedrejeb/richeditor/ui/material3/RichTextEditorColors {
@@ -1561,8 +1589,14 @@ public final class com/mohamedrejeb/richeditor/ui/material3/RichTextEditorWithBl
 	public static final fun RichTextEditor (Lcom/mohamedrejeb/richeditor/model/RichTextState;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;ZZLandroidx/compose/ui/text/TextStyle;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;ZLandroidx/compose/foundation/text/KeyboardOptions;Landroidx/compose/foundation/text/KeyboardActions;ZIIILkotlin/jvm/functions/Function1;Landroidx/compose/foundation/interaction/MutableInteractionSource;Landroidx/compose/ui/graphics/Shape;Lcom/mohamedrejeb/richeditor/ui/material3/RichTextEditorColors;Landroidx/compose/foundation/layout/PaddingValues;Lcom/mohamedrejeb/richeditor/ui/UndoBehavior;Lcom/mohamedrejeb/richeditor/ui/RichTextStyle;Landroidx/compose/runtime/Composer;IIII)V
 }
 
+public final class com/mohamedrejeb/richeditor/ui/material3/RichTextEditorWithStyleKt {
+	public static final fun OutlinedRichTextEditor (Lcom/mohamedrejeb/richeditor/model/RichTextState;Lcom/mohamedrejeb/richeditor/ui/RichTextStyle;Landroidx/compose/ui/Modifier;ZZLandroidx/compose/ui/text/TextStyle;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;ZLandroidx/compose/foundation/text/KeyboardOptions;Landroidx/compose/foundation/text/KeyboardActions;ZIIILkotlin/jvm/functions/Function1;Landroidx/compose/foundation/interaction/MutableInteractionSource;Landroidx/compose/ui/graphics/Shape;Lcom/mohamedrejeb/richeditor/ui/material3/RichTextEditorColors;Landroidx/compose/foundation/layout/PaddingValues;Lcom/mohamedrejeb/richeditor/ui/UndoBehavior;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;IIII)V
+	public static final fun RichTextEditor (Lcom/mohamedrejeb/richeditor/model/RichTextState;Lcom/mohamedrejeb/richeditor/ui/RichTextStyle;Landroidx/compose/ui/Modifier;ZZLandroidx/compose/ui/text/TextStyle;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;ZLandroidx/compose/foundation/text/KeyboardOptions;Landroidx/compose/foundation/text/KeyboardActions;ZIIILkotlin/jvm/functions/Function1;Landroidx/compose/foundation/interaction/MutableInteractionSource;Landroidx/compose/ui/graphics/Shape;Lcom/mohamedrejeb/richeditor/ui/material3/RichTextEditorColors;Landroidx/compose/foundation/layout/PaddingValues;Lcom/mohamedrejeb/richeditor/ui/UndoBehavior;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;IIII)V
+}
+
 public final class com/mohamedrejeb/richeditor/ui/material3/RichTextKt {
 	public static final fun RichText-8QUT17o (Lcom/mohamedrejeb/richeditor/model/RichTextState;Landroidx/compose/ui/Modifier;JJLandroidx/compose/ui/text/font/FontStyle;Landroidx/compose/ui/text/font/FontWeight;Landroidx/compose/ui/text/font/FontFamily;JLandroidx/compose/ui/text/style/TextDecoration;IJIZIILjava/util/Map;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/text/TextStyle;Lcom/mohamedrejeb/richeditor/model/ImageLoader;Lcom/mohamedrejeb/richeditor/model/TokenClickHandler;Lcom/mohamedrejeb/richeditor/model/TokenHoverHandler;Lkotlin/jvm/functions/Function3;Lcom/mohamedrejeb/richeditor/ui/CodeBlockOverflow;Landroidx/compose/runtime/Composer;IIII)V
+	public static final fun RichText-ayTz-po (Lcom/mohamedrejeb/richeditor/model/RichTextState;Lcom/mohamedrejeb/richeditor/ui/RichTextStyle;Landroidx/compose/ui/Modifier;JLandroidx/compose/ui/text/TextStyle;IZIILjava/util/Map;Lkotlin/jvm/functions/Function1;Lcom/mohamedrejeb/richeditor/model/ImageLoader;Lcom/mohamedrejeb/richeditor/model/TokenClickHandler;Lcom/mohamedrejeb/richeditor/model/TokenHoverHandler;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;III)V
 	public static final synthetic fun RichText-mQfddtU (Lcom/mohamedrejeb/richeditor/model/RichTextState;Landroidx/compose/ui/Modifier;JJLandroidx/compose/ui/text/font/FontStyle;Landroidx/compose/ui/text/font/FontWeight;Landroidx/compose/ui/text/font/FontFamily;JLandroidx/compose/ui/text/style/TextDecoration;IJIZIILjava/util/Map;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/text/TextStyle;Lcom/mohamedrejeb/richeditor/model/ImageLoader;Lcom/mohamedrejeb/richeditor/model/TokenClickHandler;Lcom/mohamedrejeb/richeditor/model/TokenHoverHandler;Landroidx/compose/runtime/Composer;IIII)V
 }
 

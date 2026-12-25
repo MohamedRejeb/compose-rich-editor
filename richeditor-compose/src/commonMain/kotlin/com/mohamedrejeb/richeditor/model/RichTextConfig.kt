@@ -46,6 +46,16 @@ public class RichTextConfig internal constructor(
             updateText()
         }
 
+    /**
+     * Set when this is not the config of a state but the look of one composable that has a [RichTextStyle], see
+     * `RichTextStyle.toLook`. It holds what the properties here cannot say.
+     */
+    @OptIn(ExperimentalRichTextApi::class)
+    internal var style: RichTextStyle? = null
+
+    /** The indent of a list level in [style], in sp. [listIndent] is that without its fraction. */
+    internal var styleListIndent: Float? = null
+
     public var codeSpanBackgroundColor: Color = Color.Transparent
         set(value) {
             if (field == value) return

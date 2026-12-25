@@ -192,6 +192,7 @@ internal fun materialEditorBlocksStyle(): EditorBlocksStyle {
             tableEditor = given.tableEditor ?: { table, onTableChange, onDismiss ->
                 RichTextTableEditorDialog(table, onTableChange, onDismiss)
             },
+            look = given.look,
         )
     }
 }

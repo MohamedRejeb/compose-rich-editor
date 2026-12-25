@@ -56,6 +56,24 @@ Options marked E are experimental.
 
 To give one list its own numbering, call `state.setOrderedListStyleType(OrderedListStyleType.LowerAlpha)` (experimental). Unlike the `config` option it is part of the document. The list types are in `com.mohamedrejeb.richeditor.paragraph.type`.
 
+## A look for each composable, since 1.5.0
+
+`RichText`, `RichTextEditor`, `OutlinedRichTextEditor` and the `Basic` ones have an overload with `style: RichTextStyle` (experimental). It replaces the look in `config` for that composable and needs no effect when the theme changes. `style` is the look of links, lists, headings, code, quotes and dividers, and `textStyle` is the style of the text. Behavior options and list style types stay in `config`.
+
+```kotlin
+import androidx.compose.runtime.Composable
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.model.RichTextState
+import com.mohamedrejeb.richeditor.ui.material3.RichText
+import com.mohamedrejeb.richeditor.ui.material3.RichTextDefaults
+
+@OptIn(ExperimentalRichTextApi::class)
+@Composable
+fun ThemedPost(state: RichTextState) {
+    RichText(state = state, style = RichTextDefaults.style())
+}
+```
+
 ## Search highlights
 
 `state.highlights` draws over the text without changing the document or the undo history.

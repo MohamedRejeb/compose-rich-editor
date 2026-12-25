@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEach
+import com.mohamedrejeb.richeditor.ui.drawInlineCode
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextBlock
 import com.mohamedrejeb.richeditor.document.RichTextSpanMark
@@ -103,8 +104,9 @@ internal fun ViewerTextBlock(block: RichTextBlock, marker: ListMarker?, context:
         return
     }
 
-    val markerText = remember(marker, context.style.list.markerColor) {
-        marker.toAnnotatedString(SpanStyle(color = context.style.list.markerColor))
+    val markerStyle = context.style.list.markerStyle
+    val markerText = remember(marker, markerStyle) {
+        marker.toAnnotatedString(markerStyle)
     }
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer(cacheSize = 1)
@@ -124,8 +126,8 @@ internal fun ViewerTextBlock(block: RichTextBlock, marker: ListMarker?, context:
             )
         }
     }
-    val checkbox = remember(marker.checked, context.style.list.markerColor, blockStyle.color) {
-        val color = context.style.list.markerColor.takeOrElseColor(blockStyle.color.takeOrElseColor(Color.Black))
+    val checkbox = remember(marker.checked, markerStyle.color, blockStyle.color) {
+        val color = markerStyle.color.takeOrElseColor(blockStyle.color.takeOrElseColor(Color.Black))
         if (marker.checked == null) emptyMap()
         else mapOf(CheckboxId to InlineTextContent(CheckboxPlaceholder) { Checkbox(marker.checked, color) })
     }
@@ -412,31 +414,11 @@ private fun Modifier.onMaxWidth(action: (Int) -> Unit): Modifier = layout { meas
 
 @OptIn(ExperimentalRichTextApi::class)
 private fun DrawScope.drawSpanBackgrounds(layout: TextLayoutResult, content: ViewerTextContent, style: RichTextStyle) {
-    val cornerRadius = CornerRadius(style.inlineCode.cornerRadius.toPx())
-    val overhang = InlineCodeOverhang * density
-    content.codeRanges.fastForEach { range ->
-        // Code that ends where its line breaks also has a box on the next line, with no code in it.
-        val nextLine = layout.getLineForOffset(range.max).takeIf { layout.getLineStart(it) == range.max }
-        val nextLineTop = nextLine?.let { layout.getLineTop(it) }
-        layout.getBoundingBoxes(range.min, range.max).fastForEach { box ->
-            if (box.top == nextLineTop) return@fastForEach
-            val left = minOf(box.left, box.right) - overhang
-            val right = maxOf(box.left, box.right) + overhang
-            drawRoundRect(
-                color = style.inlineCode.background,
-                topLeft = Offset(left, box.top),
-                size = Size(right - left, box.height),
-                cornerRadius = cornerRadius,
-            )
-        }
-    }
+    content.codeRanges.fastForEach { drawInlineCode(style.inlineCode, layout, it) }
     content.customStyles.fastForEach { (spanStyle, range) ->
         with(spanStyle) { drawCustomStyle(layout, range, ViewerSpanConfig) }
     }
 }
-
-/** How far the background of inline code reaches past the code on each side, in dp. */
-private const val InlineCodeOverhang = 2f
 
 /** The text style of a heading whose surroundings are drawn in [base]. */
 @OptIn(ExperimentalRichTextApi::class)

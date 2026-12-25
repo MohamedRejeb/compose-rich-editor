@@ -165,9 +165,9 @@ class WrappedCodeLineHeightTest {
         assertEquals(1, measured.lineCount)
         val wrapped = source.wrappedCodeLines(long, listOf(TextRange(0, long.length)))
 
-        state.onTextLayout(measured, Density(1f), source)
+        source.layoutResult = measured
         assertEquals(wrapped, source.wrappedCodeLines(long, listOf(TextRange(0, long.length))))
-        state.onTextLayout(drawn, Density(1f), source)
+        source.layoutResult = drawn
         waitForIdle()
         assertEquals(wrappedHeight, state.layout().height(0), 1.5f)
     }

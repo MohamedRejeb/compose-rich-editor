@@ -120,9 +120,6 @@ class StreamedListIndentStabilityTest {
         assertStable(starts)
     }
 
-    private fun RichTextState.firstPrefixWidth() =
-        (richParagraphList.first().type as ConfigurableStartTextWidth).startTextWidth
-
     /**
      * A view that wraps its content is only as wide as its text, without the indent, so a short
      * item wraps right after its prefix. The layout pass cannot read a prefix width off such a
@@ -131,16 +128,15 @@ class StreamedListIndentStabilityTest {
     @Test
     fun `a short list in a view that wraps its content settles on the measured prefix width`() =
         runDesktopComposeUiTest(width = 500, height = 600) {
-            val wide = RichTextState().apply { setMarkdown("- one") }
-            val wrapping = RichTextState().apply { setMarkdown("- one") }
+            val state = RichTextState().apply { setMarkdown("- one") }
+            val starts = mutableMapOf<String, Float>()
             setContent {
                 Column {
-                    BasicRichText(state = wide, style = style, modifier = Modifier.width(400.dp))
-                    BasicRichText(state = wrapping, style = style)
+                    BasicRichText(state, style = style, modifier = Modifier.width(400.dp), onTextLayout = { starts["wide"] = it.getHorizontalPosition(0, true) })
+                    BasicRichText(state, style = style, onTextLayout = { starts["wrapping"] = it.getHorizontalPosition(0, true) })
                 }
             }
             waitForIdle()
-            assertTrue(wide.firstPrefixWidth() > 0.sp, "Expected the prefix to be measured")
-            assertEquals(wide.firstPrefixWidth(), wrapping.firstPrefixWidth())
+            assertEquals(starts.getValue("wide"), starts.getValue("wrapping"))
         }
 }

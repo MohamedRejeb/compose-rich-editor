@@ -69,20 +69,110 @@ public fun BasicRichText(
     codeBlockAction: (@Composable (block: CodeBlockInfo) -> Unit)? = null,
     codeBlockOverflow: CodeBlockOverflow = CodeBlockOverflow.Wrap,
 ) {
+    BasicRichText(
+        state = state,
+        look = null,
+        modifier = modifier,
+        textStyle = style,
+        onTextLayout = onTextLayout,
+        overflow = overflow,
+        softWrap = softWrap,
+        maxLines = maxLines,
+        minLines = minLines,
+        inlineContent = inlineContent,
+        imageLoader = imageLoader,
+        onTokenClick = onTokenClick,
+        onTokenHover = onTokenHover,
+        codeBlockAction = codeBlockAction,
+        codeBlockOverflow = codeBlockOverflow,
+    )
+}
+
+/**
+ * Read-only rich text in a [style] of its own. The look in `state.config` has no effect on it, so texts and editors
+ * that show the same state can each have another one.
+ *
+ * [RichTextStyle.blockSpacing], [RichTextStyle.table], [ListStyle.itemSpacing], [CodeBlockStyle.contentPadding] and
+ * [CodeBlockStyle.showCopyButton] only have an effect in a viewer, such as [BasicRichTextViewer].
+ *
+ * @param style the look of links, lists, headings, code, quotes and dividers.
+ * @param textStyle the style of the text around them.
+ * @param codeBlockAction drawn over the top right corner of each code block and given the block,
+ * for example a [CodeBlockCopyButton]. Null draws nothing.
+ */
+@ExperimentalRichTextApi
+@Composable
+public fun BasicRichText(
+    state: RichTextState,
+    style: RichTextStyle,
+    modifier: Modifier = Modifier,
+    textStyle: TextStyle = TextStyle.Default,
+    onTextLayout: (TextLayoutResult) -> Unit = {},
+    overflow: TextOverflow = TextOverflow.Clip,
+    softWrap: Boolean = true,
+    maxLines: Int = Int.MAX_VALUE,
+    minLines: Int = 1,
+    inlineContent: Map<String, InlineTextContent> = mapOf(),
+    imageLoader: ImageLoader = LocalImageLoader.current,
+    onTokenClick: TokenClickHandler? = null,
+    onTokenHover: TokenHoverHandler? = null,
+    codeBlockAction: (@Composable (block: CodeBlockInfo) -> Unit)? = null,
+) {
+    BasicRichText(
+        state = state,
+        look = style,
+        modifier = modifier,
+        textStyle = textStyle,
+        onTextLayout = onTextLayout,
+        overflow = overflow,
+        softWrap = softWrap,
+        maxLines = maxLines,
+        minLines = minLines,
+        inlineContent = inlineContent,
+        imageLoader = imageLoader,
+        onTokenClick = onTokenClick,
+        onTokenHover = onTokenHover,
+        codeBlockAction = codeBlockAction,
+        codeBlockOverflow = style.codeBlock.overflow,
+    )
+}
+
+/** A null [look] is the one in the config of [state]. */
+@OptIn(ExperimentalRichTextApi::class)
+@Composable
+private fun BasicRichText(
+    state: RichTextState,
+    look: RichTextStyle?,
+    modifier: Modifier,
+    textStyle: TextStyle,
+    onTextLayout: (TextLayoutResult) -> Unit,
+    overflow: TextOverflow,
+    softWrap: Boolean,
+    maxLines: Int,
+    minLines: Int,
+    inlineContent: Map<String, InlineTextContent>,
+    imageLoader: ImageLoader,
+    onTokenClick: TokenClickHandler?,
+    onTokenHover: TokenHoverHandler?,
+    codeBlockAction: (@Composable (block: CodeBlockInfo) -> Unit)?,
+    codeBlockOverflow: CodeBlockOverflow,
+) {
+    val source = rememberTextLayoutSource(state, isEditor = false, textStyle = textStyle, style = look)
+    val rendered = source.rendered
     val scrollCodeBlocks = codeBlockOverflow == CodeBlockOverflow.Scroll &&
-        state.renderedCodeBlocks.any { !it.range.collapsed }
+        rendered.codeBlocks.any { !it.range.collapsed }
 
     if (scrollCodeBlocks) {
         val textMeasurer = rememberTextMeasurer()
-        state.measureStartTextWidths(textMeasurer, style, LocalDensity.current)
         val fontFamilyResolver = LocalFontFamilyResolver.current
         // Answers a parent that asks for intrinsic size, which BoxWithConstraints cannot.
         val measurePolicy = remember(
-            state, style, overflow, softWrap, maxLines, minLines, inlineContent, textMeasurer, fontFamilyResolver,
+            state, source, textStyle, overflow, softWrap, maxLines, minLines, inlineContent, textMeasurer, fontFamilyResolver,
         ) {
             ScrollingCodeBlocksMeasurePolicy(
                 state = state,
-                style = style,
+                source = source,
+                style = textStyle,
                 overflow = overflow,
                 softWrap = softWrap,
                 maxLines = maxLines,
@@ -97,8 +187,10 @@ public fun BasicRichText(
         ScrollingCodeBlocksLayout(modifier = modifier, measurePolicy = measurePolicy) { maxWidth ->
             BasicRichTextContent(
                 state = state,
+                textLayoutSource = source,
+                look = look,
                 modifier = Modifier,
-                style = style,
+                style = textStyle,
                 onTextLayout = onTextLayout,
                 overflow = overflow,
                 softWrap = softWrap,
@@ -115,8 +207,10 @@ public fun BasicRichText(
     } else {
         BasicRichTextContent(
             state = state,
+            textLayoutSource = source,
+            look = look,
             modifier = modifier,
-            style = style,
+            style = textStyle,
             onTextLayout = onTextLayout,
             overflow = overflow,
             softWrap = softWrap,
@@ -137,6 +231,8 @@ public fun BasicRichText(
 @Composable
 private fun BasicRichTextContent(
     state: RichTextState,
+    textLayoutSource: TextLayoutSource,
+    look: RichTextStyle?,
     modifier: Modifier,
     style: TextStyle,
     onTextLayout: (TextLayoutResult) -> Unit,
@@ -162,32 +258,29 @@ private fun BasicRichTextContent(
         mutableStateOf(PointerIcon.Default)
     }
     val maxImageWidthProvider = remember { RichTextMaxImageWidthProvider() }
-    val textLayoutSource = rememberTextLayoutSource(state, isEditor = false)
-
-    // Before the first read of the annotated string, so the first frame has the final indent.
-    state.measureStartTextWidths(rememberTextMeasurer(), style, density)
+    val rendered = textLayoutSource.rendered
 
     val scrollingCodeBlocks =
-        if (codeBlockMaxWidth != null) rememberScrollingCodeBlocks(state, style, codeBlockMaxWidth) else emptyMap()
+        if (codeBlockMaxWidth != null) rememberScrollingCodeBlocks(state, rendered, style, codeBlockMaxWidth) else emptyMap()
 
     // A block that scrolls has no lines that wrap.
     val wrappedCodeLines =
         if (codeBlockMaxWidth != null) emptySet()
-        else textLayoutSource.wrappedCodeLines(state.annotatedString.text, state.renderedCodeBlocks.flatMap { it.edgeLines })
+        else textLayoutSource.wrappedCodeLines(rendered.text.text, rendered.codeBlocks.flatMap { it.edgeLines })
 
-    val reservedLines = textLayoutSource.reservedLines(state, state.annotatedString.length)
+    val reservedLines = textLayoutSource.reservedLines(state, rendered.text.length)
 
-    val text = remember(state.annotatedString, state.renderedCodeBlocks, state.highlights, wrappedCodeLines, codeBlockMaxWidth != null, reservedLines) {
+    val text = remember(rendered.text, rendered.codeBlocks, state.highlights, wrappedCodeLines, codeBlockMaxWidth != null, reservedLines) {
         // A placeholder has no highlights: the code it stands for is drawn with them.
         val styled = if (codeBlockMaxWidth != null)
-            state.annotatedString.withHighlights(state.highlights).withCodeBlockPlaceholders(state.renderedCodeBlocks)
+            rendered.text.withHighlights(state.highlights).withCodeBlockPlaceholders(rendered.codeBlocks)
         else
-            state.annotatedString.withWrappedCodeLines(wrappedCodeLines).withCodeBlockStyles(state.renderedCodeBlocks).withHighlights(state.highlights)
+            rendered.text.withWrappedCodeLines(wrappedCodeLines).withCodeBlockStyles(rendered.codeBlocks).withHighlights(state.highlights)
         styled.withReservedLines(reservedLines)
     }
 
-    CodeBlockActionLayout(state = state, source = textLayoutSource, modifier = modifier, action = codeBlockAction) { textModifier ->
-        RichTextWithBlocks(state = state, source = textLayoutSource, textStyle = style, modifier = textModifier) { textModifier ->
+    CodeBlockActionLayout(source = textLayoutSource, modifier = modifier, action = codeBlockAction) { textModifier ->
+        RichTextWithBlocks(state = state, source = textLayoutSource, look = look, textStyle = style, modifier = textModifier) { textModifier ->
         CompositionLocalProvider(
             LocalImageLoader provides imageLoader,
             LocalRichTextMaxImageWidthProvider provides maxImageWidthProvider,
@@ -257,11 +350,7 @@ private fun BasicRichTextContent(
                     },
                 style = style,
                 onTextLayout = {
-                    state.onTextLayout(
-                        textLayoutResult = it,
-                        density = density,
-                        source = textLayoutSource,
-                    )
+                    textLayoutSource.layoutResult = it
                     onTextLayout(it)
                 },
                 overflow = overflow,
@@ -283,6 +372,7 @@ private fun BasicRichTextContent(
 private fun RichTextWithBlocks(
     state: RichTextState,
     source: TextLayoutSource,
+    look: RichTextStyle?,
     textStyle: TextStyle,
     modifier: Modifier,
     text: @Composable (Modifier) -> Unit,
@@ -295,7 +385,7 @@ private fun RichTextWithBlocks(
         state = state,
         source = source,
         textStyle = textStyle,
-        blocksStyle = LocalEditorBlocksStyle.current,
+        blocksStyle = if (look == null) LocalEditorBlocksStyle.current else remember(look) { EditorBlocksStyle(style = look) },
         isEditable = false,
         modifier = modifier,
         text = { text(Modifier) },

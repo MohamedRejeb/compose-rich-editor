@@ -60,6 +60,7 @@ nav:
     - 'Document model': rich_text_document.md
     - 'Editor features': features.md
   - 'Styling':
+    - 'Theme and look': theme.md
     - 'Span Style': span_style.md
     - 'Custom span styles': custom_span_styles.md
     - 'Paragraph Style': paragraph_style.md
@@ -88,6 +89,7 @@ nav:
   - 'Reference':
     - 'FAQ': faq.md
     - 'Using a coding agent': coding_agents.md
+    - 'Upgrading to 1.5': upgrading_1_5.md
     - 'Upgrading to 1.4': upgrading_1_4.md
     - 'Upgrading to 1.3': upgrading_1_3.md
     - 'Upgrading from 0.x to 1.x': upgrading.md

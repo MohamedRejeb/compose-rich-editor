@@ -205,7 +205,7 @@ RichTextViewer(document = document) {
 
 ## Style
 
-`RichTextStyle` holds the space between blocks and the look of each kind. Start from the defaults and change what you need:
+`RichTextStyle` holds the space between blocks and the look of each kind. Since version 1.5, [texts and editors take it too](theme.md). Start from the defaults and change what you need:
 
 ```kotlin
 val defaults = RichTextViewerDefaults.style()
@@ -223,10 +223,10 @@ RichTextViewer(
 |---|---|---|
 | `blockSpacing` | `Dp` | The space between two blocks |
 | `headings` | `Map<HeadingStyle, TextStyle>` | The typography of each level, applied over the default of that level |
-| `list` | `ListStyle` | Indent, space between items, color of markers |
+| `list` | `ListStyle` | Indent, space between items, style of markers |
 | `links` | `TextLinkStyles` | The style of links, also when hovered, focused or pressed |
-| `inlineCode` | `InlineCodeStyle` | Font, background and corners of code in text |
-| `codeBlock` | `CodeBlockStyle` | Background, shape, padding, font, token colors, long lines, copy button |
+| `inlineCode` | `InlineCodeStyle` | Font, background, corners, border and padding of code in text |
+| `codeBlock` | `CodeBlockStyle` | Background, shape, padding, font, token colors, tokenizer, long lines, copy button |
 | `quote` | `QuoteStyle` | The bar, the text color, and the title and color of each kind of alert |
 | `table` | `TableStyle` | Lines, first row, padding, copy button |
 | `dividerColor` | `Color` | The color of a divider |

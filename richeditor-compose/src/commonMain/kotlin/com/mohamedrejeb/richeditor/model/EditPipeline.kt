@@ -361,9 +361,10 @@ internal fun TextLayoutResult.isForModelText(modelLength: Int): Boolean {
  * after the last edit, so styles emitted first would be discarded by the append.
  */
 @OptIn(ExperimentalRichTextApi::class)
-internal fun RichTextState.applyRichTextStyles(buffer: TextFieldBuffer, source: TextLayoutSource? = null) {
-    val annotated = annotatedString
-    val wrappedCodeLines = source?.wrappedCodeLines(annotated.text, renderedCodeBlocks.flatMap { it.edgeLines }).orEmpty()
+internal fun RichTextState.applyRichTextStyles(buffer: TextFieldBuffer, source: TextLayoutSource) {
+    val rendered = source.rendered
+    val annotated = rendered.text
+    val wrappedCodeLines = source.wrappedCodeLines(annotated.text, rendered.codeBlocks.flatMap { it.edgeLines })
     val modelLength = buffer.length
     val paragraphRanges = annotated.paragraphStyles
     val trailingEmpty = trailingEmptyParagraphRange(paragraphRanges, modelLength)
@@ -374,7 +375,7 @@ internal fun RichTextState.applyRichTextStyles(buffer: TextFieldBuffer, source: 
             buffer.addStyle(range.item, range.start, range.end)
         }
     }
-    renderedCodeBlocks.forEach { block ->
+    rendered.codeBlocks.forEach { block ->
         block.styles.forEach { range ->
             if (range.start in 0..modelLength && range.end in 0..modelLength) {
                 buffer.addStyle(range.item, range.start, range.end)

@@ -17,6 +17,7 @@
 | `RichTextViewer`, `BasicRichTextViewer`, `RichTextStyle`, `TableCopyButton` | 1.4.0 |
 | `RichTextStreamState`, and `RichTextViewer(markdown, isStreaming)` for AI answers | 1.4.0 |
 | Blocks in the editor: `config.embeddedBlocks`, editors with `blocks`, `insertTable`, `insertImage`, `insertMathBlock`, `insertCodeBlock`, `RichTextTableEditorDialog` | 1.5.0, not released yet |
+| `style: RichTextStyle` on texts and editors, `RichTextDefaults.style()` | 1.5.0 |
 
 | Compose Rich Editor | Kotlin | Compose Multiplatform |
 |---|---|---|
@@ -26,6 +27,12 @@
 | 1.0.0 | 2.4.0 | 1.11.1 |
 
 When the project cannot move to the version that has an API, say so. Do not imitate the API with internal classes.
+
+## From 1.4 to 1.5
+
+1.5 is not released yet.
+
+- `ListStyle(markerColor = color)` is now `ListStyle(markerStyle = SpanStyle(color = color))`.
 
 ## From 1.3 to 1.4
 

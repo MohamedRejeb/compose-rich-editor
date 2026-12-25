@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -36,7 +37,18 @@ public fun BasicCodeText(
     softWrap: Boolean = false,
     onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
-    val text = remember(code, language, colors) { highlightCode(code, language, colors) }
+    BasicCodeText(remember(code, language, colors) { highlightCode(code, language, colors) }, modifier, style, softWrap, onTextLayout)
+}
+
+/** The same for a [text] that has its colours. */
+@Composable
+internal fun BasicCodeText(
+    text: AnnotatedString,
+    modifier: Modifier,
+    style: TextStyle,
+    softWrap: Boolean,
+    onTextLayout: (TextLayoutResult) -> Unit = {},
+) {
     val codeStyle = remember(style) {
         TextStyle(fontFamily = FontFamily.Monospace, textDirection = TextDirection.Ltr).merge(style)
     }

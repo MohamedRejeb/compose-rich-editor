@@ -26,6 +26,7 @@ import com.mohamedrejeb.richeditor.model.TokenClickHandler
 import com.mohamedrejeb.richeditor.model.TokenHoverHandler
 import com.mohamedrejeb.richeditor.ui.BasicRichText
 import com.mohamedrejeb.richeditor.ui.CodeBlockOverflow
+import com.mohamedrejeb.richeditor.ui.RichTextStyle
 import com.mohamedrejeb.richeditor.ui.CodeBlockInfo
 
 /**
@@ -132,6 +133,56 @@ public fun RichText(
         onTokenHover = onTokenHover,
         codeBlockAction = codeBlockAction,
         codeBlockOverflow = codeBlockOverflow,
+    )
+}
+
+/**
+ * Rich text in a [style] of its own. The look in `state.config` has no effect on it, so texts and editors that show
+ * the same state can each have another one. See the other overload for the parameters that are not listed here.
+ *
+ * [RichTextStyle.blockSpacing], [RichTextStyle.table], [ListStyle.itemSpacing][com.mohamedrejeb.richeditor.ui.ListStyle.itemSpacing],
+ * [CodeBlockStyle.contentPadding][com.mohamedrejeb.richeditor.ui.CodeBlockStyle.contentPadding] and
+ * [CodeBlockStyle.showCopyButton][com.mohamedrejeb.richeditor.ui.CodeBlockStyle.showCopyButton] only have an effect in a viewer.
+ *
+ * @param style the look of links, lists, headings, code, quotes and dividers, for example [RichTextDefaults.style].
+ * @param color the color of the text. If it is unspecified, the one of [textStyle] is used, and then [LocalContentColor].
+ * @param textStyle the style of the text around them.
+ */
+@ExperimentalRichTextApi
+@Composable
+public fun RichText(
+    state: RichTextState,
+    style: RichTextStyle,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    textStyle: TextStyle = LocalTextStyle.current,
+    overflow: TextOverflow = TextOverflow.Clip,
+    softWrap: Boolean = true,
+    maxLines: Int = Int.MAX_VALUE,
+    minLines: Int = 1,
+    inlineContent: Map<String, InlineTextContent> = mapOf(),
+    onTextLayout: (TextLayoutResult) -> Unit = {},
+    imageLoader: ImageLoader = LocalImageLoader.current,
+    onTokenClick: TokenClickHandler? = null,
+    onTokenHover: TokenHoverHandler? = null,
+    codeBlockAction: (@Composable (block: CodeBlockInfo) -> Unit)? = null,
+) {
+    val textColor = color.takeOrElse { textStyle.color.takeOrElse { LocalContentColor.current } }
+    BasicRichText(
+        state = state,
+        style = style,
+        modifier = modifier,
+        textStyle = textStyle.merge(TextStyle(color = textColor)),
+        onTextLayout = onTextLayout,
+        overflow = overflow,
+        softWrap = softWrap,
+        maxLines = maxLines,
+        minLines = minLines,
+        inlineContent = inlineContent,
+        imageLoader = imageLoader,
+        onTokenClick = onTokenClick,
+        onTokenHover = onTokenHover,
+        codeBlockAction = codeBlockAction,
     )
 }
 

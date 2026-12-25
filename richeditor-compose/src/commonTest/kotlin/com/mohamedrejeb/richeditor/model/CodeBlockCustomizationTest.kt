@@ -68,7 +68,7 @@ class CodeBlockCustomizationTest {
         stateOf("```Mermaid\na\nb\n```") { code, language ->
             seen += code to language
             null
-        }
+        }.styles()
 
         assertEquals("a\nb" to "Mermaid", seen.last())
     }

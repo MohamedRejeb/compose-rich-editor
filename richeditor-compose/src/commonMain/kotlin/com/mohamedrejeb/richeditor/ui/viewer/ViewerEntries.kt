@@ -20,13 +20,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextQuote
-import com.mohamedrejeb.richeditor.highlight.CodeLanguage
+import com.mohamedrejeb.richeditor.model.CodeBlockTokenCache
 import com.mohamedrejeb.richeditor.ui.AlertStyle
 import com.mohamedrejeb.richeditor.ui.BasicCodeText
 import com.mohamedrejeb.richeditor.ui.CodeBlockCopyButton
@@ -131,7 +132,7 @@ private fun ViewerCodeBlock(block: CodeBlockInfo, context: ViewerContext) {
         Row(Modifier.fillMaxWidth().clip(style.shape).background(style.background)) {
             ViewerCodeText(
                 code = block.code,
-                language = block.language?.let { CodeLanguage.fromName(languageName(it)) },
+                language = block.language?.let(::languageName),
                 context = context,
                 softWrap = style.overflow == CodeBlockOverflow.Wrap,
                 modifier = Modifier.weight(1f).padding(style.contentPadding),
@@ -145,7 +146,7 @@ private fun ViewerCodeBlock(block: CodeBlockInfo, context: ViewerContext) {
 @Composable
 private fun ViewerCodeText(
     code: String,
-    language: CodeLanguage?,
+    language: String?,
     context: ViewerContext,
     softWrap: Boolean,
     modifier: Modifier = Modifier,
@@ -157,7 +158,12 @@ private fun ViewerCodeText(
             .merge(MonospaceSpanStyle)
             .mergeSized(TextStyle.Default.merge(style.textStyle))
     }
-    BasicCodeText(code, language, modifier, textStyle, style.colors, softWrap)
+    val text = remember(code, language, style.colors, style.tokenizer) {
+        AnnotatedString.Builder(code).apply {
+            CodeBlockTokenCache().tokens(code, language, style.tokenizer).forEach { addStyle(style.colors.styleOf(it.kind), it.start, it.end) }
+        }.toAnnotatedString()
+    }
+    BasicCodeText(text, modifier, textStyle, softWrap)
 }
 
 @OptIn(ExperimentalRichTextApi::class)

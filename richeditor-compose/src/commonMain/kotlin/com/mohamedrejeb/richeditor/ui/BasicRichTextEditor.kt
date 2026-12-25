@@ -60,6 +60,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.clipboard.ClipboardEventEffect
 import com.mohamedrejeb.richeditor.clipboard.createRichTextClipboardManager
 import com.mohamedrejeb.richeditor.model.RichTextState
@@ -124,6 +125,7 @@ import com.mohamedrejeb.richeditor.model.reconcileBufferWithModel
  * innerTextField exactly once.
  *
  */
+@OptIn(ExperimentalRichTextApi::class)
 @Composable
 public fun BasicRichTextEditor(
     state: RichTextState,
@@ -220,6 +222,7 @@ public fun BasicRichTextEditor(
  * innerTextField exactly once.
  *
  */
+@OptIn(ExperimentalRichTextApi::class)
 @Composable
 public fun BasicRichTextEditor(
     state: RichTextState,
@@ -240,7 +243,7 @@ public fun BasicRichTextEditor(
     undoBehavior: UndoBehavior = UndoBehavior.Enabled,
     decorationBox: @Composable (innerTextField: @Composable () -> Unit) -> Unit =
         @Composable { innerTextField -> innerTextField() },
-    contentPadding: PaddingValues
+    contentPadding: PaddingValues,
 ) {
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
@@ -254,8 +257,8 @@ public fun BasicRichTextEditor(
 
     ClipboardEventEffect(richTextState = state, readOnly = readOnly)
 
-    val textLayoutSource = rememberTextLayoutSource(state, isEditor = true)
     val blocksStyle = LocalEditorBlocksStyle.current
+    val textLayoutSource = rememberTextLayoutSource(state, isEditor = true, textStyle = textStyle, style = blocksStyle.look)
     val focusRequester = remember { FocusRequester() }
     val requestFocus: () -> Unit = remember(focusRequester) { { focusRequester.requestFocus() } }
     val textScroll: () -> Int = remember(state, singleLine) { { if (singleLine) 0 else state.scrollState.value } }
@@ -347,6 +350,8 @@ public fun BasicRichTextEditor(
     CompositionLocalProvider(
         LocalClipboard provides richClipboardManager,
         LocalHapticFeedback provides handleAwareHapticFeedback,
+        // It is for this editor only, and not for a text or an editor in its decoration.
+        LocalEditorBlocksStyle provides DefaultEditorBlocksStyle,
     ) {
         // Capture position on the innerTextField (the actual text content composable),
         // not on the outer BasicTextField, so trigger-suggestion popups can anchor
@@ -388,7 +393,7 @@ public fun BasicRichTextEditor(
                 .focusRequester(focusRequester)
                 .onFocusChanged { focusState ->
                     state.onFocusChanged(focusState.isFocused)
-                    state.onTextLayoutSourceFocusChanged(textLayoutSource, focusState.isFocused)
+                    state.onEditorFocusChanged(textLayoutSource, focusState.isFocused)
                 }
                 .onPreviewKeyEvent { event ->
                     // The key is for a field in one of the blocks.
@@ -539,7 +544,8 @@ public fun BasicRichTextEditor(
                 // Called while the field measures. An observed read would make a parent that asks for the
                 // height first, such as a Row with IntrinsicSize.Min, measure the editor again forever.
                 val result = Snapshot.withoutReadObservation { resultProvider() } ?: return@textLayoutCallback
-                state.onTextLayout(textLayoutResult = result, density = density, source = textLayoutSource)
+                textLayoutSource.layoutResult = result
+                state.onEditorLayout(textLayoutSource)
                 onTextLayout(result)
             },
             interactionSource = interactionSource,

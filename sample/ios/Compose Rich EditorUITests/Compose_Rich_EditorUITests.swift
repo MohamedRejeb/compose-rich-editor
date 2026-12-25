@@ -8,6 +8,7 @@ final class Compose_Rich_EditorUITests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = true
+        XCUIDevice.shared.orientation = .portrait
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
     }
 

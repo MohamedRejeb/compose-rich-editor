@@ -184,7 +184,7 @@ private fun TableCellField(
 @Composable
 internal fun materialEditorBlocksStyle(): EditorBlocksStyle {
     val given = LocalEditorBlocksStyle.current
-    val style = given.style ?: RichTextViewerDefaults.style()
+    val style = given.style ?: RichTextViewerDefaults.editorStyle()
     return remember(given, style) {
         EditorBlocksStyle(
             blocks = given.blocks,

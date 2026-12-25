@@ -5312,7 +5312,8 @@ public class RichTextState internal constructor(
                         if (currentRichSpanStyle === RichSpanStyle.Default && richSpan.storedStyle is MarkRichSpanStyle)
                             MarkRichSpanStyle
                         else
-                            currentRichSpanStyle
+                            // An image in front of the line break does not go on in the new line.
+                            currentRichSpanStyle.takeUnless { it.isAtomic } ?: RichSpanStyle.Default
                 }
             }
 
@@ -6193,6 +6194,9 @@ public class RichTextState internal constructor(
             spanStyle = richSpan.fullSpanStyle,
             richSpanStyle = newRichSpanStyle,
         )
+
+        // An atomic span that moved as a whole leaves nothing behind. An image without text would still be drawn.
+        if (richSpanStoredStyle.isAtomic && beforeText.isEmpty()) richSpan.richSpanStyle = RichSpanStyle.Default
 
         // Only the innermost style is in the new span.
         newRichParagraph.children.add(

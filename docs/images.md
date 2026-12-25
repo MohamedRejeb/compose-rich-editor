@@ -9,7 +9,8 @@ sources don't overflow the layout.
 > **Note:** The image APIs are marked `@ExperimentalRichTextApi` and may change
 > in a future release. Images currently render in the read-only `RichText` and in
 > [`RichTextViewer`](viewer.md);
-> full editor-surface rendering is tracked for future work.
+> since version 1.5 an editor shows images in a paragraph of their own as
+> [blocks](editor_blocks.md).
 
 ## Loading Images
 
@@ -85,7 +86,7 @@ At least one of `width` / `height` must be specified; both must be finite and
 non-negative.
 
 `addRichSpan(image, textRange)` replaces the text in the range with the image. To add an image
-without replacing text, insert it as HTML:
+without replacing text, use `insertImage(url)` since version 1.5, or insert it as HTML:
 
 ```kotlin
 state.insertHtml(
@@ -218,8 +219,8 @@ need to preserve explicit dimensions.
   to an image creates a sibling text span instead of merging.
 - Images render in `RichText` / `BasicRichText` and in the
   [document viewer](viewer.md) (the read-only surfaces).
-  Editor-surface rendering is a work in progress - expect images to appear as
-  placeholders inside `RichTextEditor` until that lands.
+  An editor shows them as empty space. Since version 1.5 it can show those in a
+  paragraph of their own as [blocks](editor_blocks.md).
 - `DefaultImageLoader` returns `null` for every model, so configure
   `LocalImageLoader` (typically with `Coil3ImageLoader`) before expecting
   images to appear.

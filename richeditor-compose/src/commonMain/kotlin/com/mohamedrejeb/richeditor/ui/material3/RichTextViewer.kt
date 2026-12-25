@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -155,11 +156,18 @@ public object RichTextViewerDefaults {
 
     /** A [RichTextStyle] with the colours and the typography of the [MaterialTheme]. */
     @Composable
-    public fun style(): RichTextStyle {
+    public fun style(): RichTextStyle = materialStyle(lineColor = MaterialTheme.colorScheme.outlineVariant)
+
+    /** The background of a filled editor hides the lines of [style]. */
+    @Composable
+    internal fun editorStyle(): RichTextStyle = materialStyle(lineColor = MaterialTheme.colorScheme.outline)
+
+    @Composable
+    private fun materialStyle(lineColor: Color): RichTextStyle {
         val colors = MaterialTheme.colorScheme
         val typography = MaterialTheme.typography
         val shapes = MaterialTheme.shapes
-        return remember(colors, typography, shapes) {
+        return remember(colors, typography, shapes, lineColor) {
             RichTextStyle(
                 headings = mapOf(
                     HeadingStyle.H1 to typography.headlineMedium,
@@ -175,8 +183,8 @@ public object RichTextViewerDefaults {
                 inlineCode = InlineCodeStyle(background = colors.surfaceContainerHighest),
                 codeBlock = CodeBlockStyle(background = colors.surfaceContainerHigh, shape = shapes.small),
                 quote = QuoteStyle(barColor = colors.outlineVariant, textColor = colors.onSurfaceVariant),
-                table = TableStyle(borderColor = colors.outlineVariant, headerBackground = colors.surfaceContainerHigh),
-                dividerColor = colors.outlineVariant,
+                table = TableStyle(borderColor = lineColor, headerBackground = colors.surfaceContainerHigh),
+                dividerColor = lineColor,
             )
         }
     }

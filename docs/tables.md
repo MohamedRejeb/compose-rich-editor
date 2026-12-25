@@ -4,7 +4,7 @@ The editor shows a table as its Markdown source in the font of [code](code_block
 
 !!! note
 
-    Tables in the editor need version 1.4. To show them with cells and lines, use the [document viewer](viewer.md).
+    Tables in the editor need version 1.4. To show them with cells and lines, use the [document viewer](viewer.md), or since version 1.5 turn on [blocks in the editor](editor_blocks.md). This page describes the source.
 
 ## Basic Usage
 
@@ -28,7 +28,7 @@ The editor shows these three lines. The first row is the header, and the line of
 - A table whose line of dashes is deleted is saved as the text of its lines. A line without a bar ends the table, and is saved as it was typed, in a paragraph above or below it. Typing the missing characters again brings the table back.
 - Bold, a link or another style cannot be set on the lines of a table with the toolbar, as in a code block. Type its Markdown.
 - `rememberRichTextState` saves the content as HTML. When it is restored while a table is edited, the caret can be a few characters off, because the spaces and missing cells of the edited rows are filled in.
-- There is no function to insert a table yet. Insert it as Markdown or HTML:
+- `insertTable(table)` adds a table since version 1.5 and is experimental. Before that, insert it as Markdown or HTML:
 
 ```kotlin
 richTextState.insertMarkdownAfterSelection("| Plan | Price |\n| --- | --- |\n| Pro | 20 |")
@@ -74,6 +74,7 @@ A table that is in the editor already stays one. A cell that is edited is read w
 
 ## Related
 
+- [Blocks in the editor](editor_blocks.md)
 - [Document viewer](viewer.md)
 - [Markdown Import and Export](markdown_import_export.md)
 - [HTML Import and Export](html_import_export.md)

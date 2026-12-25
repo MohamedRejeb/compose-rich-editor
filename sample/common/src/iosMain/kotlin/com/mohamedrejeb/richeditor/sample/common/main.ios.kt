@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.ComposeUIViewController
+import com.mohamedrejeb.richeditor.sample.common.probe.BlocksProbe
+import platform.Foundation.NSUserDefaults
 import platform.UIKit.*
 
 @Suppress("unused", "FunctionName")
@@ -13,7 +15,9 @@ fun MainViewController(): UIViewController {
             modifier = Modifier
                 .fillMaxSize()
         ) {
-            App()
+            // simctl launch ... -probe "rtl=1&font=2"
+            val args = NSUserDefaults.standardUserDefaults.stringForKey("probe")
+            if (args != null) BlocksProbe(args) else App()
         }
     }
 }

@@ -4,12 +4,17 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.ComposeViewport
 import com.mohamedrejeb.richeditor.sample.common.App
+import com.mohamedrejeb.richeditor.sample.common.probe.BlocksProbe
+
+@OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+private fun hash(): String = js("location.hash")
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
+    val args = hash()
     ComposeViewport(viewportContainerId = "composeApp") {
         Box(Modifier.fillMaxSize()) {
-            App()
+            if ("probe=1" in args) BlocksProbe(args) else App()
         }
     }
 }

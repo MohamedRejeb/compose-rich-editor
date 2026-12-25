@@ -48,6 +48,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.node.Ref
+import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
@@ -58,7 +59,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import com.mohamedrejeb.richeditor.clipboard.ClipboardEventEffect
+import com.mohamedrejeb.richeditor.clipboard.HandleClipboardEvents
 import com.mohamedrejeb.richeditor.clipboard.createRichTextClipboardManager
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.applyChangeList
@@ -251,8 +252,6 @@ public fun BasicRichTextEditor(
         )
     }
 
-    ClipboardEventEffect(richTextState = state, readOnly = readOnly)
-
     val textLayoutSource = rememberTextLayoutSource(state, isEditor = true)
 
     // rememberRichTextState can restore content before the editor composes, so the buffer
@@ -334,9 +333,11 @@ public fun BasicRichTextEditor(
         }
     }
 
-    CompositionLocalProvider(
-        LocalClipboard provides richClipboardManager,
-        LocalHapticFeedback provides handleAwareHapticFeedback,
+    ProvideEditorPlatform(
+        state = state,
+        readOnly = readOnly,
+        clipboard = richClipboardManager,
+        hapticFeedback = handleAwareHapticFeedback,
     ) {
         // Capture position on the innerTextField (the actual text content composable),
         // not on the outer BasicTextField, so trigger-suggestion popups can anchor
@@ -537,6 +538,23 @@ public fun BasicRichTextEditor(
             },
             scrollState = state.scrollState,
         )
+    }
+}
+
+/** Gives the text field in [content] the clipboard and the haptics of the editor. */
+@Composable
+private fun ProvideEditorPlatform(
+    state: RichTextState,
+    readOnly: Boolean,
+    clipboard: Clipboard,
+    hapticFeedback: HapticFeedback,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(
+        LocalClipboard provides clipboard,
+        LocalHapticFeedback provides hapticFeedback,
+    ) {
+        HandleClipboardEvents(richTextState = state, readOnly = readOnly, textField = content)
     }
 }
 

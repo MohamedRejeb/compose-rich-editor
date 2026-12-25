@@ -4,10 +4,11 @@ import androidx.compose.runtime.Composable
 import com.mohamedrejeb.richeditor.model.RichTextState
 
 /**
- * Registers platform-specific clipboard event handlers for keyboard shortcuts (Ctrl+C/V/X).
+ * Registers platform-specific clipboard event handlers for keyboard shortcuts (Ctrl+C/V/X) in the text field that
+ * [textField] holds.
  *
  * On web platforms (JS/WasmJS), the browser handles Ctrl+C/V/X at the DOM level,
- * bypassing Compose's [Clipboard] interface. This effect intercepts those DOM clipboard
+ * bypassing Compose's [Clipboard] interface. This intercepts those DOM clipboard
  * events to handle rich text copy/paste with HTML formatting. The handlers write through the
  * public mutators, outside the InputTransformation, so [readOnly] has to be honored here:
  * a read-only editor can be copied from, never pasted into or cut from.
@@ -16,7 +17,8 @@ import com.mohamedrejeb.richeditor.model.RichTextState
  * operations through the Compose framework.
  */
 @Composable
-internal expect fun ClipboardEventEffect(
+internal expect fun HandleClipboardEvents(
     richTextState: RichTextState,
     readOnly: Boolean,
+    textField: @Composable () -> Unit,
 )

@@ -427,7 +427,9 @@ public class RichTextState internal constructor(
     /**
      * Set when the editor receives a copy, cut or paste shortcut key press. Key events only
      * reach the top layer, so the web clipboard handlers use it to tell a shortcut pressed in
-     * the editor from one pressed in a dialog above it.
+     * the editor from one pressed in a dialog above it. Only right in time while the editor has
+     * no text field of the browser, as when it is read-only: otherwise the key comes later than
+     * the clipboard event.
      */
     internal var sawClipboardShortcutKey: Boolean = false
 

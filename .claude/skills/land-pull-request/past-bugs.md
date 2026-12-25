@@ -129,6 +129,10 @@ Read when a composable, a modifier, drawing, a gesture or the clipboard changes.
 - **U16. The browser has a caret of its own.** On web, Compose hands a new text to a hidden field, whose caret goes to
   the end, and the selection only when its offsets changed. Then the caret of the editor jumps there. After a change by
   code, is the caret tried in a browser with an unchanged offset, also with composed input?
+- **U17. A key that comes after its own event.** On web, Compose delivers a key a frame after the browser sends the copy,
+  cut or paste event that the key causes, so a check of the key in that event is always false. In a read-only editor
+  the key comes first. A desktop test shows neither. Was the shortcut pressed in a browser, in an editor that can be
+  edited, a read-only one, and with a dialog open above it and closed again?
 
 ## Cost and hostile input (C)
 

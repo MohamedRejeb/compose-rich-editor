@@ -30,9 +30,10 @@ import kotlin.test.assertTrue
  *
  * Cause: a dialog is a separate layer with its own focus, so the editor underneath stays
  * focused, and the web clipboard handlers listen on the document and only checked that focus.
- * Fix: Compose routes key events to the top layer only, so the editor records the clipboard
- * shortcuts it receives and the web handlers ignore a keyboard clipboard event whose shortcut
- * the editor never saw. This pins the routing that fix relies on.
+ * Fix: the web handlers only take a clipboard event of the browser's text field that belongs to
+ * the editor. An editor without one, such as a read-only editor, goes by the keys: Compose routes
+ * them to the top layer only, so it records the clipboard shortcuts it receives and the handlers
+ * ignore an event whose shortcut the editor never saw. This pins the routing that relies on.
  */
 @OptIn(ExperimentalTestApi::class)
 class Issue715ClipboardShortcutRoutingTest {

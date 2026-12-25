@@ -5,26 +5,45 @@ package com.mohamedrejeb.richeditor.clipboard
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
+import androidx.compose.ui.platform.PlatformTextInputMethodRequest
+import androidx.compose.ui.platform.PlatformTextInputSession
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.autoLinkInsertedText
 import com.mohamedrejeb.richeditor.model.richPasteEnabled
+import com.mohamedrejeb.richeditor.platform.focusedTextField
 import kotlinx.browser.document
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import org.w3c.dom.Element
 import org.w3c.dom.events.Event
 import org.w3c.dom.events.KeyboardEvent
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal actual fun ClipboardEventEffect(
+internal actual fun HandleClipboardEvents(
     richTextState: RichTextState,
     readOnly: Boolean,
+    textField: @Composable () -> Unit,
 ) {
     val isReadOnly by rememberUpdatedState(readOnly)
+    val ownField = remember { OwnTextField() }
     DisposableEffect(richTextState) {
-        // A dialog or popup is its own layer with its own focus, so the editor underneath
-        // stays focused while a field in that layer is used. Key events only reach the top
-        // layer though: a clipboard event that follows a shortcut the editor never received
-        // belongs to that layer. One with no shortcut (browser menu, touch) falls back to focus.
+        // A dialog or popup is its own layer with its own focus, so the editor underneath stays focused while a field
+        // in that layer is used. The browser's field tells them apart: Compose makes a new one for each text field that
+        // takes input, and sends its clipboard events there.
+        //
+        // Without that field, as in a read-only editor or after a dialog closed, it goes by the keys. They only reach
+        // the top layer, so an event that follows a shortcut the editor never received belongs to that layer. The keys
+        // can't tell for an editor with a browser field, where Compose delivers them a frame after the clipboard event.
+        // An event with no shortcut (browser menu, touch) falls back to focus.
         var shortcutPressed = false
 
         val keyDownHandler: (Event) -> Unit = { event ->
@@ -36,8 +55,15 @@ internal actual fun ClipboardEventEffect(
 
         val keyUpHandler: (Event) -> Unit = { shortcutPressed = false }
 
-        fun ownsClipboardEvents() =
-            richTextState.isFocused && (!shortcutPressed || richTextState.sawClipboardShortcutKey)
+        fun ownsClipboardEvents(): Boolean {
+            if (!richTextState.isFocused) return false
+            val focused = focusedTextField()
+            return when {
+                focused != null && focused === ownField.element -> true
+                shortcutPressed -> richTextState.sawClipboardShortcutKey
+                else -> focused == null
+            }
+        }
 
         val pasteHandler: (Event) -> Unit = { event ->
             if (ownsClipboardEvents() && !isReadOnly) richTextState.pasteFrom(event)
@@ -67,6 +93,30 @@ internal actual fun ClipboardEventEffect(
             document.removeEventListener("cut", cutHandler, true)
             document.removeEventListener("keydown", keyDownHandler, true)
             document.removeEventListener("keyup", keyUpHandler, true)
+        }
+    }
+
+    InterceptPlatformTextInput(interceptor = ownField, content = textField)
+}
+
+/** Knows the field of the browser that takes the input for one text field of Compose, while there is one. */
+@OptIn(ExperimentalComposeUiApi::class)
+private class OwnTextField : PlatformTextInputInterceptor {
+    var element: Element? = null
+        private set
+
+    override suspend fun interceptStartInputMethod(
+        request: PlatformTextInputMethodRequest,
+        nextHandler: PlatformTextInputSession,
+    ): Nothing = coroutineScope {
+        // Runs until it waits for input. By then Compose has made and focused the field.
+        launch(start = CoroutineStart.UNDISPATCHED) { nextHandler.startInputMethod(request) }
+        val started = focusedTextField()
+        element = started
+        try {
+            awaitCancellation()
+        } finally {
+            if (element === started) element = null
         }
     }
 }

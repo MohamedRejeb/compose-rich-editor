@@ -369,8 +369,9 @@ internal fun RichTextState.applyRichTextStyles(buffer: TextFieldBuffer, source: 
     val trailingEmpty = trailingEmptyParagraphRange(paragraphRanges, modelLength)
     if (trailingEmpty != null) appendEmptyLineAnchor(buffer)
 
+    // A layout looks at every style once for each paragraph, so the ones without an effect are left out.
     annotated.spanStyles.forEach { range ->
-        if (range.start in 0..modelLength && range.end in 0..modelLength) {
+        if (range.start < range.end && range.item != NoStyle && range.start >= 0 && range.end <= modelLength) {
             buffer.addStyle(range.item, range.start, range.end)
         }
     }
@@ -417,6 +418,8 @@ private fun appendEmptyLineAnchor(buffer: TextFieldBuffer) {
             buffer.replace(length - 1, length, ParagraphSeparator + EmptyLineAnchor)
     }
 }
+
+private val NoStyle = SpanStyle()
 
 private const val ParagraphSeparator = ' '
 

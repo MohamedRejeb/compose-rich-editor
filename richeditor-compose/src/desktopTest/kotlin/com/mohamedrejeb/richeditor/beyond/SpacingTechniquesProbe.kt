@@ -56,6 +56,17 @@ class SpacingTechniquesProbe {
         }
     }
 
+    /** The same with only a word joiner's height: which part of the line is the gap and which is the font. */
+    private fun outputLineOf(char: String, size: Float) = OutputTransformation {
+        starts.drop(1).asReversed().forEach { replace(it - 1, it, " $char") }
+        paragraphStyles(insertedPerGap = 1)
+        starts.drop(1).forEachIndexed { i, start ->
+            val at = start + i
+            addStyle(ParagraphStyle(lineHeight = gap.sp, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Proportional, LineHeightStyle.Trim.None)), at, at + 1)
+            addStyle(SpanStyle(fontSize = size.sp), at, at + 1)
+        }
+    }
+
     private val none = OutputTransformation { paragraphStyles() }
 
     private fun probe(name: String, transformation: OutputTransformation, style: TextStyle) =
@@ -92,7 +103,7 @@ class SpacingTechniquesProbe {
             val right = mutableListOf(state.selection.start)
             repeat(4) { onNodeWithTag("f").performKeyInput { pressKey(Key.DirectionRight) }; waitForIdle(); right += state.selection.start }
             println("  arrow right over the gap $right")
-            val taps = (0..(layout.size.height / 6)).map { y ->
+            val taps = (0 until layout.size.height / 6).map { y ->
                 onNodeWithTag("f").performMouseInput { click(Offset(2f, y * 6f)) }
                 waitForIdle(); mainClock.advanceTimeBy(1000)
                 y * 6 to state.selection.start
@@ -110,6 +121,11 @@ class SpacingTechniquesProbe {
             probe("none / $n", none, s)
             probe("shifted separator / $n", shiftedSeparator, s)
             probe("output line / $n", outputLine, s)
+        }
+        for ((n, s) in listOf("no line height" to TextStyle(fontSize = 16.sp), "24 sp" to TextStyle(fontSize = 16.sp, lineHeight = 24.sp))) {
+            probe("output space 1sp / $n", outputLineOf(" ", 1f), s)
+            probe("output zwsp 16sp / $n", outputLineOf("\u200B", 16f), s)
+            probe("output space 16sp / $n", outputLineOf(" ", 16f), s)
         }
     }
 }

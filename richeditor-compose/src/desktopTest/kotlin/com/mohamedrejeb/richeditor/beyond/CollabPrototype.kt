@@ -168,6 +168,7 @@ internal class Client(val id: Int, private val server: Server, start: RichTextDo
     private val pending = mutableListOf<Delta>()
     private val undo = mutableListOf<Delta>()
     var normalised = 0
+    var unexplained = 0
 
     /** What a change event of the library would give for free: here it is found by comparing whole documents. */
     fun localEdit(edit: RichTextState.() -> Unit) {
@@ -214,7 +215,14 @@ internal class Client(val id: Int, private val server: Server, start: RichTextDo
         val wanted = known.toDocument()
         state.setRichTextDocument(wanted)
         state.selection = TextRange(anchor.toTextOffset())
-        if (state.toRichTextDocument() != wanted) normalised++
+        // Two known differences: a heading is bold by itself, so the editor leaves out a bold mark in one, and it lists marks by
+        // where they start. Nothing else may differ.
+        fun RichTextDocument.comparable() = blocks.map { b -> b.copy(spans = b.spans.filter { b.headingLevel == 0 || it !is RichTextSpanMark.Bold }.sortedBy { it.toString() }) }
+        val shown = state.toRichTextDocument()
+        if (shown != wanted) {
+            normalised++
+            if (shown.comparable() != wanted.comparable()) unexplained++
+        }
     }
 
     fun undoOwn() {

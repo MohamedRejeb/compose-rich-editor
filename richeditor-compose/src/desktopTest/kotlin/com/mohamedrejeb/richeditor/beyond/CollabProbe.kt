@@ -57,7 +57,7 @@ class CollabProbe {
     }
 
     private fun fuzz(structure: Boolean, runs: Int) {
-        var different = 0; var crashed = 0; var normalised = 0; var shows = 0; var edits = 0
+        var different = 0; var crashed = 0; var normalised = 0; var shows = 0; var edits = 0; var unexplained = 0
         val examples = mutableListOf<String>()
         repeat(runs) { seed ->
             val random = Random(seed)
@@ -75,10 +75,10 @@ class CollabProbe {
                 repeat(2) { clients.forEach { it.send() }; clients.forEach { it.receive() } }
                 val documents = clients.map { it.state.toRichTextDocument() }
                 if (documents.distinct().size > 1) { different++; if (examples.size < 2) examples += documents.distinct().joinToString("\n    ") { it.blocks.joinToString("|") { b -> "${b.type} ${b.text}" } } }
-                normalised += clients.sumOf { it.normalised }; shows += server.log.size * 2
+                normalised += clients.sumOf { it.normalised }; unexplained += clients.sumOf { it.unexplained }; shows += server.log.size * 2
             } catch (e: Exception) { crashed++; if (examples.size < 3) examples += "seed $seed $e ${e.stackTrace.take(6)}" }
         }
-        println("fuzz structure=$structure: runs=$runs edits=$edits different=$different crashed=$crashed, editor changed the merged document $normalised of about $shows times")
+        println("fuzz structure=$structure: runs=$runs edits=$edits different=$different crashed=$crashed, editor changed the merged document $normalised of about $shows times, $unexplained of them not because of bold in a heading or the order of marks")
         examples.forEach { println("  $it") }
     }
 

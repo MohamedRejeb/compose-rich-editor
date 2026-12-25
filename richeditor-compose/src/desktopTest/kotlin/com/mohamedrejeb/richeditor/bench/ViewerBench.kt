@@ -54,6 +54,7 @@ internal object ViewerBench {
     @JvmStatic fun main(args: Array<String>) {
         if (System.getProperty("lazy") != null) viewer = lazy
         repeat(2) { all(listOf(3000)) {} }
+        System.getProperty("tableOnly")?.let { run("table", tableMarkdown(30000), { "| More $it | 1 | note |\n" }, rounds = it.toInt()); return }
         all(System.getProperty("sizes", "2000,10000,30000").split(",").map { it.toInt() })
     }
 }

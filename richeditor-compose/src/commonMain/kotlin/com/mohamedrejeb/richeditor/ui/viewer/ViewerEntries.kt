@@ -194,7 +194,8 @@ private fun CodePart(text: AnnotatedString, style: TextStyle, softWrap: Boolean,
     BasicText(text = text, style = partStyle, softWrap = softWrap)
 }
 
-private const val MaxLinesInOneText = 80
+/** Only a variable for the check that both ways look the same. */
+internal var MaxLinesInOneText = 80
 private const val LinesInPart = 40
 
 private fun String.countLines(atMost: Int): Int {

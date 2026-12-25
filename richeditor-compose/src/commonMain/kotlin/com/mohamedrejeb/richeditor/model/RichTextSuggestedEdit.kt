@@ -1,0 +1,278 @@
+package com.mohamedrejeb.richeditor.model
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.document.RichTextDocument
+import com.mohamedrejeb.richeditor.model.history.PendingEdit
+import com.mohamedrejeb.richeditor.model.history.RichTextSnapshot
+import com.mohamedrejeb.richeditor.model.history.deepCopy
+import com.mohamedrejeb.richeditor.paragraph.RichParagraph
+import com.mohamedrejeb.richeditor.paragraph.isDivider
+import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
+import com.mohamedrejeb.richeditor.paragraph.type.DefaultParagraph
+import com.mohamedrejeb.richeditor.paragraph.type.ParagraphType.Companion.startText
+import com.mohamedrejeb.richeditor.parser.markdown.completeMarkdown
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * New text in the editor that the user has not accepted or rejected yet, such as a paragraph that an AI model wrote
+ * again. It is made by [RichTextState.suggestMarkdown], and [RichTextState.suggestedEdit] is the current one.
+ *
+ * It ends with [accept] or [reject], and then it changes nothing any more.
+ */
+@ExperimentalRichTextApi
+@Stable
+public class RichTextSuggestedEdit internal constructor(
+    private val state: RichTextState,
+    range: TextRange,
+    isStreaming: Boolean,
+) {
+    /** What the new text replaces. It is one empty paragraph when the text is only added. */
+    public val originalDocument: RichTextDocument = state.toRichTextDocument(range)
+
+    /** The Markdown so far, exactly as it was received. */
+    public var markdown: String by mutableStateOf("")
+        private set
+
+    /** Whether more text is expected. The user can't change the text of the editor until this is false. */
+    public var isStreaming: Boolean by mutableStateOf(isStreaming)
+        private set
+
+    /**
+     * Where the new text is in [RichTextState.annotatedString]. Until the first of it can be shown, this is the text
+     * that it will replace.
+     */
+    public var textRange: TextRange by mutableStateOf(range)
+        private set
+
+    /** Whether the new text is in the editor, and not still the original one. */
+    internal var isShown: Boolean by mutableStateOf(false)
+        private set
+
+    /** Set while the text comes from a flow, to stop reading it. */
+    internal var stopStream: (() -> Unit)? = null
+
+    /** The whole content from before, which [reject] and undo bring back. */
+    internal val before: RichTextSnapshot = state.history.captureForCommit(timestampMs = 0)
+
+    // The content without the replaced text, and where the new one goes. Each new piece starts from it.
+    private var gap: Gap? = null
+    private var shownMarkdown: String? = null
+
+    internal val isActive: Boolean get() = state.suggestedEdit === this
+
+    internal val pendingEdit = object : PendingEdit {
+        override fun undo() = reject()
+        override fun dismiss() = end()
+    }
+
+    /**
+     * Keeps the new text. The whole edit is one undo step, however many pieces it came in. While the text is still
+     * arriving, this keeps what is shown and stops the rest.
+     */
+    public fun accept() {
+        if (!isActive) return
+        end()
+        if (isShown) state.history.commitSuggestedEdit(before)
+    }
+
+    /**
+     * Brings back the content and the selection from before the edit, and stops the rest of a text that is still
+     * arriving. It leaves no undo step.
+     */
+    public fun reject() {
+        if (!isActive) return
+        end()
+        if (isShown) state.restoreSnapshot(before)
+    }
+
+    private fun end() {
+        isStreaming = false
+        state.endSuggestedEdit()
+        stopStream?.invoke()
+        stopStream = null
+    }
+
+    internal fun append(chunk: String) {
+        if (isActive) markdown += chunk
+    }
+
+    /** Shows the text so far the way it will most likely look, without the characters that only start something. */
+    internal fun showUnfinished() {
+        if (isActive) show(completeMarkdown(markdown).text)
+    }
+
+    /**
+     * No more text comes. [isWhole] is false when it was cut off: then what is shown stays as it is, because a `**`
+     * without its end would become text.
+     */
+    internal fun finish(isWhole: Boolean) {
+        if (!isActive) return
+        if (isWhole) show(markdown) else showUnfinished()
+        isStreaming = false
+        stopStream = null
+        if (!isShown) end()
+    }
+
+    private fun show(markdown: String) {
+        if (markdown == shownMarkdown) return
+        shownMarkdown = markdown
+        val paragraphs = state.admit(state.paragraphsOfMarkdown(markdown))
+        val hasContent = paragraphs.any { it.isNotEmpty() || it.isDivider || it.unknownBlock != null } ||
+            paragraphs.any { it.type is CodeBlock }
+        // The original text stays until there is something to put in its place.
+        if (!hasContent && !isShown) return
+
+        val oldRange = textRange
+        val oldSelection = state.selection
+        textRange = state.changeForSuggestedEdit { fillGap(paragraphs, markdown) }
+        isShown = true
+        state.selection = oldSelection.movedWith(oldRange, textRange)
+    }
+
+    /** Puts [paragraphs] where the replaced text was, and returns the range they take. */
+    private fun fillGap(paragraphs: List<RichParagraph>, markdown: String): TextRange {
+        val gap = gap?.also {
+            state.updateRichParagraphList(
+                newRichParagraphList = it.paragraphs.map { paragraph -> paragraph.deepCopy() },
+                newSelection = TextRange(it.position),
+            )
+        } ?: makeGap().also { gap = it }
+
+        // Markdown has no spaces at its edges, but a text that goes on in the middle of a line can start with one.
+        val text = state.annotatedString.text
+        val first = paragraphs.first()
+        if (markdown.startsWith(' ') && first.isText && gap.hasTextBefore && !text[gap.position - 1].isWhitespace())
+            first.children.add(0, RichSpan(paragraph = first, text = " "))
+        val last = paragraphs.last()
+        if (markdown.endsWith(' ') && last.isText && gap.lengthBehind > 0 && !text[gap.position].isWhitespace())
+            last.children += RichSpan(paragraph = last, text = " ")
+
+        state.insertParagraphs(newParagraphs = paragraphs, position = gap.position)
+        return gap.filledRange()
+    }
+
+    private fun makeGap(): Gap {
+        state.removeTextRange(textRange)
+        // Not where the range began: the marker of an item can go too, and a line break beside a divider can stay.
+        val position = if (textRange.collapsed) textRange.min else state.textFieldValue.selection.min
+        val index = state.richParagraphList.indices.last { it == 0 || state.paragraphStart(it) <= position }
+        return Gap(
+            paragraphs = state.richParagraphList.map { it.deepCopy() },
+            position = position,
+            index = index,
+            hasTextBefore = position > state.paragraphStart(index) + state.richParagraphList[index].type.startText.length,
+            marker = state.richParagraphList[index].type.startText,
+            lengthBehind = (state.paragraphEnd(index) - position).coerceAtLeast(0),
+        )
+    }
+
+    /**
+     * The new range is counted from the paragraphs around it and not from the length of the text, because an edit can
+     * change the numbers of the list items below.
+     */
+    private fun Gap.filledRange(): TextRange {
+        val list = state.richParagraphList
+        var last = list.lastIndex - (paragraphs.lastIndex - index)
+        var end = state.paragraphEnd(last.coerceIn(list.indices)) - lengthBehind
+        // The text behind can have got a paragraph of its own.
+        while (last > index && end <= state.paragraphStart(last) + list[last].type.startText.length && lengthBehind > 0) {
+            last--
+            end = state.paragraphEnd(last)
+        }
+        val first = list[index.coerceIn(list.indices)]
+        // A list marker that came with the new text is a part of it.
+        val start = if (!hasTextBefore && first.type.startText != marker) state.paragraphStart(index) else position
+        return TextRange(start, end.coerceIn(start, state.annotatedString.text.length))
+    }
+
+    private class Gap(
+        val paragraphs: List<RichParagraph>,
+        val position: Int,
+        /** The paragraph that [position] is in. */
+        val index: Int,
+        val hasTextBefore: Boolean,
+        val marker: String,
+        /** How much of that paragraph is behind [position]. */
+        val lengthBehind: Int,
+    )
+}
+
+/** Where a selection goes when the text in [old] is replaced by the one in [new]. At its end, the caret follows it. */
+private fun TextRange.movedWith(old: TextRange, new: TextRange): TextRange {
+    // The text to replace is selected, as it is when the user asked for the edit.
+    if (!collapsed && min <= old.min && max >= old.max && max - old.max <= 1) return TextRange(new.max)
+    fun move(offset: Int): Int = when {
+        offset >= old.max -> offset + new.max - old.max
+        offset <= old.min -> offset
+        else -> minOf(offset, new.max)
+    }
+    return TextRange(move(start), move(end))
+}
+
+private val RichParagraph.isText: Boolean get() = type is DefaultParagraph && isNotEmpty() && !isDivider
+
+private fun RichTextState.paragraphStart(index: Int): Int =
+    richParagraphList[index].type.startRichSpan.textRange.min
+
+private fun RichTextState.paragraphEnd(index: Int): Int =
+    paragraphStart(index) + paragraphLength(richParagraphList[index])
+
+/**
+ * This range without spaces and line breaks at its edges, so that the text around it does not join the new text. A
+ * selection of whole lines often ends at the start of the next one, and one of a word can have the space behind it.
+ */
+internal fun RichTextState.withoutOuterSpaces(range: TextRange): TextRange {
+    val text = annotatedString.text
+    val whole = TextRange(range.min.coerceIn(0, text.length), range.max.coerceIn(0, text.length))
+    val start = whole.min
+    var end = whole.max
+    // A list marker is no text of its own.
+    val lastIndex = richParagraphList.indices.lastOrNull { paragraphStart(it) < end } ?: 0
+    val lastStart = paragraphStart(lastIndex)
+    if (start < lastStart && end <= lastStart + richParagraphList[lastIndex].type.startText.length) end = lastStart
+    while (end > start && text[end - 1].isWhitespace()) end--
+    if (start == end) return whole
+    return TextRange(text.indices.first { it >= start && !text[it].isWhitespace() }, end)
+}
+
+/** Shows [chunks] as they arrive. Returns when the flow or [this] edit ends. */
+@OptIn(ExperimentalRichTextApi::class)
+internal suspend fun RichTextSuggestedEdit.showAll(chunks: Flow<String>) {
+    var isWhole = false
+    try {
+        var failure: Throwable? = null
+        coroutineScope {
+            val reading = launch {
+                // Pieces that arrive while the text is shown are shown together.
+                val added = Channel<Unit>(Channel.CONFLATED)
+                val showing = launch { for (unit in added) showUnfinished() }
+                try {
+                    chunks.collect { chunk ->
+                        append(chunk)
+                        added.trySend(Unit)
+                    }
+                    isWhole = true
+                } catch (e: Throwable) {
+                    // A timeout in the flow is a cancellation too, which would end this coroutine without a word.
+                    if (isActive) failure = e else throw e
+                } finally {
+                    added.close()
+                }
+                showing.join()
+            }
+            stopStream = { reading.cancel() }
+        }
+        failure?.let { throw it }
+    } finally {
+        finish(isWhole)
+    }
+}

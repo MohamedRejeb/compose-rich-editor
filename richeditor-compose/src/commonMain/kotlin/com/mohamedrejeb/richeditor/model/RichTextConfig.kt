@@ -1,6 +1,9 @@
 package com.mohamedrejeb.richeditor.model
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.SpanStyle
@@ -403,6 +406,15 @@ public class RichTextConfig internal constructor(
      */
     @ExperimentalRichTextApi
     public var preserveSelectionOnFocusLoss: Boolean = false
+
+    /**
+     * How the new text of a [RichTextState.suggestedEdit] is marked until the user accepts or rejects it. It is drawn
+     * over the styles of the text, and it is not part of the document.
+     *
+     * Default is a light green background.
+     */
+    @ExperimentalRichTextApi
+    public var suggestedEditStyle: SpanStyle by mutableStateOf(SpanStyle(background = Color(0x3322C55E)))
 
     /**
      * Whether copy and paste carry rich text (HTML) formatting.

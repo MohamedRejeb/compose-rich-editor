@@ -15,6 +15,15 @@ internal interface RichTextHistoryHost {
     fun restoreState(snapshot: RichTextSnapshot)
 }
 
+/** A change that is in the document and not on the undo stack, because the user can still reject it. */
+internal interface PendingEdit {
+    /** Brings back the content from before. */
+    fun undo()
+
+    /** Forgets the edit, because other content is loaded in place of the document. */
+    fun dismiss()
+}
+
 /**
  * Undo/redo controller for `RichTextState`.
  *
@@ -38,6 +47,9 @@ public class RichTextHistory internal constructor(
 
     private var canUndoState by mutableStateOf(false)
     private var canRedoState by mutableStateOf(false)
+
+    /** Undo takes this back first, and leaves the stacks as they are. */
+    internal var pendingEdit: PendingEdit? by mutableStateOf(null)
 
     /** Re-entrancy depth of [group]; > 0 while a grouping block runs. */
     private var groupingDepth: Int = 0
@@ -67,10 +79,14 @@ public class RichTextHistory internal constructor(
             coalescer.windowMs = value
         }
 
-    public val canUndo: Boolean get() = canUndoState
-    public val canRedo: Boolean get() = canRedoState
+    public val canUndo: Boolean get() = canUndoState || (pendingEdit != null && limit > 0)
+    public val canRedo: Boolean get() = canRedoState && pendingEdit == null
 
     public fun undo(): Boolean {
+        pendingEdit?.takeIf { limit > 0 }?.let {
+            it.undo()
+            return true
+        }
         val group = undoStack.removeLastOrNull() ?: return false
         host.restoreState(group.before)
         redoStack.addLast(group)
@@ -81,6 +97,7 @@ public class RichTextHistory internal constructor(
     }
 
     public fun redo(): Boolean {
+        if (pendingEdit != null) return false
         val group = redoStack.removeLastOrNull() ?: return false
         host.restoreState(group.after)
         undoStack.addLast(group)
@@ -136,6 +153,7 @@ public class RichTextHistory internal constructor(
     }
 
     internal fun onProgrammaticReplace() {
+        pendingEdit?.dismiss()
         clear()
     }
 
@@ -196,6 +214,13 @@ public class RichTextHistory internal constructor(
             coalescer.noteCommit(trigger, now)
         }
         refreshDerivedState()
+    }
+
+    /** Adds what changed since [before] as one step, when the user accepts a suggested edit. */
+    internal fun commitSuggestedEdit(before: RichTextSnapshot) {
+        if (limit == 0) return
+        onCommit(CommitTrigger.Structural, before)
+        onAfterCommit(CommitTrigger.Structural)
     }
 
     /**

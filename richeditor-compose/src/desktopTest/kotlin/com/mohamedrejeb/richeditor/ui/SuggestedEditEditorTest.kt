@@ -1,0 +1,214 @@
+package com.mohamedrejeb.richeditor.ui
+
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.dp
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.model.RichTextState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.consumeAsFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalRichTextApi::class, ExperimentalTestApi::class)
+class SuggestedEditEditorTest {
+
+    private val whole = TextRange(0, 3)
+
+    private fun state() = RichTextState().setText("One")
+
+    /** Sends [chunks] one at a time and calls [then] in the middle of the stream. */
+    private fun streaming(state: RichTextState, vararg chunks: String, then: suspend (Job, Channel<String>) -> Unit) = runBlocking {
+        val channel = Channel<String>(Channel.UNLIMITED)
+        val job = launch { state.suggestMarkdown(channel.consumeAsFlow(), whole) }
+        chunks.forEach { channel.send(it); settle() }
+        settle()
+        then(job, channel)
+        channel.close()
+        job.join()
+    }
+
+    private suspend fun settle() = repeat(10) { yield() }
+
+    @Test
+    fun `a stream is shown as it arrives and then waits`() {
+        val state = state()
+        streaming(state, "New **bo") { _, channel ->
+            assertEquals("New bo", state.annotatedString.text)
+            assertTrue(assertNotNull(state.suggestedEdit).isStreaming)
+            channel.send("ld**")
+        }
+        val edit = assertNotNull(state.suggestedEdit)
+        assertFalse(edit.isStreaming)
+        assertEquals("New **bold**", edit.markdown)
+        assertEquals("New **bold**", state.toMarkdown())
+        edit.accept()
+        state.history.undo()
+        assertEquals("One", state.annotatedString.text)
+        assertFalse(state.history.canUndo, "all pieces are one step")
+    }
+
+    @Test
+    fun `the original stays until there is something to show`() {
+        val state = state()
+        streaming(state, "**") { _, _ ->
+            assertEquals("One", state.annotatedString.text)
+            assertEquals(whole, assertNotNull(state.suggestedEdit).textRange)
+            assertTrue(state.renderedHighlights.isEmpty())
+        }
+    }
+
+    @Test
+    fun `cancelling keeps what arrived for the user to decide`() {
+        val state = state()
+        streaming(state, "New **bo") { job, _ -> job.cancelAndJoin() }
+        assertEquals("New **bo**", state.toMarkdown())
+        assertFalse(assertNotNull(state.suggestedEdit).isStreaming)
+        state.suggestedEdit?.reject()
+        assertEquals("One", state.annotatedString.text)
+    }
+
+    @Test
+    fun `cancelling before any text changes nothing`() {
+        val state = state()
+        streaming(state) { job, _ -> job.cancelAndJoin() }
+        assertNull(state.suggestedEdit)
+        assertEquals("One", state.annotatedString.text)
+        assertFalse(state.history.canUndo)
+    }
+
+    @Test
+    fun `accept and reject and undo stop the flow and the call returns`() {
+        listOf<Pair<String, (RichTextState) -> Unit>>(
+            "New" to { it.suggestedEdit?.accept() },
+            "One" to { it.suggestedEdit?.reject() },
+            "One" to { it.history.undo() },
+            "Loaded" to { it.setText("Loaded") },
+        ).forEach { (expected, end) ->
+            val state = state()
+            streaming(state, "New") { job, channel ->
+                end(state)
+                settle()
+                assertTrue(job.isCompleted && !job.isCancelled, expected)
+                channel.trySend(" more")
+            }
+            assertEquals(expected, state.annotatedString.text)
+            assertNull(state.suggestedEdit)
+        }
+    }
+
+    @Test
+    fun `a failure and a timeout in the flow reach the caller`() = runBlocking {
+        val state = state()
+        val failure = assertFailsWith<IllegalStateException> {
+            state.suggestMarkdown(flow { emit("New"); error("offline") }, whole)
+        }
+        assertEquals("offline", failure.message)
+        assertEquals("New", state.annotatedString.text)
+        state.suggestedEdit?.reject()
+
+        assertFailsWith<TimeoutCancellationException> {
+            state.suggestMarkdown(flow { emit("New"); withTimeout(20) { awaitCancellation() } }, whole)
+        }
+        assertEquals("New", state.annotatedString.text)
+        assertFalse(assertNotNull(state.suggestedEdit).isStreaming)
+    }
+
+    @Test
+    fun `a flow without a pause is shown whole`() = runBlocking {
+        val state = state()
+        state.suggestMarkdown(flowOf("- a", "\n- ", "b"), whole)
+        assertEquals("• a • b", state.annotatedString.text)
+    }
+
+    @Test
+    fun `the user can not type while the text arrives and accepts it by typing after`() = runComposeUiTest {
+        val state = state()
+        setContent { BasicRichTextEditor(state = state, modifier = Modifier.testTag("editor")) }
+        onNodeWithTag("editor").performClick()
+        val channel = Channel<String>(Channel.UNLIMITED)
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        runOnIdle {
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { state.suggestMarkdown(channel.consumeAsFlow(), whole) }
+            channel.trySend("- New")
+        }
+        waitForIdle()
+        assertEquals("• New", state.annotatedString.text)
+
+        onNodeWithTag("editor").performTextInput("x")
+        onNodeWithTag("editor").performKeyInput { pressKey(Key.Backspace); pressKey(Key.Tab); pressKey(Key.Enter); pressKey(Key.Delete) }
+        waitForIdle()
+        assertEquals("• New", state.annotatedString.text)
+        assertEquals("• New", state.textFieldState.text.toString())
+        assertTrue(assertNotNull(state.suggestedEdit).isStreaming)
+
+        onNodeWithTag("editor").performTextInputSelection(TextRange(1, 3))
+        runOnIdle { channel.trySend("er"); channel.close() }
+        waitForIdle()
+        assertEquals("• Newer", state.annotatedString.text)
+        assertFalse(assertNotNull(state.suggestedEdit).isStreaming)
+
+        onNodeWithTag("editor").performTextInputSelection(TextRange(7))
+        assertNotNull(state.suggestedEdit, "moving the caret decides nothing")
+        onNodeWithTag("editor").performTextInput("!")
+        waitForIdle()
+        assertEquals("• Newer!", state.annotatedString.text)
+        assertNull(state.suggestedEdit)
+        runOnIdle { state.history.undo() }
+        assertEquals("• Newer", state.annotatedString.text)
+        runOnIdle { state.history.undo() }
+        assertEquals("One", state.annotatedString.text)
+    }
+
+    @Test
+    fun `the new text is marked on screen until it is accepted`() = runComposeUiTest {
+        val state = RichTextState().setText("One two")
+        state.config.suggestedEditStyle = SpanStyle(background = Color.Yellow)
+        setContent { BasicRichTextEditor(state = state, modifier = Modifier.testTag("editor").width(200.dp)) }
+        fun hasMark(): Boolean = onNodeWithTag("editor").captureToImage().toPixelMap().let { pixels ->
+            (0 until pixels.width).any { x -> (0 until pixels.height).any { y -> pixels[x, y] == Color.Yellow } }
+        }
+        assertFalse(hasMark())
+        runOnIdle { state.suggestMarkdown("new", TextRange(4, 7)) }
+        assertTrue(hasMark())
+        runOnIdle { state.config.suggestedEditStyle = SpanStyle(color = Color.Red) }
+        assertFalse(hasMark(), "a new style is drawn at once")
+        runOnIdle { state.config.suggestedEditStyle = SpanStyle(background = Color.Yellow) }
+        assertTrue(hasMark())
+        runOnIdle { state.suggestedEdit?.accept() }
+        assertFalse(hasMark())
+    }
+}

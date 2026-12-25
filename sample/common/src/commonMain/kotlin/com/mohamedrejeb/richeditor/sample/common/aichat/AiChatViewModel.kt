@@ -27,11 +27,15 @@ class ChatTurn(val id: Int, val prompt: String) {
 }
 
 @OptIn(ExperimentalRichTextApi::class)
-class AiChatViewModel(private val model: ChatModel = FakeChatModel) : ViewModel() {
+class AiChatViewModel(val model: ChatModel = FakeChatModel) : ViewModel() {
     private val _turns = mutableStateListOf<ChatTurn>()
     val turns: List<ChatTurn> get() = _turns
 
     val isAnswering: Boolean get() = turns.lastOrNull()?.isAnswering == true
+
+    /** The answer that is open in the editor. */
+    var editedTurn: ChatTurn? by mutableStateOf(null)
+        private set
 
     private var job: Job? = null
 
@@ -49,6 +53,17 @@ class AiChatViewModel(private val model: ChatModel = FakeChatModel) : ViewModel(
     /** Ends the answer. What arrived so far stays. */
     fun stop() {
         job?.cancel()
+    }
+
+    fun edit(turn: ChatTurn) {
+        editedTurn = turn
+    }
+
+    /** Closes the editor, and shows [markdown] as the answer when it is not null. */
+    fun finishEditing(markdown: String?) {
+        val turn = editedTurn ?: return
+        editedTurn = null
+        if (markdown != null) viewModelScope.launch { turn.answer.setMarkdown(markdown) }
     }
 
     private fun answer(turn: ChatTurn) {

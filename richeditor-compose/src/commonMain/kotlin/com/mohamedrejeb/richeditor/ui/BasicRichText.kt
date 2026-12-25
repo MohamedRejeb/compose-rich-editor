@@ -172,12 +172,12 @@ private fun BasicRichTextContent(
         if (codeBlockMaxWidth != null) emptySet()
         else textLayoutSource.wrappedCodeLines(state.annotatedString.text, state.renderedCodeBlocks.flatMap { it.edgeLines })
 
-    val text = remember(state.annotatedString, state.renderedCodeBlocks, state.highlights, wrappedCodeLines, codeBlockMaxWidth != null) {
+    val text = remember(state.annotatedString, state.renderedCodeBlocks, state.renderedHighlights, wrappedCodeLines, codeBlockMaxWidth != null) {
         // A placeholder has no highlights: the code it stands for is drawn with them.
         if (codeBlockMaxWidth != null)
-            state.annotatedString.withHighlights(state.highlights).withCodeBlockPlaceholders(state.renderedCodeBlocks)
+            state.annotatedString.withHighlights(state.renderedHighlights).withCodeBlockPlaceholders(state.renderedCodeBlocks)
         else
-            state.annotatedString.withWrappedCodeLines(wrappedCodeLines).withCodeBlockStyles(state.renderedCodeBlocks).withHighlights(state.highlights)
+            state.annotatedString.withWrappedCodeLines(wrappedCodeLines).withCodeBlockStyles(state.renderedCodeBlocks).withHighlights(state.renderedHighlights)
     }
 
     CodeBlockActionLayout(state = state, source = textLayoutSource, modifier = modifier, action = codeBlockAction) { textModifier ->

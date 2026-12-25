@@ -74,7 +74,7 @@ internal fun rememberScrollingCodeBlocks(
     val textMeasurer = rememberTextMeasurer(cacheSize = maxOf(blocks.size, MinMeasurerCacheSize))
     val baseStyle = state.config.codeBlockBaseStyle()
     val annotatedString = state.annotatedString
-    val highlights = state.highlights
+    val highlights = state.renderedHighlights
     val codeTexts = remember(annotatedString, blocks, highlights, baseStyle) {
         blocks.codeTexts(annotatedString, highlights, baseStyle)
     }
@@ -177,7 +177,7 @@ internal class ScrollingCodeBlocksMeasurePolicy(
 
     /** As narrow as the same text with wrapping blocks: no word is cut, in the code either. */
     override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int {
-        val text = state.annotatedString.withCodeBlockStyles(state.renderedCodeBlocks).withHighlights(state.highlights)
+        val text = state.annotatedString.withCodeBlockStyles(state.renderedCodeBlocks).withHighlights(state.renderedHighlights)
         return MultiParagraphIntrinsics(
             annotatedString = text,
             style = resolveDefaults(style, layoutDirection),
@@ -210,12 +210,12 @@ internal class ScrollingCodeBlocksMeasurePolicy(
 
     private fun IntrinsicMeasureScope.measureText(maxWidth: Int): IntSize {
         val blocks = state.renderedCodeBlocks
-        val text = state.annotatedString.withHighlights(state.highlights).withCodeBlockPlaceholders(blocks)
+        val text = state.annotatedString.withHighlights(state.renderedHighlights).withCodeBlockPlaceholders(blocks)
         val baseStyle = state.config.codeBlockBaseStyle()
         val content = inlineContent + state.inlineContentMap +
             scrollingCodeBlocks(
                 blocks = blocks,
-                codeTexts = blocks.codeTexts(state.annotatedString, state.highlights, baseStyle),
+                codeTexts = blocks.codeTexts(state.annotatedString, state.renderedHighlights, baseStyle),
                 codeStyle = style.toCodeStyle(baseStyle),
                 maxWidth = maxWidth,
                 density = this,

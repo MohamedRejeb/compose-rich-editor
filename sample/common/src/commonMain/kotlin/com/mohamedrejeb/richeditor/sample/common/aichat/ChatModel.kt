@@ -16,7 +16,7 @@ object FakeChatModel : ChatModel {
     override fun stream(prompt: String): Flow<String> = flow {
         delay(700)
 
-        val answer = answers[prompt] ?: defaultAnswer
+        val answer = answers[prompt] ?: if (prompt.startsWith(IMPROVE)) improve(prompt.removePrefix(IMPROVE)) else defaultAnswer
         val fails = prompt == LOSE_CONNECTION && failNext
         if (prompt == LOSE_CONNECTION) failNext = !failNext
 
@@ -28,6 +28,21 @@ object FakeChatModel : ChatModel {
         if (fails) error("The connection was lost")
     }
 }
+
+/** Starts a prompt that asks to write the text behind it again. */
+const val IMPROVE = "Improve this text. Answer with the new text in Markdown and nothing else.\n\n"
+
+/** Stands in for a model that writes better. */
+private fun improve(text: String): String =
+    improvedTexts.entries.firstOrNull { it.key in text }?.value
+        ?: "${text.trim()} *This is where a real model would have written it better.*"
+
+private val improvedTexts = mapOf(
+    "Both sort by a key" to "Both functions sort by a key you choose. They differ in one way:\n\n" +
+        "- `sortedBy` **returns a new list** and leaves yours alone\n" +
+        "- `sortBy` **changes your list**",
+    "Merge sort takes" to "Merge sort always takes \\(O(n \\log n)\\) steps, **whatever order the items start in**.",
+)
 
 private const val LOSE_CONNECTION = "Lose the connection halfway"
 

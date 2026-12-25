@@ -381,6 +381,7 @@ internal fun RichTextState.applyRichTextStyles(buffer: TextFieldBuffer, source: 
             }
         }
     }
+    val highlights = renderedHighlights
     highlights.toSpanStyleRanges(textLength = modelLength, selection = selection).forEach { range ->
         buffer.addStyle(range.item, range.start, range.end)
     }

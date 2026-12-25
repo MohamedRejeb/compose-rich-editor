@@ -250,7 +250,7 @@ public fun BasicRichTextEditor(
         )
     }
 
-    ClipboardEventEffect(richTextState = state, readOnly = readOnly)
+    ClipboardEventEffect(richTextState = state, readOnly = readOnly || state.isTextLocked)
 
     val textLayoutSource = rememberTextLayoutSource(state, isEditor = true)
 
@@ -460,7 +460,7 @@ public fun BasicRichTextEditor(
                                             // Every caret placement the press causes is made by
                                             // the time its release has been dispatched.
                                             awaitPointerEvent(PointerEventPass.Final)
-                                            if (canToggleTasks && isPrimaryPress && !extendsSelection && !stopsScroll && !leftPress) {
+                                            if (canToggleTasks && !state.isTextLocked && isPrimaryPress && !extendsSelection && !stopsScroll && !leftPress) {
                                                 state.toggleTaskOnTap(
                                                     releasePosition = change.position,
                                                     uptimeMillis = change.uptimeMillis,
@@ -496,7 +496,7 @@ public fun BasicRichTextEditor(
                 @OptIn(ExperimentalFoundationApi::class)
                 val textChanged = changes.changeCount > 0
                 state.noteUserSelectionChange(originalSelection, selection, textChanged)
-                if (readOnly && textChanged) {
+                if ((readOnly || state.isTextLocked) && textChanged) {
                     revertAllChanges()
                     return@InputTransformation
                 }

@@ -96,6 +96,7 @@ import com.mohamedrejeb.richeditor.utils.*
 import kotlin.math.absoluteValue
 import kotlin.math.max
 import kotlin.reflect.KClass
+import kotlinx.coroutines.flow.Flow
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -464,6 +465,13 @@ public class RichTextState internal constructor(
         get() = highlightsState
         set(value) {
             highlightsState = value.toList()
+        }
+
+    /** What is drawn over the text: the mark of a suggested edit, then the [highlights] of the app. */
+    internal val renderedHighlights: List<RichTextHighlight>
+        get() {
+            val edit = suggestedEdit?.takeIf { it.isShown } ?: return highlightsState
+            return listOf(RichTextHighlight(edit.textRange, config.suggestedEditStyle)) + highlightsState
         }
 
     /**
@@ -2863,6 +2871,9 @@ public class RichTextState internal constructor(
             }
         }
 
+        // Undo rejects a suggested text that is still arriving. Other keys do not change it, only the selection.
+        if (isTextLocked && (event.key == Key.Tab || event.key == Key.Backspace)) return true
+
         // The paragraph keys (Ctrl or Alt with Up or Down, Shift to extend): the framework
         // answers them from the newlines of the visible text, which has none outside
         // single-paragraph mode.
@@ -3801,7 +3812,7 @@ public class RichTextState internal constructor(
         }
     }
 
-    private fun restoreSnapshot(snapshot: RichTextSnapshot) {
+    internal fun restoreSnapshot(snapshot: RichTextSnapshot) {
         suppressHistoryRecording = true
         try {
             val copied = snapshot.paragraphs.map { it.deepCopy() }
@@ -3845,8 +3856,11 @@ public class RichTextState internal constructor(
      * call (nested mutation, should be attributed to the outer commit).
      */
     private fun beginHistoryRecord(): RichTextSnapshot? {
+        if (suppressHistoryRecording || historyRecordingDepth > 0) return null
+        // Whatever changes the document next builds on the suggested text, so that text is kept.
+        suggestedEdit?.accept()
         // Without a history to add to, the copy of the document would be thrown away.
-        if (suppressHistoryRecording || historyRecordingDepth > 0 || history.limit == 0) return null
+        if (history.limit == 0) return null
         historyRecordingDepth++
         return history.captureForCommit(timestampMs = currentMonotonicMs())
     }
@@ -3907,7 +3921,8 @@ public class RichTextState internal constructor(
      * Called from [updateTextFieldValue] after every edit.
      */
     private fun refreshActiveTriggerQuery() {
-        if (_triggers.isEmpty()) {
+        // An `@` in a suggested text was not typed by the user.
+        if (_triggers.isEmpty() || suggestedEdit != null) {
             _activeTriggerQuery = null
             suppressedTriggerRange = null
             return
@@ -7077,6 +7092,7 @@ public class RichTextState internal constructor(
         richTextState.config.codeBlockTextStyle = config.codeBlockTextStyle
         richTextState.config.codeBlockColors = config.codeBlockColors
         richTextState.config.codeBlockTokenizer = config.codeBlockTokenizer
+        richTextState.config.suggestedEditStyle = config.suggestedEditStyle
 
         return richTextState
     }
@@ -7141,7 +7157,7 @@ public class RichTextState internal constructor(
             )
             .richParagraphList
 
-    private fun paragraphsOfMarkdown(markdown: String): List<RichParagraph> =
+    internal fun paragraphsOfMarkdown(markdown: String): List<RichParagraph> =
         RichTextStateMarkdownParser
             .encode(markdown, spanStyleRegistry, config.features)
             .richParagraphList
@@ -7265,6 +7281,106 @@ public class RichTextState internal constructor(
                 newParagraphs = newParagraphs,
                 position = position,
             )
+        }
+    }
+
+    /**
+     * The new text that waits for the user to accept or reject it, or null when there is none. It is backed by snapshot
+     * state, so an app can show its buttons while this is not null:
+     *
+     * ```kotlin
+     * state.suggestedEdit?.let { edit ->
+     *     Button(onClick = edit::reject) { Text("Reject") }
+     *     Button(onClick = edit::accept) { Text("Accept") }
+     * }
+     * ```
+     */
+    @ExperimentalRichTextApi
+    public var suggestedEdit: RichTextSuggestedEdit? by mutableStateOf(null)
+        private set
+
+    /**
+     * Replaces [textRange] with [markdown] and marks the new text until the user accepts or rejects it, see
+     * [suggestedEdit]. With a collapsed range the text is only added.
+     *
+     * - The new text is a part of the document right away, so [toMarkdown] and the other exports have it. To save the
+     *   document while the user types, skip saving while [suggestedEdit] is not null. The [Saver] keeps the original.
+     * - [RichTextSuggestedEdit.accept] makes the edit one undo step. [RichTextSuggestedEdit.reject] and an undo bring
+     *   back the original content and selection.
+     * - When the user or the app changes the document in another way, or suggests another text, the new text is accepted
+     *   first. Functions that load content, such as [setMarkdown], end the edit.
+     * - The mark is [RichTextConfig.suggestedEditStyle]. It is not a part of the document.
+     * - Without any text in [markdown], nothing changes.
+     *
+     * Spaces and line breaks at the edges of [textRange] stay, and offsets outside of the text are moved into it.
+     */
+    @ExperimentalRichTextApi
+    public fun suggestMarkdown(markdown: String, textRange: TextRange = selection) {
+        val edit = startSuggestedEdit(textRange, isStreaming = false)
+        edit.append(markdown)
+        edit.finish(isWhole = true)
+    }
+
+    /**
+     * Replaces [textRange] with a Markdown text that arrives in pieces, such as the answer of an AI model, and marks
+     * the new text until the user accepts or rejects it. It returns when the flow has ended, and then the edit still waits
+     * for the user:
+     *
+     * ```kotlin
+     * val paragraph = state.toMarkdown(state.selection)
+     * job = scope.launch { state.suggestMarkdown(api.stream("Improve this text: $paragraph")) }
+     * ```
+     *
+     * Everything that the overload for a whole text says is true here too, and:
+     *
+     * - The original text stays until the first new text can be shown. Unfinished formatting is shown the way it will
+     *   most likely look.
+     * - The user can't change the text while it arrives, but can scroll, select and copy. An undo rejects the edit.
+     *   Turn off toolbar buttons while [RichTextSuggestedEdit.isStreaming] is true, because a change by the app
+     *   keeps what has arrived and stops the rest.
+     * - To stop it, cancel the job. What has arrived stays and waits for the user, also when the flow fails, and
+     *   the exception of the flow is thrown to the caller.
+     * - Accepting or rejecting stops the flow, and this function then returns as usual.
+     *
+     * Call it on the main thread, like the other functions that change the text.
+     */
+    @ExperimentalRichTextApi
+    public suspend fun suggestMarkdown(markdown: Flow<String>, textRange: TextRange = selection) {
+        startSuggestedEdit(textRange, isStreaming = true).showAll(markdown)
+    }
+
+    internal fun startSuggestedEdit(textRange: TextRange, isStreaming: Boolean): RichTextSuggestedEdit {
+        suggestedEdit?.accept()
+        history.sealPendingGroup()
+        val edit = RichTextSuggestedEdit(this, withoutOuterSpaces(textRange), isStreaming)
+        suggestedEdit = edit
+        history.pendingEdit = edit.pendingEdit
+        cancelActiveTrigger()
+        return edit
+    }
+
+    internal fun endSuggestedEdit() {
+        suggestedEdit = null
+        history.pendingEdit = null
+    }
+
+    /** Whether the editor refuses changes by the user, because a suggested text is still arriving. */
+    internal val isTextLocked: Boolean get() = suggestedEdit?.isStreaming == true
+
+    /** Runs [change] without an undo step, and gives the text field one new text at its end instead of each one between. */
+    internal inline fun <T> changeForSuggestedEdit(change: () -> T): T {
+        val wasSuppressed = suppressHistoryRecording
+        val wasSkipping = skipTextFieldStateSync
+        suppressHistoryRecording = true
+        skipTextFieldStateSync = true
+        try {
+            return change()
+        } finally {
+            suppressHistoryRecording = wasSuppressed
+            skipTextFieldStateSync = wasSkipping
+            setTextFieldStateFromValue(text = textFieldValue.text, selection = textFieldValue.selection)
+            // Nobody typed this, so no input method follows it with a space.
+            clearImeEditWindow()
         }
     }
 
@@ -7992,6 +8108,7 @@ public class RichTextState internal constructor(
      * Clears the [RichTextState] and sets the [TextFieldValue] to an empty value.
      */
     public fun clear() {
+        suggestedEdit?.accept()
         richParagraphList.clear()
         richParagraphList.add(RichParagraph())
         updateTextFieldValue(TextFieldValue())
@@ -8002,15 +8119,22 @@ public class RichTextState internal constructor(
         if (richParagraphList.none { it.unknownBlock != null }) emptyList()
         else richParagraphList.withReadSources().saveUnknownBlocks()
 
+    /** The user has not accepted the suggested text, and it could be half of one. Undo is not saved, so save the original. */
+    private fun withoutSuggestedEdit(): RichTextState {
+        val before = suggestedEdit?.before ?: return this
+        return copy().also { it.restoreSnapshot(before) }
+    }
+
     public companion object {
         public val Saver: Saver<RichTextState, *> = listSaver(
             save = {
+                val saved = it.withoutSuggestedEdit()
                 listOf(
-                    it.toHtml(),
-                    it.selection.start.toString(),
-                    it.selection.end.toString(),
+                    saved.toHtml(),
+                    saved.selection.start.toString(),
+                    saved.selection.end.toString(),
                     it.history.limit.toString(),
-                ) + it.savedUnknownBlocks()
+                ) + saved.savedUnknownBlocks()
             },
             restore = {
                 val html = it[0]

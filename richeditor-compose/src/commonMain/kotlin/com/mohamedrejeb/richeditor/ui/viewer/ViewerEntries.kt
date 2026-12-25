@@ -1,18 +1,21 @@
 package com.mohamedrejeb.richeditor.ui.viewer
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -20,13 +23,18 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextQuote
 import com.mohamedrejeb.richeditor.highlight.CodeLanguage
+import com.mohamedrejeb.richeditor.highlight.highlightCode
 import com.mohamedrejeb.richeditor.ui.AlertStyle
 import com.mohamedrejeb.richeditor.ui.BasicCodeText
 import com.mohamedrejeb.richeditor.ui.CodeBlockCopyButton
@@ -157,7 +165,75 @@ private fun ViewerCodeText(
             .merge(MonospaceSpanStyle)
             .mergeSized(TextStyle.Default.merge(style.textStyle))
     }
-    BasicCodeText(code, language, modifier, textStyle, style.colors, softWrap)
+    if (code.countLines(MaxLinesInOneText + 1) <= MaxLinesInOneText) {
+        BasicCodeText(code, language, modifier, textStyle, style.colors, softWrap)
+        return
+    }
+    val parts = remember(code, language, style.colors) {
+        highlightCode(code, language, style.colors).linesInParts(LinesInPart)
+    }
+    val codeStyle = remember(textStyle) { TextStyle(textDirection = TextDirection.Ltr).merge(textStyle) }
+    // One scroll for all parts, so they move as one block.
+    Column(
+        modifier = if (softWrap) modifier else modifier.horizontalScroll(rememberScrollState()),
+        horizontalAlignment = AbsoluteAlignment.Left,
+    ) {
+        parts.forEachIndexed { index, part ->
+            key(index) { CodePart(part, codeStyle, softWrap, isFirst = index == 0, isLast = index == parts.lastIndex) }
+        }
+    }
+}
+
+/** Some lines of a long code block. A text is laid out as a whole, so while code streams in only its last part is. */
+@Composable
+private fun CodePart(text: AnnotatedString, style: TextStyle, softWrap: Boolean, isFirst: Boolean, isLast: Boolean) {
+    val partStyle = remember(style, isFirst, isLast) {
+        // The space of a line height is only left out at the ends of the whole block.
+        val trim = when {
+            isFirst && isLast -> LineHeightStyle.Trim.Both
+            isFirst -> LineHeightStyle.Trim.FirstLineTop
+            isLast -> LineHeightStyle.Trim.LastLineBottom
+            else -> LineHeightStyle.Trim.None
+        }
+        style.copy(lineHeightStyle = style.lineHeightStyle ?: LineHeightStyle(LineHeightStyle.Default.alignment, trim))
+    }
+    BasicText(text = text, style = partStyle, softWrap = softWrap)
+}
+
+private const val MaxLinesInOneText = 80
+private const val LinesInPart = 40
+
+private fun String.countLines(atMost: Int): Int {
+    var count = 1
+    var index = indexOf('\n')
+    while (index >= 0 && count < atMost) {
+        count++
+        index = indexOf('\n', index + 1)
+    }
+    return count
+}
+
+/** This text in parts of [size] lines, without the line break between two parts. The styles are in the order of the text. */
+internal fun AnnotatedString.linesInParts(size: Int): List<AnnotatedString> {
+    val parts = mutableListOf<AnnotatedString>()
+    val spans = spanStyles
+    var next = 0
+    var start = 0
+    while (true) {
+        var end = start - 1
+        repeat(size) { if (end < length) end = text.indexOf('\n', end + 1).let { if (it < 0) length else it } }
+        while (next < spans.size && spans[next].end <= start) next++
+        val own = mutableListOf<AnnotatedString.Range<SpanStyle>>()
+        var index = next
+        while (index < spans.size && spans[index].start < end) {
+            val span = spans[index++]
+            if (span.end <= start) continue
+            own += AnnotatedString.Range(span.item, maxOf(span.start, start) - start, minOf(span.end, end) - start)
+        }
+        parts += AnnotatedString(text.substring(start, end), own)
+        if (end >= length) return parts
+        start = end + 1
+    }
 }
 
 @OptIn(ExperimentalRichTextApi::class)

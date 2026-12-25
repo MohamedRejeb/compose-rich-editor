@@ -3786,15 +3786,18 @@ public class RichTextState internal constructor(
     }
 
     private inner class HistoryHostImpl : RichTextHistoryHost {
+        private var last: RichTextSnapshot? = null
+
         override fun captureState(timestampMs: Long): RichTextSnapshot =
             RichTextSnapshot.capture(
+                previous = last,
                 paragraphs = richParagraphList,
                 selection = textFieldValue.selection,
                 composition = textFieldValue.composition,
                 toAddSpanStyle = toAddSpanStyle,
                 toAddRichSpanStyle = toAddRichSpanStyle,
                 timestampMs = timestampMs,
-            )
+            ).also { last = it }
 
         override fun restoreState(snapshot: RichTextSnapshot) {
             restoreSnapshot(snapshot)

@@ -8039,6 +8039,9 @@ public class RichTextState internal constructor(
                 val selectionEnd = it[2].toInt()
                 val selection = TextRange(selectionStart, selectionEnd)
                 val richTextState = newState()
+                // The saved content was let in before. Loading filters by the features, and must not take any of it away.
+                val features = richTextState.config.features
+                richTextState.config.features = RichTextFeature.All
                 // Missing in what an older version of the library saved.
                 it.getOrNull(3)?.let { limit -> richTextState.history.limit = limit.toInt() }
                 richTextState.setHtml(html)
@@ -8048,6 +8051,7 @@ public class RichTextState internal constructor(
                         selection = selection
                     )
                 )
+                richTextState.config.features = features
                 richTextState
             }
         )

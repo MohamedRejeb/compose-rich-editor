@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.SaveableStateRegistry
+import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -24,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.FontRunStyle
 import com.mohamedrejeb.richeditor.document.RichTextSpanMark
+import com.mohamedrejeb.richeditor.model.RichTextFeature
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.rememberRichTextState
 import com.mohamedrejeb.richeditor.model.richSpanStyleDescriptor
@@ -212,6 +214,22 @@ class Issue95InitialContentTest {
         assertEquals(listOf(trigger), restored.triggers)
         assertEquals(html, restored.toHtml())
         assertEquals(0..3, restored.toRichTextDocument().blocks.single().spans.filterIsInstance<RichTextSpanMark.Custom>().single().range)
+    }
+
+    @Test
+    fun `a restore keeps content that the features of the block do not let in`() {
+        val saver = RichTextState.saverFor {
+            RichTextState().apply {
+                setHtml("<p>an <i>old</i> text</p>")
+                config.features = setOf(RichTextFeature.Bold)
+            }
+        }
+        val state = RichTextState().setHtml("<p>an <i>old</i> text</p><hr><blockquote><p>quote</p></blockquote>")
+        val saved = assertNotNull(with(saver) { SaverScope { true }.save(state) })
+        val restored = assertNotNull(saver.restore(saved))
+        assertEquals(state.toHtml(), restored.toHtml())
+        assertEquals(setOf<RichTextFeature>(RichTextFeature.Bold), restored.config.features)
+        assertFalse(restored.history.canUndo)
     }
 
     private companion object {

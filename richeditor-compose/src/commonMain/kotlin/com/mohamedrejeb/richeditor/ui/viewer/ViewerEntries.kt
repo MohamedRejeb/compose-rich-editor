@@ -1,18 +1,21 @@
 package com.mohamedrejeb.richeditor.ui.viewer
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -23,17 +26,15 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import com.mohamedrejeb.richeditor.highlight.highlightCode
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextQuote
 import com.mohamedrejeb.richeditor.highlight.CodeLanguage
+import com.mohamedrejeb.richeditor.highlight.highlightCode
 import com.mohamedrejeb.richeditor.ui.AlertStyle
 import com.mohamedrejeb.richeditor.ui.BasicCodeText
 import com.mohamedrejeb.richeditor.ui.CodeBlockCopyButton
@@ -168,10 +169,15 @@ private fun ViewerCodeText(
         BasicCodeText(code, language, modifier, textStyle, style.colors, softWrap)
         return
     }
-    val parts = remember(code, language, style.colors) { highlightCode(code, language, style.colors).linesInParts(LinesInPart) }
+    val parts = remember(code, language, style.colors) {
+        highlightCode(code, language, style.colors).linesInParts(LinesInPart)
+    }
     val codeStyle = remember(textStyle) { TextStyle(textDirection = TextDirection.Ltr).merge(textStyle) }
     // One scroll for all parts, so they move as one block.
-    Column(if (softWrap) modifier else modifier.horizontalScroll(rememberScrollState())) {
+    Column(
+        modifier = if (softWrap) modifier else modifier.horizontalScroll(rememberScrollState()),
+        horizontalAlignment = AbsoluteAlignment.Left,
+    ) {
         parts.forEachIndexed { index, part ->
             key(index) { CodePart(part, codeStyle, softWrap, isFirst = index == 0, isLast = index == parts.lastIndex) }
         }
@@ -194,8 +200,8 @@ private fun CodePart(text: AnnotatedString, style: TextStyle, softWrap: Boolean,
     BasicText(text = text, style = partStyle, softWrap = softWrap)
 }
 
-/** Only a variable for the check that both ways look the same. */
-internal var MaxLinesInOneText = 80
+/** A var for CodePartsCheck. */
+internal var MaxLinesInOneText: Int = 80
 private const val LinesInPart = 40
 
 private fun String.countLines(atMost: Int): Int {
@@ -222,7 +228,8 @@ internal fun AnnotatedString.linesInParts(size: Int): List<AnnotatedString> {
         var index = next
         while (index < spans.size && spans[index].start < end) {
             val span = spans[index++]
-            if (span.end > start) own += AnnotatedString.Range(span.item, maxOf(span.start, start) - start, minOf(span.end, end) - start)
+            if (span.end <= start) continue
+            own += AnnotatedString.Range(span.item, maxOf(span.start, start) - start, minOf(span.end, end) - start)
         }
         parts += AnnotatedString(text.substring(start, end), own)
         if (end >= length) return parts

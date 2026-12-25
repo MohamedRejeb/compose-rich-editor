@@ -69,6 +69,7 @@ import com.mohamedrejeb.richeditor.model.topOf
 import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.richeditor.model.applyChangeList
 import com.mohamedrejeb.richeditor.model.correctPressCaret
+import com.mohamedrejeb.richeditor.model.keepDragStart
 import com.mohamedrejeb.richeditor.model.holdCaretHandleOnParagraphEnd
 import com.mohamedrejeb.richeditor.model.correctTripleClickSelection
 import com.mohamedrejeb.richeditor.model.reconcileBufferWithModel
@@ -532,6 +533,7 @@ public fun BasicRichTextEditor(
                 // when the buffer already matches: the clear must be unconditional, because a
                 // stale pending selection would override a later gesture selection.
                 state.pendingSelectionDuringSync = null
+                state.keepDragStart(this)
                 state.correctPressCaret(this)
                 state.correctTripleClickSelection(this)
             },

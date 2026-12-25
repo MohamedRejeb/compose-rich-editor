@@ -1,5 +1,6 @@
 package com.mohamedrejeb.richeditor.ui.material3
 
+import com.mohamedrejeb.richeditor.model.documentLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -161,10 +162,10 @@ public fun <T> TriggerSuggestions(
     // height. The baseline is the typographic invariant: positioning a popup at
     // baseline + verticalOffset puts it directly under where letters "sit",
     // independent of font size, line leading, or platform line-height policy.
-    val layout = state.textLayoutResult
+    val layout = remember(state.textLayoutResult) { state.documentLayout() }
     val (caretLineTopY, caretBaselineY) = remember(query.range, caretRect, layout) {
         if (layout != null) {
-            val safeEnd = query.range.end.coerceIn(0, layout.layoutInput.text.text.length)
+            val safeEnd = query.range.end.coerceIn(0, state.annotatedString.length)
             runCatching {
                 val line = layout.getLineForOffset(safeEnd)
                 layout.getLineTop(line) to layout.getLineBaseline(line)

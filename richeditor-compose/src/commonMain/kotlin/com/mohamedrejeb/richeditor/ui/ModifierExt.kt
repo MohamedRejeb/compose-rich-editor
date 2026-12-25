@@ -163,7 +163,7 @@ private fun List<RenderedQuote>.shownIn(map: OffsetMap): List<RenderedQuote> =
     }
 
 /** PROTOTYPE. The parts of these blocks that are laid out. */
-private fun List<RenderedCodeBlock>.partsShownIn(map: OffsetMap): List<RenderedCodeBlock> =
+internal fun List<RenderedCodeBlock>.partsShownIn(map: OffsetMap): List<RenderedCodeBlock> =
     if (map.hidden.isEmpty()) this
     else mapNotNull { block ->
         if (map.isHidden(block.range)) return@mapNotNull null

@@ -10,6 +10,7 @@ import androidx.compose.ui.text.TextRange
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.history.CommitTrigger
 import com.mohamedrejeb.richeditor.paragraph.forWrappedCodeLine
+import com.mohamedrejeb.richeditor.utils.NoStyle
 
 internal data class InputDelta(val originalRange: TextRange, val newText: String)
 

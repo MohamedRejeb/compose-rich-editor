@@ -51,8 +51,7 @@ internal fun RichTextState.correctTripleClickSelection(buffer: TextFieldBuffer) 
     if (selection.min != 0 || selection.max != buffer.length) return
 
     val press = pressForCaretCorrection() ?: return
-    val layout = textLayoutResult ?: return
-    if (!layout.isForModelText(buffer.length)) return
+    val layout = documentLayout(buffer.length) ?: return
 
     var offset = layout.getOffsetForPosition(press).coerceAtMost(buffer.length)
     // A press past the end of a line reports the next paragraph's start (see

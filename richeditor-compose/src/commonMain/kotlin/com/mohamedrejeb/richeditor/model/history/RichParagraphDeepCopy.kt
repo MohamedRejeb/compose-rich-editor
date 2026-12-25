@@ -24,6 +24,7 @@ internal fun RichParagraph.deepCopy(): RichParagraph {
         listDepth = listDepth,
         unknownBlock = unknownBlock,
     )
+    new.laidOutHeight = laidOutHeight
     children.forEach { child ->
         new.children.add(child.deepCopyInto(newParagraph = new, newParent = null))
     }
@@ -35,7 +36,8 @@ internal fun RichParagraph.deepCopy(): RichParagraph {
 
 /**
  * Whether a [deepCopy] of this paragraph would be the same as [copy], an earlier one. Where the text is in the
- * document does not count, because it is worked out again when a snapshot is restored.
+ * document does not count, because it is worked out again when a snapshot is restored. Everything else that
+ * [deepCopy] copies has to be compared here, or an undo step misses that change.
  */
 @OptIn(ExperimentalRichTextApi::class)
 internal fun RichParagraph.isSameAsCopy(copy: RichParagraph): Boolean =
@@ -59,7 +61,7 @@ private fun List<RichSpan>.areSameAs(copies: List<RichSpan>): Boolean {
         val span = this[index]
         val copy = copies[index]
         if (span.key != copy.key || span.text != copy.text || span.spanStyle != copy.spanStyle ||
-            span.richSpanStyle != copy.richSpanStyle || !span.children.areSameAs(copy.children)
+            span.richSpanStyle !== copy.richSpanStyle || !span.children.areSameAs(copy.children)
         ) return false
     }
     return true

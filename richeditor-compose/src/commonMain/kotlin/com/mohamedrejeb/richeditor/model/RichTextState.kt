@@ -940,6 +940,9 @@ public class RichTextState internal constructor(
         private set
     private var selectionGesturePointerMark: kotlin.time.TimeMark? = null
 
+    /** From the press to the release of a pointer on the text. */
+    internal val isPointerDown: Boolean get() = pressCaretCorrectionArmed
+
     internal fun onSelectionGesturePointerMove(position: Offset) {
         selectionGesturePointer = position
         selectionGesturePointerMark = kotlin.time.TimeSource.Monotonic.markNow()
@@ -982,6 +985,8 @@ public class RichTextState internal constructor(
         pressSeriesPosition = position
         pressSlop = slop
         tripleClickArmed = pressSeriesCount >= 3 && !shiftPressed
+        textLayoutOwner?.window?.dragStart =
+            selectionGesturePointer?.let { dragStartAt(it, pressSeriesCount, extendsSelection = shiftPressed) }
     }
 
     /**
@@ -1007,8 +1012,7 @@ public class RichTextState internal constructor(
 
     /** The task whose checkbox is drawn at [position] of the text layout. */
     private fun getTaskByBoxPosition(position: Offset): RichParagraph? {
-        val layout = textLayoutResult ?: return null
-        if (!layout.isForModelText(annotatedString.text.length)) return null
+        val layout = documentLayout(annotatedString.text.length) ?: return null
         // One lookup for all tasks. A position above or below the text gives the nearest line.
         val line = layout.getLineForVerticalPosition(position.y)
         if (position.y < layout.getLineTop(line) || position.y >= layout.getLineBottom(line)) return null
@@ -1055,8 +1059,7 @@ public class RichTextState internal constructor(
         if (singleParagraphMode || !caret.collapsed) return
 
         val text = textFieldState.text.toString()
-        val layout = textLayoutResult ?: return
-        if (!layout.isForModelText(text.length)) return
+        val layout = documentLayout(text.length) ?: return
 
         val pressedLine = layout.getLineForVerticalPosition(
             press.y.coerceIn(0f, layout.size.height.toFloat())
@@ -3954,7 +3957,8 @@ public class RichTextState internal constructor(
             text = text,
             caretOffset = caret,
             triggers = _triggers,
-            textLayoutResult = textLayoutResult,
+            // A shortened layout has other offsets, and the next layout sets the place of the caret.
+            textLayoutResult = textLayoutResult.takeIf { textLayoutOwner?.window?.map?.hidden.isNullOrEmpty() },
             suppressedRange = suppressedTriggerRange,
         )
     }
@@ -6486,7 +6490,7 @@ public class RichTextState internal constructor(
      */
     private fun refreshActiveTriggerCaretRect() {
         val query = _activeTriggerQuery ?: return
-        val layout = textLayoutResult ?: return
+        val layout = documentLayout() ?: return
         val caret = textFieldValue.selection.min
         val fresh = runCatching { layout.getCursorRect(caret) }.getOrNull()
         if (fresh != query.caretRect) {
@@ -6797,13 +6801,8 @@ public class RichTextState internal constructor(
         val pointer = selectionGesturePointer
         val pointerFresh =
             selectionGesturePointerMark?.let { it.elapsedNow() < SelectionGesturePointerFreshness } == true
-        val layout = textLayoutResult
-        if (
-            pointer != null &&
-            pointerFresh &&
-            layout != null &&
-            layout.isForModelText(textFieldValue.text.length)
-        ) {
+        val layout = documentLayout(textFieldValue.text.length)
+        if (pointer != null && pointerFresh && layout != null) {
             val pointerLine = layout.getLineForVerticalPosition(
                 pointer.y.coerceIn(0f, layout.size.height.toFloat())
             )

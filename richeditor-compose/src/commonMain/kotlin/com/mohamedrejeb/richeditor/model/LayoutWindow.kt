@@ -34,6 +34,9 @@ internal class LayoutWindow {
     var map: OffsetMap = OffsetMap.None
         private set
 
+    /** Set while a pointer is down on the text. */
+    var dragStart: DragStart? = null
+
     /** The paragraphs left out, as runs of indices, for the ranges of the text and the selection. */
     fun hide(ranges: List<AnnotatedString.Range<ParagraphStyle>>, selection: TextRange): List<IntRange> {
         val near = near
@@ -90,6 +93,16 @@ internal class OffsetMap(val hidden: List<TextRange>, val modelLength: Int) {
             shift += range.length - 1
         }
         return offset - shift
+    }
+
+    /** The offset in the document, for an [offset] of the shortened text. The two sides of a left out part stay apart. */
+    fun toDocument(offset: Int): Int {
+        var shift = 0
+        for (range in hidden) {
+            if (offset <= range.min - shift) break
+            shift += range.length - 1
+        }
+        return offset + shift
     }
 
     fun isHidden(range: TextRange): Boolean = hidden.any { range.min >= it.min && range.max <= it.max }

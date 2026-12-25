@@ -9,7 +9,8 @@ import androidx.compose.ui.unit.Constraints
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.TextLayoutSource
-import com.mohamedrejeb.richeditor.model.isForModelText
+import com.mohamedrejeb.richeditor.model.OffsetMap
+import com.mohamedrejeb.richeditor.model.isFor
 import com.mohamedrejeb.richeditor.model.verticalBoundsOf
 import kotlin.math.roundToInt
 
@@ -49,12 +50,17 @@ internal fun CodeBlockActionLayout(
 
         layout(textPlaceable.width, textPlaceable.height) {
             textPlaceable.placeRelative(0, 0)
+            val map = source.window?.map ?: OffsetMap.None
             val layoutResult = source.layoutResult
-                ?.takeIf { it.isForModelText(state.annotatedString.length) }
+                ?.takeIf { it.isFor(map, state.annotatedString.length) }
                 ?: return@layout
             actionPlaceables.forEachIndexed { index, placeable ->
                 // A block that maxLines or overflow left out has no line to sit on and is not placed.
-                val bounds = blocks.getOrNull(index)?.let { layoutResult.verticalBoundsOf(it) } ?: return@forEachIndexed
+                val bounds = blocks.getOrNull(index)
+                    // A block that starts in a part that is left out starts far above the screen.
+                    ?.takeIf { block -> map.hidden.none { block.range.min >= it.min && block.range.min < it.max } }
+                    ?.let { listOf(it).partsShownIn(map).firstOrNull() }
+                    ?.let { layoutResult.verticalBoundsOf(it) } ?: return@forEachIndexed
                 placeable.place(
                     x = textPlaceable.width - placeable.width,
                     y = (bounds.start + CodeBlockVerticalGap.toPx()).roundToInt(),

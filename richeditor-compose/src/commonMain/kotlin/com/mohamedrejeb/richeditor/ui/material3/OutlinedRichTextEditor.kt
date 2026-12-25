@@ -13,6 +13,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.mohamedrejeb.richeditor.ui.LocalEditorBlocksStyle
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ClipOp
@@ -122,7 +123,10 @@ public fun OutlinedRichTextEditor(
     }
     val mergedTextStyle = textStyle.merge(TextStyle(color = textColor))
 
-    CompositionLocalProvider(LocalTextSelectionColors provides colors.selectionColors) {
+    CompositionLocalProvider(
+        LocalTextSelectionColors provides colors.selectionColors,
+        LocalEditorBlocksStyle provides materialEditorBlocksStyle(),
+    ) {
         @OptIn(ExperimentalMaterial3Api::class)
         BasicRichTextEditor(
             state = state,

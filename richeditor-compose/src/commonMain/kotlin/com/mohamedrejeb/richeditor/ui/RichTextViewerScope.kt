@@ -290,7 +290,7 @@ internal class RichTextViewerSlots : RichTextViewerScope {
     }
 }
 
-private fun languageKey(language: String): String = languageName(language).lowercase()
+internal fun languageKey(language: String): String = languageName(language).lowercase()
 
 /** The language in a fence's info string, which can go on after it: `kotlin title="Main.kt"`. */
 internal fun languageName(infoString: String): String = infoString.trim().takeWhile { !it.isWhitespace() }

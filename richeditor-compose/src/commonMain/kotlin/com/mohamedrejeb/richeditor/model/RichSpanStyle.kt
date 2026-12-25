@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.isUnspecified
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEachIndexed
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.paragraph.LineBlockSpanStyle
 import com.mohamedrejeb.richeditor.parser.utils.drawableImageSide
 import com.mohamedrejeb.richeditor.utils.getBoundingBoxes
 import kotlin.random.Random
@@ -447,7 +448,7 @@ public interface RichSpanStyle {
 
 /** The line of a divider, drawn over its hidden text. It is always alone in its paragraph. */
 @OptIn(ExperimentalRichTextApi::class)
-internal data object DividerSpanStyle : RichSpanStyle {
+internal data object DividerSpanStyle : LineBlockSpanStyle {
     override fun getSpanStyle(config: RichTextConfig): SpanStyle = SpanStyle(color = Color.Transparent)
 
     override val acceptsNewTextAtEdges: Boolean = false

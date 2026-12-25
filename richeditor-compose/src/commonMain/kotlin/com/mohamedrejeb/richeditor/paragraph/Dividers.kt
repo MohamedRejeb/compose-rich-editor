@@ -14,16 +14,16 @@ import com.mohamedrejeb.richeditor.paragraph.type.DefaultParagraph
 /** The text of a divider. It is not drawn, and is what plain text and a screen reader have of the line. */
 internal const val DividerText = "---"
 
-/** A divider is a paragraph with one unit of text and nothing else, see [separateDividers]. */
+/** A divider is a paragraph with one unit of text and nothing else, see [separateLineBlocks]. */
 @OptIn(ExperimentalRichTextApi::class)
-internal fun dividerParagraph(quote: RichTextQuote? = null, listDepth: Int = 0): RichParagraph {
-    val paragraph = RichParagraph(quote = quote, listDepth = listDepth)
-    paragraph.children += RichSpan(paragraph = paragraph, text = DividerText, richSpanStyle = DividerSpanStyle)
-    return paragraph
-}
+internal fun dividerParagraph(quote: RichTextQuote? = null, listDepth: Int = 0): RichParagraph =
+    lineBlockParagraph(DividerSpanStyle, DividerText, quote, listDepth)
 
-/** Whether a divider is in this paragraph. It can have text beside it only until [separateDividers] ran. */
+/** Whether a divider is in this paragraph. It can have text beside it only until [separateLineBlocks] ran. */
 internal val RichParagraph.isDivider: Boolean get() = children.fastAny { it.isDivider }
+
+/** Whether a divider or an embedded block is in this paragraph, which nothing else can be in. */
+internal val RichParagraph.isLineBlock: Boolean get() = children.fastAny { it.isLineBlock }
 
 /** Whether this paragraph is a divider and has no text that an export would lose. */
 internal val RichParagraph.isOnlyDivider: Boolean
@@ -31,26 +31,28 @@ internal val RichParagraph.isOnlyDivider: Boolean
 
 private val RichSpan.isDivider: Boolean get() = richSpanStyle is DividerSpanStyle && text.isNotEmpty()
 
+private val RichSpan.isLineBlock: Boolean get() = richSpanStyle is LineBlockSpanStyle && text.isNotEmpty()
+
 private fun RichSpan.textLength(): Int {
     var length = text.length
     children.fastForEach { length += it.textLength() }
     return length
 }
 
-/** [length] characters more, or fewer when negative, behind [offset] of the text before [separateDividers]. */
+/** [length] characters more, or fewer when negative, behind [offset] of the text before [separateLineBlocks]. */
 internal class SeparatorEdit(val offset: Int, val length: Int)
 
 /**
- * Gives each divider a plain paragraph of its own again. An edit puts text next to one when the user types
+ * Gives each divider and embedded block a plain paragraph of its own again. An edit puts text next to one when the user types
  * beside it, pastes there, or removes the line break between it and a line of text. A divider put in the
  * place of a paragraph has that paragraph's heading.
  */
 @OptIn(ExperimentalRichTextApi::class)
-internal fun MutableList<RichParagraph>.separateDividers(): List<SeparatorEdit> {
+internal fun MutableList<RichParagraph>.separateLineBlocks(): List<SeparatorEdit> {
     fastForEach { paragraph ->
         // Splitting a paragraph in front of a divider leaves the divider's style without its text.
         paragraph.children.fastForEach {
-            if (it.richSpanStyle is DividerSpanStyle && it.text.isEmpty()) it.richSpanStyle = RichSpanStyle.Default
+            if (it.richSpanStyle is LineBlockSpanStyle && it.text.isEmpty()) it.richSpanStyle = RichSpanStyle.Default
         }
     }
     if (indices.none { needsSeparation(it) }) return emptyList()
@@ -61,9 +63,9 @@ internal fun MutableList<RichParagraph>.separateDividers(): List<SeparatorEdit> 
     fastForEach { paragraph ->
         val startLength = paragraph.type.startRichSpan.text.length
         offset += startLength
-        if (!paragraph.isDivider) {
+        if (!paragraph.isLineBlock) {
             // A line that a `<br>` put below another one is not below that one any more.
-            if (separated.lastOrNull()?.isDivider == true) paragraph.isFromLineBreak = false
+            if (separated.lastOrNull()?.isLineBlock == true) paragraph.isFromLineBreak = false
             separated += paragraph
             paragraph.children.fastForEach { offset += it.textLength() }
         } else {
@@ -88,9 +90,10 @@ internal fun MutableList<RichParagraph>.separateDividers(): List<SeparatorEdit> 
             paragraph.children.clear()
             children.fastForEach { child ->
                 val length = child.textLength()
-                if (child.isDivider) {
+                val style = child.richSpanStyle
+                if (style is LineBlockSpanStyle && child.isLineBlock) {
                     if (pieces == 0 && startLength > 0) edits += SeparatorEdit(offset, -startLength)
-                    add(dividerParagraph(paragraph.quote, listDepth = blockDepth), startLength = 0)
+                    add(lineBlockParagraph(style, child.text, paragraph.quote, listDepth = blockDepth), startLength = 0)
                     textRun = null
                 } else if (length > 0) {
                     val run = textRun ?: run {
@@ -119,8 +122,8 @@ internal fun MutableList<RichParagraph>.separateDividers(): List<SeparatorEdit> 
 
 private fun List<RichParagraph>.needsSeparation(index: Int): Boolean {
     val paragraph = this[index]
-    if (index > 0 && paragraph.isFromLineBreak && this[index - 1].isDivider) return true
-    if (!paragraph.isDivider) return false
+    if (index > 0 && paragraph.isFromLineBreak && this[index - 1].isLineBlock) return true
+    if (!paragraph.isLineBlock) return false
     val isPlain = paragraph.children.size == 1 &&
         paragraph.type is DefaultParagraph &&
         paragraph.headingStyle == HeadingStyle.Normal &&
@@ -129,12 +132,12 @@ private fun List<RichParagraph>.needsSeparation(index: Int): Boolean {
     return !isPlain
 }
 
-/** Takes the dividers out, for an editor with one paragraph, which has no line for them. */
-internal fun List<RichParagraph>.removeDividers() {
-    fastForEach { paragraph -> paragraph.children.removeAll { it.isDivider } }
+/** Takes the dividers and embedded blocks out, for an editor with one paragraph, which has no line for them. */
+internal fun List<RichParagraph>.removeLineBlocks() {
+    fastForEach { paragraph -> paragraph.children.removeAll { it.isLineBlock } }
 }
 
-/** Where a selection is after [separateDividers] made [edits]. */
+/** Where a selection is after [separateLineBlocks] made [edits]. */
 internal fun TextRange.movedBy(edits: List<SeparatorEdit>): TextRange {
     // Text behind a marker that goes away moves up to where the marker began.
     fun moved(offset: Int) = offset + edits.sumOf { if (it.offset < offset || (it.length < 0 && it.offset == offset)) it.length else 0 }

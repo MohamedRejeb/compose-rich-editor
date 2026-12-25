@@ -181,10 +181,12 @@ private const val BlockFormulaDelimiter = "$$"
 
 /**
  * These paragraphs with each source that was changed read again, so that every source left is the one of its block, and
- * with every formula in a text in a span of its own.
+ * with every formula in a text in a span of its own. An embedded block is the text that an editor without them shows.
  */
 @OptIn(ExperimentalRichTextApi::class)
 internal fun List<RichParagraph>.withReadSources(): List<RichParagraph> {
+    val withText = withoutEmbeddedBlocks()
+    if (withText !== this) return withText.withReadSources()
     if (none { (it.type as? CodeBlock)?.source != null || it.hasPartOfFormula() }) return this
     val result = mutableListOf<RichParagraph>()
     var index = 0

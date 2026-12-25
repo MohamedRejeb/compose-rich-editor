@@ -25,6 +25,7 @@ import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.TextLayoutSource
 import com.mohamedrejeb.richeditor.model.isForModelText
+import com.mohamedrejeb.richeditor.paragraph.LineBlockSpanStyle
 import com.mohamedrejeb.richeditor.model.verticalBoundsOf
 import androidx.compose.ui.util.fastForEach
 
@@ -45,9 +46,9 @@ internal fun Modifier.drawRichSpanStyle(
             val styledRichSpanList = mutableListOf<Pair<RichSpanStyle, TextRange>>()
 
             richTextState.styledRichSpanList.fastForEach { richSpan ->
-                // A divider is drawn below, inside the text area, and a formula or a mark draws nothing.
+                // A divider is drawn below, inside the text area, an embedded block is a composable, and a formula or a mark draws nothing.
                 if (
-                    richSpan.richSpanStyle is DividerSpanStyle ||
+                    richSpan.richSpanStyle is LineBlockSpanStyle ||
                     richSpan.richSpanStyle is FormulaSource ||
                     richSpan.richSpanStyle is MarkRichSpanStyle
                 ) return@fastForEach
@@ -93,7 +94,7 @@ internal fun Modifier.drawRichSpanStyle(
                             val lastLine = textLayoutResult.getLineForVerticalPosition(scrolledBy + size.height)
                             val visibleText = textLayoutResult.getLineStart(firstLine)..textLayoutResult.getLineEnd(lastLine)
                             richTextState.styledRichSpanList.fastForEach { richSpan ->
-                                if (richSpan.richSpanStyle is DividerSpanStyle && richSpan.textRange.start in visibleText) with(DividerSpanStyle) {
+                                if (!source.hasOwnDividers && richSpan.richSpanStyle is DividerSpanStyle && richSpan.textRange.start in visibleText) with(DividerSpanStyle) {
                                     drawCustomStyle(
                                         layoutResult = textLayoutResult,
                                         textRange = richSpan.textRange,

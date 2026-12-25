@@ -25,6 +25,15 @@ internal class TextLayoutSource(state: RichTextState, val isEditor: Boolean) {
 
     var isFocused: Boolean = false
 
+    /** The room each block keeps free in this layout, as it was measured last. */
+    var blockSizes: Map<LineBlockId, ReservedLine> by mutableStateOf(emptyMap())
+
+    /** Whether composables are drawn in the place of the lines of dividers. */
+    var hasOwnDividers: Boolean by mutableStateOf(false)
+
+    /** The checkboxes that composables are drawn in the place of. */
+    var hasOwnTaskBoxes: Boolean by mutableStateOf(false)
+
     /** Its own layout, to draw on it and to find what a tap hits. */
     var layoutResult: TextLayoutResult? by mutableStateOf(null)
 

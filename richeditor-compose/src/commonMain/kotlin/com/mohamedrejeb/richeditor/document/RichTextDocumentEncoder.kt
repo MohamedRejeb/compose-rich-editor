@@ -23,7 +23,9 @@ import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.model.FormulaSource
 import com.mohamedrejeb.richeditor.model.withFormulas
+import com.mohamedrejeb.richeditor.paragraph.blocksIn
 import com.mohamedrejeb.richeditor.paragraph.codeBlockGroups
+import com.mohamedrejeb.richeditor.paragraph.embeddedBlock
 import com.mohamedrejeb.richeditor.paragraph.readSource
 import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
 import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
@@ -74,10 +76,13 @@ internal object RichTextDocumentEncoder {
                     }
                     val source = (paragraph.type as? CodeBlock)?.source
                     val group = sources[index]
-                    if (source != null && group != null) {
-                        sourceEnd = group.last
+                    val embedded = paragraph.embeddedBlock
+                    if (embedded != null || source != null && group != null) {
                         quoteCounters.counters.endAt(paragraph.listDepth)
-                        val blocks = paragraphs.readSource(group, source)
+                        val blocks = if (embedded != null) embedded.blocksIn(paragraph) else {
+                            sourceEnd = group!!.last
+                            paragraphs.readSource(group, source!!)
+                        }
                         val unknownBlock = paragraph.unknownBlock?.takeIf { keepUnknownBlocks && blocks.isNotEmpty() }
                         return@flatMapIndexed if (unknownBlock == null) blocks else unknownBlock.read(blocks.first(), paragraph.listDepth) + blocks.drop(1)
                     }

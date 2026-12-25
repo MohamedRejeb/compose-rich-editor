@@ -39,7 +39,8 @@ internal fun Modifier.drawRichSpanStyle(
 ): Modifier {
     return this
         .drawBehind {
-            richTextState.onTextLayoutDrawn(source)
+            val rendered = source.rendered
+            source.onDrawn()
             // Only editors scroll by the state.
             val scrolledBy = if (source.isEditor) richTextState.scrollState.value.toFloat() else 0f
             val styledRichSpanList = mutableListOf<Pair<RichSpanStyle, TextRange>>()
@@ -79,12 +80,12 @@ internal fun Modifier.drawRichSpanStyle(
             ) {
                 translate(top = -scrolledBy) {
                     source.layoutResult?.let { textLayoutResult ->
-                        if (textLayoutResult.isForModelText(richTextState.annotatedString.length)) {
+                        if (textLayoutResult.isForModelText(rendered.text.length)) {
                             translate(left = leftPadding, top = topPadding) {
                                 drawQuoteBars(
                                     layout = textLayoutResult,
-                                    quotes = richTextState.renderedQuotes,
-                                    style = richTextState.config.quoteStyle,
+                                    quotes = rendered.quotes,
+                                    style = rendered.look.quoteStyle,
                                     width = this@drawBehind.size.width - leftPadding - rightPadding,
                                     visible = scrolledBy - topPadding..scrolledBy + this@drawBehind.size.height,
                                 )
@@ -97,13 +98,13 @@ internal fun Modifier.drawRichSpanStyle(
                                     drawCustomStyle(
                                         layoutResult = textLayoutResult,
                                         textRange = richSpan.textRange,
-                                        config = richTextState.config,
+                                        config = rendered.look,
                                         topPadding = topPadding,
                                         startPadding = leftPadding,
                                     )
                                 }
                             }
-                            richTextState.renderedCodeBlocks.fastForEach { block ->
+                            rendered.codeBlocks.fastForEach { block ->
                                 if (block.range.max < visibleText.first || block.range.min > visibleText.last) return@fastForEach
                                 val bounds = textLayoutResult.verticalBoundsOf(block) ?: return@fastForEach
                                 val gap = CodeBlockVerticalGap.toPx()
@@ -115,13 +116,13 @@ internal fun Modifier.drawRichSpanStyle(
                                 )
                                 // A shape may reject a size that is not positive.
                                 if (blockSize.width <= 0f || blockSize.height <= 0f) return@fastForEach
-                                val outline = richTextState.config.codeBlockShape.createOutline(
+                                val outline = rendered.look.codeBlockShape.createOutline(
                                     size = blockSize,
                                     layoutDirection = layoutDirection,
                                     density = this,
                                 )
                                 translate(left = leftPadding + indent, top = top + topPadding) {
-                                    drawOutline(outline, richTextState.config.codeBlockBackgroundColor)
+                                    drawOutline(outline, rendered.look.codeBlockBackgroundColor)
                                 }
                             }
                         }
@@ -133,11 +134,11 @@ internal fun Modifier.drawRichSpanStyle(
                 styledRichSpanList.fastForEach { (style, textRange) ->
                     source.layoutResult?.let { textLayoutResult ->
                         with(style) {
-                            if (textLayoutResult.isForModelText(richTextState.annotatedString.length)) {
+                            if (textLayoutResult.isForModelText(rendered.text.length)) {
                                 drawCustomStyle(
                                     layoutResult = textLayoutResult,
                                     textRange = textRange,
-                                    config = richTextState.config,
+                                    config = rendered.look,
                                     topPadding = topPadding,
                                     startPadding = startPadding
                                 )

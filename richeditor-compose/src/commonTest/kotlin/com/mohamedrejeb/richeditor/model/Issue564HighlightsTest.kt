@@ -270,7 +270,7 @@ class Issue564HighlightsTest {
         )
         val buffer = TextFieldState(state.annotatedString.text).toTextFieldBuffer()
 
-        state.applyRichTextStyles(buffer)
+        state.applyRichTextStyles(buffer, TextLayoutSource(state, isEditor = true))
 
         assertEquals("Hi", buffer.asCharSequence().toString())
     }

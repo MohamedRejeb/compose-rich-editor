@@ -12,6 +12,7 @@ import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.DividerSpanStyle
 import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
+import com.mohamedrejeb.richeditor.model.RichTextConfig
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.headingTextStyleFor
 import kotlin.math.max
@@ -289,19 +290,23 @@ internal fun AnnotatedString.Builder.append(
  * the two are nested.
  */
 @OptIn(ExperimentalRichTextApi::class)
-private fun effectiveSpanStyle(state: RichTextState, richSpan: RichSpan): SpanStyle {
+internal fun effectiveSpanStyle(
+    state: RichTextState,
+    richSpan: RichSpan,
+    look: RichTextConfig = state.config,
+): SpanStyle {
     // A color or a background put on the lines around it does not show the text of a divider.
-    if (richSpan.richSpanStyle is DividerSpanStyle) return richSpan.richSpanStyle.getSpanStyle(state.config)
+    if (richSpan.richSpanStyle is DividerSpanStyle) return richSpan.richSpanStyle.getSpanStyle(look)
     // A restyled heading renders its typography from the config around the whole paragraph,
     // so the level's default kept on the span is dropped here, the same way the HTML
     // encoder drops it to tell the heading's own typography from styles added on top.
     val headingStyle = richSpan.paragraph.headingStyle
     val ownSpanStyle =
-        if (state.config.headingTextStyleFor(headingStyle) == null)
+        if (look.headingTextStyleFor(headingStyle) == null)
             richSpan.spanStyle
         else
             richSpan.spanStyle.diff(headingStyle.defaultSpanStyle)
-    val spanStyle = ownSpanStyle.merge(resolveRichSpanStyleStyle(state, richSpan.richSpanStyle))
+    val spanStyle = ownSpanStyle.merge(resolveRichSpanStyleStyle(state, richSpan.richSpanStyle, look))
     val inheritedDecoration = richSpan.parent?.fullSpanStyle?.textDecoration ?: return spanStyle
     val ownDecoration = spanStyle.textDecoration ?: return spanStyle
     if (inheritedDecoration == ownDecoration) return spanStyle
@@ -314,10 +319,11 @@ private fun effectiveSpanStyle(state: RichTextState, richSpan: RichSpan): SpanSt
 private fun resolveRichSpanStyleStyle(
     state: RichTextState,
     richSpanStyle: RichSpanStyle,
+    look: RichTextConfig,
 ): SpanStyle {
     if (richSpanStyle is RichSpanStyle.Token) {
         val trigger = state.findTrigger(richSpanStyle.triggerId)
-        if (trigger != null) return trigger.style(state.config)
+        if (trigger != null) return trigger.style(look)
     }
-    return richSpanStyle.getSpanStyle(state.config)
+    return richSpanStyle.getSpanStyle(look)
 }

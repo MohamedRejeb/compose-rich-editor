@@ -40,7 +40,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RenderedCodeBlock
+import com.mohamedrejeb.richeditor.model.RenderedRichText
 import com.mohamedrejeb.richeditor.model.RichTextState
+import com.mohamedrejeb.richeditor.model.TextLayoutSource
 import com.mohamedrejeb.richeditor.model.codeBlockInlineId
 import com.mohamedrejeb.richeditor.model.codeTexts
 import com.mohamedrejeb.richeditor.model.withCodeBlockPlaceholders
@@ -65,15 +67,16 @@ private const val MinMeasurerCacheSize = 8
 @Composable
 internal fun rememberScrollingCodeBlocks(
     state: RichTextState,
+    rendered: RenderedRichText,
     style: TextStyle,
     maxWidth: Int,
 ): Map<String, InlineTextContent> {
     val density = LocalDensity.current
-    val blocks = state.renderedCodeBlocks
+    val blocks = rendered.codeBlocks
     // Room for every block, so a change in one of them does not measure the others again.
     val textMeasurer = rememberTextMeasurer(cacheSize = maxOf(blocks.size, MinMeasurerCacheSize))
-    val baseStyle = state.config.codeBlockBaseStyle()
-    val annotatedString = state.annotatedString
+    val baseStyle = rendered.look.codeBlockBaseStyle()
+    val annotatedString = rendered.text
     val highlights = state.highlights
     val codeTexts = remember(annotatedString, blocks, highlights, baseStyle) {
         blocks.codeTexts(annotatedString, highlights, baseStyle)
@@ -160,6 +163,7 @@ internal fun ScrollingCodeBlocksLayout(
 @OptIn(ExperimentalRichTextApi::class)
 internal class ScrollingCodeBlocksMeasurePolicy(
     private val state: RichTextState,
+    private val source: TextLayoutSource,
     private val style: TextStyle,
     private val overflow: TextOverflow,
     private val softWrap: Boolean,
@@ -177,7 +181,7 @@ internal class ScrollingCodeBlocksMeasurePolicy(
 
     /** As narrow as the same text with wrapping blocks: no word is cut, in the code either. */
     override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int {
-        val text = state.annotatedString.withCodeBlockStyles(state.renderedCodeBlocks).withHighlights(state.highlights)
+        val text = source.rendered.text.withCodeBlockStyles(source.rendered.codeBlocks).withHighlights(state.highlights)
         return MultiParagraphIntrinsics(
             annotatedString = text,
             style = resolveDefaults(style, layoutDirection),
@@ -209,13 +213,13 @@ internal class ScrollingCodeBlocksMeasurePolicy(
     }
 
     private fun IntrinsicMeasureScope.measureText(maxWidth: Int): IntSize {
-        val blocks = state.renderedCodeBlocks
-        val text = state.annotatedString.withHighlights(state.highlights).withCodeBlockPlaceholders(blocks)
-        val baseStyle = state.config.codeBlockBaseStyle()
+        val blocks = source.rendered.codeBlocks
+        val text = source.rendered.text.withHighlights(state.highlights).withCodeBlockPlaceholders(blocks)
+        val baseStyle = source.rendered.look.codeBlockBaseStyle()
         val content = inlineContent + state.inlineContentMap +
             scrollingCodeBlocks(
                 blocks = blocks,
-                codeTexts = blocks.codeTexts(state.annotatedString, state.highlights, baseStyle),
+                codeTexts = blocks.codeTexts(source.rendered.text, state.highlights, baseStyle),
                 codeStyle = style.toCodeStyle(baseStyle),
                 maxWidth = maxWidth,
                 density = this,

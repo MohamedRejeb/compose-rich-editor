@@ -33,6 +33,7 @@ import com.mohamedrejeb.richeditor.model.LocalTokenHoverHandler
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextMaxImageWidthProvider
 import com.mohamedrejeb.richeditor.model.RichTextState
+import com.mohamedrejeb.richeditor.model.TextLayoutSource
 import com.mohamedrejeb.richeditor.model.TokenClickHandler
 import com.mohamedrejeb.richeditor.model.TokenHoverHandler
 import com.mohamedrejeb.richeditor.model.withCodeBlockPlaceholders
@@ -47,6 +48,8 @@ import com.mohamedrejeb.richeditor.model.withWrappedCodeLines
  * for example a [CodeBlockCopyButton]. Null draws nothing.
  * @param codeBlockOverflow what happens to a line of a code block that is wider than the text:
  * it wraps, or its block scrolls sideways.
+ * @param richTextStyle the look of links, lists, headings, code and quotes in this text only. Null, for as
+ * long as `state.config` has a look too, takes that one.
  */
 @OptIn(ExperimentalRichTextApi::class)
 @Composable
@@ -65,20 +68,23 @@ public fun BasicRichText(
     onTokenHover: TokenHoverHandler? = null,
     codeBlockAction: (@Composable (block: CodeBlockInfo) -> Unit)? = null,
     codeBlockOverflow: CodeBlockOverflow = CodeBlockOverflow.Wrap,
+    richTextStyle: RichTextStyle? = null,
 ) {
+    val source = rememberTextLayoutSource(state, isEditor = false, textStyle = style, style = richTextStyle)
+    val rendered = source.rendered
     val scrollCodeBlocks = codeBlockOverflow == CodeBlockOverflow.Scroll &&
-        state.renderedCodeBlocks.any { !it.range.collapsed }
+        rendered.codeBlocks.any { !it.range.collapsed }
 
     if (scrollCodeBlocks) {
         val textMeasurer = rememberTextMeasurer()
-        state.measureStartTextWidths(textMeasurer, style, LocalDensity.current)
         val fontFamilyResolver = LocalFontFamilyResolver.current
         // Answers a parent that asks for intrinsic size, which BoxWithConstraints cannot.
         val measurePolicy = remember(
-            state, style, overflow, softWrap, maxLines, minLines, inlineContent, textMeasurer, fontFamilyResolver,
+            state, source, style, overflow, softWrap, maxLines, minLines, inlineContent, textMeasurer, fontFamilyResolver,
         ) {
             ScrollingCodeBlocksMeasurePolicy(
                 state = state,
+                source = source,
                 style = style,
                 overflow = overflow,
                 softWrap = softWrap,
@@ -94,6 +100,7 @@ public fun BasicRichText(
         ScrollingCodeBlocksLayout(modifier = modifier, measurePolicy = measurePolicy) { maxWidth ->
             BasicRichTextContent(
                 state = state,
+                textLayoutSource = source,
                 modifier = Modifier,
                 style = style,
                 onTextLayout = onTextLayout,
@@ -112,6 +119,7 @@ public fun BasicRichText(
     } else {
         BasicRichTextContent(
             state = state,
+            textLayoutSource = source,
             modifier = modifier,
             style = style,
             onTextLayout = onTextLayout,
@@ -134,6 +142,7 @@ public fun BasicRichText(
 @Composable
 private fun BasicRichTextContent(
     state: RichTextState,
+    textLayoutSource: TextLayoutSource,
     modifier: Modifier,
     style: TextStyle,
     onTextLayout: (TextLayoutResult) -> Unit,
@@ -159,28 +168,25 @@ private fun BasicRichTextContent(
         mutableStateOf(PointerIcon.Default)
     }
     val maxImageWidthProvider = remember { RichTextMaxImageWidthProvider() }
-    val textLayoutSource = rememberTextLayoutSource(state, isEditor = false)
-
-    // Before the first read of the annotated string, so the first frame has the final indent.
-    state.measureStartTextWidths(rememberTextMeasurer(), style, density)
+    val rendered = textLayoutSource.rendered
 
     val scrollingCodeBlocks =
-        if (codeBlockMaxWidth != null) rememberScrollingCodeBlocks(state, style, codeBlockMaxWidth) else emptyMap()
+        if (codeBlockMaxWidth != null) rememberScrollingCodeBlocks(state, rendered, style, codeBlockMaxWidth) else emptyMap()
 
     // A block that scrolls has no lines that wrap.
     val wrappedCodeLines =
         if (codeBlockMaxWidth != null) emptySet()
-        else textLayoutSource.wrappedCodeLines(state.annotatedString.text, state.renderedCodeBlocks.flatMap { it.edgeLines })
+        else textLayoutSource.wrappedCodeLines(rendered.text.text, rendered.codeBlocks.flatMap { it.edgeLines })
 
-    val text = remember(state.annotatedString, state.renderedCodeBlocks, state.highlights, wrappedCodeLines, codeBlockMaxWidth != null) {
+    val text = remember(rendered.text, rendered.codeBlocks, state.highlights, wrappedCodeLines, codeBlockMaxWidth != null) {
         // A placeholder has no highlights: the code it stands for is drawn with them.
         if (codeBlockMaxWidth != null)
-            state.annotatedString.withHighlights(state.highlights).withCodeBlockPlaceholders(state.renderedCodeBlocks)
+            rendered.text.withHighlights(state.highlights).withCodeBlockPlaceholders(rendered.codeBlocks)
         else
-            state.annotatedString.withWrappedCodeLines(wrappedCodeLines).withCodeBlockStyles(state.renderedCodeBlocks).withHighlights(state.highlights)
+            rendered.text.withWrappedCodeLines(wrappedCodeLines).withCodeBlockStyles(rendered.codeBlocks).withHighlights(state.highlights)
     }
 
-    CodeBlockActionLayout(state = state, source = textLayoutSource, modifier = modifier, action = codeBlockAction) { textModifier ->
+    CodeBlockActionLayout(source = textLayoutSource, modifier = modifier, action = codeBlockAction) { textModifier ->
         CompositionLocalProvider(
             LocalImageLoader provides imageLoader,
             LocalRichTextMaxImageWidthProvider provides maxImageWidthProvider,
@@ -250,11 +256,7 @@ private fun BasicRichTextContent(
                     },
                 style = style,
                 onTextLayout = {
-                    state.onTextLayout(
-                        textLayoutResult = it,
-                        density = density,
-                        source = textLayoutSource,
-                    )
+                    textLayoutSource.layoutResult = it
                     onTextLayout(it)
                 },
                 overflow = overflow,

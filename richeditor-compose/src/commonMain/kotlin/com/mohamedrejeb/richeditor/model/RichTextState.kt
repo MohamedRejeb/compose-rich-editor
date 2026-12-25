@@ -310,16 +310,6 @@ public class RichTextState internal constructor(
     internal val usedInlineContentMapKeys = mutableSetOf<String>()
 
     /**
-     * Measured pixel widths (in `sp`) of list-prefix strings ("• ", "1. ", "10. ", etc.),
-     * captured by [adjustRichParagraphLayout] after each text layout. Used to pre-populate
-     * `startTextWidth` on freshly-created [ConfigurableStartTextWidth] paragraph types
-     * before the first paint, so toggle-list, setMarkdown, setHtml, and paste paths render
-     * the correct `TextIndent` on the very first frame instead of relying on the
-     * onTextLayout self-correction (which causes a one-frame "indent jump" flicker).
-     */
-    internal val startTextWidthCache: MutableMap<String, TextUnit> = mutableMapOf()
-
-    /**
      * Pending HTML from clipboard, set by platform clipboard managers during [getClipEntry].
      * Consumed by [onTextFieldValueChange] on the next text addition (paste).
      */
@@ -806,7 +796,21 @@ public class RichTextState internal constructor(
 
     internal var singleParagraphMode by mutableStateOf(false)
 
-    internal var textLayoutResult: TextLayoutResult? by mutableStateOf(null)
+    /**
+     * The editor that takes the input: presses, the caret and popups refer to its layout. The layout itself
+     * belongs to the editor, and a read-only text is never asked for one.
+     */
+    internal var textLayoutOwner: TextLayoutSource? by mutableStateOf(null)
+        private set
+
+    internal val textLayoutResult: TextLayoutResult? get() = textLayoutOwner?.layoutResult
+
+    /** Goes up each time the paragraphs are rebuilt. What a composable draws is derived from it. */
+    internal var renderRevision by mutableIntStateOf(0)
+        private set
+
+    /** The selection of the last rebuild, see [RichTextState.render]. */
+    internal var maskedSelection: TextRange = TextRange.Zero
         private set
 
     // Monotonic timestamp of the last physical key press; distinguishes hardware
@@ -3989,7 +3993,6 @@ public class RichTextState internal constructor(
         // measures the prefix and corrects it.
         richParagraphList.updateListItemBlocks()
         if (isBuilt) richParagraphList.readSourcesWith(config.features, spanStyleRegistry)
-        applyCachedStartTextWidths()
 
         annotatedString = buildAnnotatedString {
             var index = 0
@@ -4054,6 +4057,8 @@ public class RichTextState internal constructor(
         setTextFieldStateFromValue(text = annotatedString.text, selection = clampedSelection)
         styledRichSpanList.addAll(newStyledRichSpanList)
         updateRenderedBlocks()
+        maskedSelection = clampedSelection
+        renderRevision++
     }
 
     /**
@@ -6369,112 +6374,37 @@ public class RichTextState internal constructor(
         }
     }
 
-    /** The composables that show this state, in the order they first laid it out. */
-    private val textLayoutSources = mutableListOf<TextLayoutSource>()
+    /** The editors that show this state. */
+    private val editors = mutableListOf<TextLayoutSource>()
 
     /** See [TextLayoutSource.measuredCodeLines]. */
     internal var lastMeasuredCodeLines: List<Pair<String, Boolean>> = emptyList()
         private set
 
-    /** The one [textLayoutResult] comes from. */
-    internal var textLayoutOwner: TextLayoutSource? = null
-        private set
-
-    /**
-     * Takes the layout of a composable that shows this state. A [source] must be passed to
-     * [onTextLayoutSourceDisposed] when it leaves the composition.
-     */
-    internal fun onTextLayout(
-        textLayoutResult: TextLayoutResult,
-        density: Density,
-        source: TextLayoutSource? = null,
-    ) {
-        // Text fields call this while they measure, and lay out again when something read here
-        // changes. Every composable on this state writes its own layout to it, so observed reads
-        // would make them invalidate each other forever (#887).
+    /** An editor has a new layout, which can move the caret that a popup is anchored to. */
+    internal fun onEditorLayout(source: TextLayoutSource) {
+        // Text fields call this while they measure, and lay out again when something read here changes (#887).
         Snapshot.withoutReadObservation {
-            if (source == null) {
-                this.textLayoutResult = textLayoutResult
-            } else {
-                source.layoutResult = textLayoutResult
-                if (source !in textLayoutSources) textLayoutSources += source
-                if (source.takesOverFrom(textLayoutOwner)) textLayoutOwner = source
-                if (source === textLayoutOwner) this.textLayoutResult = textLayoutResult
-            }
-            adjustRichParagraphLayout(
-                textLayoutResult = textLayoutResult,
-                density = density,
-                source = source,
-            )
-            // When the user adds characters, refreshActiveTriggerQuery runs against the
-            // OLD text layout (the new caret position is past the old layout's valid range),
-            // so caretRect ends up stale. Re-resolve it now that we have the fresh layout.
+            if (source !in editors) editors += source
+            if (textLayoutOwner == null || source.isFocused) textLayoutOwner = source
             refreshActiveTriggerCaretRect()
         }
     }
 
-    /**
-     * Remembers which code lines wrap in the layout [source] draws. A parent that asks an editor for its
-     * size gets layouts of other widths before that one, so [onTextLayout] is too early.
-     */
-    internal fun onTextLayoutDrawn(source: TextLayoutSource) {
-        Snapshot.withoutReadObservation {
-            val layout = source.layoutResult ?: return
-            if (layout === source.codeLinesLayout || !layout.isForModelText(annotatedString.length)) return
-            source.codeLinesLayout = layout
-            val codeLines = renderedCodeBlocks.flatMap { it.edgeLines }
-            source.onCodeLinesLaidOut(annotatedString.text, codeLines, layout.wrapsOf(codeLines))
-        }
-    }
-
-    /** The editor in use is [source] now: its layout is the one presses and popups refer to. */
-    internal fun onTextLayoutSourceFocusChanged(source: TextLayoutSource, focused: Boolean) {
+    internal fun onEditorFocusChanged(source: TextLayoutSource, focused: Boolean) {
         source.isFocused = focused
-        if (focused && source in textLayoutSources) showLayoutOf(source)
-    }
-
-    /** Hands what [source] set over to the composables that stay. */
-    internal fun onTextLayoutSourceDisposed(source: TextLayoutSource) {
-        if (!textLayoutSources.remove(source)) return
-        lastMeasuredCodeLines = source.measuredCodeLines
-        if (textLayoutOwner === source) {
-            textLayoutOwner = null
-            (textLayoutSources.firstOrNull { it.isEditor } ?: textLayoutSources.firstOrNull())?.let(::showLayoutOf)
-        }
-        if (textLayoutSources.any { it.markerWidths.isNotEmpty() } && applySharedMarkerWidths())
-            invalidateStyles()
-    }
-
-    private fun showLayoutOf(source: TextLayoutSource) {
+        if (!focused || source !in editors) return
         textLayoutOwner = source
-        textLayoutResult = source.layoutResult
         refreshActiveTriggerCaretRect()
     }
 
-    /**
-     * The width of a list marker is part of the shared text, so composables with different text
-     * sizes would keep correcting each other. Each marker takes the width of the first composable
-     * that measured it: the ones before it may cut the text off above the marker, or draw a code
-     * block in a way that leaves their layout unusable here.
-     */
-    private fun applySharedMarkerWidths(): Boolean {
-        var isParagraphUpdated = false
-        richParagraphList.fastForEach { paragraph ->
-            val type = paragraph.type
-            if (type !is ConfigurableStartTextWidth || type.startText.isEmpty()) return@fastForEach
-            val marker = markerOf(paragraph)
-            val width = textLayoutSources.firstNotNullOfOrNull { it.markerWidths[marker] } ?: return@fastForEach
-            startTextWidthCache[type.startText] = width
-            if (type.startTextWidth != width) {
-                type.startTextWidth = width
-                isParagraphUpdated = true
-            }
-        }
-        return isParagraphUpdated
+    internal fun onTextLayoutSourceDisposed(source: TextLayoutSource) {
+        lastMeasuredCodeLines = source.measuredCodeLines
+        editors.remove(source)
+        if (textLayoutOwner !== source) return
+        textLayoutOwner = editors.firstOrNull()
+        refreshActiveTriggerCaretRect()
     }
-
-    private fun markerOf(paragraph: RichParagraph): Pair<String, SpanStyle> =
-        paragraph.type.startText to listMarkerSpanStyle(paragraph)
 
     /**
      * Update the active query's [TriggerQuery.caretRect] using the current [textLayoutResult].
@@ -6488,166 +6418,6 @@ public class RichTextState internal constructor(
         if (fresh != query.caretRect) {
             _activeTriggerQuery = query.copy(caretRect = fresh)
         }
-    }
-
-    /** The end of the text that has a line. `maxLines` and `singleLine` leave out the text below it. */
-    private fun TextLayoutResult.laidOutTextLength(textLength: Int): Int =
-        if (
-            multiParagraph.didExceedMaxLines &&
-            multiParagraph.maxLines > 0 &&
-            multiParagraph.maxLines != Int.MAX_VALUE &&
-            multiParagraph.lineCount > 0
-        )
-            getLineEnd(minOf(multiParagraph.maxLines, multiParagraph.lineCount) - 1)
-        else
-            textLength
-
-    private fun adjustRichParagraphLayout(
-        textLayoutResult: TextLayoutResult,
-        density: Density,
-        source: TextLayoutSource? = null,
-    ) {
-        var isParagraphUpdated = false
-        // Alone, a composable settles each marker by itself and needs no record of the widths.
-        val sharingSource = source?.takeIf { textLayoutSources.size > 1 }
-
-        val layoutTextLength = annotatedString.text.length
-
-        // Skip if the layout result is stale (text changed since layout was computed)
-        if (!textLayoutResult.isForModelText(layoutTextLength)) return
-
-        val offsetLimit = textLayoutResult.laidOutTextLength(layoutTextLength)
-
-        if (sharingSource != null) {
-            val measuredFor = textLayoutResult.layoutInput.style to density
-            if (sharingSource.measuredFor != measuredFor) sharingSource.markerWidths.clear()
-            sharingSource.measuredFor = measuredFor
-        }
-
-        // Snapshot the list to avoid ConcurrentModificationException on SnapshotStateList
-        val paragraphs = richParagraphList.toList()
-
-        paragraphs.forEachIndexed { index, richParagraph ->
-            val paragraphType = richParagraph.type
-
-            if (
-                paragraphType is ConfigurableStartTextWidth &&
-                paragraphType.startText.isNotEmpty() &&
-                paragraphType.startRichSpan.textRange.min >= 0 &&
-                paragraphType.startRichSpan.textRange.max <= offsetLimit &&
-                // A prefix whose end wrapped to the next line has no width to read here,
-                // and feeding the bogus distance back into the indent never settles.
-                textLayoutResult.getLineForOffset(paragraphType.startRichSpan.textRange.min) ==
-                textLayoutResult.getLineForOffset(paragraphType.startRichSpan.textRange.max)
-            ) {
-                val start =
-                    textLayoutResult.getHorizontalPosition(
-                        offset = paragraphType.startRichSpan.textRange.min,
-                        usePrimaryDirection = true
-                    )
-                val end =
-                    textLayoutResult.getHorizontalPosition(
-                        offset = paragraphType.startRichSpan.textRange.max,
-                        usePrimaryDirection = true
-                    )
-                val distanceSp =
-                    with(density) {
-                        (end - start).absoluteValue.toSp()
-                    }
-
-                if (sharingSource != null) {
-                    val marker = markerOf(richParagraph)
-                    val known = sharingSource.markerWidths[marker]
-                    // Equal markers can measure a rounding error apart, which must not
-                    // pass for a new width on every layout.
-                    if (known == null || (known.value - distanceSp.value).absoluteValue > MarkerWidthTolerance)
-                        sharingSource.markerWidths[marker] = distanceSp
-                    return@forEachIndexed
-                }
-
-                if (paragraphType.startTextWidth != distanceSp) {
-                    paragraphType.startTextWidth = distanceSp
-                    isParagraphUpdated = true
-                }
-                // Remember the measured width for this prefix string so future
-                // paragraphs with the same prefix can render correctly on the first
-                // frame instead of relying on this self-correction pass.
-                startTextWidthCache[paragraphType.startText] = distanceSp
-            }
-        }
-
-        if (sharingSource != null) isParagraphUpdated = applySharedMarkerWidths()
-
-        if (isParagraphUpdated)
-            updateTextFieldValue(textFieldValue)
-    }
-
-    /**
-     * Pre-populates `startTextWidth` on any list-style paragraphs that were just
-     * created with `0.sp` (the default) using widths previously measured for the
-     * same prefix string. Called immediately before each render path rebuilds the
-     * annotated string so the first paint of a fresh list paragraph picks up the
-     * correct `TextIndent` instead of one frame at the indent origin.
-     */
-    private fun applyCachedStartTextWidths() {
-        if (startTextWidthCache.isEmpty()) return
-        richParagraphList.fastForEach { paragraph ->
-            val type = paragraph.type
-            if (type is ConfigurableStartTextWidth && type.startTextWidth == 0.sp) {
-                startTextWidthCache[type.startText]?.let { cached ->
-                    type.startTextWidth = cached
-                }
-            }
-        }
-    }
-
-    /**
-     * Measures the prefix of every list paragraph that has no width yet, so a state that has
-     * never been laid out renders its first frame with the final `TextIndent`. The layout pass
-     * in [adjustRichParagraphLayout] still has the last word on the width.
-     */
-    internal fun measureStartTextWidths(
-        textMeasurer: TextMeasurer,
-        style: TextStyle,
-        density: Density,
-    ) {
-        val widths = mutableMapOf<Pair<String, SpanStyle>, TextUnit>()
-        var isParagraphUpdated = false
-
-        richParagraphList.fastForEach { paragraph ->
-            val type = paragraph.type
-            if (type !is ConfigurableStartTextWidth || type.startText.isEmpty() || type.startTextWidth != 0.sp)
-                return@fastForEach
-
-            val markerStyle = listMarkerSpanStyle(paragraph)
-            type.startTextWidth = widths.getOrPut(type.startText to markerStyle) {
-                // The prefix ends with a space, which a line does not count when it is last:
-                // measure up to a character placed after it instead.
-                val layout = textMeasurer.measure(
-                    text = AnnotatedString(type.startText + StartTextWidthSentinel, markerStyle),
-                    style = style,
-                    softWrap = false,
-                )
-                with(density) {
-                    layout.getHorizontalPosition(type.startText.length, usePrimaryDirection = true)
-                        .absoluteValue
-                        .toSp()
-                }
-            }
-            isParagraphUpdated = true
-        }
-
-        if (isParagraphUpdated)
-            updateTextFieldValue(textFieldValue)
-    }
-
-    /**
-     * Test-only: simulates an `adjustRichParagraphLayout` pass having recorded a
-     * measured prefix width for [startText]. Used to verify the cache → render
-     * pipeline without spinning up a real Compose layout in unit tests.
-     */
-    internal fun recordMeasuredPrefixWidthForTest(startText: String, width: TextUnit) {
-        startTextWidthCache[startText] = width
     }
 
     internal fun getLinkByOffset(offset: Offset, layout: TextLayoutResult?): String? {
@@ -7536,7 +7306,6 @@ public class RichTextState internal constructor(
         // See [updateAnnotatedString] for why this runs before the rebuild - same
         // reason: ensures freshly-parsed list paragraphs from setMarkdown / setHtml
         // get the cached prefix width before their first frame.
-        applyCachedStartTextWidths()
 
         annotatedString = buildAnnotatedString {
             var index = 0
@@ -7597,6 +7366,8 @@ public class RichTextState internal constructor(
         setTextFieldStateFromValue(text = annotatedString.text, selection = selection)
         styledRichSpanList.addAll(newStyledRichSpanList)
         updateRenderedBlocks()
+        maskedSelection = TextRange.Zero
+        renderRevision++
 
         // Clear un-applied styles
         toAddSpanStyle = SpanStyle()

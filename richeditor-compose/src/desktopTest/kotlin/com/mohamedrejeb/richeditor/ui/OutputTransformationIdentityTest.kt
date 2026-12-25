@@ -111,13 +111,12 @@ class OutputTransformationIdentityTest {
 
     @Test
     fun `measuring a list prefix for the first time keeps the instance`() = runEditorTest { state ->
-        assertTrue(state.startTextWidthCache.isEmpty(), "Expected no prefix measured yet")
-
         assertStyleMutationKeepsInstance(state) {
             state.toggleUnorderedList()
         }
 
-        assertTrue(state.startTextWidthCache.isNotEmpty(), "Expected the list prefix to be measured")
+        val indent = checkNotNull(state.textLayoutOwner).rendered.text.paragraphStyles.first().item.textIndent
+        assertTrue(indent != null && indent.restLine.value > indent.firstLine.value, "Expected a measured prefix")
     }
 
     private fun runEditorTest(
@@ -178,16 +177,17 @@ class OutputTransformationIdentityTest {
     private fun assertStylesReachedLayout(state: RichTextState) {
         val layoutResult = assertNotNull(state.textLayoutResult, "Expected a text layout result")
         val rendered = layoutResult.layoutInput.text
+        val expected = assertNotNull(state.textLayoutOwner).rendered.text
 
         assertEquals(
-            state.annotatedString.spanStyles.toStyleSet(),
+            expected.spanStyles.toStyleSet(),
             rendered.spanStyles.toStyleSet(),
-            "Expected the text layout input to carry the model's span styles",
+            "Expected the text layout input to carry the rendered span styles",
         )
         assertEquals(
-            state.annotatedString.paragraphStyles.toStyleSet(),
+            expected.paragraphStyles.toStyleSet(),
             rendered.paragraphStyles.toStyleSet(),
-            "Expected the text layout input to carry the model's paragraph styles",
+            "Expected the text layout input to carry the rendered paragraph styles",
         )
     }
 

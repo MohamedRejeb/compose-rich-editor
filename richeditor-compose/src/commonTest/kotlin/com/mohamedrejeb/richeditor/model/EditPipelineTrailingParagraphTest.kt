@@ -23,7 +23,7 @@ class EditPipelineTrailingParagraphTest {
 
     private fun outputOf(state: RichTextState): String {
         val buffer = TextFieldState(state.annotatedString.text).toTextFieldBuffer()
-        state.applyRichTextStyles(buffer)
+        state.applyRichTextStyles(buffer, TextLayoutSource(state, isEditor = true))
         return buffer.asCharSequence().toString()
     }
 

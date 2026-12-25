@@ -42,7 +42,7 @@ class EditPipelineStyleEmissionTest {
         val state = RichTextState().setText("a\n\nb")
         val buffer = bufferOf(state.annotatedString.text)
 
-        state.applyRichTextStyles(buffer)
+        state.applyRichTextStyles(buffer, TextLayoutSource(state, isEditor = true))
 
         assertEquals(state.annotatedString.text, buffer.asCharSequence().toString())
     }
@@ -52,7 +52,7 @@ class EditPipelineStyleEmissionTest {
         val state = RichTextState().setText("a\n")
         val buffer = bufferOf(state.annotatedString.text)
 
-        state.applyRichTextStyles(buffer)
+        state.applyRichTextStyles(buffer, TextLayoutSource(state, isEditor = true))
 
         assertEquals("a $EmptyLineAnchor", buffer.asCharSequence().toString())
     }

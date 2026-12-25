@@ -1,19 +1,18 @@
 package com.mohamedrejeb.richeditor.model
 
 import androidx.compose.foundation.text.input.OutputTransformation
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.text.SpanStyle
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
 
 /** One composable that lays out the text of a [RichTextState]. Several can share a state. */
-internal class TextLayoutSource(state: RichTextState, val isEditor: Boolean) {
+internal class TextLayoutSource(private val state: RichTextState, val isEditor: Boolean) {
 
     /**
      * Must stay the same instance as long as an editor shows the state: BTF2 keys its transformed
@@ -28,14 +27,24 @@ internal class TextLayoutSource(state: RichTextState, val isEditor: Boolean) {
     /** Its own layout, to draw on it and to find what a tap hits. */
     var layoutResult: TextLayoutResult? by mutableStateOf(null)
 
-    /**
-     * The width of each list marker, by its text and style, as this composable measured it. Only
-     * recorded while the state is shared.
-     */
-    val markerWidths = mutableMapOf<Pair<String, SpanStyle>, TextUnit>()
+    /** The look given to this composable, or null for the one in [RichTextState.config]. */
+    var look: RichTextConfig? by mutableStateOf(null)
 
-    /** What [markerWidths] were measured with. */
-    var measuredFor: Pair<TextStyle, Density>? = null
+    /** Measures list markers in the text style and density of this composable. */
+    var markers: MarkerMeasurer? by mutableStateOf(null)
+
+    private val tokens = CodeBlockTokenCache()
+
+    /** What this composable draws. The state is only read for it, so composables cannot disturb each other. */
+    val rendered: RenderedRichText by derivedStateOf {
+        state.renderRevision
+        val markers = markers
+        state.render(
+            look = look ?: state.config,
+            tokens = tokens,
+            maskedSelection = if (isEditor) state.maskedSelection else TextRange.Zero,
+        ) { text, style -> markers?.widthOf(text, style) ?: 0.sp }
+    }
 
     /**
      * Whether each first and last line of a code block took more than one row, in the last layout. Until
@@ -46,6 +55,19 @@ internal class TextLayoutSource(state: RichTextState, val isEditor: Boolean) {
     /** The layout [measuredCodeLines] come from. A text is drawn more often than it is laid out. */
     var codeLinesLayout: TextLayoutResult? = null
     private var codeLinesRevision by mutableIntStateOf(0)
+
+    /**
+     * Remembers which code lines wrap in the layout that is drawn. A parent that asks an editor for its
+     * size gets layouts of other widths before that one, so `onTextLayout` is too early.
+     */
+    fun onDrawn() = Snapshot.withoutReadObservation {
+        val layout = layoutResult ?: return@withoutReadObservation
+        val rendered = rendered
+        if (layout === codeLinesLayout || !layout.isForModelText(rendered.text.length)) return@withoutReadObservation
+        codeLinesLayout = layout
+        val codeLines = rendered.codeBlocks.flatMap { it.edgeLines }
+        onCodeLinesLaidOut(rendered.text.text, codeLines, layout.wrapsOf(codeLines))
+    }
 
     /** The starts of the lines among [lines] of [text] that wrap, as far as the last layout can tell. */
     fun wrappedCodeLines(text: String, lines: List<TextRange>): Set<Int> {
@@ -80,15 +102,4 @@ internal class TextLayoutSource(state: RichTextState, val isEditor: Boolean) {
 
     private fun String.hasLine(code: String, line: TextRange): Boolean =
         code.length == line.length && startsWith(code, line.start)
-
-    /**
-     * The state has room for one layout, for corrections of the selection and for popups. So an
-     * editor needs it more than a rich text, and the focused editor needs it most. Between equals the first
-     * keeps it, so the outcome does not depend on the order they are measured in.
-     */
-    fun takesOverFrom(owner: TextLayoutSource?): Boolean =
-        owner == null || need > owner.need
-
-    private val need: Int
-        get() = if (isFocused) 2 else if (isEditor) 1 else 0
 }

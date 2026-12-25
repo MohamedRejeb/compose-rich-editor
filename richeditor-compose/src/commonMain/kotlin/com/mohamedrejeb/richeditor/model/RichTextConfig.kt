@@ -45,6 +45,9 @@ public class RichTextConfig internal constructor(
             updateText()
         }
 
+    /** Set when the look comes from a `RichTextStyle`, whose inline code has a whole text style. */
+    internal var codeSpanTextStyle: SpanStyle? = null
+
     public var codeSpanBackgroundColor: Color = Color.Transparent
         set(value) {
             if (field == value) return

@@ -58,6 +58,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.clipboard.ClipboardEventEffect
 import com.mohamedrejeb.richeditor.clipboard.createRichTextClipboardManager
 import com.mohamedrejeb.richeditor.model.RichTextState
@@ -122,6 +123,7 @@ import com.mohamedrejeb.richeditor.model.reconcileBufferWithModel
  * innerTextField exactly once.
  *
  */
+@OptIn(ExperimentalRichTextApi::class)
 @Composable
 public fun BasicRichTextEditor(
     state: RichTextState,
@@ -218,6 +220,7 @@ public fun BasicRichTextEditor(
  * innerTextField exactly once.
  *
  */
+@OptIn(ExperimentalRichTextApi::class)
 @Composable
 public fun BasicRichTextEditor(
     state: RichTextState,
@@ -238,7 +241,8 @@ public fun BasicRichTextEditor(
     undoBehavior: UndoBehavior = UndoBehavior.Enabled,
     decorationBox: @Composable (innerTextField: @Composable () -> Unit) -> Unit =
         @Composable { innerTextField -> innerTextField() },
-    contentPadding: PaddingValues
+    contentPadding: PaddingValues,
+    richTextStyle: RichTextStyle? = null,
 ) {
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
@@ -252,7 +256,7 @@ public fun BasicRichTextEditor(
 
     ClipboardEventEffect(richTextState = state, readOnly = readOnly)
 
-    val textLayoutSource = rememberTextLayoutSource(state, isEditor = true)
+    val textLayoutSource = rememberTextLayoutSource(state, isEditor = true, textStyle = textStyle, style = richTextStyle)
 
     // rememberRichTextState can restore content before the editor composes, so the buffer
     // starts out empty while the state already holds text. Seed it once per state.
@@ -374,7 +378,7 @@ public fun BasicRichTextEditor(
             modifier = modifier
                 .onFocusChanged { focusState ->
                     state.onFocusChanged(focusState.isFocused)
-                    state.onTextLayoutSourceFocusChanged(textLayoutSource, focusState.isFocused)
+                    state.onEditorFocusChanged(textLayoutSource, focusState.isFocused)
                 }
                 .onPreviewKeyEvent { event ->
                     if (event.isClipboardShortcutKeyDown())
@@ -520,7 +524,8 @@ public fun BasicRichTextEditor(
             lineLimits = computeLineLimits(singleLine, minLines, maxLines),
             onTextLayout = textLayoutCallback@{ resultProvider ->
                 val result = resultProvider() ?: return@textLayoutCallback
-                state.onTextLayout(textLayoutResult = result, density = density, source = textLayoutSource)
+                textLayoutSource.layoutResult = result
+                state.onEditorLayout(textLayoutSource)
                 onTextLayout(result)
             },
             interactionSource = interactionSource,

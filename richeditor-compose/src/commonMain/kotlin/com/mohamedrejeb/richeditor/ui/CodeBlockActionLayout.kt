@@ -7,7 +7,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
-import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.TextLayoutSource
 import com.mohamedrejeb.richeditor.model.isForModelText
 import com.mohamedrejeb.richeditor.model.verticalBoundsOf
@@ -22,7 +21,6 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalRichTextApi::class)
 @Composable
 internal fun CodeBlockActionLayout(
-    state: RichTextState,
     source: TextLayoutSource,
     modifier: Modifier,
     action: (@Composable (block: CodeBlockInfo) -> Unit)?,
@@ -33,7 +31,7 @@ internal fun CodeBlockActionLayout(
         return
     }
 
-    val blocks = state.renderedCodeBlocks
+    val blocks = source.rendered.codeBlocks
     Layout(
         content = {
             text(Modifier)
@@ -50,7 +48,7 @@ internal fun CodeBlockActionLayout(
         layout(textPlaceable.width, textPlaceable.height) {
             textPlaceable.placeRelative(0, 0)
             val layoutResult = source.layoutResult
-                ?.takeIf { it.isForModelText(state.annotatedString.length) }
+                ?.takeIf { it.isForModelText(source.rendered.text.length) }
                 ?: return@layout
             actionPlaceables.forEachIndexed { index, placeable ->
                 // A block that maxLines or overflow left out has no line to sit on and is not placed.

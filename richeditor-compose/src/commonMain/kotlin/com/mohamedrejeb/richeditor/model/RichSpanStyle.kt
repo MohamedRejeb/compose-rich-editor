@@ -121,9 +121,7 @@ public interface RichSpanStyle {
      */
     public class Code : RichSpanStyle {
         override fun getSpanStyle(config: RichTextConfig): SpanStyle =
-            SpanStyle(
-                color = config.codeSpanColor,
-            )
+            config.codeSpanTextStyle ?: SpanStyle(color = config.codeSpanColor)
 
         override fun DrawScope.drawCustomStyle(
             layoutResult: TextLayoutResult,

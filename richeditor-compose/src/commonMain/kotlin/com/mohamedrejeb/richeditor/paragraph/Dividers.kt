@@ -3,12 +3,14 @@ package com.mohamedrejeb.richeditor.paragraph
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastForEach
+import androidx.compose.ui.util.fastForEachIndexed
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextQuote
 import com.mohamedrejeb.richeditor.model.DividerSpanStyle
 import com.mohamedrejeb.richeditor.model.HeadingStyle
 import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
+import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
 import com.mohamedrejeb.richeditor.paragraph.type.DefaultParagraph
 
 /** The text of a divider. It is not drawn, and is what plain text and a screen reader have of the line. */
@@ -49,7 +51,11 @@ internal class SeparatorEdit(val offset: Int, val length: Int)
  */
 @OptIn(ExperimentalRichTextApi::class)
 internal fun MutableList<RichParagraph>.separateLineBlocks(): List<SeparatorEdit> {
-    fastForEach { paragraph ->
+    fastForEachIndexed { index, paragraph ->
+        // The lines above it were a part of the same code until they became a block.
+        val type = paragraph.type
+        if (type is CodeBlock && !type.isBlockStart && getOrNull(index - 1)?.embeddedBlock != null)
+            paragraph.type = CodeBlock(type.language, isBlockStart = true, type.source)
         // Splitting a paragraph in front of a divider leaves the divider's style without its text.
         paragraph.children.fastForEach {
             if (it.richSpanStyle is LineBlockSpanStyle && it.text.isEmpty()) it.richSpanStyle = RichSpanStyle.Default

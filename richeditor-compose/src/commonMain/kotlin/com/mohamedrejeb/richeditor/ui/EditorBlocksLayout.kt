@@ -97,7 +97,7 @@ internal class EditorBlocksStyle(
 /** Hands the blocks of an editor of a design system to the [BasicRichTextEditor] in it. */
 internal val LocalEditorBlocksStyle: ProvidableCompositionLocal<EditorBlocksStyle> = compositionLocalOf { EditorBlocksStyle() }
 
-/** A style that makes a character that is [natural] pixels wide [wanted] pixels wide. */
+/** A style that makes a character that is [natural] pixels wide without letter spacing [wanted] pixels wide. */
 internal expect fun reservedWidthStyle(natural: Float, wanted: Float, density: Density): SpanStyle
 
 @OptIn(ExperimentalRichTextApi::class)
@@ -154,7 +154,9 @@ internal fun EditorBlocksLayout(
     val measurer = rememberTextMeasurer()
     val hasLines = shown.any { it.second is RenderedLineBlock.Content.Line }
     val room = remember(textStyle, density, measurer, hasLines) {
-        if (hasLines) measurer.measure(EmbeddedBlockText, textStyle).let { BlockRoom(it.size.width, it.size.height, textStyle, density) }
+        // The letter spacing of the text is not a part of the reserved width.
+        if (hasLines) measurer.measure(EmbeddedBlockText, textStyle.copy(letterSpacing = 0.sp))
+            .let { BlockRoom(it.multiParagraph.maxIntrinsicWidth, it.size.height, textStyle, density) }
         else null
     }
     val policy = remember(state, source, shown, room, scroll) {
@@ -193,7 +195,7 @@ internal fun EditorBlocksLayout(
 }
 
 /** The size of the character of a block, and what is needed to give it another one. */
-private class BlockRoom(private val width: Int, private val height: Int, textStyle: TextStyle, private val density: Density) {
+private class BlockRoom(private val width: Float, private val height: Int, textStyle: TextStyle, private val density: Density) {
     private val fontSize: Float = with(density) {
         (textStyle.fontSize.takeIf { it.isSp && it.value > 0f } ?: DefaultFontSize).toPx()
     }
@@ -202,7 +204,7 @@ private class BlockRoom(private val width: Int, private val height: Int, textSty
         val wantedWidth = block.width + 2 * BlockCaretGap.toPx()
         val wantedHeight = maxOf(block.height + 2 * BlockVerticalGap.toPx(), height.toFloat())
         ReservedLine(
-            spanStyle = reservedWidthStyle(width.toFloat(), wantedWidth, this),
+            spanStyle = reservedWidthStyle(width, wantedWidth, this),
             paragraphStyle = ReservedLine.paragraphStyle(wantedHeight / fontSize),
         )
     }

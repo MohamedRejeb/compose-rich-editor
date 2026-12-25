@@ -6,6 +6,7 @@ import androidx.compose.ui.text.TextRange
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextBlock
 import com.mohamedrejeb.richeditor.document.RichTextBlockType
+import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.document.RichTextTable
 import com.mohamedrejeb.richeditor.document.RichTextTableCell
 import com.mohamedrejeb.richeditor.model.history.CommitTrigger
@@ -311,6 +312,50 @@ class EmbeddedBlocksTest {
                 val reloaded = RichTextState().apply { config.embeddedBlocks = state.config.embeddedBlocks }.setRichTextDocument(document)
                 assertEquals(document, reloaded.toRichTextDocument(), message)
             }
+        }
+    }
+
+    @Test
+    fun blocksInsertedInFrontOfAnInlineImageLeaveNoSecondImage() {
+        listOf("![cat](https://a.b)", "- ![cat](https://a.b)", "x ![cat](https://a.b) y").forEach { markdown ->
+            val length = stateOf(markdown, EmbeddedBlocks.None).annotatedString.text.length
+            for (at in 0..length) {
+                val state = stateOf(markdown, EmbeddedBlocks(tables = true))
+                state.insertMarkdown(blocks.getValue("table"), at)
+                state.checkInvariants("$markdown at $at")
+                assertEquals(1, state.toMarkdown().split("cat").size - 1, "$markdown at $at")
+            }
+        }
+    }
+
+    @Test
+    fun codeBelowATableOrAFormulaIsNotAPartOfIt() {
+        val above = listOf(RichTextBlockType.Table(table), RichTextBlockType.Math("x"))
+        above.forEach { type ->
+            val document = RichTextDocument(
+                listOf(RichTextBlock(type = type), RichTextBlock(text = "val a", type = RichTextBlockType.CodeBlock("kotlin"))),
+            )
+            listOf(EmbeddedBlocks.None, all).forEach { kinds ->
+                val state = RichTextState().apply { config.embeddedBlocks = kinds }.setRichTextDocument(document)
+                val code = state.toRichTextDocument().blocks.last()
+                assertEquals("val a", code.text)
+                assertEquals(RichTextBlockType.CodeBlock("kotlin", isBlockStart = true), code.type)
+            }
+        }
+    }
+
+    @Test
+    fun enterBehindAnInlineImageAddsNoSecondImage() {
+        listOf("![cat](https://a.b)", "> ![cat](https://a.b)", "- ![cat](https://a.b)", "# ![cat](https://a.b)").forEach { markdown ->
+            val state = stateOf(markdown, EmbeddedBlocks.None)
+            val end = state.annotatedString.text.length
+            state.selection = TextRange(0)
+            state.edit(TextRange(end), "\n")
+            state.checkInvariants(markdown)
+            state.selection = TextRange(state.annotatedString.text.length)
+            state.type(state.annotatedString.text.length, "x")
+            state.checkInvariants(markdown)
+            assertEquals("x", state.annotatedString.text.last().toString(), markdown)
         }
     }
 

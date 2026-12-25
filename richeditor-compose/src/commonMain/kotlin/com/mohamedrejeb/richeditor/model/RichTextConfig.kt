@@ -48,6 +48,10 @@ public class RichTextConfig internal constructor(
     /** Set when the look comes from a `RichTextStyle`, whose inline code has a whole text style. */
     internal var codeSpanTextStyle: SpanStyle? = null
 
+    /** The style this look comes from, for custom spans. */
+    @OptIn(ExperimentalRichTextApi::class)
+    internal var sourceStyle: RichTextStyle? = null
+
     public var codeSpanBackgroundColor: Color = Color.Transparent
         set(value) {
             if (field == value) return

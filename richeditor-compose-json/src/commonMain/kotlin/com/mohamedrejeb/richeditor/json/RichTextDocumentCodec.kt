@@ -3,12 +3,17 @@
 package com.mohamedrejeb.richeditor.json
 
 import com.mohamedrejeb.richeditor.document.RichTextBlockType
+import com.mohamedrejeb.richeditor.annotation.InternalRichTextApi
+import com.mohamedrejeb.richeditor.document.RichTextBlock
 import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.json.internal.MaxJsonDepth
 import com.mohamedrejeb.richeditor.json.internal.decodeBlock
 import com.mohamedrejeb.richeditor.json.internal.encodeBlock
 import com.mohamedrejeb.richeditor.json.internal.isNestedDeeperThan
+import com.mohamedrejeb.richeditor.json.internal.joinCodeLines
 import com.mohamedrejeb.richeditor.json.internal.requiredVersion
+import com.mohamedrejeb.richeditor.json.internal.splitCodeLines
+import com.mohamedrejeb.richeditor.model.copyWithRange
 import com.mohamedrejeb.richeditor.model.RichSpanStyleRegistry
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -30,6 +35,7 @@ import kotlinx.serialization.json.put
  * [RichTextBlockType.Unknown] from version 3 on; Custom marks encode
  * only when the registry has a matching descriptor opted into the JSON format.
  */
+@OptIn(InternalRichTextApi::class)
 internal object RichTextDocumentCodec {
 
     private val json: Json = Json { prettyPrint = false }
@@ -42,7 +48,7 @@ internal object RichTextDocumentCodec {
         put(
             "blocks",
             buildJsonArray {
-                document.blocks.forEachIndexed { index, block ->
+                document.blocks.joinCodeLines { mark, by -> mark.copyWithRange(mark.range.first + by..mark.range.last + by) }.forEachIndexed { index, block ->
                     add(encodeBlock(block, index, registry))
                 }
             },
@@ -89,10 +95,11 @@ internal object RichTextDocumentCodec {
 
         val blocks = json["blocks"] as? JsonArray
             ?: throw MalformedRichTextJsonException("Missing \"blocks\" array")
-        val decoded = blocks.map { blockElement ->
+        val decoded = mutableListOf<RichTextBlock>()
+        blocks.forEach { blockElement ->
             val blockObject = blockElement as? JsonObject
                 ?: throw MalformedRichTextJsonException("Block must be an object")
-            decodeBlock(blockObject, version, registry)
+            decoded += decodeBlock(blockObject, version, registry).splitCodeLines { mark, range -> mark.copyWithRange(range) }
         }
         return try {
             RichTextDocument(blocks = decoded.ifEmpty { RichTextDocument.empty().blocks })

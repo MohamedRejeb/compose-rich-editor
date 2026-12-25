@@ -25,10 +25,8 @@ class CodeBlockJsonTest {
     fun `language and blockStart are written and left out when unset`() {
         assertEquals(
             """{"v":2,"blocks":[""" +
-                """{"id":"b0","type":"code-block","language":"kotlin","blockStart":true,"text":"val a","spans":[]},""" +
-                """{"id":"b1","type":"code-block","language":"kotlin","text":"","spans":[]},""" +
-                """{"id":"b2","type":"code-block","blockStart":true,"text":"c","spans":[]},""" +
-                """{"id":"b3","type":"code-block","text":"d","spans":[]}]}""",
+                """{"id":"b0","type":"code-block","language":"kotlin","blockStart":true,"text":"val a\n","spans":[]},""" +
+                """{"id":"b1","type":"code-block","blockStart":true,"text":"c\nd","spans":[]}]}""",
             codecEncode(document),
         )
     }
@@ -70,5 +68,13 @@ class CodeBlockJsonTest {
 
         assertEquals(html, reloaded.toHtml())
         assertEquals(json, reloaded.toJson())
+    }
+
+    /** What 1.x wrote, and what is written now for the same block. */
+    @Test
+    fun `one object for each line and one for the block read the same`() {
+        val lines = """{"v":2,"blocks":[{"id":"b0","type":"code-block","text":"a b","spans":[{"k":"bold","r":[2,2]}]},{"id":"b1","type":"code-block","text":"c","spans":[{"k":"bold","r":[0,0]}]}]}"""
+        val block = """{"v":2,"blocks":[{"id":"b0","type":"code-block","text":"a b\nc","spans":[{"k":"bold","r":[2,4]}]}]}"""
+        assertEquals(codecDecode(lines).blocks, codecDecode(block).blocks)
     }
 }

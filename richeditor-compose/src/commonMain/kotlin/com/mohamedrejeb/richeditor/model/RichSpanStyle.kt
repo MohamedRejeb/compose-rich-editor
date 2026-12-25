@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEachIndexed
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.parser.utils.drawableImageSide
+import com.mohamedrejeb.richeditor.ui.RichTextStyle
 import com.mohamedrejeb.richeditor.utils.getBoundingBoxes
 import kotlin.random.Random
 
@@ -52,7 +53,10 @@ public interface RichSpanStyle {
      * on every content rebuild (see [RichTextState.invalidateStyles] for re-resolving
      * without a content change).
      */
-    public fun getSpanStyle(config: RichTextConfig): SpanStyle
+    public fun getSpanStyle(config: RichTextConfig): SpanStyle = SpanStyle()
+
+    /** The visual [SpanStyle] of this span in a text or an editor that is drawn in [style]. Applied over the other. */
+    public fun getSpanStyle(style: RichTextStyle): SpanStyle = SpanStyle()
 
     /**
      * Whether text typed exactly at this span's edges joins the span. With a span "Hello",
@@ -84,6 +88,9 @@ public interface RichSpanStyle {
         startPadding: Float = 0f,
     ) {
     }
+
+    /** Draws behind the text of the span, such as a rounded background. Draws nothing by default. */
+    public fun RichSpanDrawScope.drawBehind() {}
 
     public fun AnnotatedString.Builder.appendCustomContent(
         richTextState: RichTextState

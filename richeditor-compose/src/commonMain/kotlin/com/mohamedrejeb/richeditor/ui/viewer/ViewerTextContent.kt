@@ -262,7 +262,7 @@ internal fun viewerTextContent(
         is RichTextSpanMark.Math -> MonospaceSpanStyle
         is RichTextSpanMark.Link -> linkStyle.takeIf { mark in openableLinks }
         is RichTextSpanMark.Token -> SpanStyle(color = linkStyle.color)
-        is RichTextSpanMark.Custom -> mark.style.getSpanStyle(ViewerSpanConfig)
+        is RichTextSpanMark.Custom -> mark.style.getSpanStyle(ViewerSpanConfig).merge(mark.style.getSpanStyle(style))
         else -> null
     }
     // Where marks disagree the last one in the document counts, as in the editor.

@@ -213,3 +213,8 @@ internal fun RichTextSpanMark.withRange(range: IntRange): RichTextSpanMark = whe
     is RichTextSpanMark.Custom -> copy(range = range)
     is RichTextSpanMark.Unknown -> copy(range = range)
 }
+
+/** For the JSON module, which joins the lines of a code block. */
+@OptIn(ExperimentalRichTextApi::class)
+@com.mohamedrejeb.richeditor.annotation.InternalRichTextApi
+public fun RichTextSpanMark.copyWithRange(range: IntRange): RichTextSpanMark = withRange(range)

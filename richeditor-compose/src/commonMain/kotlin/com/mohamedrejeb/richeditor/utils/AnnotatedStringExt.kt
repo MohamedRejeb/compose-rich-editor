@@ -8,6 +8,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.fastForEachIndexed
+import com.mohamedrejeb.richeditor.ui.styleForSpans
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.DividerSpanStyle
 import com.mohamedrejeb.richeditor.model.RichSpan
@@ -325,5 +326,8 @@ private fun resolveRichSpanStyleStyle(
         val trigger = state.findTrigger(richSpanStyle.triggerId)
         if (trigger != null) return trigger.style(look)
     }
-    return richSpanStyle.getSpanStyle(look)
+    val style = richSpanStyle.getSpanStyle(look)
+    // The built-in ones read the look above.
+    if (richSpanStyle is RichSpanStyle.Default || richSpanStyle is RichSpanStyle.Link || richSpanStyle is RichSpanStyle.Code) return style
+    return style.merge(richSpanStyle.getSpanStyle(look.styleForSpans))
 }

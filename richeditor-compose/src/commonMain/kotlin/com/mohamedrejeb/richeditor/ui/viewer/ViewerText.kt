@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEach
+import com.mohamedrejeb.richeditor.model.LaidOutSpanDrawScope
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextBlock
 import com.mohamedrejeb.richeditor.document.RichTextSpanMark
@@ -431,7 +432,10 @@ private fun DrawScope.drawSpanBackgrounds(layout: TextLayoutResult, content: Vie
         }
     }
     content.customStyles.fastForEach { (spanStyle, range) ->
-        with(spanStyle) { drawCustomStyle(layout, range, ViewerSpanConfig) }
+        with(spanStyle) {
+            drawCustomStyle(layout, range, ViewerSpanConfig)
+            LaidOutSpanDrawScope(this@drawSpanBackgrounds, style, layout, range, 0f, 0f).drawBehind()
+        }
     }
 }
 

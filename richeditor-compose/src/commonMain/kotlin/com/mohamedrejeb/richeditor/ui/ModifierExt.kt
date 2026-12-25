@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.mohamedrejeb.richeditor.model.LaidOutSpanDrawScope
 import com.mohamedrejeb.richeditor.paragraph.indent
 import com.mohamedrejeb.richeditor.paragraph.RenderedQuote
 import com.mohamedrejeb.richeditor.paragraph.between
@@ -142,6 +143,9 @@ internal fun Modifier.drawRichSpanStyle(
                                     topPadding = topPadding,
                                     startPadding = startPadding
                                 )
+                                LaidOutSpanDrawScope(
+                                    this@drawBehind, rendered.look.styleForSpans, textLayoutResult, textRange, startPadding, topPadding,
+                                ).drawBehind()
                             }
                         }
                     }

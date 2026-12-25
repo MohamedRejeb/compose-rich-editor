@@ -93,6 +93,7 @@ internal object EditorBench {
 }
 
 fun main(args: Array<String>) {
+    com.mohamedrejeb.richeditor.model.LayoutWindow.isEnabled = System.getProperty("window") != null
     val rounds = System.getProperty("rounds", "9").toInt()
     repeat(2) { EditorBench.run(benchMarkdown(5000), "warmup", 15) }
     println("-----")

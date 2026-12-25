@@ -61,6 +61,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.mohamedrejeb.richeditor.clipboard.ClipboardEventEffect
 import com.mohamedrejeb.richeditor.clipboard.createRichTextClipboardManager
 import com.mohamedrejeb.richeditor.model.RichTextState
+import com.mohamedrejeb.richeditor.model.LayoutWindow
+import com.mohamedrejeb.richeditor.model.paragraphsBetween
+import com.mohamedrejeb.richeditor.model.topOf
+import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.richeditor.model.applyChangeList
 import com.mohamedrejeb.richeditor.model.correctPressCaret
 import com.mohamedrejeb.richeditor.model.holdCaretHandleOnParagraphEnd
@@ -253,6 +257,12 @@ public fun BasicRichTextEditor(
     ClipboardEventEffect(richTextState = state, readOnly = readOnly)
 
     val textLayoutSource = rememberTextLayoutSource(state, isEditor = true)
+
+    val window = textLayoutSource.window
+    if (window != null) {
+        window.emPx = with(density) { textStyle.fontSize.let { if (it.isSp) it else 14.sp }.toPx() }
+        KeepWindowAroundScreen(state, window)
+    }
 
     // rememberRichTextState can restore content before the editor composes, so the buffer
     // starts out empty while the state already holds text. Seed it once per state.
@@ -520,6 +530,7 @@ public fun BasicRichTextEditor(
             lineLimits = computeLineLimits(singleLine, minLines, maxLines),
             onTextLayout = textLayoutCallback@{ resultProvider ->
                 val result = resultProvider() ?: return@textLayoutCallback
+                window?.widthPx = result.layoutInput.constraints.maxWidth
                 state.onTextLayout(textLayoutResult = result, density = density, source = textLayoutSource)
                 onTextLayout(result)
             },
@@ -531,6 +542,25 @@ public fun BasicRichTextEditor(
             },
             scrollState = state.scrollState,
         )
+    }
+}
+
+/** PROTOTYPE. Moves the part that is laid out along with the screen, before its end comes into view. */
+@Composable
+private fun KeepWindowAroundScreen(state: RichTextState, window: LayoutWindow) {
+    LaunchedEffect(state, window) {
+        snapshotFlow { Triple(state.scrollState.value, state.scrollState.viewportSize, state.annotatedString) }
+            .collect { (top, height, _) ->
+                if (height == 0) return@collect
+                val needed = state.paragraphsBetween(window, top - height * 0.75f, top + height * 1.75f)
+                if (needed.first >= window.near.first && needed.last <= window.near.last) return@collect
+                val visible = state.paragraphsBetween(window, top.toFloat(), top + height.toFloat())
+                val before = state.topOf(window, visible.first)
+                window.near = state.paragraphsBetween(window, top - height * 2f, top + height * 3f)
+                withFrameNanos { }
+                // Heights that were a guess are known now, so what is on the screen stays where it is.
+                state.scrollState.dispatchRawDelta(state.topOf(window, visible.first) - before)
+            }
     }
 }
 

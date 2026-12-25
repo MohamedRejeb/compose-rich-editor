@@ -6420,6 +6420,7 @@ public class RichTextState internal constructor(
     internal fun onTextLayoutDrawn(source: TextLayoutSource) {
         Snapshot.withoutReadObservation {
             val layout = source.layoutResult ?: return
+            if (source.window?.map?.hidden?.isNotEmpty() == true) return
             if (layout === source.codeLinesLayout || !layout.isForModelText(annotatedString.length)) return
             source.codeLinesLayout = layout
             val codeLines = renderedCodeBlocks.flatMap { it.edgeLines }
@@ -6514,9 +6515,12 @@ public class RichTextState internal constructor(
         val layoutTextLength = annotatedString.text.length
 
         // Skip if the layout result is stale (text changed since layout was computed)
-        if (!textLayoutResult.isForModelText(layoutTextLength)) return
+        val map = source?.window?.map ?: OffsetMap.None
+        if (!textLayoutResult.isFor(map, layoutTextLength)) return
+        source?.window?.let { rememberHeights(textLayoutResult, it) }
 
-        val offsetLimit = textLayoutResult.laidOutTextLength(layoutTextLength)
+        val offsetLimit =
+            if (map.hidden.isEmpty()) textLayoutResult.laidOutTextLength(layoutTextLength) else layoutTextLength
 
         if (sharingSource != null) {
             val measuredFor = textLayoutResult.layoutInput.style to density
@@ -6535,19 +6539,20 @@ public class RichTextState internal constructor(
                 paragraphType.startText.isNotEmpty() &&
                 paragraphType.startRichSpan.textRange.min >= 0 &&
                 paragraphType.startRichSpan.textRange.max <= offsetLimit &&
+                !map.isHidden(paragraphType.startRichSpan.textRange) &&
                 // A prefix whose end wrapped to the next line has no width to read here,
                 // and feeding the bogus distance back into the indent never settles.
-                textLayoutResult.getLineForOffset(paragraphType.startRichSpan.textRange.min) ==
-                textLayoutResult.getLineForOffset(paragraphType.startRichSpan.textRange.max)
+                textLayoutResult.getLineForOffset(map.toLayout(paragraphType.startRichSpan.textRange.min)) ==
+                textLayoutResult.getLineForOffset(map.toLayout(paragraphType.startRichSpan.textRange.max))
             ) {
                 val start =
                     textLayoutResult.getHorizontalPosition(
-                        offset = paragraphType.startRichSpan.textRange.min,
+                        offset = map.toLayout(paragraphType.startRichSpan.textRange.min),
                         usePrimaryDirection = true
                     )
                 val end =
                     textLayoutResult.getHorizontalPosition(
-                        offset = paragraphType.startRichSpan.textRange.max,
+                        offset = map.toLayout(paragraphType.startRichSpan.textRange.max),
                         usePrimaryDirection = true
                     )
                 val distanceSp =

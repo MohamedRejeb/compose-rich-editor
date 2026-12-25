@@ -366,6 +366,15 @@ internal fun RichTextState.applyRichTextStyles(buffer: TextFieldBuffer, source: 
     val wrappedCodeLines = source?.wrappedCodeLines(annotated.text, renderedCodeBlocks.flatMap { it.edgeLines }).orEmpty()
     val modelLength = buffer.length
     val paragraphRanges = annotated.paragraphStyles
+    val window = source?.window
+    if (window != null && annotated.length == modelLength) {
+        val hidden = window.hide(paragraphRanges, buffer.selection)
+        window.remember(hidden.map { TextRange(paragraphRanges[it.first].start, paragraphRanges[it.last].end) }, modelLength)
+        if (hidden.isNotEmpty()) {
+            applyStylesOfWindow(buffer, window, hidden, wrappedCodeLines)
+            return
+        }
+    }
     val trailingEmpty = trailingEmptyParagraphRange(paragraphRanges, modelLength)
     if (trailingEmpty != null) appendEmptyLineAnchor(buffer)
 
@@ -399,6 +408,52 @@ internal fun RichTextState.applyRichTextStyles(buffer: TextFieldBuffer, source: 
     }
 
     applyEmptyParagraphFonts(buffer, paragraphRanges, modelLength)
+}
+
+/** PROTOTYPE. [applyRichTextStyles] for a text with the paragraphs in [hidden] left out. */
+@OptIn(ExperimentalRichTextApi::class)
+private fun RichTextState.applyStylesOfWindow(
+    buffer: TextFieldBuffer,
+    window: LayoutWindow,
+    hidden: List<IntRange>,
+    wrappedCodeLines: Set<Int>,
+) {
+    val ranges = annotatedString.paragraphStyles
+    val map = window.map
+    val trailingEmpty = trailingEmptyParagraphRange(ranges, buffer.length)
+    if (trailingEmpty != null) appendEmptyLineAnchor(buffer)
+    map.hidden.asReversed().forEach { buffer.replace(it.min, it.max, LayoutWindow.Anchor) }
+
+    fun addSpan(style: SpanStyle, start: Int, end: Int) {
+        if (start >= end || style == NoStyle || map.isHidden(TextRange(start, end))) return
+        val from = map.toLayout(start)
+        val to = map.toLayout(end)
+        if (from < to && to <= buffer.length) buffer.addStyle(style, from, to)
+    }
+    annotatedString.spanStyles.forEach { addSpan(it.item, it.start, it.end) }
+    renderedCodeBlocks.forEach { block ->
+        if (!map.isHidden(block.range)) block.styles.forEach { addSpan(it.item, it.start, it.end) }
+    }
+    highlights.toSpanStyleRanges(textLength = map.modelLength, selection = selection).forEach { addSpan(it.item, it.start, it.end) }
+
+    var next = 0
+    var index = 0
+    while (index < ranges.size) {
+        val run = hidden.getOrNull(next)
+        if (run != null && index == run.first) {
+            next++
+            val height = run.sumOf { window.heightOf(richParagraphList[it], ranges[it].end - ranges[it].start).toDouble() }.toFloat()
+            val at = map.toLayout(ranges[run.first].start)
+            buffer.addStyle(window.styleOf(height), at, at + 1)
+            index = run.last + 1
+            continue
+        }
+        val range = ranges[index++]
+        if (range.start == range.end) continue
+        val style = if (range.start in wrappedCodeLines) range.item.forWrappedCodeLine() else range.item
+        buffer.addStyle(style, map.toLayout(range.start), map.toLayout(range.end))
+    }
+    if (trailingEmpty != null) buffer.addStyle(trailingEmpty.item, buffer.length - 1, buffer.length)
 }
 
 /**

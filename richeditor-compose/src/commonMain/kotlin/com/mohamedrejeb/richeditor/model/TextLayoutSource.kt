@@ -23,6 +23,9 @@ internal class TextLayoutSource(state: RichTextState, val isEditor: Boolean) {
     val outputTransformation: OutputTransformation =
         OutputTransformation { state.applyRichTextStyles(this, this@TextLayoutSource) }
 
+    /** PROTOTYPE. The part that is laid out, for an editor. */
+    val window: LayoutWindow? = if (isEditor && LayoutWindow.isEnabled) LayoutWindow() else null
+
     var isFocused: Boolean = false
 
     /** Its own layout, to draw on it and to find what a tap hits. */

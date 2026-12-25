@@ -24,6 +24,9 @@ import com.mohamedrejeb.richeditor.model.MarkRichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.TextLayoutSource
+import com.mohamedrejeb.richeditor.model.OffsetMap
+import com.mohamedrejeb.richeditor.model.RenderedCodeBlock
+import com.mohamedrejeb.richeditor.model.isFor
 import com.mohamedrejeb.richeditor.model.isForModelText
 import com.mohamedrejeb.richeditor.model.verticalBoundsOf
 import androidx.compose.ui.util.fastForEach
@@ -43,6 +46,7 @@ internal fun Modifier.drawRichSpanStyle(
             // Only editors scroll by the state.
             val scrolledBy = if (source.isEditor) richTextState.scrollState.value.toFloat() else 0f
             val styledRichSpanList = mutableListOf<Pair<RichSpanStyle, TextRange>>()
+            val map = source.window?.map ?: OffsetMap.None
 
             richTextState.styledRichSpanList.fastForEach { richSpan ->
                 // A divider is drawn below, inside the text area, and a formula or a mark draws nothing.
@@ -51,6 +55,7 @@ internal fun Modifier.drawRichSpanStyle(
                     richSpan.richSpanStyle is FormulaSource ||
                     richSpan.richSpanStyle is MarkRichSpanStyle
                 ) return@fastForEach
+                if (map.isHidden(richSpan.textRange)) return@fastForEach
                 val lastAddedItem = styledRichSpanList.lastOrNull()
 
                 val end = richSpan.getLastNonEmptyChild()?.textRange?.end ?: richSpan.textRange.end
@@ -79,11 +84,11 @@ internal fun Modifier.drawRichSpanStyle(
             ) {
                 translate(top = -scrolledBy) {
                     source.layoutResult?.let { textLayoutResult ->
-                        if (textLayoutResult.isForModelText(richTextState.annotatedString.length)) {
+                        if (textLayoutResult.isFor(map, richTextState.annotatedString.length)) {
                             translate(left = leftPadding, top = topPadding) {
                                 drawQuoteBars(
                                     layout = textLayoutResult,
-                                    quotes = richTextState.renderedQuotes,
+                                    quotes = richTextState.renderedQuotes.shownIn(map),
                                     style = richTextState.config.quoteStyle,
                                     width = this@drawBehind.size.width - leftPadding - rightPadding,
                                     visible = scrolledBy - topPadding..scrolledBy + this@drawBehind.size.height,
@@ -93,17 +98,17 @@ internal fun Modifier.drawRichSpanStyle(
                             val lastLine = textLayoutResult.getLineForVerticalPosition(scrolledBy + size.height)
                             val visibleText = textLayoutResult.getLineStart(firstLine)..textLayoutResult.getLineEnd(lastLine)
                             richTextState.styledRichSpanList.fastForEach { richSpan ->
-                                if (richSpan.richSpanStyle is DividerSpanStyle && richSpan.textRange.start in visibleText) with(DividerSpanStyle) {
+                                if (richSpan.richSpanStyle is DividerSpanStyle && !map.isHidden(richSpan.textRange) && map.toLayout(richSpan.textRange.start) in visibleText) with(DividerSpanStyle) {
                                     drawCustomStyle(
                                         layoutResult = textLayoutResult,
-                                        textRange = richSpan.textRange,
+                                        textRange = map.toLayout(richSpan.textRange),
                                         config = richTextState.config,
                                         topPadding = topPadding,
                                         startPadding = leftPadding,
                                     )
                                 }
                             }
-                            richTextState.renderedCodeBlocks.fastForEach { block ->
+                            richTextState.renderedCodeBlocks.partsShownIn(map).fastForEach { block ->
                                 if (block.range.max < visibleText.first || block.range.min > visibleText.last) return@fastForEach
                                 val bounds = textLayoutResult.verticalBoundsOf(block) ?: return@fastForEach
                                 val gap = CodeBlockVerticalGap.toPx()
@@ -133,10 +138,10 @@ internal fun Modifier.drawRichSpanStyle(
                 styledRichSpanList.fastForEach { (style, textRange) ->
                     source.layoutResult?.let { textLayoutResult ->
                         with(style) {
-                            if (textLayoutResult.isForModelText(richTextState.annotatedString.length)) {
+                            if (textLayoutResult.isFor(map, richTextState.annotatedString.length)) {
                                 drawCustomStyle(
                                     layoutResult = textLayoutResult,
-                                    textRange = textRange,
+                                    textRange = map.toLayout(textRange),
                                     config = richTextState.config,
                                     topPadding = topPadding,
                                     startPadding = startPadding
@@ -148,6 +153,29 @@ internal fun Modifier.drawRichSpanStyle(
             }
         }
 }
+
+/** PROTOTYPE. These quotes in the text that is laid out, which [map] shortened. */
+private fun List<RenderedQuote>.shownIn(map: OffsetMap): List<RenderedQuote> =
+    if (map.hidden.isEmpty()) this
+    else mapNotNull {
+        if (map.isHidden(TextRange(it.start, it.lastOffset))) null
+        else it.copy(start = map.toLayout(it.start), lastOffset = map.toLayout(it.lastOffset))
+    }
+
+/** PROTOTYPE. The parts of these blocks that are laid out. */
+private fun List<RenderedCodeBlock>.partsShownIn(map: OffsetMap): List<RenderedCodeBlock> =
+    if (map.hidden.isEmpty()) this
+    else mapNotNull { block ->
+        if (map.isHidden(block.range)) return@mapNotNull null
+        var start = block.range.min
+        var last = block.lastLineOffset
+        map.hidden.forEach {
+            if (it.min <= start && it.max > start) start = it.max
+            if (it.min <= last && it.max > last) last = it.min - 1
+        }
+        if (start > last) null
+        else block.copy(range = TextRange(map.toLayout(start), map.toLayout(block.range.max)), lastLineOffset = map.toLayout(last))
+    }
 
 /** Left clear above and below a block's background, inside the room its first and last line make. */
 internal val CodeBlockVerticalGap = 2.dp

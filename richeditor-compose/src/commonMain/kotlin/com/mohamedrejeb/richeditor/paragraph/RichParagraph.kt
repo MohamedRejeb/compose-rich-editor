@@ -332,6 +332,9 @@ internal class RichParagraph(
     }
 
 
+    /** PROTOTYPE, see LayoutWindow. How high the paragraph was when it was last laid out. */
+    var laidOutHeight: Float = Float.NaN
+
     fun getFirstNonEmptyChild(offset: Int = -1): RichSpan? {
         children.fastForEach { richSpan ->
             if (richSpan.text.isNotEmpty()) {

@@ -253,7 +253,15 @@ private class EditorBlocksMeasurePolicy(
                 if (placeable != null) {
                     val start = indentOf(block) + BlockCaretGap.toPx()
                     val isRtl = layoutResult.getParagraphDirection(block.range.min) == ResolvedTextDirection.Rtl
-                    val x = if (isRtl) layoutResult.size.width - start - placeable.width else start
+                    val x = when {
+                        // A word that a keyboard is still composing is beside the block until it is finished.
+                        block.range.min > layoutResult.getLineStart(line) -> {
+                            val box = layoutResult.getBoundingBox(block.range.min)
+                            if (isRtl) box.right - BlockCaretGap.toPx() - placeable.width else box.left + BlockCaretGap.toPx()
+                        }
+                        isRtl -> layoutResult.size.width - start - placeable.width
+                        else -> start
+                    }
                     placeable.place(x.roundToInt(), (top + (height - placeable.height) / 2).roundToInt() - scrolledBy)
                 } else {
                     val box = layoutResult.getBoundingBox(block.range.min)

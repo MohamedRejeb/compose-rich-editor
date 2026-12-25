@@ -24,6 +24,8 @@ plugins {
 
 include(
     ":richeditor-compose",
+    ":richeditor-compose-foundation",
+    ":richeditor-compose-material",
     ":richeditor-compose-coil3",
     ":richeditor-compose-json",
 

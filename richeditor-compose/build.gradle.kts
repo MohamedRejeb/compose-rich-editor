@@ -29,10 +29,6 @@ kotlin {
         withHostTestBuilder {}
 
         optimization {
-            consumerKeepRules.apply {
-                publish = true
-                file("proguard-rules.pro")
-            }
         }
 
         @OptIn(ExperimentalKotlinGradlePluginApi::class)
@@ -72,18 +68,11 @@ kotlin {
     sourceSets.commonMain.dependencies {
         implementation(libs.compose.runtime)
         implementation(libs.compose.foundation)
-        implementation(libs.compose.material)
         implementation(libs.compose.material3)
 
-        // RichTextStreamState takes a Flow
-        api(libs.kotlinx.coroutines.core)
+        api(projects.richeditorComposeFoundation)
 
-        // HTML parsing library
-        implementation(libs.ksoup.html)
-        implementation(libs.ksoup.entities)
 
-        // Markdown parsing library
-        implementation(libs.jetbrains.markdown)
     }
 
     sourceSets.commonTest.dependencies {

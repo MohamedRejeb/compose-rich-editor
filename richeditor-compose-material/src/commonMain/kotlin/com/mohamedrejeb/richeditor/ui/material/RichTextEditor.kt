@@ -24,7 +24,6 @@ import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.ui.BasicRichTextEditor
 import com.mohamedrejeb.richeditor.ui.RichTextChangedListener
 import com.mohamedrejeb.richeditor.ui.UndoBehavior
-import com.mohamedrejeb.richeditor.ui.material3.RichTextEditor
 
 /**
  * Material Design filled rich text field.

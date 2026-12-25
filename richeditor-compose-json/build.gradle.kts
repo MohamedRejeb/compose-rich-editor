@@ -63,7 +63,7 @@ kotlin {
     iosSimulatorArm64()
 
     sourceSets.commonMain.dependencies {
-        api(projects.richeditorCompose)
+        api(projects.richeditorComposeFoundation)
 
         implementation(libs.compose.ui)
 

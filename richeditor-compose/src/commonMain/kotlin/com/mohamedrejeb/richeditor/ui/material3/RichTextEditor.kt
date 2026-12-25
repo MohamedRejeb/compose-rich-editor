@@ -15,6 +15,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.mohamedrejeb.richeditor.ui.LocalEditorBlocksStyle
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shape
@@ -126,7 +127,10 @@ public fun RichTextEditor(
     }
     val mergedTextStyle = textStyle.merge(TextStyle(color = textColor))
 
-    CompositionLocalProvider(LocalTextSelectionColors provides colors.selectionColors) {
+    CompositionLocalProvider(
+        LocalTextSelectionColors provides colors.selectionColors,
+        LocalEditorBlocksStyle provides materialEditorBlocksStyle(),
+    ) {
         BasicRichTextEditor(
             state = state,
             modifier = modifier

@@ -387,9 +387,16 @@ internal fun RichTextState.applyRichTextStyles(buffer: TextFieldBuffer, source: 
     if (highlights.isNotEmpty() && annotated.length == modelLength) {
         annotated.dividerTextStyles().forEach { buffer.addStyle(it.item, it.start, it.end) }
     }
+    val reservedLines = source?.reservedLines(this, modelLength).orEmpty()
+    reservedLines.forEach { (range, line) -> buffer.addStyle(line.spanStyle, range.min, range.max) }
     paragraphRanges.forEach { range ->
         if (range.start != range.end && range.start in 0..modelLength && range.end in 0..modelLength) {
-            val style = if (range.start in wrappedCodeLines) range.item.forWrappedCodeLine() else range.item
+            val reserved = if (reservedLines.isEmpty()) null else reservedLines.entries.firstOrNull { it.key.min == range.start }?.value
+            val style = when {
+                reserved?.paragraphStyle != null -> range.item.merge(reserved.paragraphStyle)
+                range.start in wrappedCodeLines -> range.item.forWrappedCodeLine()
+                else -> range.item
+            }
             buffer.addStyle(style, range.start, range.end)
         }
     }

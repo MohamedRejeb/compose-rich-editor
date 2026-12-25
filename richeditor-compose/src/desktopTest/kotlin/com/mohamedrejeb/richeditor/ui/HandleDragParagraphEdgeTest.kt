@@ -7,6 +7,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.text.TextRange
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.model.EmbeddedBlocks
 import com.mohamedrejeb.richeditor.model.RichTextState
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -88,6 +90,33 @@ class HandleDragParagraphEdgeTest {
         state.handleTick(TextRange(0, 12))
 
         assertEquals(TextRange(0, 12), state.selection)
+    }
+
+    @OptIn(ExperimentalRichTextApi::class)
+    @Test
+    fun `an end handle moves from a paragraph end onto a block below it`() {
+        val state = RichTextState()
+        state.config.embeddedBlocks = EmbeddedBlocks(tables = true)
+        state.setMarkdown("Above\n\n| a |\n|---|\n| b |\n\nBelow")
+        state.treatSelectionChangesAsGesture = true
+
+        state.handleTick(TextRange(0, 5))
+        state.handleTick(TextRange(0, 7))
+        assertEquals(TextRange(0, 7), state.selection)
+
+        state.handleTick(TextRange(0, 13))
+        assertEquals(TextRange(0, 7), state.selection)
+    }
+
+    @Test
+    fun `an end handle moves from a paragraph end onto a divider below it`() {
+        val state = RichTextState()
+        state.setMarkdown("Above\n\n---\n\nBelow")
+        state.treatSelectionChangesAsGesture = true
+
+        state.handleTick(TextRange(0, 5))
+        state.handleTick(TextRange(0, 9))
+        assertEquals(TextRange(0, 9), state.selection)
     }
 
     /**

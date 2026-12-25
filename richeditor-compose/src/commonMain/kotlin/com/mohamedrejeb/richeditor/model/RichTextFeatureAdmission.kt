@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.TextUnit
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextDocumentDecoder
 import com.mohamedrejeb.richeditor.document.RichTextDocumentEncoder
+import com.mohamedrejeb.richeditor.paragraph.EmbeddedBlockSpanStyle
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 
 /**
@@ -36,6 +37,7 @@ internal fun RichSpanStyle.isAllowedBy(features: Set<RichTextFeature>): Boolean 
     is MarkRichSpanStyle -> true
     is FormulaSource -> RichTextFeature.Math in features
     is DividerSpanStyle -> RichTextFeature.Divider in features
+    is EmbeddedBlockSpanStyle -> true
     else -> RichTextFeature.CustomSpanStyle in features
 }
 

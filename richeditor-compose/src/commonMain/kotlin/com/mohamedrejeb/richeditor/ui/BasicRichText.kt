@@ -33,6 +33,9 @@ import com.mohamedrejeb.richeditor.model.LocalTokenHoverHandler
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextMaxImageWidthProvider
 import com.mohamedrejeb.richeditor.model.RichTextState
+import com.mohamedrejeb.richeditor.model.TextLayoutSource
+import com.mohamedrejeb.richeditor.model.reservedLines
+import com.mohamedrejeb.richeditor.model.withReservedLines
 import com.mohamedrejeb.richeditor.model.TokenClickHandler
 import com.mohamedrejeb.richeditor.model.TokenHoverHandler
 import com.mohamedrejeb.richeditor.model.withCodeBlockPlaceholders
@@ -172,15 +175,19 @@ private fun BasicRichTextContent(
         if (codeBlockMaxWidth != null) emptySet()
         else textLayoutSource.wrappedCodeLines(state.annotatedString.text, state.renderedCodeBlocks.flatMap { it.edgeLines })
 
-    val text = remember(state.annotatedString, state.renderedCodeBlocks, state.highlights, wrappedCodeLines, codeBlockMaxWidth != null) {
+    val reservedLines = textLayoutSource.reservedLines(state, state.annotatedString.length)
+
+    val text = remember(state.annotatedString, state.renderedCodeBlocks, state.highlights, wrappedCodeLines, codeBlockMaxWidth != null, reservedLines) {
         // A placeholder has no highlights: the code it stands for is drawn with them.
-        if (codeBlockMaxWidth != null)
+        val styled = if (codeBlockMaxWidth != null)
             state.annotatedString.withHighlights(state.highlights).withCodeBlockPlaceholders(state.renderedCodeBlocks)
         else
             state.annotatedString.withWrappedCodeLines(wrappedCodeLines).withCodeBlockStyles(state.renderedCodeBlocks).withHighlights(state.highlights)
+        styled.withReservedLines(reservedLines)
     }
 
     CodeBlockActionLayout(state = state, source = textLayoutSource, modifier = modifier, action = codeBlockAction) { textModifier ->
+        RichTextWithBlocks(state = state, source = textLayoutSource, textStyle = style, modifier = textModifier) { textModifier ->
         CompositionLocalProvider(
             LocalImageLoader provides imageLoader,
             LocalRichTextMaxImageWidthProvider provides maxImageWidthProvider,
@@ -266,7 +273,33 @@ private fun BasicRichTextContent(
                 }
             )
         }
+        }
     }
+}
+
+/** Puts the embedded blocks of [state] over [text]. Without them the text is emitted as it is. */
+@OptIn(ExperimentalRichTextApi::class)
+@Composable
+private fun RichTextWithBlocks(
+    state: RichTextState,
+    source: TextLayoutSource,
+    textStyle: TextStyle,
+    modifier: Modifier,
+    text: @Composable (Modifier) -> Unit,
+) {
+    if (state.renderedLineBlocks.none { it.isEmbedded }) {
+        text(modifier)
+        return
+    }
+    EditorBlocksLayout(
+        state = state,
+        source = source,
+        textStyle = textStyle,
+        blocksStyle = LocalEditorBlocksStyle.current,
+        isEditable = false,
+        modifier = modifier,
+        text = { text(Modifier) },
+    )
 }
 
 @Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)

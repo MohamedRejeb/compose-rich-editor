@@ -19,6 +19,8 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -43,7 +45,6 @@ import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInWindow
@@ -253,6 +254,10 @@ public fun BasicRichTextEditor(
     ClipboardEventEffect(richTextState = state, readOnly = readOnly)
 
     val textLayoutSource = rememberTextLayoutSource(state, isEditor = true)
+    val blocksStyle = LocalEditorBlocksStyle.current
+    val focusRequester = remember { FocusRequester() }
+    val requestFocus: () -> Unit = remember(focusRequester) { { focusRequester.requestFocus() } }
+    val textScroll: () -> Int = remember(state, singleLine) { { if (singleLine) 0 else state.scrollState.value } }
 
     // rememberRichTextState can restore content before the editor composes, so the buffer
     // starts out empty while the state already holds text. Seed it once per state.
@@ -344,8 +349,12 @@ public fun BasicRichTextEditor(
         val positionCapturingDecorationBox: @Composable (innerTextField: @Composable () -> Unit) -> Unit =
             { innerTextField ->
                 decorationBox {
-                    Layout(
-                        content = { innerTextField() },
+                    EditorBlocksLayout(
+                        state = state,
+                        source = textLayoutSource,
+                        textStyle = textStyle,
+                        blocksStyle = blocksStyle,
+                        isEditable = enabled && !readOnly,
                         modifier = Modifier
                             .onPlaced { coords ->
                                 innerTextFieldCoordinates.value = coords
@@ -359,24 +368,26 @@ public fun BasicRichTextEditor(
                                     Modifier
                                 else
                                     Modifier.alpha(DisabledStateAlpha)
-                            )
-                    ) { measurables, constraints ->
-                        val placeable = measurables.first().measure(constraints)
-                        layout(placeable.width, placeable.height) {
-                            placeable.place(0, 0)
-                        }
-                    }
+                            ),
+                        scroll = textScroll,
+                        requestFocus = requestFocus.takeIf { enabled },
+                        text = innerTextField,
+                    )
                 }
             }
 
         BasicTextField(
             state = state.textFieldState,
             modifier = modifier
+                .focusRequester(focusRequester)
                 .onFocusChanged { focusState ->
                     state.onFocusChanged(focusState.isFocused)
                     state.onTextLayoutSourceFocusChanged(textLayoutSource, focusState.isFocused)
                 }
                 .onPreviewKeyEvent { event ->
+                    // The key is for a field in one of the blocks.
+                    if (!textLayoutSource.isFocused) return@onPreviewKeyEvent false
+
                     if (event.isClipboardShortcutKeyDown())
                         state.sawClipboardShortcutKey = true
 
@@ -460,7 +471,7 @@ public fun BasicRichTextEditor(
                                             // Every caret placement the press causes is made by
                                             // the time its release has been dispatched.
                                             awaitPointerEvent(PointerEventPass.Final)
-                                            if (canToggleTasks && isPrimaryPress && !extendsSelection && !stopsScroll && !leftPress) {
+                                            if (canToggleTasks && !textLayoutSource.hasOwnTaskBoxes && isPrimaryPress && !extendsSelection && !stopsScroll && !leftPress) {
                                                 state.toggleTaskOnTap(
                                                     releasePosition = change.position,
                                                     uptimeMillis = change.uptimeMillis,

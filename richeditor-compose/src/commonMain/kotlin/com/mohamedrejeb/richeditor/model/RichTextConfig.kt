@@ -23,6 +23,7 @@ import com.mohamedrejeb.richeditor.paragraph.type.UnorderedListStyleType
 
 public class RichTextConfig internal constructor(
     private val updateText: () -> Unit,
+    private val updateEmbeddedBlocks: () -> Unit = updateText,
 ) {
     public var linkColor: Color = Color.Blue
         set(value) {
@@ -430,6 +431,22 @@ public class RichTextConfig internal constructor(
      */
     @ExperimentalRichTextApi
     public var features: Set<RichTextFeature> = RichTextFeature.All
+
+    /**
+     * The kinds of blocks that are shown as a composable on a line of their own instead of as text. In the text such a
+     * block is one character, `U+FFFC`, that is selected, copied and deleted as one unit. What the editor saves
+     * does not depend on it. The `blocks` of an editor say what each kind looks like.
+     *
+     * Default is [EmbeddedBlocks.None]. Changing it also changes the content that is there, and the undo
+     * [RichTextState.history] stays, so set it before the content is loaded.
+     */
+    @ExperimentalRichTextApi
+    public var embeddedBlocks: EmbeddedBlocks = EmbeddedBlocks.None
+        set(value) {
+            if (field == value) return
+            field = value
+            updateEmbeddedBlocks()
+        }
 }
 
 /** Whether a paste may carry formatting: rich clipboard on and at least one feature allowed. */

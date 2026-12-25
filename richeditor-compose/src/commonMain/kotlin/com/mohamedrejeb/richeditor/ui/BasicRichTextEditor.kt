@@ -66,6 +66,7 @@ import com.mohamedrejeb.richeditor.model.correctPressCaret
 import com.mohamedrejeb.richeditor.model.holdCaretHandleOnParagraphEnd
 import com.mohamedrejeb.richeditor.model.correctTripleClickSelection
 import com.mohamedrejeb.richeditor.model.reconcileBufferWithModel
+import com.mohamedrejeb.richeditor.platform.selectInBrowser
 
 /**
  * Basic composable that enables users to edit rich text via hardware or software keyboard, but provides no decorations like hint or placeholder.
@@ -488,6 +489,11 @@ public fun BasicRichTextEditor(
                 if (state.isApplyingProgrammaticSync) {
                     // Programmatic write to textFieldState; the state already reflects it.
                     // Treating it as user input would corrupt richParagraphList.
+                    return@InputTransformation
+                }
+                if (state.isBrowserCaretJump(this)) {
+                    revertAllChanges()
+                    selectInBrowser(originalSelection)
                     return@InputTransformation
                 }
                 // Selection changes pass: a read-only editor can be focused and selected like

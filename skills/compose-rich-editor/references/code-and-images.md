@@ -88,6 +88,7 @@ fun Article(html: String) {
 To set it for a whole screen, provide `LocalImageLoader` with `CompositionLocalProvider`.
 
 - Images are drawn in `RichText` and, since 1.4.0, in `RichTextViewer`. An editor reserves their space and does not draw them.
-- Images come from `<img>` in HTML or `![alt](url)` in Markdown. To add one to existing content, use `insertHtml` with an `<img>` tag.
+- Images come from `<img>` in HTML or `![alt](url)` in Markdown. To add one to existing content, call `state.insertImage(RichSpanStyle.Image(model = url))` (since 1.5.0). Before 1.5, use `insertHtml` with an `<img>` tag.
+- To let the user paste, drag or pick images on the keyboard (since 1.5.0, Android only, no effect elsewhere), set `Modifier.imageReceiver { image -> ... }` on the editor. Upload or copy `image.readBytes()` there and return `RichSpanStyle.Image(model = url)`, or null when that fails: exceptions are not caught. Never use the received image's own address as the model, because the permission to read it ends.
 - An image wider than the container is scaled down.
 - Before 1.4, an HTML round trip loses image sizes on most targets, and `toHtml()` does not write `alt`. The restore of `rememberRichTextState` uses HTML and has the same limits. With those versions, use JSON to keep sizes and descriptions.

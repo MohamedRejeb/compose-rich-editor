@@ -178,10 +178,18 @@ public interface RichSpanStyle {
         override fun hashCode(): Int = this::class.hashCode()
     }
 
+    /**
+     * An image in the text.
+     *
+     * @param model What the [ImageLoader] loads. Only a [String], such as a URL, is saved with the document.
+     * @param width The width, or 0 when it is not known until the image is loaded.
+     * @param height The height, or 0 when it is not known until the image is loaded.
+     * @param contentDescription What the image shows, for people who cannot see it.
+     */
     public class Image(
         public val model: Any,
-        width: TextUnit,
-        height: TextUnit,
+        width: TextUnit = 0.sp,
+        height: TextUnit = 0.sp,
         public val contentDescription: String? = null,
     ) : RichSpanStyle {
 

@@ -135,7 +135,12 @@ public class RichTextHistory internal constructor(
         }
     }
 
+    /** How often the whole content was replaced, for work that started on the content before. */
+    internal var programmaticReplaceCount: Int = 0
+        private set
+
     internal fun onProgrammaticReplace() {
+        programmaticReplaceCount++
         clear()
     }
 

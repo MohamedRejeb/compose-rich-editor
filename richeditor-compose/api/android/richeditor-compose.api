@@ -555,6 +555,21 @@ public final class com/mohamedrejeb/richeditor/highlight/HighlightCodeKt {
 	public static synthetic fun highlightCode$default (Ljava/lang/String;Lcom/mohamedrejeb/richeditor/highlight/CodeLanguage;Lcom/mohamedrejeb/richeditor/highlight/CodeBlockColors;ILjava/lang/Object;)Landroidx/compose/ui/text/AnnotatedString;
 }
 
+public final class com/mohamedrejeb/richeditor/image/ImageReceiverKt {
+	public static final fun imageReceiver (Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function2;)Landroidx/compose/ui/Modifier;
+}
+
+public final class com/mohamedrejeb/richeditor/image/ReceivedImage {
+	public static final field $stable I
+	public final fun getMimeType ()Ljava/lang/String;
+	public final fun readBytes (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/mohamedrejeb/richeditor/image/ReceivedImage_androidKt {
+	public static final fun getUri (Lcom/mohamedrejeb/richeditor/image/ReceivedImage;)Landroid/net/Uri;
+}
+
 public final class com/mohamedrejeb/richeditor/model/DefaultImageLoader : com/mohamedrejeb/richeditor/model/ImageLoader {
 	public static final field $stable I
 	public static final field INSTANCE Lcom/mohamedrejeb/richeditor/model/DefaultImageLoader;
@@ -898,6 +913,8 @@ public final class com/mohamedrejeb/richeditor/model/RichTextState {
 	public final fun insertDivider ()V
 	public final fun insertHtml (Ljava/lang/String;I)V
 	public final fun insertHtmlAfterSelection (Ljava/lang/String;)V
+	public final fun insertImage (Lcom/mohamedrejeb/richeditor/model/RichSpanStyle$Image;I)V
+	public static synthetic fun insertImage$default (Lcom/mohamedrejeb/richeditor/model/RichTextState;Lcom/mohamedrejeb/richeditor/model/RichSpanStyle$Image;IILjava/lang/Object;)V
 	public final fun insertMarkdown (Ljava/lang/String;I)V
 	public final fun insertMarkdownAfterSelection (Ljava/lang/String;)V
 	public final fun insertToken (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V

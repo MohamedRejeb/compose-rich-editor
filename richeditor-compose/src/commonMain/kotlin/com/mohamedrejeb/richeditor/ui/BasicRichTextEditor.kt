@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.mohamedrejeb.richeditor.clipboard.ClipboardEventEffect
 import com.mohamedrejeb.richeditor.clipboard.createRichTextClipboardManager
+import com.mohamedrejeb.richeditor.image.imageTarget
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.applyChangeList
 import com.mohamedrejeb.richeditor.model.correctPressCaret
@@ -372,6 +373,7 @@ public fun BasicRichTextEditor(
         BasicTextField(
             state = state.textFieldState,
             modifier = modifier
+                .imageTarget(state = state, isEditable = enabled && !readOnly, maxLength = maxLength)
                 .onFocusChanged { focusState ->
                     state.onFocusChanged(focusState.isFocused)
                     state.onTextLayoutSourceFocusChanged(textLayoutSource, focusState.isFocused)

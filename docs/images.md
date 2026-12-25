@@ -69,30 +69,57 @@ resolves its intrinsic size.
 
 ### Programmatic
 
-You can construct `RichSpanStyle.Image` directly if you're composing content
-outside HTML:
+`insertImage` adds an image after the selection, or at a `position`, as one undo step:
 
 ```kotlin
-val image = RichSpanStyle.Image(
-    model = "https://picsum.photos/id/1015/600/400",
-    width = 600.sp,
-    height = 400.sp,
-    contentDescription = "Landscape photo",
+state.insertImage(
+    RichSpanStyle.Image(
+        model = "https://picsum.photos/id/1015/600/400",
+        contentDescription = "Landscape photo",
+    )
 )
 ```
 
-At least one of `width` / `height` must be specified; both must be finite and
-non-negative.
+`width` and `height` are optional. Without them the image gets its size when it is loaded. `insertImage`
+does nothing in a code block, or when `RichTextFeature.Image` is not in `config.features`.
 
-`addRichSpan(image, textRange)` replaces the text in the range with the image. To add an image
-without replacing text, insert it as HTML:
+Only a `String` model, such as a URL or the path of a file, is saved with the document.
+
+`addRichSpan(image, textRange)` replaces the text in the range with the image.
+
+### From the user: keyboard, paste and drag
+
+`Modifier.imageReceiver` lets the user add images to an editor: GIFs and stickers from the keyboard,
+pasted images, and images dragged from another app. It works on **Android**, and does nothing on the other
+platforms yet.
 
 ```kotlin
-state.insertHtml(
-    html = """<img src="https://picsum.photos/id/1015/600/400" width="600" height="400">""",
-    position = state.selection.max,
+RichTextEditor(
+    state = state,
+    modifier = Modifier.imageReceiver { image ->
+        val url = image.readBytes()?.let { bytes -> uploadImage(bytes, image.mimeType) }
+        url?.let { RichSpanStyle.Image(model = it) }
+    },
 )
 ```
+
+The block stores the image where your app keeps its images and returns what to insert, or `null` to
+insert nothing.
+
+- **Return an address of your own.** The permission to read the received image ends, so its own address
+  does not work when the document is opened again.
+- The user can go on typing while the block runs. The image goes where it was pasted or dropped, and replaces the
+  text that was selected there, unless that text was changed since.
+- Several images are received one after the other and inserted together, as one undo step.
+- Nothing is inserted when the content was replaced in the meantime, such as with `setHtml`, or when the
+  image does not fit into `maxLength`.
+- The block is cancelled when the editor leaves the screen. Exceptions are not caught, so return `null`
+  when an upload fails.
+- The block is not called for a disabled or read-only editor, in a code block, or without
+  `RichTextFeature.Image`. Content that also has text is pasted as text.
+
+`readBytes()` loads the whole file into memory. In Android code, `image.uri` gives the address, to read a
+large image as a stream or to decode a smaller version. Keep the `image` until you are done reading.
 
 ## Very Large Images
 

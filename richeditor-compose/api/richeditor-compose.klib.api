@@ -160,7 +160,7 @@ abstract interface com.mohamedrejeb.richeditor.model/RichSpanStyle { // com.moha
     }
 
     final class Image : com.mohamedrejeb.richeditor.model/RichSpanStyle { // com.mohamedrejeb.richeditor.model/RichSpanStyle.Image|null[0]
-        constructor <init>(kotlin/Any, androidx.compose.ui.unit/TextUnit, androidx.compose.ui.unit/TextUnit, kotlin/String? = ...) // com.mohamedrejeb.richeditor.model/RichSpanStyle.Image.<init>|<init>(kotlin.Any;androidx.compose.ui.unit.TextUnit;androidx.compose.ui.unit.TextUnit;kotlin.String?){}[0]
+        constructor <init>(kotlin/Any, androidx.compose.ui.unit/TextUnit = ..., androidx.compose.ui.unit/TextUnit = ..., kotlin/String? = ...) // com.mohamedrejeb.richeditor.model/RichSpanStyle.Image.<init>|<init>(kotlin.Any;androidx.compose.ui.unit.TextUnit;androidx.compose.ui.unit.TextUnit;kotlin.String?){}[0]
 
         final val acceptsNewTextAtEdges // com.mohamedrejeb.richeditor.model/RichSpanStyle.Image.acceptsNewTextAtEdges|{}acceptsNewTextAtEdges[0]
             final fun <get-acceptsNewTextAtEdges>(): kotlin/Boolean // com.mohamedrejeb.richeditor.model/RichSpanStyle.Image.acceptsNewTextAtEdges.<get-acceptsNewTextAtEdges>|<get-acceptsNewTextAtEdges>(){}[0]
@@ -927,6 +927,14 @@ final class com.mohamedrejeb.richeditor.highlight/CodeTokenKind { // com.mohamed
     }
 }
 
+final class com.mohamedrejeb.richeditor.image/ReceivedImage { // com.mohamedrejeb.richeditor.image/ReceivedImage|null[0]
+    final val mimeType // com.mohamedrejeb.richeditor.image/ReceivedImage.mimeType|{}mimeType[0]
+        final fun <get-mimeType>(): kotlin/String // com.mohamedrejeb.richeditor.image/ReceivedImage.mimeType.<get-mimeType>|<get-mimeType>(){}[0]
+
+    final fun toString(): kotlin/String // com.mohamedrejeb.richeditor.image/ReceivedImage.toString|toString(){}[0]
+    final suspend fun readBytes(): kotlin/ByteArray? // com.mohamedrejeb.richeditor.image/ReceivedImage.readBytes|readBytes(){}[0]
+}
+
 final class com.mohamedrejeb.richeditor.model.history/RichTextHistory { // com.mohamedrejeb.richeditor.model.history/RichTextHistory|null[0]
     final val canRedo // com.mohamedrejeb.richeditor.model.history/RichTextHistory.canRedo|{}canRedo[0]
         final fun <get-canRedo>(): kotlin/Boolean // com.mohamedrejeb.richeditor.model.history/RichTextHistory.canRedo.<get-canRedo>|<get-canRedo>(){}[0]
@@ -1237,6 +1245,7 @@ final class com.mohamedrejeb.richeditor.model/RichTextState { // com.mohamedreje
     final fun insertDivider() // com.mohamedrejeb.richeditor.model/RichTextState.insertDivider|insertDivider(){}[0]
     final fun insertHtml(kotlin/String, kotlin/Int) // com.mohamedrejeb.richeditor.model/RichTextState.insertHtml|insertHtml(kotlin.String;kotlin.Int){}[0]
     final fun insertHtmlAfterSelection(kotlin/String) // com.mohamedrejeb.richeditor.model/RichTextState.insertHtmlAfterSelection|insertHtmlAfterSelection(kotlin.String){}[0]
+    final fun insertImage(com.mohamedrejeb.richeditor.model/RichSpanStyle.Image, kotlin/Int = ...) // com.mohamedrejeb.richeditor.model/RichTextState.insertImage|insertImage(com.mohamedrejeb.richeditor.model.RichSpanStyle.Image;kotlin.Int){}[0]
     final fun insertMarkdown(kotlin/String, kotlin/Int) // com.mohamedrejeb.richeditor.model/RichTextState.insertMarkdown|insertMarkdown(kotlin.String;kotlin.Int){}[0]
     final fun insertMarkdownAfterSelection(kotlin/String) // com.mohamedrejeb.richeditor.model/RichTextState.insertMarkdownAfterSelection|insertMarkdownAfterSelection(kotlin.String){}[0]
     final fun insertToken(kotlin/String, kotlin/String, kotlin/String) // com.mohamedrejeb.richeditor.model/RichTextState.insertToken|insertToken(kotlin.String;kotlin.String;kotlin.String){}[0]
@@ -1654,6 +1663,7 @@ final val com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_high
 final val com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeLanguage$stableprop // com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeLanguage$stableprop|#static{}com_mohamedrejeb_richeditor_highlight_CodeLanguage$stableprop[0]
 final val com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeToken$stableprop // com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeToken$stableprop|#static{}com_mohamedrejeb_richeditor_highlight_CodeToken$stableprop[0]
 final val com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeTokenKind$stableprop // com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeTokenKind$stableprop|#static{}com_mohamedrejeb_richeditor_highlight_CodeTokenKind$stableprop[0]
+final val com.mohamedrejeb.richeditor.image/com_mohamedrejeb_richeditor_image_ReceivedImage$stableprop // com.mohamedrejeb.richeditor.image/com_mohamedrejeb_richeditor_image_ReceivedImage$stableprop|#static{}com_mohamedrejeb_richeditor_image_ReceivedImage$stableprop[0]
 final val com.mohamedrejeb.richeditor.model.history/com_mohamedrejeb_richeditor_model_history_CommitTrigger_Delete$stableprop // com.mohamedrejeb.richeditor.model.history/com_mohamedrejeb_richeditor_model_history_CommitTrigger_Delete$stableprop|#static{}com_mohamedrejeb_richeditor_model_history_CommitTrigger_Delete$stableprop[0]
 final val com.mohamedrejeb.richeditor.model.history/com_mohamedrejeb_richeditor_model_history_CommitTrigger_Formatting$stableprop // com.mohamedrejeb.richeditor.model.history/com_mohamedrejeb_richeditor_model_history_CommitTrigger_Formatting$stableprop|#static{}com_mohamedrejeb_richeditor_model_history_CommitTrigger_Formatting$stableprop[0]
 final val com.mohamedrejeb.richeditor.model.history/com_mohamedrejeb_richeditor_model_history_CommitTrigger_LineBreak$stableprop // com.mohamedrejeb.richeditor.model.history/com_mohamedrejeb_richeditor_model_history_CommitTrigger_LineBreak$stableprop|#static{}com_mohamedrejeb_richeditor_model_history_CommitTrigger_LineBreak$stableprop[0]
@@ -1725,6 +1735,7 @@ final val com.mohamedrejeb.richeditor.ui/com_mohamedrejeb_richeditor_ui_Truncati
 
 final fun (androidx.compose.ui.text.style/TextDecoration).com.mohamedrejeb.richeditor.utils/minus(androidx.compose.ui.text.style/TextDecoration): androidx.compose.ui.text.style/TextDecoration // com.mohamedrejeb.richeditor.utils/minus|minus@androidx.compose.ui.text.style.TextDecoration(androidx.compose.ui.text.style.TextDecoration){}[0]
 final fun (androidx.compose.ui.text/TextLayoutResult).com.mohamedrejeb.richeditor.utils/getBoundingBoxes(kotlin/Int, kotlin/Int, kotlin/Boolean = ...): kotlin.collections/List<androidx.compose.ui.geometry/Rect> // com.mohamedrejeb.richeditor.utils/getBoundingBoxes|getBoundingBoxes@androidx.compose.ui.text.TextLayoutResult(kotlin.Int;kotlin.Int;kotlin.Boolean){}[0]
+final fun (androidx.compose.ui/Modifier).com.mohamedrejeb.richeditor.image/imageReceiver(kotlin.coroutines/SuspendFunction1<com.mohamedrejeb.richeditor.image/ReceivedImage, com.mohamedrejeb.richeditor.model/RichSpanStyle.Image?>): androidx.compose.ui/Modifier // com.mohamedrejeb.richeditor.image/imageReceiver|imageReceiver@androidx.compose.ui.Modifier(kotlin.coroutines.SuspendFunction1<com.mohamedrejeb.richeditor.image.ReceivedImage,com.mohamedrejeb.richeditor.model.RichSpanStyle.Image?>){}[0]
 final fun (com.mohamedrejeb.richeditor.document/RichTextDocument).com.mohamedrejeb.richeditor.document/toMarkdown(): kotlin/String // com.mohamedrejeb.richeditor.document/toMarkdown|toMarkdown@com.mohamedrejeb.richeditor.document.RichTextDocument(){}[0]
 final fun (com.mohamedrejeb.richeditor.document/RichTextDocument.Companion).com.mohamedrejeb.richeditor.document/fromMarkdown(kotlin/String): com.mohamedrejeb.richeditor.document/RichTextDocument // com.mohamedrejeb.richeditor.document/fromMarkdown|fromMarkdown@com.mohamedrejeb.richeditor.document.RichTextDocument.Companion(kotlin.String){}[0]
 final fun (kotlin/Float).com.mohamedrejeb.richeditor.utils/maxDecimals(kotlin/Int): kotlin/Float // com.mohamedrejeb.richeditor.utils/maxDecimals|maxDecimals@kotlin.Float(kotlin.Int){}[0]
@@ -1766,6 +1777,7 @@ final fun com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_high
 final fun com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeToken$stableprop_getter(): kotlin/Int // com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeToken$stableprop_getter|com_mohamedrejeb_richeditor_highlight_CodeToken$stableprop_getter(){}[0]
 final fun com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeTokenKind$stableprop_getter(): kotlin/Int // com.mohamedrejeb.richeditor.highlight/com_mohamedrejeb_richeditor_highlight_CodeTokenKind$stableprop_getter|com_mohamedrejeb_richeditor_highlight_CodeTokenKind$stableprop_getter(){}[0]
 final fun com.mohamedrejeb.richeditor.highlight/highlightCode(kotlin/String, com.mohamedrejeb.richeditor.highlight/CodeLanguage?, com.mohamedrejeb.richeditor.highlight/CodeBlockColors = ...): androidx.compose.ui.text/AnnotatedString // com.mohamedrejeb.richeditor.highlight/highlightCode|highlightCode(kotlin.String;com.mohamedrejeb.richeditor.highlight.CodeLanguage?;com.mohamedrejeb.richeditor.highlight.CodeBlockColors){}[0]
+final fun com.mohamedrejeb.richeditor.image/com_mohamedrejeb_richeditor_image_ReceivedImage$stableprop_getter(): kotlin/Int // com.mohamedrejeb.richeditor.image/com_mohamedrejeb_richeditor_image_ReceivedImage$stableprop_getter|com_mohamedrejeb_richeditor_image_ReceivedImage$stableprop_getter(){}[0]
 final fun com.mohamedrejeb.richeditor.model.history/com_mohamedrejeb_richeditor_model_history_CommitTrigger_Delete$stableprop_getter(): kotlin/Int // com.mohamedrejeb.richeditor.model.history/com_mohamedrejeb_richeditor_model_history_CommitTrigger_Delete$stableprop_getter|com_mohamedrejeb_richeditor_model_history_CommitTrigger_Delete$stableprop_getter(){}[0]
 final fun com.mohamedrejeb.richeditor.model.history/com_mohamedrejeb_richeditor_model_history_CommitTrigger_Formatting$stableprop_getter(): kotlin/Int // com.mohamedrejeb.richeditor.model.history/com_mohamedrejeb_richeditor_model_history_CommitTrigger_Formatting$stableprop_getter|com_mohamedrejeb_richeditor_model_history_CommitTrigger_Formatting$stableprop_getter(){}[0]
 final fun com.mohamedrejeb.richeditor.model.history/com_mohamedrejeb_richeditor_model_history_CommitTrigger_LineBreak$stableprop_getter(): kotlin/Int // com.mohamedrejeb.richeditor.model.history/com_mohamedrejeb_richeditor_model_history_CommitTrigger_LineBreak$stableprop_getter|com_mohamedrejeb_richeditor_model_history_CommitTrigger_LineBreak$stableprop_getter(){}[0]

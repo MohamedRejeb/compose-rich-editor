@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,14 +22,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.coil3.Coil3ImageLoader
+import com.mohamedrejeb.richeditor.image.imageReceiver
 import com.mohamedrejeb.richeditor.model.LocalImageLoader
+import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.rememberRichTextState
 import com.mohamedrejeb.richeditor.sample.common.components.OutputPanel
 import com.mohamedrejeb.richeditor.sample.common.components.SampleColumn
 import com.mohamedrejeb.richeditor.sample.common.components.SampleIntro
 import com.mohamedrejeb.richeditor.sample.common.components.SamplePanel
 import com.mohamedrejeb.richeditor.sample.common.components.SampleScaffold
+import com.mohamedrejeb.richeditor.ui.material3.OutlinedRichTextEditor
 import com.mohamedrejeb.richeditor.ui.material3.RichText
+import kotlin.io.encoding.Base64
 
 private data class ImagePreset(
     val label: String,
@@ -93,8 +98,36 @@ fun ImagesSampleScreen(navigateBack: () -> Unit) {
                 }
 
                 OutputPanel(title = "HTML", content = remember(state.annotatedString) { state.toHtml() })
+
+                ImageInputPanel()
             }
         }
+    }
+}
+
+/** Only Android hands over images for now. The editor keeps their place, and the text below draws them. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalRichTextApi::class)
+@Composable
+private fun ImageInputPanel() {
+    val state = rememberRichTextState()
+
+    SamplePanel(title = "Add your own (Android)") {
+        OutlinedRichTextEditor(
+            state = state,
+            modifier = Modifier
+                .fillMaxWidth()
+                .imageReceiver { image ->
+                    // An app uploads the image or copies it to its own files here.
+                    image.readBytes()?.let { bytes ->
+                        RichSpanStyle.Image(model = "data:${image.mimeType};base64,${Base64.encode(bytes)}")
+                    }
+                },
+            placeholder = { Text("Paste an image, drag one here, or pick a GIF on the keyboard") },
+        )
+        RichText(
+            state = state,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

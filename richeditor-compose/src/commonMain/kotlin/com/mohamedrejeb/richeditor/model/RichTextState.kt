@@ -7268,6 +7268,30 @@ public class RichTextState internal constructor(
         }
     }
 
+    /**
+     * Inserts [image] into the text at [position], which is after the selection by default. The selected
+     * text stays, and a caret at [position] goes behind the image. The insertion is one undo step.
+     *
+     * Does nothing in a code block or without [RichTextFeature.Image].
+     *
+     * ```
+     * state.insertImage(RichSpanStyle.Image(model = url, contentDescription = "A cat"))
+     * ```
+     *
+     * @param image The image to insert. Use a new one for each call.
+     * @param position The position in the text, limited to the length of the text.
+     */
+    @ExperimentalRichTextApi
+    public fun insertImage(image: RichSpanStyle.Image, position: Int = selection.max) {
+        replaceWithImages(TextRange(position.coerceIn(0, annotatedString.text.length)), listOf(image))
+    }
+
+    /** Inserts [paragraph] into the text of the paragraph at [position]. */
+    internal fun insertInlineParagraph(paragraph: RichParagraph, position: Int) {
+        val newParagraphs = listOf(paragraph)
+        recordInsert(newParagraphs, position) { insertParagraphs(newParagraphs, position, isInline = true) }
+    }
+
     /** Records [insert] at [position] as one undo step, unless [newParagraphs] add nothing there. */
     private inline fun recordInsert(newParagraphs: List<RichParagraph>, position: Int, insert: () -> Unit) {
         val addsContent = newParagraphs.size > 1 || newParagraphs.any { it.isNotEmpty() } ||
@@ -7336,10 +7360,13 @@ public class RichTextState internal constructor(
      *
      * @param newParagraphs The new paragraphs to insert.
      * @param position The position at which to insert the new paragraphs.
+     * @param isInline The new paragraph is only text for the paragraph at [position], which stays a list item
+     * or a heading also when it is empty in front of [position].
      */
     internal fun insertParagraphs(
         newParagraphs: List<RichParagraph>,
-        position: Int
+        position: Int,
+        isInline: Boolean = false,
     ) {
         // A divider or a token stays whole.
         val position = snapToAtomicSpans(TextRange(position.coerceIn(0, annotatedString.text.length))).min
@@ -7404,7 +7431,7 @@ public class RichTextState internal constructor(
         val joinsFollowingText = newParagraphs.size == 1 &&
             firstNewParagraph.type is CodeBlock && targetParagraphSecondHalf.isNotEmpty()
 
-        val takesFirstType = targetCodeBlock == null &&
+        val takesFirstType = !isInline && targetCodeBlock == null &&
             !joinsFollowingText &&
             targetParagraphFirstHalf.isEmpty() &&
             // A divider in front of text gets a line of its own and leaves that text as it is.

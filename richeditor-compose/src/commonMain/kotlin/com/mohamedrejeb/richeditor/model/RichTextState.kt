@@ -4001,7 +4001,7 @@ public class RichTextState internal constructor(
 
                 val headingSpanStyle = config.headingSpanStyleFor(richParagraph.headingStyle)
                 withStyle(renderedParagraphStyle(richParagraph, i)) {
-                    withStyle(
+                    if (richParagraph.type.startText.isNotEmpty()) withEffect(
                         listMarkerSpanStyle(richParagraph, headingSpanStyle)
                     ) {
                         append(richParagraph.type.startText)
@@ -4010,7 +4010,7 @@ public class RichTextState internal constructor(
                     richParagraph.type.startRichSpan.textRange =
                         TextRange(index, index + richParagraphStartTextLength)
                     index += richParagraphStartTextLength
-                    withStyle(renderedBaseSpanStyle(richParagraph, headingSpanStyle)) {
+                    withEffect(renderedBaseSpanStyle(richParagraph, headingSpanStyle)) {
                         index = append(
                             state = this@RichTextState,
                             richSpanList = richParagraph.children,
@@ -7543,7 +7543,7 @@ public class RichTextState internal constructor(
             richParagraphList.fastForEachIndexed { i, richParagraph ->
                 val headingSpanStyle = config.headingSpanStyleFor(richParagraph.headingStyle)
                 withStyle(renderedParagraphStyle(richParagraph, i)) {
-                    withStyle(
+                    if (richParagraph.type.startText.isNotEmpty()) withEffect(
                         listMarkerSpanStyle(richParagraph, headingSpanStyle)
                     ) {
                         append(richParagraph.type.startText)
@@ -7553,7 +7553,7 @@ public class RichTextState internal constructor(
                     richParagraph.type.startRichSpan.textRange =
                         TextRange(index, index + richParagraphStartTextLength)
                     index += richParagraphStartTextLength
-                    withStyle(renderedBaseSpanStyle(richParagraph, headingSpanStyle)) {
+                    withEffect(renderedBaseSpanStyle(richParagraph, headingSpanStyle)) {
                         index = append(
                             state = this@RichTextState,
                             richSpanList = richParagraph.children,

@@ -17,6 +17,13 @@ import com.mohamedrejeb.richeditor.model.headingTextStyleFor
 import kotlin.math.max
 import kotlin.math.min
 
+/** `withStyle` for a [style] that can be without any effect. Each range makes every layout of the text slower. */
+internal inline fun AnnotatedString.Builder.withEffect(style: SpanStyle, block: AnnotatedString.Builder.() -> Unit) {
+    if (style == NoStyle) block() else withStyle(style) { block() }
+}
+
+internal val NoStyle: SpanStyle = SpanStyle()
+
 /**
  * Used in [RichTextState.updateAnnotatedString]
 */
@@ -128,7 +135,7 @@ internal fun AnnotatedString.Builder.append(
 ): Int {
     var index = startIndex
 
-    withStyle(effectiveSpanStyle(state, richSpan)) {
+    withEffect(effectiveSpanStyle(state, richSpan)) {
         if (richSpan.richSpanStyle is RichSpanStyle.Image) {
             // Image owns a single placeholder char in the raw text;
             // appendCustomContent (via appendInlineContent) emits that
@@ -143,7 +150,7 @@ internal fun AnnotatedString.Builder.append(
             onStyledRichSpan(richSpan)
 
             index += richSpan.text.length
-            return@withStyle
+            return@withEffect
         }
 
         val newText = text.substring(index, index + richSpan.text.length)
@@ -242,7 +249,7 @@ internal fun AnnotatedString.Builder.append(
 ): Int {
     var index = startIndex
 
-    withStyle(effectiveSpanStyle(state, richSpan)) {
+    withEffect(effectiveSpanStyle(state, richSpan)) {
         richSpan.textRange = TextRange(index, index + richSpan.text.length)
 
         // Image owns a single placeholder char in the raw text;

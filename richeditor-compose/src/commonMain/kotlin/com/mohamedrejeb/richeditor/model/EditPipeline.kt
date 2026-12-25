@@ -10,6 +10,7 @@ import androidx.compose.ui.text.TextRange
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.history.CommitTrigger
 import com.mohamedrejeb.richeditor.paragraph.forWrappedCodeLine
+import com.mohamedrejeb.richeditor.utils.NoStyle
 
 internal data class InputDelta(val originalRange: TextRange, val newText: String)
 
@@ -369,8 +370,9 @@ internal fun RichTextState.applyRichTextStyles(buffer: TextFieldBuffer, source: 
     val trailingEmpty = trailingEmptyParagraphRange(paragraphRanges, modelLength)
     if (trailingEmpty != null) appendEmptyLineAnchor(buffer)
 
+    // A layout looks at every style once for each paragraph, so the ones without an effect are left out.
     annotated.spanStyles.forEach { range ->
-        if (range.start in 0..modelLength && range.end in 0..modelLength) {
+        if (range.start < range.end && range.item != NoStyle && range.start >= 0 && range.end <= modelLength) {
             buffer.addStyle(range.item, range.start, range.end)
         }
     }

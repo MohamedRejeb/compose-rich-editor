@@ -42,6 +42,9 @@ Read for any change to the state, the edit pipeline, spans or paragraphs. The fu
 - **T12. The style is around the span, not on it.** A text can have its link, code or mark from a parent, or from two spans
   around it. Compare what reports a style (`fullStyle`) with what adds, removes or replaces it: load the style with a
   bold part or a mark inside it, then remove it from all of the text and from a part. (#890)
+- **T13. The text changes under a composition.** The library changes the text in the same edit in which a keyboard composes a
+  word. The composition is dropped, the keyboard goes on with its word, and the word is in the text twice. Is a
+  correction of the text held back until `composition` is null, and is an export in between still right? (`separateDividers`)
 
 ## Lists (L)
 
@@ -126,6 +129,9 @@ Read when a composable, a modifier, drawing, a gesture or the clipboard changes.
   than the limit? Text of short words passes. (#973)
 - **U15. A paragraph style on a paragraph that wraps.** A line height or indent meant for the edge of a paragraph counts
   for every row of it. Was it tried with a paragraph that wraps, in a narrow view and inside a list item? (#974)
+- **U16. Right in the plain editor, covered or shifted by a decoration.** Drawing or a position on the whole field does not know where a
+  decoration box puts the text, and its background is drawn over it. Was it looked at in the filled and the outlined Material 3 editor
+  with default colors, a label and a leading icon?
 
 ## Cost and hostile input (C)
 

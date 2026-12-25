@@ -185,6 +185,8 @@ private const val BlockFormulaDelimiter = "$$"
  */
 @OptIn(ExperimentalRichTextApi::class)
 internal fun List<RichParagraph>.withReadSources(): List<RichParagraph> {
+    val separated = withSeparatedDividers()
+    if (separated !== this) return separated.withReadSources()
     if (none { (it.type as? CodeBlock)?.source != null || it.hasPartOfFormula() }) return this
     val result = mutableListOf<RichParagraph>()
     var index = 0

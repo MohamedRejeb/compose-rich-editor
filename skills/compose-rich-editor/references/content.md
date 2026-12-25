@@ -37,7 +37,7 @@ fun EditPost(html: String) {
 }
 ```
 
-The block runs once. It does not run again when `html` changes, and it does not run when the state is restored after a configuration change, so the user's edits are kept. For content that arrives later or changes, call the setter in an effect:
+The block does not run again when `html` changes. Since 1.4.0 it runs on the new state when the state is restored after a configuration change, and the saved content then replaces its content, so the user's edits and the settings made in the block are both kept. Only set up the state in it. In 1.3 it does not run on a restore, and its settings are lost. For content that arrives later or changes, call the setter in an effect:
 
 ```kotlin
 import androidx.compose.runtime.Composable
@@ -143,7 +143,7 @@ fun AutoSave(state: RichTextState, save: suspend (html: String) -> Unit) {
 
 ## What survives a configuration change
 
-`rememberRichTextState` saves the HTML, the selection and, since 1.4.0, the blocks of an unknown type. It does not save the undo history, `config`, registered triggers, the `spanStyleRegistry` or `highlights`, and `coalesceWindowMs` goes back to its default. Before 1.4 `historyLimit` does too. Apply those in an effect with the state as its key, so that a restored state gets them again:
+`rememberRichTextState` saves the HTML, the selection and, since 1.4.0, the blocks of an unknown type. It does not save the undo history, `config`, registered triggers, the `spanStyleRegistry` or `highlights`. Since 1.4.0, set those in the block of `rememberRichTextState { }`, which runs again before the saved content is loaded. Without the block, `coalesceWindowMs` goes back to its default, and before 1.4 `historyLimit` does too. In 1.3, and for a value that changes, such as a theme color, use an effect with the state as a key:
 
 ```kotlin
 import androidx.compose.material3.MaterialTheme
@@ -161,9 +161,9 @@ fun rememberThemedRichTextState(): RichTextState {
 }
 ```
 
-Registering a trigger does not redraw mentions that are already in the content. If a trigger has its own `style`, call `state.invalidateStyles()` (experimental) after `registerTrigger` in the effect. Until then they are drawn in `config.linkColor`.
+Registering a trigger does not redraw mentions that are already in the content. If a trigger has its own `style`, call `state.invalidateStyles()` (experimental) after `registerTrigger` when you register it in an effect. Until then they are drawn in `config.linkColor`.
 
-A custom span style is lost in that restore, because the HTML is read before you can register its descriptor. When the document uses custom spans, keep the `RichTextState` in a `ViewModel`: `RichTextState()` is a public constructor.
+A custom span style survives the restore since 1.4.0 when the block registers its descriptor. In 1.3 it is lost, because the HTML is read before you can register it: keep the `RichTextState` in a `ViewModel` there, `RichTextState()` is a public constructor.
 
 ## Test without UI
 

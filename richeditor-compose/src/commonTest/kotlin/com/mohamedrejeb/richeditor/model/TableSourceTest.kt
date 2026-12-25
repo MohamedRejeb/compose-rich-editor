@@ -53,6 +53,18 @@ class TableSourceTest {
     }
 
     @Test
+    fun codeBelowATableOrAFormulaIsNotAPartOfIt() {
+        listOf(table(cells("a"), cells("1")), RichTextBlock(type = RichTextBlockType.Math("x"))).forEach { above ->
+            val code = RichTextBlock(text = "val a", type = RichTextBlockType.CodeBlock("kotlin"))
+            val state = RichTextState().setRichTextDocument(document(above, code, code.copy(text = "val b")))
+            val blocks = state.toRichTextDocument().blocks
+            assertEquals(above.type, blocks.first().type)
+            assertEquals(listOf("val a", "val b"), blocks.drop(1).map { it.text })
+            assertEquals(listOf(true, false), blocks.drop(1).map { (it.type as RichTextBlockType.CodeBlock).isBlockStart })
+        }
+    }
+
+    @Test
     fun tablesAreKept() {
         assertKept(document(table(cells("a", "b"), cells("c", "d"))))
         assertKept(document(table(cells("a"))))

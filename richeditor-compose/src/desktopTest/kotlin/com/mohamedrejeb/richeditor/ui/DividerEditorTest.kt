@@ -1,12 +1,19 @@
 package com.mohamedrejeb.richeditor.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -20,9 +27,11 @@ import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextState
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -115,22 +124,54 @@ class DividerEditorTest {
     }
 
     @Test
-    fun `a line stays inside the padding of the editor`() = runDesktopComposeUiTest(width = 300, height = 200) {
+    fun `a line stays inside the padding of the editor`() = LayoutDirection.entries.forEach { direction -> runDesktopComposeUiTest(width = 300, height = 200) {
         val state = RichTextState().setHtml("<p>a</p><hr>".repeat(40))
         state.config.dividerColor = Color.Red
+        val padding = PaddingValues(start = 20.dp, top = 30.dp, end = 40.dp, bottom = 30.dp)
         setContent {
-            BasicRichTextEditor(
+            CompositionLocalProvider(LocalLayoutDirection provides direction) { BasicRichTextEditor(
                 state = state,
-                contentPadding = PaddingValues(start = 20.dp, top = 30.dp, end = 40.dp, bottom = 30.dp),
+                contentPadding = padding,
+                decorationBox = { innerTextField -> Box(Modifier.padding(padding)) { innerTextField() } },
                 modifier = Modifier.background(Color.White).fillMaxSize().testTag(EditorTag),
-            )
+            ) }
         }
         for (scroll in listOf(0, state.scrollState.maxValue / 2, state.scrollState.maxValue)) {
             runOnIdle { runBlocking { state.scrollState.scrollTo(scroll) } }
             val pixels = onNodeWithTag(EditorTag).captureToImage().toPixelMap()
             val red = (0 until 200).flatMap { y -> (0 until 300).filter { x -> pixels[x, y] == Color.Red }.map { x -> x to y } }
-            assertEquals(20 to 259, red.minOf { it.first } to red.maxOf { it.first })
+            assertEquals(if (direction == LayoutDirection.Ltr) 20 to 259 else 40 to 279, red.minOf { it.first } to red.maxOf { it.first })
             assertTrue(red.all { it.second in 30 until 170 })
+        }
+    } }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    fun `a composed word beside a divider stays whole`() {
+        for ((position, expected) in listOf(5 to "a --- に b", 2 to "a に --- b")) runDesktopComposeUiTest(width = 300, height = 200) {
+            val state = RichTextState().setHtml("<p>a</p><hr><p>b</p>")
+            var request: PlatformTextInputMethodRequest? = null
+            setContent {
+                InterceptPlatformTextInput({ newRequest, _ -> request = newRequest; awaitCancellation() }) {
+                    BasicRichTextEditor(state = state, modifier = Modifier.fillMaxSize().testTag(EditorTag))
+                }
+            }
+            onNodeWithTag(EditorTag).requestFocus()
+            state.selection = TextRange(position)
+            waitForIdle()
+            for (composed in listOf("n", "ni", "に")) {
+                runOnIdle { checkNotNull(request).editText { setComposingText(composed, 1) } }
+                waitForIdle()
+                assertEquals(1, state.annotatedString.text.split(composed).size - 1, "$composed at $position")
+                // An app can save at any time.
+                assertTrue("<p>$composed</p>" in state.toHtml() && "<hr>" in state.toHtml(), state.toHtml())
+                assertTrue(composed in state.toMarkdown().lines(), state.toMarkdown())
+                assertTrue(state.toRichTextDocument().blocks.any { it.text == composed }, "$composed at $position")
+            }
+            runOnIdle { checkNotNull(request).editText { finishComposingText() } }
+            waitForIdle()
+            assertEquals(expected, state.annotatedString.text)
+            assertEquals(expected, state.textFieldState.text.toString())
         }
     }
 

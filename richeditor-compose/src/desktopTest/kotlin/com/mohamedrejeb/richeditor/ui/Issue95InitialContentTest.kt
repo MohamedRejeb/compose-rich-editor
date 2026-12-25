@@ -10,6 +10,7 @@ import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
@@ -21,8 +22,12 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.document.FontRunStyle
+import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.rememberRichTextState
+import com.mohamedrejeb.richeditor.model.richSpanStyleDescriptor
+import com.mohamedrejeb.richeditor.model.trigger.Trigger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -33,7 +38,7 @@ import kotlin.test.assertNotSame
  * Issue 95: a state could only be created empty, so initial content had to be pushed in from a
  * `LaunchedEffect` after the first frame.
  *
- * `rememberRichTextState { ... }` runs its block once on the new state, before the first
+ * `rememberRichTextState { ... }` runs its block on the new state, before the first
  * composition uses it. The block is the single entry point for every kind of content: text,
  * HTML, Markdown or a `RichTextDocument`.
  */
@@ -127,7 +132,7 @@ class Issue95InitialContentTest {
     }
 
     @Test
-    fun `a restored state keeps the user's content and does not run the block again`() = runDesktopComposeUiTest {
+    fun `a restored state keeps the user's content and the settings of the block`() = runDesktopComposeUiTest {
         var runs = 0
         var state: RichTextState? = null
         // Stands in for the platform's save and restore: the content leaves the composition,
@@ -139,6 +144,8 @@ class Issue95InitialContentTest {
                 if (shown) {
                     state = rememberRichTextState {
                         runs++
+                        config.autoLinkEnabled = false
+                        config.linkColor = Color.Red
                         setHtml(HTML)
                     }
                 }
@@ -147,6 +154,7 @@ class Issue95InitialContentTest {
         waitForIdle()
         val beforeRestore = assertNotNull(state)
         beforeRestore.setHtml("<p>Edited by the user</p>")
+        beforeRestore.selection = TextRange(3)
         waitForIdle()
 
         val saved = registry.performSave()
@@ -159,7 +167,51 @@ class Issue95InitialContentTest {
         val restored = assertNotNull(state)
         assertNotSame(beforeRestore, restored)
         assertEquals("<p>Edited by the user</p>", restored.toHtml())
-        assertEquals(1, runs)
+        assertEquals(TextRange(3), restored.selection)
+        assertFalse(restored.config.autoLinkEnabled)
+        assertEquals(Color.Red, restored.config.linkColor)
+        assertFalse(restored.history.canUndo)
+        assertEquals(2, runs)
+    }
+
+    @Test
+    fun `triggers and custom span styles of the block are there when the saved content loads`() = runDesktopComposeUiTest {
+        val trigger = Trigger(id = "mention", char = '@')
+        var state: RichTextState? = null
+        var registry by mutableStateOf(SaveableStateRegistry(restoredValues = null) { true })
+        var shown by mutableStateOf(true)
+        setContent {
+            CompositionLocalProvider(LocalSaveableStateRegistry provides registry) {
+                if (shown) state = rememberRichTextState {
+                    registerTrigger(trigger)
+                    spanStyleRegistry.register(
+                        richSpanStyleDescriptor<FontRunStyle>(
+                            kind = "app:font",
+                            encode = { mapOf("slug" to it.slug) },
+                            decode = { attrs -> attrs["slug"]?.let { FontRunStyle(slug = it) } },
+                        )
+                    )
+                }
+            }
+        }
+        waitForIdle()
+        val beforeRestore = assertNotNull(state)
+        beforeRestore.setText("Some text")
+        beforeRestore.addRichSpan(FontRunStyle("a"), TextRange(0, 4))
+        val html = beforeRestore.toHtml()
+
+        val saved = registry.performSave()
+        shown = false
+        waitForIdle()
+        registry = SaveableStateRegistry(restoredValues = saved) { true }
+        shown = true
+        waitForIdle()
+
+        val restored = assertNotNull(state)
+        assertNotSame(beforeRestore, restored)
+        assertEquals(listOf(trigger), restored.triggers)
+        assertEquals(html, restored.toHtml())
+        assertEquals(0..3, restored.toRichTextDocument().blocks.single().spans.filterIsInstance<RichTextSpanMark.Custom>().single().range)
     }
 
     private companion object {

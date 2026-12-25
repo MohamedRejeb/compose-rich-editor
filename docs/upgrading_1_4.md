@@ -193,6 +193,8 @@ state.config.features = RichTextFeature.All - RichTextFeature.Quote
   exported as one. In 1.3 an `<hr>` and a `---` line loaded as an empty line. See [Dividers](dividers.md).
 - `toMarkdown()` writes a divider as `---`, and as `***` right below a line of text.
 - The text of a divider is `---`: `annotatedString.text` and `toText()` have it.
+- A word that a keyboard composes right beside a divider, as for Japanese, is on the line of the divider until it is finished. Every export already has it on a
+  line of its own.
 - JSON with a divider has version 3, which 1.3 rejects. When apps on 1.3 read the same JSON, remove dividers from the
   features until all of them are on 1.4.
 - An editor without dividers removes them from the features. Then an `<hr>` or a `---` line is removed, also the empty line that 1.3
@@ -377,3 +379,15 @@ See [Limits](rich_text_state.md#limits).
   text and the rest of the link after it lost the link. `clearRichSpans()` on only that text takes it out of the
   link, also on a bold part of a link, where 1.3 did nothing. `removeLink()` removes the whole link. To type outside the
   link, also call `clearRichSpans()` before typing.
+- The filled Material 3 `RichTextEditor` shows code block backgrounds, the boxes around inline code, and what a custom span style draws in
+  `drawCustomStyle`. In 1.3 its container covered them. An own `decorationBox` with a background no longer covers them either. To keep the look of 1.3, make their colors in `config` transparent.
+- What the editor draws behind the text follows the text, also beside a leading icon. In 1.3 it was drawn at the `contentPadding`, wherever the
+  decoration box put the text. A custom span style that corrects for a leading icon no longer has to.
+- The block of `rememberRichTextState { }` also runs when the state is restored, for example after a rotation. The saved content then takes the
+  place of its content. Settings, triggers and custom span styles set in the block are kept, which 1.3 lost. Move out of the block what must
+  run only once. See [What `rememberRichTextState` keeps](rich_text_state.md#what-rememberrichtextstate-keeps).
+- A list item whose text runs against the layout direction, such as Arabic in a left to right app, has the same indent as the items around it.
+  In 1.3 its marker counted as wide as its text, and the item lost its indent.
+- `insertMarkdown` and `insertHtml` in front of an image, and `Enter` behind one, no longer add a second image. Text typed next to
+  an image in a link no longer crashes, and goes beside the link at its edges.
+- An editor in a parent that asks for its height first, such as a `Row` with `height(IntrinsicSize.Min)`, no longer lays out forever.

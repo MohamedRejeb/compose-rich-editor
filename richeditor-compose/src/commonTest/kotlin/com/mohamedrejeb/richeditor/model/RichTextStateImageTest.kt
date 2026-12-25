@@ -3,6 +3,7 @@ package com.mohamedrejeb.richeditor.model
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.document.RichTextSpanMark
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -91,5 +92,30 @@ class RichTextStateImageTest {
             state.textFieldValue.text.length,
             "Multiple images must not desync lengths.",
         )
+    }
+
+    private fun RichTextState.images() = toRichTextDocument().blocks.sumOf { block -> block.spans.count { it is RichTextSpanMark.Image } }
+
+    @Test
+    fun insertingAroundAnImageKeepsOneImage() {
+        val image = "![cat](https://example.com/cat.png)"
+        val inserts = mapOf<String, RichTextState.(Int) -> Unit>(
+            "markdown" to { insertMarkdown("# x\n\ny", it) },
+            "text" to { selection = TextRange(it); replaceSelectedText("x") },
+            "line" to {
+                val text = textFieldValue.text
+                onTextFieldValueChange(TextFieldValue(text.substring(0, it) + "\n" + text.substring(it), TextRange(it + 1)))
+            },
+        )
+        for (markdown in listOf(image, "a $image b", "**a** $image", "> $image", "> a $image b", "- $image", "[$image](https://a.b)")) {
+            val length = RichTextState().setMarkdown(markdown).annotatedString.length
+            for (position in 0..length) for (caret in 0..length) for ((name, insert) in inserts) {
+                val state = RichTextState().setMarkdown(markdown)
+                state.selection = TextRange(caret)
+                state.insert(position)
+                assertEquals(1, state.images(), "$name in $markdown at $position, caret was at $caret: ${state.toMarkdown()}")
+                assertEquals(1, Regex("<img").findAll(state.toHtml()).count(), "$name in $markdown at $position, caret was at $caret")
+            }
+        }
     }
 }

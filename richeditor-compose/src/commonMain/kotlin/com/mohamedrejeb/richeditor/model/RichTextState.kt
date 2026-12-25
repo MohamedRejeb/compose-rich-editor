@@ -142,7 +142,7 @@ public fun rememberRichTextState(
 /**
  * Creates and remembers a [RichTextState] that starts with content.
  *
- * [initialContent] runs once on the new state, before the first composition uses it. Call
+ * [initialContent] runs on the new state, before the first composition uses it. Call
  * whichever setter matches the content: [RichTextState.setText], [RichTextState.setHtml],
  * [RichTextState.setMarkdown] or [RichTextState.setRichTextDocument].
  *
@@ -151,8 +151,11 @@ public fun rememberRichTextState(
  * ```
  *
  * The block is an initializer, not a binding: it does not run again when the values it reads
- * change, and it does not run when the state is restored from saved instance state, where
- * the saved content wins. To replace the content later, call the setter on the state.
+ * change. To replace the content later, call the setter on the state.
+ *
+ * When the state is restored from saved instance state, such as after a rotation on Android, the
+ * block runs on the new state first. What it sets up stays, such as [RichTextState.config], and
+ * its content is replaced by the saved content.
  *
  * What the block does is the starting point of the undo history, not a step in it.
  */
@@ -163,12 +166,12 @@ public fun rememberRichTextState(
     coalesceWindowMs: Long = 500L,
     initialContent: RichTextState.() -> Unit,
 ): RichTextState {
-    return rememberSaveable(saver = RichTextState.Saver) {
+    fun newState() =
         RichTextState(historyLimit = historyLimit, coalesceWindowMs = coalesceWindowMs).apply {
             initialContent()
             history.onProgrammaticReplace()
         }
-    }
+    return rememberSaveable(saver = RichTextState.saverFor(::newState), init = ::newState)
 }
 
 @OptIn(ExperimentalRichTextApi::class)
@@ -3630,7 +3633,11 @@ public class RichTextState internal constructor(
             // Check for paragraphs
             checkForParagraphs()
 
-            if (styledRichSpanList.any { it.richSpanStyle is DividerSpanStyle }) {
+            val hasDividers = styledRichSpanList.any { it.richSpanStyle is DividerSpanStyle }
+            if (hasDividers && (skipTextFieldStateSync || textFieldState.composition != null)) {
+                // See [separateDividersAfterInput].
+                hasInputBesideDivider = true
+            } else if (hasDividers) {
                 val edits = richParagraphList.separateDividers()
                 if (edits.isNotEmpty()) {
                     tempTextFieldValue = tempTextFieldValue.copy(
@@ -3716,6 +3723,19 @@ public class RichTextState internal constructor(
 
         // Clear [tempTextFieldValue]
         tempTextFieldValue = TextFieldValue()
+    }
+
+    /**
+     * Whether an edit of the user can have put text beside a divider. A text field drops the composition when its text
+     * is changed while it handles an input, and a keyboard on iOS and in a browser is not told: it goes on with its
+     * word, which is then in the text twice. So the text gets its own line when the word is finished.
+     */
+    internal var hasInputBesideDivider: Boolean by mutableStateOf(false)
+
+    internal fun separateDividersAfterInput() {
+        if (!hasInputBesideDivider || textFieldState.composition != null) return
+        hasInputBesideDivider = false
+        updateTextFieldValue(textFieldValue)
     }
 
     /**
@@ -4204,13 +4224,18 @@ public class RichTextState internal constructor(
                 // Insert on the correct side of the image placeholder so span
                 // ordering matches the raw-text ordering when the tree is
                 // re-serialized by updateAnnotatedString. See #466.
-                val imageIndex = paragraph.children.indexOf(imageSibling)
-                val insertIndex =
-                    if (startTypeIndex <= imageSibling.textRange.min)
-                        imageIndex
-                    else
-                        imageIndex + 1
-                paragraph.children.add(insertIndex, newRichSpan)
+                val isInFront = startTypeIndex <= imageSibling.textRange.min
+                // At the edge of a link around the image, the text goes beside the link.
+                var sibling: RichSpan = imageSibling
+                while (true) {
+                    val parent = sibling.parent ?: break
+                    if ((if (isInFront) parent.children.firstOrNull() else parent.children.lastOrNull()) !== sibling) break
+                    if (isInFront && parent.text.isNotEmpty()) break
+                    sibling = parent
+                }
+                val siblings = sibling.parent?.children ?: paragraph.children
+                newRichSpan.parent = sibling.parent
+                siblings.add(siblings.indexOf(sibling) + if (isInFront) 0 else 1, newRichSpan)
             } else {
                 paragraph.children.add(newRichSpan)
             }
@@ -5141,7 +5166,8 @@ public class RichTextState internal constructor(
                         if (currentRichSpanStyle === RichSpanStyle.Default && richSpan.storedStyle is MarkRichSpanStyle)
                             MarkRichSpanStyle
                         else
-                            currentRichSpanStyle
+                            // An image in front of the line break does not go on in the new line.
+                            currentRichSpanStyle.takeUnless { it.isAtomic } ?: RichSpanStyle.Default
                 }
             }
 
@@ -6023,6 +6049,9 @@ public class RichTextState internal constructor(
             richSpanStyle = newRichSpanStyle,
         )
 
+        // An atomic span that moved as a whole leaves nothing behind. An image without text would still be drawn.
+        if (richSpanStoredStyle.isAtomic && beforeText.isEmpty()) richSpan.richSpanStyle = RichSpanStyle.Default
+
         // Only the innermost style is in the new span.
         newRichParagraph.children.add(
             if (newRichSpanStyle is RichSpanStyle.Default) newRichSpan else newRichSpan.wrappedInAll(richSpan.stylesAround())
@@ -6540,20 +6569,9 @@ public class RichTextState internal constructor(
                 textLayoutResult.getLineForOffset(paragraphType.startRichSpan.textRange.min) ==
                 textLayoutResult.getLineForOffset(paragraphType.startRichSpan.textRange.max)
             ) {
-                val start =
-                    textLayoutResult.getHorizontalPosition(
-                        offset = paragraphType.startRichSpan.textRange.min,
-                        usePrimaryDirection = true
-                    )
-                val end =
-                    textLayoutResult.getHorizontalPosition(
-                        offset = paragraphType.startRichSpan.textRange.max,
-                        usePrimaryDirection = true
-                    )
-                val distanceSp =
-                    with(density) {
-                        (end - start).absoluteValue.toSp()
-                    }
+                val distanceSp = with(density) {
+                    textLayoutResult.markerWidth(paragraphType.startRichSpan.textRange).toSp()
+                }
 
                 if (sharingSource != null) {
                     val marker = markerOf(richParagraph)
@@ -8003,7 +8021,10 @@ public class RichTextState internal constructor(
         else richParagraphList.withReadSources().saveUnknownBlocks()
 
     public companion object {
-        public val Saver: Saver<RichTextState, *> = listSaver(
+        public val Saver: Saver<RichTextState, *> = saverFor { RichTextState() }
+
+        /** Restores the saved content into the state that [newState] gives, which keeps its settings. */
+        internal fun saverFor(newState: () -> RichTextState): Saver<RichTextState, Any> = listSaver(
             save = {
                 listOf(
                     it.toHtml(),
@@ -8017,7 +8038,7 @@ public class RichTextState internal constructor(
                 val selectionStart = it[1].toInt()
                 val selectionEnd = it[2].toInt()
                 val selection = TextRange(selectionStart, selectionEnd)
-                val richTextState = RichTextState()
+                val richTextState = newState()
                 // Missing in what an older version of the library saved.
                 it.getOrNull(3)?.let { limit -> richTextState.history.limit = limit.toInt() }
                 richTextState.setHtml(html)

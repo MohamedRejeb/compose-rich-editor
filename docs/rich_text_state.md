@@ -24,7 +24,7 @@ RichTextEditor(
 
 ### Starting with content
 
-To create the state with content already in it, pass an initializer. It runs once on the new state, before the first composition uses it:
+To create the state with content already in it, pass an initializer. It runs on the new state, before the first composition uses it:
 
 ```kotlin
 @OptIn(ExperimentalRichTextApi::class)
@@ -44,7 +44,8 @@ rememberRichTextState { setAnnotatedString(annotatedString) }
 The block is an initializer, not a binding:
 
 - It does not run again when the values it reads change. To replace the content later, call the setter on the state.
-- It does not run when the state is restored from saved instance state. The saved content wins, so the user's edits survive a configuration change.
+- When the state is restored from saved instance state, it runs on the new state first, and the saved content then takes the place of its content. So the user's edits survive a configuration change, and so do settings made in the block, such as `config`. Before 1.4 the block did not run then.
+- Because it can run again, do nothing in it but set up the state.
 - What it does is the starting point of the undo history, not a step in it. Undo after typing returns to the initial content.
 
 Outside composition, the setters return the state, so `RichTextState().setHtml(html)` does the same.
@@ -281,21 +282,33 @@ richTextState.setMarkdown(savedMarkdown)
 
 ### What `rememberRichTextState` keeps
 
-`rememberRichTextState` survives a configuration change by saving the content as HTML, together with the selection and the blocks of an [unknown type](rich_text_document.md#limitations) with all of their JSON. It does not keep the undo history, `config`, registered triggers, the `spanStyleRegistry` or `highlights`, and `coalesceWindowMs` goes back to its default. Before 1.4 `historyLimit` does too. Set those in an effect that has the state as its key, so that a restored state gets them again:
+`rememberRichTextState` survives a configuration change by saving the content as HTML, together with the selection and the blocks of an [unknown type](rich_text_document.md#limitations) with all of their JSON. It does not save the undo history, `config`, registered triggers, the `spanStyleRegistry` or `highlights`.
+
+What you set in the block of `rememberRichTextState { }` is set again before the saved content is loaded:
 
 ```kotlin
-val state = rememberRichTextState()
+val state = rememberRichTextState {
+    config.autoLinkEnabled = false
+    registerTrigger(mentions)
+    setHtml(html)
+}
+```
 
-LaunchedEffect(state) {
-    state.config.linkColor = Color.Blue
+Without the block, `coalesceWindowMs` goes back to its default. Before 1.4 `historyLimit` does too, and what the block sets is lost. Set a value that changes while the state is there, such as a color of the theme, in an effect that has the state and the value as its keys:
+
+```kotlin
+val linkColor = MaterialTheme.colorScheme.primary
+
+LaunchedEffect(state, linkColor) {
+    state.config.linkColor = linkColor
 }
 ```
 
 A size over the [limits of the HTML import](html_import_export.md#notes) is lost as well.
 
-Registering a trigger does not redraw tokens that are already in the content. If a trigger has its own `style`, call `state.invalidateStyles()` after `registerTrigger` in that effect. Until then the tokens are drawn in `config.linkColor`.
+Registering a trigger does not redraw tokens that are already in the content. If a trigger has its own `style`, call `state.invalidateStyles()` after `registerTrigger` when you register it in an effect. Until then the tokens are drawn in `config.linkColor`.
 
-[Custom span styles](custom_span_styles.md) are lost in that restore, because the HTML is read before a descriptor can be registered. If your content uses them, hold the `RichTextState` somewhere that outlives the configuration change, such as a `ViewModel`.
+[Custom span styles](custom_span_styles.md) survive the restore when the block registers their descriptors. Registered later, such as in an effect, they come too late for the saved HTML, and the styles are lost.
 
 ### Exporting a Range
 

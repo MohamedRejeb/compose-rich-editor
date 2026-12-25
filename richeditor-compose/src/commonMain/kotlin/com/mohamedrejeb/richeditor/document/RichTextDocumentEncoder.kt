@@ -25,6 +25,7 @@ import com.mohamedrejeb.richeditor.model.FormulaSource
 import com.mohamedrejeb.richeditor.model.withFormulas
 import com.mohamedrejeb.richeditor.paragraph.codeBlockGroups
 import com.mohamedrejeb.richeditor.paragraph.readSource
+import com.mohamedrejeb.richeditor.paragraph.withSeparatedDividers
 import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
 import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import com.mohamedrejeb.richeditor.paragraph.type.ListStyleTypeKeywords
@@ -50,6 +51,8 @@ internal object RichTextDocumentEncoder {
         keepLinksOfCustomStyles: Boolean = false,
         keepUnknownBlocks: Boolean = true,
     ): RichTextDocument {
+        val separated = paragraphs.withSeparatedDividers()
+        if (separated !== paragraphs) return encode(separated, keepLinksOfCustomStyles, keepUnknownBlocks)
         val quoteCounters = QuoteCounters()
         // How many items are around the start of the open quote. The viewer counts an item of the quote on one of
         // these levels with the deeper ones, so the first such item says its number.

@@ -11,8 +11,10 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
+import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 
 /** One composable that lays out the text of a [RichTextState]. Several can share a state. */
+@OptIn(ExperimentalRichTextApi::class)
 internal class TextLayoutSource(state: RichTextState, val isEditor: Boolean) {
 
     /**
@@ -23,8 +25,8 @@ internal class TextLayoutSource(state: RichTextState, val isEditor: Boolean) {
     val outputTransformation: OutputTransformation =
         OutputTransformation { state.applyRichTextStyles(this, this@TextLayoutSource) }
 
-    /** PROTOTYPE. The part that is laid out, for an editor. */
-    val window: LayoutWindow? = if (isEditor && LayoutWindow.isEnabled) LayoutWindow() else null
+    /** The part that is laid out, in an editor with [RichTextConfig.lazyLayoutEnabled]. */
+    val window: LayoutWindow? = if (isEditor && (LayoutWindow.isEnabled || state.config.lazyLayoutEnabled)) LayoutWindow() else null
 
     var isFocused: Boolean = false
 

@@ -430,6 +430,28 @@ public class RichTextConfig internal constructor(
      */
     @ExperimentalRichTextApi
     public var features: Set<RichTextFeature> = RichTextFeature.All
+
+    /**
+     * Whether an editor with a long document lays out only the paragraphs near the screen.
+     *
+     * A text field lays out its whole text after each key press, so typing gets slower the longer the document
+     * is. When true, paragraphs that are far away take up their space but are not laid out until they come
+     * near, which makes a key about as fast in a long document as in a short one. Documents with fewer than
+     * 100 paragraphs are always laid out as a whole.
+     *
+     * Before turning it on:
+     * - `onTextLayout` gets the layout of the shortened text, so its offsets are not those of the document.
+     *   The same goes for the layout in [RichSpanStyle.drawCustomStyle], where the `textRange` matches it.
+     * - An Android keyboard is given only the text that is laid out, and a screen reader cannot move by line.
+     * - The height of paragraphs that were never on the screen is estimated, so the end of a scroll range can
+     *   move a little.
+     *
+     * Set it before the editor is shown: an editor that is on the screen keeps the way it started with.
+     *
+     * Default is `false`.
+     */
+    @ExperimentalRichTextApi
+    public var lazyLayoutEnabled: Boolean = false
 }
 
 /** Whether a paste may carry formatting: rich clipboard on and at least one feature allowed. */

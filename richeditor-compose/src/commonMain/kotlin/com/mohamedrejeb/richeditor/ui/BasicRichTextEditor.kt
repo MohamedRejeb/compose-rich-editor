@@ -20,13 +20,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.hapticfeedback.HapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -38,41 +38,48 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.input.pointer.isPrimaryPressed
-import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.node.Ref
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.editableText
+import androidx.compose.ui.semantics.getTextLayoutResult
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setSelection
+import androidx.compose.ui.semantics.textSelectionRange
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.sp
 import com.mohamedrejeb.richeditor.clipboard.ClipboardEventEffect
 import com.mohamedrejeb.richeditor.clipboard.createRichTextClipboardManager
-import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.LayoutWindow
-import com.mohamedrejeb.richeditor.model.paragraphsBetween
-import com.mohamedrejeb.richeditor.model.topOf
-import androidx.compose.ui.unit.sp
+import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.applyChangeList
 import com.mohamedrejeb.richeditor.model.correctPressCaret
-import com.mohamedrejeb.richeditor.model.keepDragStart
-import com.mohamedrejeb.richeditor.model.holdCaretHandleOnParagraphEnd
 import com.mohamedrejeb.richeditor.model.correctTripleClickSelection
+import com.mohamedrejeb.richeditor.model.holdCaretHandleOnParagraphEnd
+import com.mohamedrejeb.richeditor.model.keepDragStart
+import com.mohamedrejeb.richeditor.model.paragraphsBetween
 import com.mohamedrejeb.richeditor.model.reconcileBufferWithModel
+import com.mohamedrejeb.richeditor.model.topOf
 
 /**
  * Basic composable that enables users to edit rich text via hardware or software keyboard, but provides no decorations like hint or placeholder.
@@ -412,6 +419,7 @@ public fun BasicRichTextEditor(
 
                     state.onPreviewKeyEvent(event)
                 }
+                .then(if (window == null) Modifier else Modifier.wholeTextSemantics(state, enabled))
                 .drawRichSpanStyle(
                     richTextState = state,
                     source = textLayoutSource,
@@ -558,7 +566,23 @@ public fun BasicRichTextEditor(
     }
 }
 
-/** PROTOTYPE. Moves the part that is laid out along with the screen, before its end comes into view. */
+/**
+ * Gives screen readers and other services the text of the document instead of the part that is laid out. One that
+ * replaces the text it was given would delete the rest.
+ */
+private fun Modifier.wholeTextSemantics(state: RichTextState, enabled: Boolean): Modifier = semantics {
+    editableText = AnnotatedString(state.textFieldState.text.toString())
+    textSelectionRange = state.textFieldState.selection
+    // Its offsets are those of the shortened text.
+    getTextLayoutResult { false }
+    setSelection { start, end, _ ->
+        val isValid = enabled && minOf(start, end) >= 0 && maxOf(start, end) <= state.textFieldState.text.length
+        if (isValid) state.selection = TextRange(start, end)
+        isValid
+    }
+}
+
+/** Moves the part that is laid out along with the screen, before its end comes into view. */
 @Composable
 private fun KeepWindowAroundScreen(state: RichTextState, window: LayoutWindow) {
     LaunchedEffect(state, window) {

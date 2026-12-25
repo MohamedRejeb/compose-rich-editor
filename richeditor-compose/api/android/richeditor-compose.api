@@ -734,6 +734,7 @@ public final class com/mohamedrejeb/richeditor/model/RichTextConfig {
 	public final fun getHeadingTextStyles ()Ljava/util/Map;
 	public final fun getHeadingTypingShortcutsEnabled ()Z
 	public final fun getInlineTypingShortcutsEnabled ()Z
+	public final fun getLazyLayoutEnabled ()Z
 	public final fun getLinkColor-0d7_KjU ()J
 	public final fun getLinkTextDecoration ()Landroidx/compose/ui/text/style/TextDecoration;
 	public final fun getListIndent ()I
@@ -768,6 +769,7 @@ public final class com/mohamedrejeb/richeditor/model/RichTextConfig {
 	public final fun setHeadingTextStyles (Ljava/util/Map;)V
 	public final fun setHeadingTypingShortcutsEnabled (Z)V
 	public final fun setInlineTypingShortcutsEnabled (Z)V
+	public final fun setLazyLayoutEnabled (Z)V
 	public final fun setLinkColor-8_81llA (J)V
 	public final fun setLinkTextDecoration (Landroidx/compose/ui/text/style/TextDecoration;)V
 	public final fun setListIndent (I)V

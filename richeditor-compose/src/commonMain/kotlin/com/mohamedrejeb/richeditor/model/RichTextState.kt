@@ -7071,6 +7071,7 @@ public class RichTextState internal constructor(
         richTextState.config.exitListOnEmptyItem = config.exitListOnEmptyItem
         richTextState.config.listTypingShortcutsEnabled = config.listTypingShortcutsEnabled
         richTextState.config.autoLinkEnabled = config.autoLinkEnabled
+        richTextState.config.lazyLayoutEnabled = config.lazyLayoutEnabled
         richTextState.config.headingTypingShortcutsEnabled = config.headingTypingShortcutsEnabled
         richTextState.config.quoteTypingShortcutsEnabled = config.quoteTypingShortcutsEnabled
         richTextState.config.quoteStyle = config.quoteStyle

@@ -58,6 +58,7 @@ import com.mohamedrejeb.richeditor.paragraph.isLineBlock
 import com.mohamedrejeb.richeditor.paragraph.selectionWithoutEmbeddedBlocks
 import com.mohamedrejeb.richeditor.paragraph.movedByBlocks
 import com.mohamedrejeb.richeditor.paragraph.updateEmbeddedBlocks
+import com.mohamedrejeb.richeditor.paragraph.changeOfBlocks
 import com.mohamedrejeb.richeditor.paragraph.movedBy
 import com.mohamedrejeb.richeditor.paragraph.next
 import com.mohamedrejeb.richeditor.paragraph.removeLineBlocks
@@ -3564,13 +3565,14 @@ public class RichTextState internal constructor(
         return !keepsLine
     }
 
-    /** Gives the embedded block [id] another content, as one undo step. Its composable stays the same one. */
+    /** Gives the embedded block [id] another content, as an undo step. Its composable stays the same one. */
     internal fun changeEmbeddedBlock(id: LineBlockId, blocks: List<RichTextBlock>) {
         val index = richParagraphList.indexOfLineBlock(id)
         val paragraph = richParagraphList.getOrNull(index) ?: return
         val embedded = paragraph.embeddedBlock ?: return
         if (embedded.blocks == blocks) return
-        recordHistory(CommitTrigger.Structural) {
+        // An editor in a block sends each letter. They are one step together, as in the text.
+        recordHistory(changeOfBlocks(embedded.blocks, blocks)) {
             richParagraphList[index] = paragraph.withEmbeddedBlock(EmbeddedBlockSpanStyle(blocks, embedded.key))
             updateRichParagraphList(newSelection = selection)
         }

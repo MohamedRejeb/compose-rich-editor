@@ -37,7 +37,6 @@ import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -253,7 +252,12 @@ private class EditorBlocksMeasurePolicy(
                 if (placeable != null) {
                     val start = indentOf(block) + BlockCaretGap.toPx()
                     val isRtl = layoutResult.getParagraphDirection(block.range.min) == ResolvedTextDirection.Rtl
-                    val x = if (isRtl) layoutResult.size.width - start - placeable.width else start
+                    var x = if (isRtl) layoutResult.size.width - start - placeable.width else start
+                    // Behind a word that is being composed, which gets a line of its own when it is finished.
+                    if (block.range.min != layoutResult.getLineStart(line)) {
+                        val box = layoutResult.getBoundingBox(block.range.min)
+                        x = if (isRtl) minOf(x, box.right - BlockCaretGap.toPx() - placeable.width) else maxOf(x, box.left + BlockCaretGap.toPx())
+                    }
                     placeable.place(x.roundToInt(), (top + (height - placeable.height) / 2).roundToInt() - scrolledBy)
                 } else {
                     val box = layoutResult.getBoundingBox(block.range.min)
@@ -269,7 +273,7 @@ private class EditorBlocksMeasurePolicy(
 
     /** The room in front of [block] for the quotes and list items it is in. */
     private fun Density.indentOf(block: RenderedLineBlock): Float {
-        val style = state.annotatedString.paragraphStyles.firstOrNull { it.start == block.range.min }?.item
+        val style = state.annotatedString.paragraphStyles.firstOrNull { block.range.min in it.start..<it.end }?.item
         val indent = style?.textIndent?.firstLine ?: return 0f
         return if (indent.isSp) indent.toPx() else 0f
     }
@@ -334,13 +338,9 @@ private fun EditorBlock(
     val canSelect = scope.requestFocus != null
     Box(
         Modifier
-            // An element of its own for a screen reader, which would read the block as text of the editor otherwise.
-            .semantics(mergeDescendants = true) {
-                if (canSelect) {
-                    selected = scope.isSelected
-                    onClick { scope.select(); true }
-                }
-            }
+            // An element of its own for a screen reader, which would read the block as text of the editor otherwise. It
+            // has no action to select the block: beside a button in the block it would be a second one without a name.
+            .semantics(mergeDescendants = true) { if (scope.isSelected) selected = true }
             .drawWithContent {
                 drawContent()
                 if (scope.isSelected) drawRect(selectionColor)

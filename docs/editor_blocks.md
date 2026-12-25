@@ -86,9 +86,10 @@ The content of an entry has these at hand:
 | `remove()` | Removes the block with its line |
 | `DefaultContent()` | Draws what the library draws without the entry |
 
-- `onTableChange`, `onImageChange`, `onLatexChange` and `onCodeChange` replace the content of the block. Each call is one undo step. They do nothing when `isEditable` is false.
+- `onTableChange`, `onImageChange`, `onLatexChange` and `onCodeChange` replace the content of the block. Each call is one undo step, and letters typed quickly after each other in one place of the block are one step together, as in the text. They do nothing when `isEditable` is false.
 - A tap that the content does not use selects the block. A text field in a block gets its own keys.
 - The content is at most as wide as the text, and the line is as tall as the content. A block can change its size at any time.
+- A screen reader reads what is in the block, so give an image or a drawing a `contentDescription`. To let its users select or remove the block, add `customActions` that call `select()` and `remove()`.
 - The state you `remember` in an entry stays while the text around the block changes.
 
 ## Editing Tables
@@ -136,6 +137,8 @@ Each one adds the block after the selection and is one undo step. The functions 
 
 - Images between words, in the first line of a list item and in headings are not shown in the editor.
 - A mouse drag that selects text cannot start on a block.
+- A screen reader reads the text of the whole editor first and then the blocks. For reading only, the [document viewer](viewer.md) has them in order.
+- In a browser the caret can jump to the end after a word is composed, for example in Japanese, directly in front of a block.
 - Every block is composed, also those that are scrolled out of view. Opening a document with hundreds of tables takes longer than without blocks.
 - A checkbox entry is drawn in the room of the box in the text. A larger one overlaps the text.
 

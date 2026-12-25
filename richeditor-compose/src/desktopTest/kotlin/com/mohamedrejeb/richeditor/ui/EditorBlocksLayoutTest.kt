@@ -3,6 +3,8 @@ package com.mohamedrejeb.richeditor.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -16,9 +18,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -44,6 +49,7 @@ import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.EmbeddedBlocks
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.ui.material3.RichTextEditor
+import kotlinx.coroutines.awaitCancellation
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -146,6 +152,60 @@ class EditorBlocksLayoutTest {
         waitForIdle()
         assertEquals("Above  Below", state.annotatedString.text)
         onAllNodesWithTag("block", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    fun aComposedWordBesideABlockStaysWhole() {
+        for ((position, expected) in listOf(7 to "Above \uFFFC に Below", 6 to "Above に \uFFFC Below")) runComposeUiTest {
+            val state = stateOf("Above\n\n```box\nx\n```\n\nBelow")
+            var request: PlatformTextInputMethodRequest? = null
+            setContent {
+                InterceptPlatformTextInput({ newRequest, _ -> request = newRequest; awaitCancellation() }) {
+                    BasicRichTextEditor(
+                        state = state,
+                        blocks = { codeBlock { _, _ -> Box(Modifier.testTag("block").size(80.dp)) } },
+                        modifier = Modifier.testTag("editor").width(300.dp),
+                    )
+                }
+            }
+            onNodeWithTag("editor").performClick()
+            state.selection = TextRange(position)
+            waitForIdle()
+            for (composed in listOf("n", "ni", "に")) {
+                runOnIdle { request!!.editText { setComposingText(composed, 1) } }
+                waitForIdle()
+                assertEquals(1, state.annotatedString.text.split(composed).size - 1, "$composed at $position")
+                assertTrue(composed in state.toMarkdown() && composed in state.toHtml(), "$composed at $position")
+                assertTrue(state.toRichTextDocument().blocks.any { it.text == composed }, "$composed at $position")
+                val line = state.lineOf("\uFFFC")
+                assertTrue(with(density) { (line.endInclusive - line.start).toDp() } >= 80.dp, "$composed at $position")
+            }
+            runOnIdle { request!!.editText { finishComposingText() } }
+            waitForIdle()
+            assertEquals(expected, state.annotatedString.text)
+        }
+    }
+
+    @Test
+    fun anEditorInARowOfATableSettles() = runComposeUiTest {
+        val state = stateOf(table)
+        var layouts = 0
+        setContent {
+            BasicRichTextEditor(
+                state = state,
+                blocks = {
+                    table { _, _ ->
+                        Row(Modifier.height(IntrinsicSize.Min)) {
+                            BasicRichTextEditor(remember { RichTextState() }, onTextLayout = { layouts++ })
+                        }
+                    }
+                },
+                modifier = Modifier.width(300.dp),
+            )
+        }
+        waitForIdle()
+        assertTrue(layouts < 20, "$layouts layouts")
     }
 
     @Test

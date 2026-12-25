@@ -49,6 +49,10 @@ Read for any change to the state, the edit pipeline, spans or paragraphs. The fu
 - **T14. Neighbours that become one.** Two blocks that are stored the same way in the editor, such as a table and code,
   are read back as one when nothing marks where the second starts. Is a document with each pair of kinds, one directly
   below the other, the same after loading and saving? (random edits of the editor blocks)
+- **T15. The text changed while a word is composed.** The editor corrects its text during an input, such as a line break
+  beside a block. The field then drops the composition, and a Japanese keyboard goes on and writes the word twice. Does
+  the correction wait until the word is finished, and does saving in between lose nothing? See
+  `aComposedWordBesideABlockStaysWhole`.
 
 ## Lists (L)
 

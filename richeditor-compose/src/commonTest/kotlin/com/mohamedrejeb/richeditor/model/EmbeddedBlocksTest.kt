@@ -359,6 +359,28 @@ class EmbeddedBlocksTest {
         }
     }
 
+    @Test
+    fun lettersTypedInACellAreOneUndoStep() {
+        fun tableWith(cell: String) = RichTextTable(table.header, listOf(listOf(RichTextTableCell(cell), RichTextTableCell("2"))))
+        fun RichTextState.cell() = (toRichTextDocument().blocks.first().type as RichTextBlockType.Table).table.rows[0][0].text
+        val state = RichTextState().apply { config.embeddedBlocks = all }
+        state.setRichTextDocument(RichTextDocument(listOf(RichTextBlock(type = RichTextBlockType.Table(table)))))
+        fun change(table: RichTextTable) =
+            state.changeEmbeddedBlock(state.renderedLineBlocks.single().id, listOf(RichTextBlock(type = RichTextBlockType.Table(table))))
+
+        listOf("1a", "1ab", "1abc").forEach { change(tableWith(it)) }
+        // A replacement and a new row are steps of their own.
+        change(tableWith("x"))
+        change(RichTextTable(table.header, tableWith("x").rows + table.rows))
+        assertEquals("x", state.cell())
+        state.history.undo()
+        state.history.undo()
+        assertEquals("1abc", state.cell())
+        state.history.undo()
+        assertEquals("1", state.cell())
+        assertTrue(!state.history.canUndo)
+    }
+
     private fun RichTextState.type(at: Int, text: String) {
         edit(TextRange(at), text)
     }

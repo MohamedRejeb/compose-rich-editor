@@ -138,6 +138,16 @@ private fun List<RichParagraph>.needsSeparation(index: Int): Boolean {
     return !isPlain
 }
 
+/**
+ * These paragraphs with each line block on its own line. While a word is composed beside a block it is in the paragraph
+ * of the block, where a saved document would lose it.
+ */
+internal fun List<RichParagraph>.withSeparatedLineBlocks(): List<RichParagraph> {
+    fun RichParagraph.hasTextBesideBlock() = isLineBlock && children.fastAny { !it.isLineBlock && !it.isEmpty() }
+    if (!fastAny { it.hasTextBesideBlock() }) return this
+    return mapTo(mutableListOf()) { if (it.hasTextBesideBlock()) it.copy() else it }.also { it.separateLineBlocks() }
+}
+
 /** Takes the dividers and embedded blocks out, for an editor with one paragraph, which has no line for them. */
 internal fun List<RichParagraph>.removeLineBlocks() {
     fastForEach { paragraph -> paragraph.children.removeAll { it.isLineBlock } }

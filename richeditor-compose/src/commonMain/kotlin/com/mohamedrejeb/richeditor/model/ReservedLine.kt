@@ -45,10 +45,10 @@ internal fun TextLayoutSource.reservedLines(state: RichTextState, textLength: In
 /** This text with the room for its blocks, for a text that no editor lays out. */
 internal fun AnnotatedString.withReservedLines(lines: Map<TextRange, ReservedLine>): AnnotatedString {
     if (lines.isEmpty()) return this
-    val paragraphStyles = lines.mapNotNull { (range, line) -> line.paragraphStyle?.let { range.min to it } }.toMap()
     val text = mapAnnotations { range ->
         val style = range.item
-        val reserved = paragraphStyles[range.start]
+        // A word that is being composed can be in front of the block.
+        val reserved = lines.entries.firstOrNull { it.value.paragraphStyle != null && it.key.min in range.start..<range.end }?.value?.paragraphStyle
         if (style is ParagraphStyle && reserved != null && range.start != range.end)
             AnnotatedString.Range(style.merge(reserved), range.start, range.end, range.tag)
         else

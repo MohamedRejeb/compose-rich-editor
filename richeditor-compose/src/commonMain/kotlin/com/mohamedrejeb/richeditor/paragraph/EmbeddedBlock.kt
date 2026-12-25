@@ -19,6 +19,7 @@ import com.mohamedrejeb.richeditor.model.HeadingStyle
 import com.mohamedrejeb.richeditor.model.RichSpan
 import com.mohamedrejeb.richeditor.model.RichSpanStyle
 import com.mohamedrejeb.richeditor.model.RichTextConfig
+import com.mohamedrejeb.richeditor.model.history.CommitTrigger
 import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
 import com.mohamedrejeb.richeditor.paragraph.type.DefaultParagraph
 import com.mohamedrejeb.richeditor.ui.languageKey
@@ -182,7 +183,6 @@ private fun List<RichTextBlock>.isKindOf(kinds: EmbeddedBlocks, languages: Set<S
     }
 
 
-
 /** The content of the paragraphs in [group] when they are one block of a kind in [kinds], else null. */
 @OptIn(ExperimentalRichTextApi::class)
 private fun List<RichParagraph>.readBlock(group: IntRange, kinds: EmbeddedBlocks, languages: Set<String>): List<RichTextBlock>? {
@@ -236,3 +236,35 @@ internal fun codeBlocksOf(code: String, language: String?): List<RichTextBlock> 
 @OptIn(ExperimentalRichTextApi::class)
 internal fun RichParagraph.withEmbeddedBlock(style: EmbeddedBlockSpanStyle): RichParagraph =
     lineBlockParagraph(style, EmbeddedBlockText, quote, listDepth).also { it.unknownBlock = unknownBlock }
+
+private const val CellSeparator = '\u001F'
+
+/** The text a user can type in [this], with a character between cells that nobody types. */
+@OptIn(ExperimentalRichTextApi::class)
+private fun List<RichTextBlock>.typedText(): String = joinToString("\n") { block ->
+    when (val type = block.type) {
+        is RichTextBlockType.Table -> (listOf(type.table.header) + type.table.rows)
+            .joinToString("\n") { row -> row.joinToString("") { it.text + CellSeparator } }
+        is RichTextBlockType.Math -> type.latex
+        else -> block.text
+    }
+}
+
+/** What the user did to a block that was [old]: typed or deleted in one place, or anything else, such as a vote or a new row. */
+@OptIn(ExperimentalRichTextApi::class)
+internal fun changeOfBlocks(old: List<RichTextBlock>, new: List<RichTextBlock>): CommitTrigger {
+    val before = old.typedText()
+    val after = new.typedText()
+    val start = before.commonPrefixWith(after).length
+    val sameEnd = before.commonSuffixWith(after).length.coerceAtMost(minOf(before.length, after.length) - start)
+    val removed = before.substring(start, before.length - sameEnd)
+    val added = after.substring(start, after.length - sameEnd)
+    if ((removed + added).any { it == '\n' || it == CellSeparator }) return CommitTrigger.Structural
+    // Far from the offsets in the text, which typing in the text goes on from.
+    val caret = Int.MIN_VALUE / 2 + start + added.length
+    return when {
+        removed.isEmpty() && added.isNotEmpty() -> CommitTrigger.Typing(added, caret)
+        added.isEmpty() && removed.isNotEmpty() -> CommitTrigger.Delete(caret)
+        else -> CommitTrigger.Structural
+    }
+}

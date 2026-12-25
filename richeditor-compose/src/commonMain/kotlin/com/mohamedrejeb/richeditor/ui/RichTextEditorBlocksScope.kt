@@ -27,7 +27,8 @@ import com.mohamedrejeb.richeditor.document.RichTextTable
  *
  * The content of an entry gets the width of the text at most, and the line in the text is as tall as the content. A tap
  * that the content does not use selects the block. The functions that change a block, such as `onTableChange`, do
- * nothing when the editor is read-only, see [RichTextEditorBlockScope.isEditable]. Each change is one undo step.
+ * nothing when the editor is read-only, see [RichTextEditorBlockScope.isEditable]. Each change is one undo
+ * step, and letters typed in one place of a block quickly after each other are one step together, as in the text.
  */
 @ExperimentalRichTextApi
 @RichTextViewerDsl

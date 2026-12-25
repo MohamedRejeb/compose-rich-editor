@@ -287,6 +287,11 @@ public fun BasicRichTextEditor(
             .collect { composition -> state.handleCompositionChanged(composition) }
     }
 
+    LaunchedEffect(state) {
+        snapshotFlow { state.hasInputBesideLineBlock && state.textFieldState.composition == null }
+            .collect { isReady -> if (isReady) state.separateLineBlocksAfterInput() }
+    }
+
     // A focus loss consumes the range in the dispatch that set it; one still pending a
     // frame later came from the user collapsing the selection.
     LaunchedEffect(state) {

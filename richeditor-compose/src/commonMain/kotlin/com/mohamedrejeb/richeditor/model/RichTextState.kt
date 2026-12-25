@@ -3785,7 +3785,10 @@ public class RichTextState internal constructor(
                 }
             }
 
-            if (styledRichSpanList.any { it.richSpanStyle is LineBlockSpanStyle }) {
+            if ((skipTextFieldStateSync || textFieldState.composition != null) && styledRichSpanList.any { it.richSpanStyle is LineBlockSpanStyle }) {
+                // See [separateLineBlocksAfterInput].
+                hasInputBesideLineBlock = true
+            } else if (styledRichSpanList.any { it.richSpanStyle is LineBlockSpanStyle }) {
                 val edits = richParagraphList.separateLineBlocks()
                 if (edits.isNotEmpty()) {
                     tempTextFieldValue = tempTextFieldValue.copy(
@@ -3871,6 +3874,19 @@ public class RichTextState internal constructor(
 
         // Clear [tempTextFieldValue]
         tempTextFieldValue = TextFieldValue()
+    }
+
+    /**
+     * Whether an edit of the user can have put text beside a block. A text field drops the composition when its text is
+     * changed while it handles an input, and a keyboard on iOS and in a browser is not told: it goes on with its
+     * word, which is then in the text twice. So the text gets its own line when the word is finished.
+     */
+    internal var hasInputBesideLineBlock: Boolean by mutableStateOf(false)
+
+    internal fun separateLineBlocksAfterInput() {
+        if (!hasInputBesideLineBlock || textFieldState.composition != null) return
+        hasInputBesideLineBlock = false
+        updateTextFieldValue(textFieldValue)
     }
 
     /**

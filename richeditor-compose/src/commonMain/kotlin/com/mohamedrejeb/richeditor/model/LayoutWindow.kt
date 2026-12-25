@@ -23,6 +23,9 @@ internal class LayoutWindow {
     /** The paragraphs around the screen. Reading it in the output transformation makes a change lay out again. */
     var near: IntRange by mutableStateOf(0..InitialParagraphs)
 
+    /** The part of the text on the screen, from the top of the text. A page around the editor can cut it too. */
+    var visible: IntRange? by mutableStateOf(null)
+
     /** Height of one em of the editor, and how wide its text is, for the heights of what was never laid out. */
     var emPx: Float = 0f
     var widthPx: Int = 0

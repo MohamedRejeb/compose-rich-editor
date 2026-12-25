@@ -46,6 +46,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.node.Ref
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -361,6 +363,15 @@ public fun BasicRichTextEditor(
                                 innerTextFieldCoordinates.value = coords
                                 state.textFieldWindowPosition = coords.positionInWindow()
                             }
+                            .then(
+                                if (window == null) Modifier
+                                else Modifier.onGloballyPositioned { coords ->
+                                    val shown = coords.boundsInWindow()
+                                    val top = (shown.top - coords.positionInWindow().y).toInt()
+                                    window.visible =
+                                        if (shown.height <= 0f) null else top until top + shown.height.toInt()
+                                }
+                            )
                             // Only the inner text field is dimmed. The decoration content
                             // around it already renders in the disabled colors the Material
                             // wrappers compute, and dimming it again compounds the two.
@@ -549,9 +560,11 @@ public fun BasicRichTextEditor(
 @Composable
 private fun KeepWindowAroundScreen(state: RichTextState, window: LayoutWindow) {
     LaunchedEffect(state, window) {
-        snapshotFlow { Triple(state.scrollState.value, state.scrollState.viewportSize, state.annotatedString) }
-            .collect { (top, height, _) ->
-                if (height == 0) return@collect
+        snapshotFlow { Triple(state.scrollState.value, window.visible, state.annotatedString) }
+            .collect { (scroll, shown, _) ->
+                if (shown == null) return@collect
+                val top = scroll + shown.first
+                val height = shown.last - shown.first + 1
                 val needed = state.paragraphsBetween(window, top - height * 0.75f, top + height * 1.75f)
                 if (needed.first >= window.near.first && needed.last <= window.near.last) return@collect
                 val visible = state.paragraphsBetween(window, top.toFloat(), top + height.toFloat())

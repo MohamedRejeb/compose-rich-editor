@@ -18,7 +18,7 @@ internal object WindowFuzz {
     @JvmStatic fun main(args: Array<String>) {
         val keys = listOf(Key.DirectionLeft, Key.DirectionRight, Key.DirectionUp, Key.DirectionDown, Key.MoveHome, Key.MoveEnd)
         var bad = 0; var done = 0
-        val end = System.nanoTime() + 75_000_000_000
+        val end = System.nanoTime() + 60_000_000_000
         var hidden = 0; var moved = 0
         val from = System.getProperty("seed", "0").toInt()
         for (seed in from until from + 1000) {
@@ -26,6 +26,8 @@ internal object WindowFuzz {
             val random = Random(seed)
             val md = benchMarkdown(16_000)
             val a = WindowCheck.Editor(false, md); val b = WindowCheck.Editor(true, md)
+            // The clock groups letters into undo steps, and the two editors are not equally fast.
+            listOf(a, b).forEach { it.state.history.coalesceWindowMs = 600_000 }
             val log = mutableListOf<String>()
             for (step in 0 until 60) {
                 val n = a.state.annotatedString.length

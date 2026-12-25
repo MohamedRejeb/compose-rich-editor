@@ -24,6 +24,10 @@ private val CssHexRegex =
     Regex("""#([A-Fa-f0-9]{8}|[A-Fa-f0-9]{6}|[A-Fa-f0-9]{4}|[A-Fa-f0-9]{3})(?![A-Za-z0-9])""")
 private val CssBareHexRegex = Regex("""[A-Fa-f0-9]{6}|[A-Fa-f0-9]{3}""")
 
+/** The number can start with its dot, as in `.9em`, and can have an exponent, as in `1.0E-4px`. */
+private val CssSizeRegex =
+    Regex("""(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)([eE][-+]?[0-9]+)?)\s*(px|pt|em|rem|%)""")
+
 internal object CssEncoder {
 
     /**
@@ -242,8 +246,7 @@ internal object CssEncoder {
      */
     internal fun parseCssSize(cssSize: String): Float? {
         if (cssSize == "0") return 0f
-        val sizeRegex = Regex("""([-]?[0-9]+(?:\.[0-9]+)?([eE][-+]?[0-9]+)?)\s*(px|pt|em|rem|%)""")
-        val sizeMatchResult = sizeRegex.find(cssSize)
+        val sizeMatchResult = CssSizeRegex.find(cssSize)
 
         if (sizeMatchResult != null && sizeMatchResult.groupValues.size == 4) {
             val value = sizeMatchResult.groupValues[1].toFloatOrNull() ?: return null
@@ -273,8 +276,7 @@ internal object CssEncoder {
      */
     internal fun parseCssTextSize(cssTextSize: String): TextUnit {
         if (cssTextSize == "0") return TextUnit.Unspecified
-        val sizeRegex = Regex("""([-]?[0-9]+(?:\.[0-9]+)?([eE][-+]?[0-9]+)?)\s*(px|pt|em|rem|%)""")
-        val sizeMatchResult = sizeRegex.find(cssTextSize)
+        val sizeMatchResult = CssSizeRegex.find(cssTextSize)
 
         if (sizeMatchResult != null && sizeMatchResult.groupValues.size == 4) {
             val value = sizeMatchResult.groupValues[1].toFloatOrNull() ?: return TextUnit.Unspecified

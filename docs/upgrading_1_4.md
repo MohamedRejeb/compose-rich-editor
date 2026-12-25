@@ -317,6 +317,8 @@ text. In 1.3 it threw a `SerializationException`.
 - A `text-shadow` with spaces in its color, such as `1px 1px 2px rgba(0, 0, 0, 0.5)`, is read. `toHtml` writes it like
   that and 1.3 dropped it, so text now keeps its shadow when saved HTML is loaded. HTML copied from web pages can bring
   shadows too.
+- Sizes without a leading zero are read as written, such as `font-size: .9em`. In 1.3 the dot was dropped, which made that
+  `9em`. Sizes with an exponent, such as `1.0E-4px`, are read as written too, not as `-4px`.
 
 ## Code blocks
 

@@ -326,6 +326,23 @@ class CssEncoderTest {
     }
 
     @Test
+    fun sizesWithoutALeadingZeroAreReadAsWritten() {
+        assertEquals(0.5f, CssEncoder.parseCssSize(".5px"))
+        assertEquals(-0.5f, CssEncoder.parseCssSize("-.5px"))
+        assertEquals(0.9.em, CssEncoder.parseCssTextSize(".9em"))
+        assertEquals(1.25.em, CssEncoder.parseCssTextSize("1.25em"))
+        assertEquals(0.05f, CssEncoder.parseCssSize(".5e-1px"))
+
+        val short = "<p style=\"line-height:.9em;text-indent:.5px\">" +
+            "<span style=\"font-size:.9em;letter-spacing:-.5px;text-shadow:0 1px .5px rgba(0, 0, 0, .5)\">a</span></p>"
+        assertEquals(
+            RichTextState().setHtml(short.replace(".5", "0.5").replace(".9", "0.9")).toHtml(),
+            RichTextState().setHtml(short).toHtml(),
+        )
+        assertEquals(0.9.em, RichTextState().setHtml(short).getSpanStyle(TextRange(0, 1)).fontSize)
+    }
+
+    @Test
     fun aTextShadowIsKeptInSavedHtml() {
         listOf(
             Shadow(Color.Black, Offset(1f, 1f), 2f),

@@ -985,8 +985,8 @@ public class RichTextState internal constructor(
         pressSeriesPosition = position
         pressSlop = slop
         tripleClickArmed = pressSeriesCount >= 3 && !shiftPressed
-        textLayoutOwner?.window?.dragStart =
-            selectionGesturePointer?.let { dragStartAt(it, pressSeriesCount, extendsSelection = shiftPressed) }
+        // A click with Shift goes on from the press before it.
+        if (!shiftPressed) textLayoutOwner?.window?.dragStart = selectionGesturePointer?.let { dragStartAt(it, pressSeriesCount) }
     }
 
     /**
@@ -2845,6 +2845,7 @@ public class RichTextState internal constructor(
             // A caret the keyboard moves while a pointer is held down is not the pointer's.
             pressCaretCorrectionArmed = false
             notePhysicalKeyEvent()
+            if (event.key == Key.PageUp || event.key == Key.PageDown) showPagesAroundCaret()
         }
 
         // Undo/redo shortcuts - intercepted before BasicTextField's built-in handler

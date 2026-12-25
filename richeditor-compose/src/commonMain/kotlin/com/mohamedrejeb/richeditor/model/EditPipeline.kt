@@ -437,13 +437,16 @@ private fun RichTextState.applyStylesOfWindow(
     }
     highlights.toSpanStyleRanges(textLength = map.modelLength, selection = selection).forEach { addSpan(it.item, it.start, it.end) }
 
+    if (highlights.isNotEmpty()) annotatedString.dividerTextStyles().forEach { addSpan(it.item, it.start, it.end) }
+
     var next = 0
     var index = 0
     while (index < ranges.size) {
         val run = hidden.getOrNull(next)
         if (run != null && index == run.first) {
             next++
-            val height = run.sumOf { window.heightOf(richParagraphList[it], ranges[it].end - ranges[it].start).toDouble() }.toFloat()
+            // In the middle of an edit the paragraphs can be newer than the text. The next layout has both.
+            val height = run.sumOf { window.heightOf(richParagraphList.getOrNull(it), ranges[it].end - ranges[it].start).toDouble() }.toFloat()
             val at = map.toLayout(ranges[run.first].start)
             buffer.addStyle(window.styleOf(height), at, at + 1)
             index = run.last + 1

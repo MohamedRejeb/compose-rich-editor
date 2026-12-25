@@ -16,7 +16,7 @@ internal object WindowFuzz {
         scene.sendKeyEvent(KeyEvent(k, KeyEventType.KeyDown, isShiftPressed = shift, isCtrlPressed = ctrl)); scene.sendKeyEvent(KeyEvent(k, KeyEventType.KeyUp, isShiftPressed = shift, isCtrlPressed = ctrl))
     }
     @JvmStatic fun main(args: Array<String>) {
-        val keys = listOf(Key.DirectionLeft, Key.DirectionRight, Key.DirectionUp, Key.DirectionDown, Key.MoveHome, Key.MoveEnd)
+        val keys = listOf(Key.DirectionLeft, Key.DirectionRight, Key.DirectionUp, Key.DirectionDown, Key.MoveHome, Key.MoveEnd, Key.PageUp, Key.PageDown)
         var bad = 0; var done = 0
         val end = System.nanoTime() + 60_000_000_000
         var hidden = 0; var moved = 0
@@ -32,8 +32,8 @@ internal object WindowFuzz {
             for (step in 0 until 60) {
                 val n = a.state.annotatedString.length
                 val x = random.nextInt(n + 1); val y = random.nextInt(n + 1); val c = 'a' + random.nextInt(26); val k = keys.random(random); val shift = random.nextInt(4) == 0
-                val op = random.nextInt(12)
-                val name = when (op) { 0 -> "caret $x"; 1 -> "select $x-$y"; 2, 3, 4 -> "type $c"; 5 -> "enter"; 6 -> "backspace"; 7 -> "delete"; 8, 9 -> "key $k shift=$shift"; 10 -> "undo"; else -> "scroll" }
+                val op = random.nextInt(14); val back = random.nextBoolean()
+                val name = when (op) { 0 -> "caret $x"; 1 -> "select $x-$y"; 2, 3, 4 -> "type $c"; 5 -> "enter"; 6 -> "backspace"; 7 -> "delete"; 8, 9 -> "key $k shift=$shift"; 10 -> "undo"; 12, 13 -> "select to " + (if (back) "start" else "end") + (if (op == 13) " and delete" else ""); else -> "scroll" }
                 log += name
                 val before = a.state.selection
                 val error = listOf(a, b).map { e -> runCatching {
@@ -43,6 +43,7 @@ internal object WindowFuzz {
                         2, 3, 4 -> e.char(c)
                         5 -> e.key(Key.Enter); 6 -> e.key(Key.Backspace); 7 -> e.key(Key.Delete)
                         8, 9 -> e.key(k, shift); 10 -> e.state.history.undo()
+                        12, 13 -> { e.key(if (back) Key.MoveHome else Key.MoveEnd, shift = true, ctrl = true); e.frame().close(); if (op == 13) e.key(Key.Backspace) }
                         else -> e.wheel(if (x % 2 == 0) 30f else -30f)
                     }
                     repeat(3) { e.frame().close() }

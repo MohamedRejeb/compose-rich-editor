@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -12,10 +13,13 @@ import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.test.withKeysDown
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
@@ -27,6 +31,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.math.abs
 
 /** An editor that lays out only a part must do the same as one that lays out everything. */
 @OptIn(ExperimentalTestApi::class, ExperimentalRichTextApi::class)
@@ -106,6 +111,80 @@ class LazyLayoutTest {
     }
 
     @Test
+    fun `everything from the caret to the end can be deleted`() = runLongEditor { state ->
+        val before = state.annotatedString.text
+        val at = before.indexOf("Paragraph 200 ") + 5
+        click(state, at)
+        onNodeWithTag(EDITOR).performKeyInput {
+            withKeysDown(listOf(Key.ShiftLeft, Key.CtrlLeft)) { pressKey(Key.MoveEnd) }
+        }
+        waitForIdle()
+        state.selection = TextRange(at, before.length)
+        waitForIdle()
+        onNodeWithTag(EDITOR).performKeyInput { pressKey(Key.Backspace) }
+        waitForIdle()
+        assertEquals(before.substring(0, at), state.annotatedString.text)
+        onNodeWithTag(EDITOR).performTextInput("x")
+        waitForIdle()
+        assertEquals(before.substring(0, at) + "x", state.annotatedString.text)
+    }
+
+    @Test
+    fun `page keys go as far as in an editor that lays out everything`() {
+        fun carets(lazy: Boolean): List<Int> {
+            val carets = mutableListOf<Int>()
+            runLongEditor(lazy = lazy) { state ->
+                click(state, state.annotatedString.text.indexOf("Paragraph 200 "))
+                for (key in listOf(Key.PageDown, Key.PageDown, Key.PageDown, Key.PageDown, Key.PageUp, Key.PageUp)) {
+                    onNodeWithTag(EDITOR).performKeyInput { pressKey(key) }
+                    waitForIdle()
+                    carets += state.selection.end
+                }
+                // The caret is far from the screen, and nothing around it is laid out.
+                state.scrollState.dispatchRawDelta(-100_000f)
+                waitForIdle()
+                onNodeWithTag(EDITOR).performKeyInput { pressKey(Key.PageDown) }
+                waitForIdle()
+                carets += state.selection.end
+            }
+            return carets
+        }
+        assertEquals(carets(lazy = false), carets(lazy = true))
+    }
+
+    @Test
+    fun `a click with Shift far away selects as in an editor that lays out everything`() {
+        fun selection(lazy: Boolean): TextRange {
+            var selection = TextRange.Zero
+            runLongEditor(lazy = lazy) { state ->
+                val text = state.annotatedString.text
+                click(state, text.indexOf("Paragraph 100 "))
+                val end = text.indexOf("Paragraph 300 ") + 5
+                scrollTo(state, end)
+                onNodeWithTag(EDITOR).performKeyInput { keyDown(Key.ShiftLeft) }
+                onNodeWithTag(EDITOR).performMouseInput { click(placeOf(state, end)) }
+                onNodeWithTag(EDITOR).performKeyInput { keyUp(Key.ShiftLeft) }
+                waitForIdle()
+                selection = state.selection
+                assertEquals(text.indexOf("Paragraph 100 "), selection.start)
+            }
+            return selection
+        }
+        assertEquals(selection(lazy = false), selection(lazy = true))
+    }
+
+    @Test
+    fun `scrolling away from the caret stays there when guessed heights were wrong`() = runLongEditor { state ->
+        click(state, state.annotatedString.text.indexOf("Paragraph 100 "))
+        repeat(4) {
+            state.scrollState.dispatchRawDelta(900f)
+            val scroll = state.scrollState.value
+            waitForIdle()
+            assertTrue(abs(state.scrollState.value - scroll) < 200, "$scroll became ${state.scrollState.value}")
+        }
+    }
+
+    @Test
     fun `an undo keeps the known heights`() = runLongEditor { state ->
         val at = state.annotatedString.text.indexOf("Paragraph 200 ")
         click(state, at)
@@ -129,6 +208,16 @@ class LazyLayoutTest {
         // Away from it, so the click has something to do.
         state.selection = TextRange(offset + 30)
         waitForIdle()
+    }
+
+    /** Scrolls without the caret, in steps, because the place of what is not laid out is a guess. */
+    private fun DesktopComposeUiTest.scrollTo(state: RichTextState, offset: Int) {
+        repeat(20) {
+            val y = placeOf(state, offset).y
+            if (y in 100f..300f && state.textLayoutOwner?.window?.map?.isHidden(TextRange(offset)) != true) return
+            state.scrollState.dispatchRawDelta(if (abs(y) < 700) y - 200 else if (y > 0) 500f else -500f)
+            waitForIdle()
+        }
     }
 
     private fun placeOf(state: RichTextState, offset: Int): Offset =

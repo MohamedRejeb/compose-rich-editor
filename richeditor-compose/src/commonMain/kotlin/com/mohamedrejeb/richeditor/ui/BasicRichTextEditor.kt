@@ -80,6 +80,7 @@ import com.mohamedrejeb.richeditor.model.keepDragStart
 import com.mohamedrejeb.richeditor.model.paragraphsBetween
 import com.mohamedrejeb.richeditor.model.reconcileBufferWithModel
 import com.mohamedrejeb.richeditor.model.topOf
+import kotlin.math.abs
 
 /**
  * Basic composable that enables users to edit rich text via hardware or software keyboard, but provides no decorations like hint or placeholder.
@@ -597,8 +598,12 @@ private fun KeepWindowAroundScreen(state: RichTextState, window: LayoutWindow) {
                 val before = state.topOf(window, visible.first)
                 window.near = state.paragraphsBetween(window, top - height * 2f, top + height * 3f)
                 withFrameNanos { }
+                // The text field scrolls to the caret when the height of the text changes, and it does when a guess
+                // was wrong. Nobody typed here, so the text goes back to where it was.
+                val jump = state.scrollState.value - scroll
+                val back = if (!state.scrollState.isScrollInProgress || abs(jump) > height) -jump else 0
                 // Heights that were a guess are known now, so what is on the screen stays where it is.
-                state.scrollState.dispatchRawDelta(state.topOf(window, visible.first) - before)
+                state.scrollState.dispatchRawDelta(back + state.topOf(window, visible.first) - before)
             }
     }
 }

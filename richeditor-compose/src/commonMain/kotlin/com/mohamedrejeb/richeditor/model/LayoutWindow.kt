@@ -34,7 +34,7 @@ internal class LayoutWindow {
     var map: OffsetMap = OffsetMap.None
         private set
 
-    /** Set while a pointer is down on the text. */
+    /** Where the last press was. */
     var dragStart: DragStart? = null
 
     /** The paragraphs left out, as runs of indices, for the ranges of the text and the selection. */
@@ -49,7 +49,9 @@ internal class LayoutWindow {
         val hidden = mutableListOf<IntRange>()
         var next = 0
         keep.forEach { kept ->
-            if (kept.first - next >= MinRun) hidden += next until minOf(kept.first, ranges.size)
+            // After a long deletion, what was near is past the end.
+            val end = minOf(kept.first, ranges.size)
+            if (end - next >= MinRun) hidden += next until end
             next = maxOf(next, kept.last + 1)
         }
         return hidden
@@ -59,8 +61,8 @@ internal class LayoutWindow {
         map = if (hidden.isEmpty()) OffsetMap.None else OffsetMap(hidden, modelLength)
     }
 
-    fun heightOf(paragraph: RichParagraph, length: Int): Float {
-        if (!paragraph.laidOutHeight.isNaN()) return paragraph.laidOutHeight
+    fun heightOf(paragraph: RichParagraph?, length: Int): Float {
+        if (paragraph != null && !paragraph.laidOutHeight.isNaN()) return paragraph.laidOutHeight
         // About two characters to an em, in lines of 1.2 em.
         val lines = if (widthPx == 0) 1 else 1 + (length * emPx / 2 / widthPx).toInt()
         return lines * emPx * 1.2f
@@ -125,7 +127,7 @@ internal fun TextLayoutResult.isFor(map: OffsetMap, modelLength: Int): Boolean =
     if (map.hidden.isEmpty()) isForModelText(modelLength)
     else map.modelLength == modelLength && isForModelText(map.layoutLength)
 
-/** Writes down how high the paragraphs in [layout] are, and returns where paragraph [anchor] begins. */
+/** Writes down how high the paragraphs in [layout] are. */
 internal fun RichTextState.rememberHeights(layout: TextLayoutResult, window: LayoutWindow) {
     val ranges = annotatedString.paragraphStyles
     if (ranges.size != richParagraphList.size) return
@@ -150,6 +152,15 @@ internal fun RichTextState.paragraphsBetween(window: LayoutWindow, top: Float, b
         if (y >= bottom) return first.coerceAtLeast(0)..index
     }
     return (if (first < 0) richParagraphList.lastIndex else first).coerceAtLeast(0)..richParagraphList.lastIndex.coerceAtLeast(0)
+}
+
+/** Lays out the pages around the caret, for a key that moves the caret by a page. It can be far from the screen. */
+internal fun RichTextState.showPagesAroundCaret() {
+    val window = textLayoutOwner?.window ?: return
+    val page = scrollState.viewportSize
+    val layout = documentLayout(annotatedString.length) ?: return
+    val caret = layout.getCursorRect(selection.end).top
+    window.near = paragraphsBetween(window, caret - page * 2.5f, caret + page * 2.5f)
 }
 
 internal fun RichTextState.topOf(window: LayoutWindow, paragraph: Int): Float {

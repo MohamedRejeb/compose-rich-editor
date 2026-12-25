@@ -47,12 +47,11 @@ internal fun RichTextState.correctPressCaret(buffer: TextFieldBuffer) {
 }
 
 /** Where a selection that is dragged starts: the caret, word or paragraph a press at [press] is on. */
-internal fun RichTextState.dragStartAt(press: Offset, clicks: Int, extendsSelection: Boolean): DragStart? {
+internal fun RichTextState.dragStartAt(press: Offset, clicks: Int): DragStart? {
     val map = textLayoutOwner?.window?.map ?: return null
     val layout = documentLayout(annotatedString.length) ?: return null
     val offset = layout.getOffsetForPosition(press)
     val range = when {
-        extendsSelection -> TextRange(selection.start)
         clicks == 1 -> TextRange(offset)
         clicks == 2 -> layout.getWordBoundary(offset)
         else -> paragraphTextRangeAt(offset) ?: TextRange(offset)

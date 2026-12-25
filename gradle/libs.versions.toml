@@ -5,7 +5,7 @@ compose = "1.12.1"
 material3 = "1.12.0-alpha03"
 material-icons-extended = "1.7.3"
 
-ksoup = "0.6.0"
+ksoup = "0.7.0"
 jetbrainsMarkdown = "0.7.16"
 coil = "3.6.3"
 kotlinx-serialization = "1.11.0"

@@ -289,7 +289,8 @@ public class RichTextState internal constructor(
             if (buffer.changes.changeCount > 0 && buffer.selection.collapsed &&
                 buffer.asCharSequence().contentEquals(buffer.originalText)
             )
-                browserCaretJumps.indexOf(buffer.selection.end)
+                // A caret behind a text that has become shorter is moved to its end.
+                browserCaretJumps.indexOfFirst { it.coerceAtMost(buffer.length) == buffer.selection.end }
             else
                 -1
         // The reports come in order, so none is left for the texts before this one.

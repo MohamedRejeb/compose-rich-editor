@@ -91,4 +91,15 @@ class BrowserCaretJumpTest {
         state.selection = TextRange(2)
         assertTrue(state.browserCaretJumps.isEmpty())
     }
+
+    @Test
+    fun aReportForALongerTextBeforeDoesNotUseUpTheNext() {
+        val state = changedByCode()
+        state.browserCaretJumps.clear()
+        state.expectBrowserCaretJump(textLength = 13)
+        state.expectBrowserCaretJump(textLength = 7)
+
+        assertTrue(jumps(state) { sameTextWithCaretAt(length) })
+        assertTrue(jumps(state) { sameTextWithCaretAt(length) })
+    }
 }

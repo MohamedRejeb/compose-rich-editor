@@ -118,7 +118,12 @@ internal actual fun OutsideOfClipboardEvents(content: @Composable () -> Unit) {
 
 private val LocalOwnTextField = staticCompositionLocalOf<OwnTextField?> { null }
 
-/** Knows the field of the browser that takes the input for one text field of Compose, while there is one. */
+/**
+ * Knows the field of the browser that takes the input for one text field of Compose, while there is one.
+ *
+ * The interceptor is experimental in Compose, and this relies on a new field for each session. Try copy and paste in a
+ * browser after an update of Compose.
+ */
 @OptIn(ExperimentalComposeUiApi::class)
 private class OwnTextField : PlatformTextInputInterceptor {
     var element: Element? = null

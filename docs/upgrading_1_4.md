@@ -378,5 +378,7 @@ See [Limits](rich_text_state.md#limits).
   link, also on a bold part of a link, where 1.3 did nothing. `removeLink()` removes the whole link. To type outside the
   link, also call `clearRichSpans()` before typing.
 - On web, Ctrl or Cmd with C, X and V keep the formatting and the line breaks in an editor that can be edited. In 1.3 they
-  copied and pasted plain text there. To keep plain text, set `config.richClipboardEnabled = false`.
+  copied and pasted plain text there. To keep plain text, set the experimental
+  `config.richClipboardEnabled = false`. A paste that would make the text longer than `maxLength` is ignored, also from
+  the menu of the browser.
 - On web, the caret stays in its place when code changes the text around it. In 1.3 it could jump to the end.

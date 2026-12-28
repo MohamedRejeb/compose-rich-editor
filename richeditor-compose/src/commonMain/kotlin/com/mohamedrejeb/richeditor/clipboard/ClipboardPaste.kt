@@ -26,18 +26,20 @@ internal fun RichTextState.pasteFromClipboard(html: String?, plainText: String?,
         trial.replaceSelectionWith(richText, text)
         trial.textFieldValue.text.length <= maxLength
     }
-    if (fits) replaceSelectionWith(richText, text)
+    if (fits) {
+        val start = selection.min
+        replaceSelectionWith(richText, text)
+        if (text != null) autoLinkInsertedText(at = start, inserted = text)
+    }
     return true
 }
 
 private fun RichTextState.replaceSelectionWith(html: String?, text: String?) {
-    val replaced = selection
     if (html != null) {
         recordHistoryForInput(CommitTrigger.Paste) { handleRecognizedPaste(html) }
     } else if (text != null) {
-        replaceExactly(replaced, text)
+        replaceExactly(selection, text)
     }
-    if (text != null) autoLinkInsertedText(at = replaced.min, inserted = text)
 }
 
 /** Replaces all of [range], also what [text] has in common with it: a link that is replaced must not stay. */

@@ -64,6 +64,7 @@ No stable API was removed. Check these changes in behavior:
 - The filled Material 3 `RichTextEditor` shows code block backgrounds, the boxes around inline code and what a custom span style draws, which its container covered in 1.3. A transparent `containerColor` set to see them is no longer needed. In a decorated editor, `drawCustomStyle` starts at the text and its `size` is the text area with the `contentPadding`. Remove corrections for a leading icon or the padding of an own `decorationBox`.
 - On web, copying, cutting and pasting with the keyboard keep the formatting. In 1.3 an editor that can be edited gave plain text. Set the experimental `config.richClipboardEnabled = false` when the app wants plain text.
 - On web, the caret stays in its place when code changes the text around it. In 1.3 it could jump to the end, so a workaround for that can go.
+- `RichText` no longer opens `javascript:`, `vbscript:` and `data:` links or passes them to the `UriHandler`. Give links that the app handles itself a scheme of its own.
 
 Details: `https://raw.githubusercontent.com/MohamedRejeb/compose-rich-editor/v1.4.0/docs/upgrading_1_4.md`
 

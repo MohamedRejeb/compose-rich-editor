@@ -161,6 +161,9 @@ Read for performance and for security, whenever code loops over text, spans or p
 - **C6. Input that stops in the middle.** An answer that is still being written ends inside a tag, a marker or an
   address, and a parser throws there or reads the half as something else. Is the input tried cut off at every
   character? (`</b ` in HTML)
+- **C7. An address from a document used unchecked.** One composable checks a link before it opens, and an older one
+  hands `javascript:` to the system. Does every place that opens or loads an address from a document go through the
+  same check? (`BasicRichText` beside the viewer, fixed in 1.4)
 
 ## Compatibility (A)
 

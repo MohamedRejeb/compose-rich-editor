@@ -437,3 +437,6 @@ val state = rememberRichTextState {
   `config.richClipboardEnabled = false`. A paste that would make the text longer than `maxLength` is ignored, also from
   the menu of the browser, and plain text pasted from there over a selection takes its style and is one undo step.
 - On web, the caret stays in its place when code changes the text around it. In 1.3 it could jump to the end.
+- `RichText` and `BasicRichText` no longer open `javascript:`, `vbscript:` and `data:` links, and no longer pass them to
+  the `UriHandler`. In 1.3 a tap handed them to the system. They still look like links and stay in the document. An app that
+  handled such links in its own `UriHandler` can give them a scheme of its own, such as `myapp:`.

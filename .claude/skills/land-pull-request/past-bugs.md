@@ -42,6 +42,10 @@ Read for any change to the state, the edit pipeline, spans or paragraphs. The fu
 - **T12. The style is around the span, not on it.** A text can have its link, code or mark from a parent, or from two spans
   around it. Compare what reports a style (`fullStyle`) with what adds, removes or replaces it: load the style with a
   bold part or a mark inside it, then remove it from all of the text and from a part. (#890)
+- **T13. The text changes under a composition.** The library changes the text in the same edit in which a keyboard composes a
+  word. The composition is dropped, the keyboard goes on with its word, and the word is in the text twice. Is a
+  correction of the text held back until `composition` is null? Are an export and a function that a toolbar calls still right in
+  between? (`separateDividers`)
 
 ## Lists (L)
 
@@ -126,10 +130,13 @@ Read when a composable, a modifier, drawing, a gesture or the clipboard changes.
   than the limit? Text of short words passes. (#973)
 - **U15. A paragraph style on a paragraph that wraps.** A line height or indent meant for the edge of a paragraph counts
   for every row of it. Was it tried with a paragraph that wraps, in a narrow view and inside a list item? (#974)
-- **U16. The browser has a caret of its own.** On web, Compose hands a new text to a hidden field, whose caret goes to
+- **U16. Right in the plain editor, covered or shifted by a decoration.** Drawing or a position on the whole field does not know where a
+  decoration box puts the text, and its background is drawn over it. Was it looked at in the filled and the outlined Material 3 editor
+  with default colors, a label and a leading icon?
+- **U17. The browser has a caret of its own.** On web, Compose hands a new text to a hidden field, whose caret goes to
   the end, and the selection only when its offsets changed. Then the caret of the editor jumps there. After a change by
   code, is the caret tried in a browser with an unchanged offset, also with composed input?
-- **U17. A key that comes after its own event.** On web, Compose delivers a key a frame after the browser sends the copy,
+- **U18. A key that comes after its own event.** On web, Compose delivers a key a frame after the browser sends the copy,
   cut or paste event that the key causes, so a check of the key in that event is always false. In a read-only editor
   the key comes first. A desktop test shows neither. Was the shortcut pressed in a browser, in an editor that can be
   edited, a read-only one, and with a dialog open above it and closed again?

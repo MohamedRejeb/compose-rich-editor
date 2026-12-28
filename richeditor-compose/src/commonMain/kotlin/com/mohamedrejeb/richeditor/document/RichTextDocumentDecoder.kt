@@ -74,7 +74,12 @@ internal object RichTextDocumentDecoder {
             }
             val textBlocks = if (block.type is RichTextBlockType.Divider) listOf(block) else block.toTextBlocks()
             textBlocks.fastForEach {
-                val usable = it.withUsableLevel().withFormulaSources()
+                var usable = it.withUsableLevel().withFormulaSources()
+                // The lines of a table or a formula are code in the editor, which this code would join.
+                val code = usable.type as? RichTextBlockType.CodeBlock
+                val typeAbove = blocks.lastOrNull()?.type
+                if (code != null && (typeAbove is RichTextBlockType.Table || typeAbove is RichTextBlockType.Math))
+                    usable = usable.copy(type = code.copy(isBlockStart = true))
                 blocks += usable
                 paragraphs += decodeBlock(usable, nestSpans)
             }

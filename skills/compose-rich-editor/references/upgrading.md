@@ -59,6 +59,8 @@ When the project cannot move to the version that has an API, say so. Do not imit
 - `onDone` in `KeyboardActions` runs in a single line editor that sets no `imeAction`, and the keyboard then no longer hides by itself.
 - `getBoundingBoxes` leaves out the indent of a list item or quote in left to right paragraphs, except in the one box around several whole paragraphs (`flattenForFullParagraphs`). Remove code in a custom span that corrects for the indent.
 - Text typed with a style switched off, inside a part of a link that has the style, stays in the link. `clearRichSpans()` on only that text takes it out of the link, and `removeLink()` removes the whole link. To type outside the link, also call `clearRichSpans()` before typing.
+- The block of `rememberRichTextState { }` also runs when the state is restored, before the saved content is loaded, so its settings, triggers and custom span styles are kept. Move anything out of it that must run only once.
+- The filled Material 3 `RichTextEditor` shows code block backgrounds, the boxes around inline code and what a custom span style draws, which its container covered in 1.3. A transparent `containerColor` set to see them is no longer needed. In a decorated editor, `drawCustomStyle` starts at the text and its `size` is the text area with the `contentPadding`. Remove corrections for a leading icon or the padding of an own `decorationBox`.
 - On web, copying, cutting and pasting with the keyboard keep the formatting. In 1.3 an editor that can be edited gave plain text. Set the experimental `config.richClipboardEnabled = false` when the app wants plain text.
 - On web, the caret stays in its place when code changes the text around it. In 1.3 it could jump to the end, so a workaround for that can go.
 

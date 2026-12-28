@@ -180,7 +180,8 @@ class OutputTransformationIdentityTest {
         val rendered = layoutResult.layoutInput.text
 
         assertEquals(
-            state.annotatedString.spanStyles.toStyleSet(),
+            // A style that only draws has a range without an effect, which would only make the layout slower.
+            state.annotatedString.spanStyles.filter { it.item != SpanStyle() }.toStyleSet(),
             rendered.spanStyles.toStyleSet(),
             "Expected the text layout input to carry the model's span styles",
         )

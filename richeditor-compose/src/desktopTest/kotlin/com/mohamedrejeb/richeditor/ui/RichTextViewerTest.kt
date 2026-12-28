@@ -43,6 +43,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -510,6 +511,22 @@ class RichTextViewerTest {
             waitForIdle()
         }
         assertEquals("Before\n$lines\nAfter", copied)
+    }
+
+    @Test
+    fun `a code block that grows long keeps its sideways scroll`() = runDesktopComposeUiTest(width = 200, height = 2000) {
+        var lines by mutableStateOf(80)
+        setContent {
+            BasicRichTextViewer(RichTextDocument(listOf(code(List(lines) { "a line that is much wider than the screen $it" }.joinToString("\n")))))
+        }
+        val scrolls = SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange)
+        fun scrolled() = onNode(scrolls).fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange].value()
+        onNode(scrolls).performSemanticsAction(SemanticsActions.ScrollBy) { it(120f, 0f) }
+        waitForIdle()
+        assertEquals(120f, scrolled())
+        lines = 81
+        waitForIdle()
+        assertEquals(120f, scrolled())
     }
 
     @Test

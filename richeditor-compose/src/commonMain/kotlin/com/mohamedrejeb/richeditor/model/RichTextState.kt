@@ -3887,6 +3887,10 @@ public class RichTextState internal constructor(
                 timestampMs = timestampMs,
             ).also { last = it }
 
+        override fun forgetLastState() {
+            last = null
+        }
+
         override fun restoreState(snapshot: RichTextSnapshot) {
             restoreSnapshot(snapshot)
         }
@@ -4105,11 +4109,10 @@ public class RichTextState internal constructor(
 
                 val headingSpanStyle = config.headingSpanStyleFor(richParagraph.headingStyle)
                 withStyle(renderedParagraphStyle(richParagraph, i)) {
-                    if (richParagraph.type.startText.isNotEmpty()) withEffect(
-                        listMarkerSpanStyle(richParagraph, headingSpanStyle)
-                    ) {
-                        append(richParagraph.type.startText)
-                    }
+                    // Also asked for without a marker, because it tidies the spans of an empty paragraph.
+                    val markerStyle = listMarkerSpanStyle(richParagraph, headingSpanStyle)
+                    if (richParagraph.type.startText.isNotEmpty())
+                        withEffect(markerStyle) { append(richParagraph.type.startText) }
                     val richParagraphStartTextLength = richParagraph.type.startText.length
                     richParagraph.type.startRichSpan.textRange =
                         TextRange(index, index + richParagraphStartTextLength)
@@ -7660,11 +7663,10 @@ public class RichTextState internal constructor(
             richParagraphList.fastForEachIndexed { i, richParagraph ->
                 val headingSpanStyle = config.headingSpanStyleFor(richParagraph.headingStyle)
                 withStyle(renderedParagraphStyle(richParagraph, i)) {
-                    if (richParagraph.type.startText.isNotEmpty()) withEffect(
-                        listMarkerSpanStyle(richParagraph, headingSpanStyle)
-                    ) {
-                        append(richParagraph.type.startText)
-                    }
+                    // Also asked for without a marker, because it tidies the spans of an empty paragraph.
+                    val markerStyle = listMarkerSpanStyle(richParagraph, headingSpanStyle)
+                    if (richParagraph.type.startText.isNotEmpty())
+                        withEffect(markerStyle) { append(richParagraph.type.startText) }
 
                     val richParagraphStartTextLength = richParagraph.type.startText.length
                     richParagraph.type.startRichSpan.textRange =

@@ -106,15 +106,15 @@ class SharedSnapshotTest {
             val state = RichTextState().setMarkdown(
                 "# Title\n\nSome **bold** text\n\n- one\n- two\n    - three\n\n1. first\n2. second\n\n> quoted\n\n```kotlin\nval a = 1\n```\n\nend"
             )
-            // Each edit is a step of its own.
-            state.history.coalesceWindowMs = 0
             fun content() = state.toHtml() + "\n" + state.toMarkdown() + "\n" + state.annotatedString.text
             val steps = mutableListOf(content())
+            // Each edit is a step of its own.
             repeat(30) {
                 val length = state.annotatedString.length
                 val a = random.nextInt(length + 1)
                 val b = (a + random.nextInt(12)).coerceAtMost(length)
                 state.selection = TextRange(a, b)
+                state.history.sealPendingGroup()
                 when (random.nextInt(8)) {
                     0, 1 -> state.addTextAfterSelection("xy")
                     2 -> state.toggleSpanStyle(SpanStyle(color = Color.Red))

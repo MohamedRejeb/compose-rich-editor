@@ -29,6 +29,12 @@ class RichTextHistoryTest {
             timestampMs = timestampMs,
         )
 
+        var forgotten = 0
+
+        override fun forgetLastState() {
+            forgotten++
+        }
+
         override fun restoreState(snapshot: RichTextSnapshot) {
             paragraphs = snapshot.paragraphs.map { it.deepCopy() }.toMutableList()
             selection = snapshot.selection
@@ -186,5 +192,16 @@ class RichTextHistoryTest {
         h.clear()
         assertFalse(h.canUndo)
         assertFalse(h.canRedo)
+    }
+
+    @Test
+    fun aHistoryThatIsEmptyKeepsNoState() {
+        val (h, host) = makeHistory()
+        h.clear()
+        assertEquals(1, host.forgotten)
+        h.limit = 5
+        assertEquals(1, host.forgotten)
+        h.limit = 0
+        assertEquals(2, host.forgotten)
     }
 }

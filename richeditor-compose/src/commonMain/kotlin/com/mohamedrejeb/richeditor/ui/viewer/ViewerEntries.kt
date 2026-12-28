@@ -36,7 +36,6 @@ import com.mohamedrejeb.richeditor.document.RichTextQuote
 import com.mohamedrejeb.richeditor.highlight.CodeLanguage
 import com.mohamedrejeb.richeditor.highlight.highlightCode
 import com.mohamedrejeb.richeditor.ui.AlertStyle
-import com.mohamedrejeb.richeditor.ui.BasicCodeText
 import com.mohamedrejeb.richeditor.ui.CodeBlockCopyButton
 import com.mohamedrejeb.richeditor.ui.CodeBlockInfo
 import com.mohamedrejeb.richeditor.ui.CodeBlockOverflow
@@ -165,15 +164,12 @@ private fun ViewerCodeText(
             .merge(MonospaceSpanStyle)
             .mergeSized(TextStyle.Default.merge(style.textStyle))
     }
-    if (code.countLines(MaxLinesInOneText + 1) <= MaxLinesInOneText) {
-        BasicCodeText(code, language, modifier, textStyle, style.colors, softWrap)
-        return
-    }
     val parts = remember(code, language, style.colors) {
-        highlightCode(code, language, style.colors).linesInParts(LinesInPart)
+        val text = highlightCode(code, language, style.colors)
+        if (code.countLines(MaxLinesInOneText + 1) > MaxLinesInOneText) text.linesInParts(LinesInPart) else listOf(text)
     }
     val codeStyle = remember(textStyle) { TextStyle(textDirection = TextDirection.Ltr).merge(textStyle) }
-    // One scroll for all parts, so they move as one block.
+    // One scroll for all parts, so they move as one block, also when a second part comes.
     Column(
         modifier = if (softWrap) modifier else modifier.horizontalScroll(rememberScrollState()),
         horizontalAlignment = AbsoluteAlignment.Left,

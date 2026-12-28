@@ -22,6 +22,19 @@ internal inline fun AnnotatedString.Builder.withEffect(style: SpanStyle, block: 
     if (style == NoStyle) block() else withStyle(style) { block() }
 }
 
+/**
+ * [withEffect] for the style of [richSpan]. A style of an app can only draw, and its range stays also without a span style:
+ * apps look at the annotated string to notice an edit.
+ */
+private inline fun AnnotatedString.Builder.withSpanEffect(
+    state: RichTextState,
+    richSpan: RichSpan,
+    block: AnnotatedString.Builder.() -> Unit,
+) {
+    val style = effectiveSpanStyle(state, richSpan)
+    if (style == NoStyle && richSpan.richSpanStyle is RichSpanStyle.Default) block() else withStyle(style) { block() }
+}
+
 internal val NoStyle: SpanStyle = SpanStyle()
 
 /**
@@ -135,7 +148,7 @@ internal fun AnnotatedString.Builder.append(
 ): Int {
     var index = startIndex
 
-    withEffect(effectiveSpanStyle(state, richSpan)) {
+    withSpanEffect(state, richSpan) {
         if (richSpan.richSpanStyle is RichSpanStyle.Image) {
             // Image owns a single placeholder char in the raw text;
             // appendCustomContent (via appendInlineContent) emits that
@@ -150,7 +163,7 @@ internal fun AnnotatedString.Builder.append(
             onStyledRichSpan(richSpan)
 
             index += richSpan.text.length
-            return@withEffect
+            return@withSpanEffect
         }
 
         val newText = text.substring(index, index + richSpan.text.length)
@@ -249,7 +262,7 @@ internal fun AnnotatedString.Builder.append(
 ): Int {
     var index = startIndex
 
-    withEffect(effectiveSpanStyle(state, richSpan)) {
+    withSpanEffect(state, richSpan) {
         richSpan.textRange = TextRange(index, index + richSpan.text.length)
 
         // Image owns a single placeholder char in the raw text;

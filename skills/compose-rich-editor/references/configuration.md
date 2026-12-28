@@ -1,6 +1,6 @@
 # Configuration
 
-`state.config` holds the appearance and behavior of one state. It is not part of the document and is never exported. Set it on every state that shows the content, viewers included, and set it in an effect keyed on the state, as shown in [content.md](content.md).
+`state.config` holds the appearance and behavior of one state. It is not part of the document and is never exported. Set it on every state that shows the content, viewers included. Since 1.4.0, set it in the block of `rememberRichTextState { }`, which also runs on a restore. In 1.3, and for a value that changes, such as a theme color, use an effect keyed on the state, as shown in [content.md](content.md).
 
 ## Limit what an editor accepts
 

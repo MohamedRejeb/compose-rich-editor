@@ -402,9 +402,18 @@ See [Limits](rich_text_state.md#limits).
   drawn in the wrong place. Its `size` is the text area with the `contentPadding`, no longer the whole field with its icons and label, and
   its `startPadding` is the distance to the text from the left, also from right to left. In an editor that scrolls, what it draws outside the
   text area is cut off.
+
+```kotlin
+// 1.3: moved by hand to the text behind a leading icon
+val left = startPadding + leadingIconWidth + box.left
+
+// 1.4
+val left = startPadding + box.left
+```
+
 - The block of `rememberRichTextState { }` also runs when the state is restored, for example after a rotation. The saved content then takes the
   place of its content. Settings, triggers and custom span styles set in the block are kept, which 1.3 lost. Move out of the block what must
-  run only once. See [What `rememberRichTextState` keeps](rich_text_state.md#what-rememberrichtextstate-keeps).
+  run only once. Content loaded in the block is parsed again on each restore. See [What `rememberRichTextState` keeps](rich_text_state.md#what-rememberrichtextstate-keeps).
 
 ```kotlin
 // 1.3: a setting in the block is lost after a rotation, so it needs an effect too

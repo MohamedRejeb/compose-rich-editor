@@ -169,11 +169,14 @@ private fun ViewerCodeText(
         if (code.countLines(MaxLinesInOneText + 1) > MaxLinesInOneText) text.linesInParts(LinesInPart) else listOf(text)
     }
     val codeStyle = remember(textStyle) { TextStyle(textDirection = TextDirection.Ltr).merge(textStyle) }
-    // One scroll for all parts, so they move as one block, also when a second part comes.
-    Column(
-        modifier = if (softWrap) modifier else modifier.horizontalScroll(rememberScrollState()),
-        horizontalAlignment = AbsoluteAlignment.Left,
-    ) {
+    // One scroll for all parts, so they move as one block. It stays when a block that grows gets its second part.
+    val scrollState = rememberScrollState()
+    val scrolling = if (softWrap) modifier else modifier.horizontalScroll(scrollState)
+    if (parts.size == 1) {
+        BasicText(text = parts.single(), modifier = scrolling, style = codeStyle, softWrap = softWrap)
+        return
+    }
+    Column(modifier = scrolling, horizontalAlignment = AbsoluteAlignment.Left) {
         parts.forEachIndexed { index, part ->
             key(index) { CodePart(part, codeStyle, softWrap, isFirst = index == 0, isLast = index == parts.lastIndex) }
         }
@@ -186,7 +189,6 @@ private fun CodePart(text: AnnotatedString, style: TextStyle, softWrap: Boolean,
     val partStyle = remember(style, isFirst, isLast) {
         // The space of a line height is only left out at the ends of the whole block.
         val trim = when {
-            isFirst && isLast -> LineHeightStyle.Trim.Both
             isFirst -> LineHeightStyle.Trim.FirstLineTop
             isLast -> LineHeightStyle.Trim.LastLineBottom
             else -> LineHeightStyle.Trim.None

@@ -27,6 +27,13 @@
 
 When the project cannot move to the version that has an API, say so. Do not imitate the API with internal classes.
 
+## From 1.4 to 1.5
+
+1.5 is not released yet. So far:
+
+- `annotatedString` has no ranges without any effect, such as an empty `SpanStyle()` on plain text or on a list marker. Do not count `spanStyles` or read them by index. The range of an image or a custom `RichSpanStyle` stays.
+- `RichTextViewer` shows a code block or a formula's source of more than 80 lines as several texts of 40 lines. It looks the same and is copied whole. UI tests look for some of its lines with `substring = true` and scroll their parent.
+
 ## From 1.3 to 1.4
 
 No stable API was removed. Check these changes in behavior:

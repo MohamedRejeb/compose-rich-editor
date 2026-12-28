@@ -521,7 +521,8 @@ class RichTextViewerTest {
         }
         val scrolls = SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange)
         fun scrolled() = onNode(scrolls).fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange].value()
-        onNode(scrolls).performSemanticsAction(SemanticsActions.ScrollBy) { it(120f, 0f) }
+        // Up to 80 lines, the text itself scrolls.
+        onNodeWithText("screen 1\n", substring = true).performSemanticsAction(SemanticsActions.ScrollBy) { it(120f, 0f) }
         waitForIdle()
         assertEquals(120f, scrolled())
         lines = 81

@@ -4,15 +4,13 @@
 
 ## Editor
 
-- `state.annotatedString` no longer has the ranges with an empty `SpanStyle()` that the editor added to plain text and to
-  paragraphs without a list marker. Its text and its look are the same. Code that counts `spanStyles`, or reads them by
-  index, can get another result. The range of an image or of a custom `RichSpanStyle` stays, also when its `SpanStyle` is
-  empty.
+- `state.annotatedString` no longer has the ranges without any effect that the editor added: those with an empty
+  `SpanStyle()` on plain text and on list markers, and the ranges without a length at the start of a paragraph. Its text
+  and its look are the same. Code that counts `spanStyles`, or reads them by index, can get another result. The range of an
+  image or of a custom `RichSpanStyle` stays, also when its `SpanStyle` is empty.
 
 ## Viewer
 
-- `RichTextViewer` lays out a code block of more than 80 lines in parts of 40 lines. It looks the same and is copied
-  whole, but a screen reader and a UI test find several texts. A test that looks for the whole code with
-  `onNodeWithText` has to look for some of its lines with `substring = true`.
-- The sideways scroll of a code block is on a node around its text. A UI test that scrolls the node with the text has to
-  scroll its parent.
+- `RichTextViewer` lays out a code block, or the source of a formula, of more than 80 lines in parts of 40 lines. It
+  looks the same and is copied whole, but a screen reader and a UI test find several texts. A test that looks for the
+  whole code with `onNodeWithText` has to look for some of its lines with `substring = true`, and scrolls their parent.

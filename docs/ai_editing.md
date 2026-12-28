@@ -110,7 +110,18 @@ An answer is text from outside of your app, and a text that somebody else wrote 
 
 ## Save and export
 
-The new text is a part of the document as soon as it is shown, so `toMarkdown()`, `toHtml()` and `toRichTextDocument()` have it before the user has accepted it. If your app saves by itself, wait until `suggestedEdit` is null. `RichTextState.Saver`, which `rememberRichTextState` uses, saves the original.
+The new text is a part of the document as soon as it is shown, so `toMarkdown()`, `toHtml()` and `toRichTextDocument()` have it before the user has accepted it. If your app saves by itself, wait until `suggestedEdit` is null. Observe it too, because accepting does not change `annotatedString`:
+
+```kotlin
+snapshotFlow { state.annotatedString to (state.suggestedEdit != null) }
+    .collectLatest { (_, isWaiting) ->
+        if (isWaiting) return@collectLatest
+        delay(500)
+        save(state.toHtml())
+    }
+```
+
+`RichTextState.Saver`, which `rememberRichTextState` uses, saves the original.
 
 To compare the two versions, for example in a preview of your own, `suggestedEdit` has `originalDocument` and `markdown`.
 

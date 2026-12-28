@@ -7422,7 +7422,8 @@ public class RichTextState internal constructor(
      * [suggestedEdit]. With a collapsed range the text is only added.
      *
      * - The new text is a part of the document right away, so [toMarkdown] and the other exports have it. To save the
-     *   document while the user types, skip saving while [suggestedEdit] is not null. The [Saver] keeps the original.
+     *   document while the user types, skip saving while [suggestedEdit] is not null, and save when it is null again,
+     *   because accepting does not change [annotatedString]. The [Saver] keeps the original.
      * - [RichTextSuggestedEdit.accept] makes the edit one undo step. [RichTextSuggestedEdit.reject] and an undo bring
      *   back the original content and selection. Without a history, only reject does.
      * - When the user or the app changes the document in another way, or suggests another text, the new text is accepted

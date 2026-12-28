@@ -72,6 +72,6 @@ fun SuggestionButtons(state: RichTextState, onStop: () -> Unit) {
 - Accepting is one undo step. Rejecting or undoing brings back the original content and selection. With `historyLimit = 0` only `reject()` does.
 - The user cannot type while `isStreaming` is true. Disable toolbar buttons then too, because a change by the app keeps what has arrived and stops the rest. Typing afterwards accepts the text.
 - There is one suggestion at a time. A second one accepts the first.
-- Exports have the new text before it is accepted. Skip automatic saving while `state.suggestedEdit != null`.
+- Exports have the new text before it is accepted. Skip automatic saving while `state.suggestedEdit != null`. Accepting does not change `annotatedString`, so observe both, or the accepted text is never saved: `snapshotFlow { state.annotatedString to (state.suggestedEdit != null) }`, and skip while the second value is true.
 - An answer can contain links and images that a text by somebody else led the model to add. Leave `RichTextFeature.Image` out of `config.features` when images are not needed, and check addresses where the document is shown.
 - The mark is `state.config.suggestedEditStyle`, a `SpanStyle`. It is not in the document.

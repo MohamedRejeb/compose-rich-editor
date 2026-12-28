@@ -37,6 +37,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
@@ -108,8 +109,7 @@ public class RichTextSuggestedEdit internal constructor(
      */
     public fun accept() {
         if (!isActive) return
-        end()
-        if (isShown) state.history.commitSuggestedEdit(before)
+        end { if (isShown) state.history.commitSuggestedEdit(before) }
     }
 
     /**
@@ -118,15 +118,17 @@ public class RichTextSuggestedEdit internal constructor(
      */
     public fun reject() {
         if (!isActive) return
-        end()
-        if (isShown) state.restoreSnapshot(before)
+        end { if (isShown) state.restoreSnapshot(before) }
     }
 
-    private fun end() {
+    private inline fun end(finish: () -> Unit = {}) {
         isStreaming = false
         state.endSuggestedEdit()
-        stopStream?.invoke()
+        finish()
+        // At the end, because the code of the app behind `suggestMarkdown` can run right in here.
+        val stop = stopStream
         stopStream = null
+        stop?.invoke()
     }
 
     internal fun append(chunk: String) {
@@ -193,12 +195,13 @@ public class RichTextSuggestedEdit internal constructor(
 
         if (gap.target.replacesBlock(markdown, parsed)) state.richParagraphList[gap.index].type = DefaultParagraph()
         val paragraphs = gap.target.paragraphsOf(markdown, parsed)
-        val headings = paragraphs.map { it.headingStyle } + gap.headings
+        val headings = (paragraphs.map { it.headingStyle } + gap.headings).distinct() - HeadingStyle.Normal
         if (gap.target.replacesHeading(paragraphs.first())) state.richParagraphList[gap.index].applyHeadingStyle(HeadingStyle.Normal)
         state.insertParagraphs(newParagraphs = paragraphs, position = gap.position)
         // Nothing was inserted, so nothing was built.
         if (state.annotatedString === gap.annotatedString) state.updateRichParagraphList()
-        gap.fixHeadings(headings.filter { it != HeadingStyle.Normal })
+        val isLevelChanged = gap.restoreLevelsBelow()
+        if (gap.fixHeadings(headings) || isLevelChanged) state.updateRichParagraphList()
         return gap.filledRange()
     }
 
@@ -206,8 +209,8 @@ public class RichTextSuggestedEdit internal constructor(
      * The look of a heading is on its text. Text that got into a paragraph of another kind, such as the rest of a heading
      * that was split, or a heading in the middle of a line, takes the look of that paragraph.
      */
-    private fun Gap.fixHeadings(headings: List<HeadingStyle>) {
-        if (headings.isEmpty()) return
+    private fun Gap.fixHeadings(headings: List<HeadingStyle>): Boolean {
+        if (headings.isEmpty()) return false
         val list = state.richParagraphList
         var isChanged = false
         for (i in index..(list.lastIndex - (paragraphs.lastIndex - index)).coerceAtMost(list.lastIndex)) {
@@ -226,7 +229,27 @@ public class RichTextSuggestedEdit internal constructor(
                 isChanged = true
             }
         }
-        if (isChanged) state.updateRichParagraphList()
+        return isChanged
+    }
+
+    /**
+     * Without the replaced items, the nested ones below moved up. They go back when the new items allow it.
+     *
+     * @return whether a level has changed
+     */
+    private fun Gap.restoreLevelsBelow(): Boolean {
+        val list = state.richParagraphList
+        var isChanged = false
+        for ((i, level) in levelsBelow.withIndex()) {
+            val below = list.size - countBelow + i
+            val item = list.getOrNull(below)?.type as? ConfigurableListLevel ?: break
+            val above = list.getOrNull(below - 1)?.type as? ConfigurableListLevel ?: break
+            val restored = minOf(level, above.level + 1)
+            if (restored <= item.level) continue
+            item.level = restored
+            isChanged = true
+        }
+        return isChanged
     }
 
     private fun makeGap(): Gap {
@@ -243,6 +266,8 @@ public class RichTextSuggestedEdit internal constructor(
         val heading = headings.distinct().singleOrNull() ?: HeadingStyle.Normal
         val paragraphStyle = replaced.map { it.paragraphStyle }.distinct().singleOrNull() ?: ParagraphStyle()
         val item = (replaced.first().type as? ConfigurableListLevel)?.let { replaced.first().type.copy() }
+        val countBelow = list.lastIndex - list.indexOf(replaced.last())
+        val levelsBelow = list.takeLast(countBelow).map { (it.type as? ConfigurableListLevel)?.level }.takeWhile { it != null }.filterNotNull()
         state.removeTextRange(textRange)
         // Not where the range began: the marker of an item can go too, and a line break beside a divider can stay.
         val position = if (textRange.collapsed) textRange.min else state.textFieldValue.selection.min
@@ -265,6 +290,8 @@ public class RichTextSuggestedEdit internal constructor(
             hasTextBefore = hasTextBefore,
             lengthBehind = lengthBehind,
             headings = headings + paragraphs[index].headingStyle,
+            countBelow = countBelow,
+            levelsBelow = levelsBelow,
             target = SuggestedEditTarget(
                 paragraphs = paragraphs,
                 index = index,
@@ -309,6 +336,9 @@ public class RichTextSuggestedEdit internal constructor(
         val lengthBehind: Int,
         /** What the paragraphs were that the text around the new one comes from. */
         val headings: List<HeadingStyle>,
+        /** How many paragraphs are below the replaced ones, and the levels of the list items right there. */
+        val countBelow: Int,
+        val levelsBelow: List<Int>,
         val target: SuggestedEditTarget,
     )
 }
@@ -478,6 +508,8 @@ internal suspend fun RichTextSuggestedEdit.showAll(chunks: Flow<String>) {
             }
             stopStream = { reading.cancel() }
         }
+        // When the app changes the text itself, that ends the edit first. Its code behind this call waits for the change.
+        if (!isActive) yield()
         failure?.let { throw it }
         if (scrolledAway != null) keepingScroll {
             finish(isWhole)

@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.RichTextSuggestedEdit
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -34,10 +35,12 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -200,6 +203,41 @@ class SuggestedEditEditorTest {
                 whole,
             )
             assertNull(state.suggestedEdit)
+        }
+    }
+
+    @Test
+    fun `the code behind the call sees the end of the edit`() {
+        // Resumes in place, and only `yield` waits, as `Dispatchers.Main.immediate` does.
+        val queue = ArrayDeque<Runnable>()
+        val immediate = object : CoroutineDispatcher() {
+            override fun isDispatchNeeded(context: CoroutineContext) = false
+            override fun dispatch(context: CoroutineContext, block: Runnable) = queue.addLast(block).let { }
+        }
+        for (dispatcher in listOf(Dispatchers.Unconfined, immediate)) for ((expected, change) in listOf<Pair<String, RichTextState.() -> Unit>>(
+            "New" to { suggestedEdit?.accept() },
+            "One two" to { suggestedEdit?.reject() },
+            "One two" to { history.undo() },
+            "New!" to { insertMarkdown("!", 3) },
+        )) {
+            // An edit by the app is only safe where the code behind the call can wait.
+            if (expected == "New!" && dispatcher == Dispatchers.Unconfined) continue
+            val state = RichTextState().setMarkdown("One two")
+            val channel = Channel<String>(Channel.UNLIMITED)
+            channel.trySend("New")
+            var seen: String? = null
+            CoroutineScope(dispatcher).launch {
+                state.suggestMarkdown(channel.consumeAsFlow(), TextRange(0, 7))
+                seen = state.annotatedString.text
+                state.insertMarkdown("X", 0)
+            }
+            assertEquals("New", state.annotatedString.text)
+            change(state)
+            while (queue.isNotEmpty()) queue.removeFirst().run()
+            assertEquals(expected, seen)
+            assertEquals("X$expected", state.annotatedString.text)
+            state.history.undo()
+            assertEquals(expected, state.annotatedString.text)
         }
     }
 

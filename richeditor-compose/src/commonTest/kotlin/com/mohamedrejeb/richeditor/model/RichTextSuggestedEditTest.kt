@@ -417,6 +417,8 @@ class RichTextSuggestedEditTest {
         for (new in listOf("new", "2. new")) assertSuggests("1. one\n2. new\n3. three", new, "2. two", "1. one\n2. two\n3. three")
         assertSuggests("- [x] one\n- [x] new", "new", state("- [x] two").text, "- [x] one\n- [x] two")
         assertSuggests("new", "new", "• one • two", "- one\n- two")
+        val deep = "- a\n- b\n    - c\n        - d\n    - e\n- f"
+        assertSuggests("- a\n- b2\n    - c2\n        - d\n    - e\n- f", "- b2\n    - c2", state(deep).text.run { substring(indexOf('b'), indexOf('c') + 1) }, deep)
         // Several nested items with their markers.
         for (marker in listOf("-", "1.")) {
             val nested = "- one\n- two\n    $marker three\n    $marker four\n- five"

@@ -139,7 +139,7 @@ A typed or pasted URL that starts with `http://`, `https://` or `www.` becomes a
 
 ## Link clicks
 
-`RichText` opens links with the platform's `UriHandler`, except `javascript:`, `vbscript:` and `data:` links, which do not open. Provide your own to route or check the others:
+`RichText` opens links with the platform's `UriHandler`. Since 1.4.0, `javascript:`, `vbscript:` and `data:` links do not open. Before 1.4.0 they do, so refuse them in a handler of your own. Provide one to route or check links:
 
 ```kotlin
 import androidx.compose.runtime.Composable

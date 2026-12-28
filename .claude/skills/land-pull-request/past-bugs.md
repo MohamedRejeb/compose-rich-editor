@@ -46,6 +46,9 @@ Read for any change to the state, the edit pipeline, spans or paragraphs. The fu
   word. The composition is dropped, the keyboard goes on with its word, and the word is in the text twice. Is a
   correction of the text held back until `composition` is null? Are an export and a function that a toolbar calls still right in
   between? (`separateDividers`)
+- **T14. An edit that leaves the observed value equal.** Apps notice edits by comparing `annotatedString`, as the docs tell
+  them to. After something is left out of it, such as a style without an effect, does every edit still give another
+  value, also one that adds a custom style which only draws? (#987)
 
 ## Lists (L)
 

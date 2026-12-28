@@ -160,6 +160,19 @@ class RichTextSuggestedEditTest {
         assertEquals("One", inside.toMarkdown(), "all of it began in the group")
         assertFalse(inside.history.canUndo)
 
+        val second = suggested()
+        second.history.group {
+            second.suggestMarkdown("Three", textRange = TextRange(0, 3))
+            second.suggestedEdit?.accept()
+            second.addSpanStyle(bold, TextRange(0, 5))
+        }
+        assertEquals("**Three**", second.toMarkdown())
+        second.history.undo()
+        assertEquals("Two", second.toMarkdown())
+        second.history.undo()
+        assertEquals("One", second.toMarkdown())
+        assertFalse(second.history.canUndo)
+
         val untouched = suggested()
         untouched.history.group { }
         assertNotNull(untouched.suggestedEdit)
@@ -260,6 +273,43 @@ class RichTextSuggestedEditTest {
         state.suggestMarkdown(" more ", textRange = TextRange(1))
         assertEquals("O more ne two three", state.text)
         assertEquals(" more ", state.markedText)
+    }
+
+    @Test
+    fun `a range of only spaces is not replaced`() {
+        val lines = lines("One", "", "Two")
+        for (range in listOf(TextRange(4, 5), TextRange(3, 5), TextRange(3, 4))) {
+            lines.suggestMarkdown("New", textRange = range)
+            assertEquals("One New Two", lines.text, "$range")
+            assertEquals(3, lines.richParagraphList.size, "$range")
+            assertEquals("New", lines.markedText, "$range")
+            lines.suggestedEdit?.reject()
+        }
+        val words = state("One Two")
+        words.suggestMarkdown("New", textRange = TextRange(3, 4))
+        assertEquals("OneNew Two", words.text)
+        val list = state("- one\n- two")
+        list.suggestMarkdown("New", textRange = TextRange(5, 6))
+        assertEquals("• oneNew • two", list.text)
+    }
+
+    @Test
+    fun `a range with an edge in a mention goes around it`() {
+        fun mention() = RichTextState().apply {
+            registerTrigger(Trigger(id = "mention", char = '@'))
+            setText("hi ")
+            addTextAfterSelection("@m")
+            insertToken("mention", "1", "@mohammed")
+        }
+        assertTrue(mention().text.startsWith("hi @mohammed"), mention().text)
+        val added = mention()
+        added.suggestMarkdown("New", textRange = TextRange(4))
+        assertEquals("New", added.markedText)
+        assertTrue(added.text.startsWith("hi New@mohammed"), added.text)
+        val replaced = mention()
+        replaced.suggestMarkdown("New", textRange = TextRange(0, 5))
+        assertEquals("New", replaced.text.trim())
+        assertTrue("mohammed" in assertNotNull(replaced.suggestedEdit).originalDocument.toMarkdown())
     }
 
     @Test

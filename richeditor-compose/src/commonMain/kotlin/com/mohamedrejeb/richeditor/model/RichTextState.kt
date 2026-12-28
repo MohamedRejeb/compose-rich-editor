@@ -7472,7 +7472,7 @@ public class RichTextState internal constructor(
         suggestedEdit?.accept()
         val range = separateWordBesideDivider(textRange)
         history.sealPendingGroup()
-        val edit = RichTextSuggestedEdit(this, withoutOuterSpaces(range), isStreaming)
+        val edit = RichTextSuggestedEdit(this, withoutOuterSpaces(snapToAtomicSpans(range.coerceIn(0, annotatedString.text.length))), isStreaming)
         suggestedEdit = edit
         history.pendingEdit = edit.pendingEdit
         cancelActiveTrigger()

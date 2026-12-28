@@ -402,8 +402,14 @@ internal fun RichTextState.withoutOuterSpaces(range: TextRange): TextRange {
     val lastStart = paragraphStart(lastIndex)
     if (start < lastStart && end <= lastStart + richParagraphList[lastIndex].type.startText.length) end = lastStart
     while (end > start && text[end - 1].isWhitespace()) end--
-    // In front of a marker there is no place for text.
-    if (start == end) return TextRange(behindMarker(whole.min), behindMarker(whole.max))
+    if (start == end) {
+        // Nothing to replace. An empty paragraph in the range is the place for the text, which can't go in front of a marker.
+        val emptyLine = richParagraphList.indices.firstOrNull {
+            val textStart = paragraphStart(it) + richParagraphList[it].type.startText.length
+            textStart == paragraphEnd(it) && textStart in whole.min..whole.max
+        }
+        return TextRange(behindMarker(emptyLine?.let(::paragraphEnd) ?: whole.min))
+    }
     val textStart = (start until end).first { !text[it].isWhitespace() }
     val firstIndex = richParagraphList.indices.last { it == 0 || paragraphStart(it) <= textStart }
     val firstStart = paragraphStart(firstIndex)

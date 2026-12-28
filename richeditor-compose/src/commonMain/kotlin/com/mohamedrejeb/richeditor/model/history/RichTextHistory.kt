@@ -232,9 +232,12 @@ public class RichTextHistory internal constructor(
         if (groupingDepth > 0 && !groupingHasEntry && groupingBefore == null) {
             // It was open before the group, so it is a step of its own.
             redoStack.clear()
-            undoStack.addLast(UndoGroup(before = before, after = host.captureState(clock())))
+            val after = host.captureState(clock())
+            undoStack.addLast(UndoGroup(before = before, after = after))
             trimUndoStackToLimit()
             refreshDerivedState()
+            // What follows began in the group.
+            groupingBefore = after
             return
         }
         onCommit(CommitTrigger.Structural, before)

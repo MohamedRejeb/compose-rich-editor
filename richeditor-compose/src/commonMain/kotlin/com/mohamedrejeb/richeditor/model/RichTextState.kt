@@ -1392,8 +1392,8 @@ public class RichTextState internal constructor(
     /** Set during [removeTextRange], which removes the line break before a quote where Backspace leaves the quote. */
     private var isRemovedByCode = false
 
-    /** Set when a new line made a line leave its quote. The text is as before then, but the bar has to go. */
-    private var leftQuote = false
+    /** Set when an edit leaves the text as it was but not how it is drawn, such as a line that leaves its quote. */
+    private var drawingChanged = false
 
     /**
      * Replaces the currently selected text with the provided text.
@@ -3664,11 +3664,11 @@ public class RichTextState internal constructor(
             lastNonCollapsedSelection = textFieldValue.selection
         }
 
-        val hasSameBlocks = !leftQuote
-        leftQuote = false
+        val hasSameDrawing = !drawingChanged
+        drawingChanged = false
 
         if (
-            hasSameBlocks &&
+            hasSameDrawing &&
             tempTextFieldValue.text == textFieldValue.text &&
             tempTextFieldValue.selection != textFieldValue.selection
         ) {
@@ -4385,6 +4385,8 @@ public class RichTextState internal constructor(
                     ) {
                         // Decrease level instead of exiting list
                         minParagraphOldType.level -= 1
+                        // The marker can be the same on both levels, and then only the indent shows the change.
+                        drawingChanged = true
                         tempTextFieldValue = updateParagraphType(
                             paragraph = minRichSpan.paragraph,
                             // A copy, because the marker is only built when the type is made.
@@ -5132,7 +5134,7 @@ public class RichTextState internal constructor(
                         selection = TextRange(tempTextFieldValue.selection.min - 1),
                     )
                     richSpan.paragraph.quote = null
-                    leftQuote = true
+                    drawingChanged = true
                     checkOrderedListsNumbers(paragraphIndex - 1, paragraphIndex + 1)
                     index--
                     continue

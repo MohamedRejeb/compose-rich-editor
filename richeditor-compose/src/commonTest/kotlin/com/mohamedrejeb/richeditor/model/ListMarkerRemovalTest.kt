@@ -4,6 +4,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 
 class ListMarkerRemovalTest {
 
@@ -33,6 +34,30 @@ class ListMarkerRemovalTest {
 
         assertEquals("• k 1. ab", state.textFieldValue.text)
         assertEquals(TextRange(7), state.selection)
+    }
+
+    /** The marker can be the same at both levels, and then the edit changes no text but still the indent. */
+    @Test
+    fun removingAPartOfTheMarkerOfANestedItemMovesItsIndentToo() {
+        val lists = listOf("- [ ] k\n  - [ ] ab", "- k\n  - l\n    - m\n      - ab", "- k\n  - ab", "1. k\n   1. ab")
+        for (markdown in lists) {
+            val text = RichTextState().setMarkdown(markdown).textFieldValue.text
+            val itemStart = text.indexOf("ab")
+            val markerStart = text.lastIndexOf(' ', itemStart - 2) + 1
+            for (index in markerStart..<itemStart) for (caret in index..index + 1) {
+                val state = RichTextState().setMarkdown(markdown)
+                val oldStyles = state.annotatedString.paragraphStyles.map { it.item }
+                state.selection = TextRange(caret)
+                state.delete(index, index + 1)
+
+                val message = "$index of \"$text\", caret at $caret"
+                val expected = RichTextState().setHtml(state.toHtml()).annotatedString.paragraphStyles.map { it.item.textIndent }
+                val styles = state.annotatedString.paragraphStyles.map { it.item }
+                assertEquals(expected, styles.map { it.textIndent }, message)
+                assertNotEquals(oldStyles.last().textIndent, styles.last().textIndent, message)
+                assertEquals(TextRange(state.textFieldValue.text.indexOf("ab")), state.selection, message)
+            }
+        }
     }
 
     /** Every range, for markers of one to five characters and texts of any length. */

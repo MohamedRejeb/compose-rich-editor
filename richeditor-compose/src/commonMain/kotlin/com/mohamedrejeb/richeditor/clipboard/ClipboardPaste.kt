@@ -3,6 +3,7 @@ package com.mohamedrejeb.richeditor.clipboard
 import androidx.compose.ui.text.TextRange
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextState
+import com.mohamedrejeb.richeditor.model.applyTypingShortcuts
 import com.mohamedrejeb.richeditor.model.autoLinkInsertedText
 import com.mohamedrejeb.richeditor.model.history.CommitTrigger
 import com.mohamedrejeb.richeditor.model.richPasteEnabled
@@ -34,13 +35,17 @@ private fun RichTextState.replaceSelectionWith(html: String?, text: String?) {
     if (html != null) {
         recordHistoryForInput(CommitTrigger.Paste) { handleRecognizedPaste(html) }
     } else if (text != null) {
-        val current = textFieldValue
-        onTextFieldValueChange(
-            current.copy(
-                text = current.text.replaceRange(replaced.min, replaced.max, text),
-                selection = TextRange(replaced.min + text.length),
-            )
-        )
+        replaceExactly(replaced, text)
     }
     if (text != null) autoLinkInsertedText(at = replaced.min, inserted = text)
+}
+
+/** Replaces all of [range], also what [text] has in common with it: a link that is replaced must not stay. */
+private fun RichTextState.replaceExactly(range: TextRange, text: String) {
+    val styles = if (range.collapsed) null else captureReplacedSelectionStyles(range, insertedLength = text.length)
+    recordHistoryForInput(CommitTrigger.Paste) {
+        applyChange(originalRange = range, newText = text)
+        if (styles != null) applyReplacedSelectionStyles(styles)
+    }
+    applyTypingShortcuts(inserted = text)
 }

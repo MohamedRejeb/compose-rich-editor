@@ -271,22 +271,36 @@ public class RichTextState internal constructor(
     internal var isApplyingProgrammaticSync: Boolean = false
 
     /**
-     * Set when code changed the text on web. Compose hands the new text to the browser, which moves its own caret to the
-     * end, but the selection only when it is another one than before. Then the browser reports its caret.
+     * The lengths of the last texts that code set on web. Compose hands each to the browser, which moves its own caret to
+     * the end, but the selection only when it is another one than before. Then the browser reports its caret, sometimes
+     * after the next text is set.
      */
-    internal var mayBrowserCaretJump: Boolean = false
+    internal val browserCaretJumps = ArrayDeque<Int>()
 
     /**
-     * Whether [buffer] holds nothing but the caret at the end that the browser reports after [mayBrowserCaretJump],
+     * Whether [buffer] holds nothing but the caret at the end that the browser reports for one of [browserCaretJumps],
      * where nobody has put it. It comes as a change of the text to the same text. A selection by the user does not,
-     * unless a phone keyboard moves the caret, so only the first one after a change by code counts.
+     * unless a phone keyboard moves the caret, so each text counts once.
      */
     @OptIn(ExperimentalFoundationApi::class)
     internal fun isBrowserCaretJump(buffer: TextFieldBuffer): Boolean {
-        if (!mayBrowserCaretJump) return false
-        mayBrowserCaretJump = false
-        return buffer.changes.changeCount > 0 && buffer.selection == TextRange(buffer.length) &&
-            buffer.asCharSequence().contentEquals(buffer.originalText)
+        if (browserCaretJumps.isEmpty()) return false
+        val jump =
+            if (buffer.changes.changeCount > 0 && buffer.selection.collapsed &&
+                buffer.asCharSequence().contentEquals(buffer.originalText)
+            )
+                browserCaretJumps.indexOf(buffer.selection.end)
+            else
+                -1
+        // The reports come in order, so none is left for the texts before this one.
+        if (jump < 0) browserCaretJumps.clear() else repeat(jump + 1) { browserCaretJumps.removeFirst() }
+        return jump >= 0
+    }
+
+    internal fun expectBrowserCaretJump(textLength: Int) {
+        // Nothing is reported while the editor has no focus, so only the last few are kept.
+        if (browserCaretJumps.size == 8) browserCaretJumps.removeFirst()
+        browserCaretJumps.addLast(textLength)
     }
 
     internal fun setTextFieldStateFromValue(text: String, selection: TextRange) {
@@ -300,7 +314,7 @@ public class RichTextState internal constructor(
         val currentText = textFieldState.text.toString()
         val currentSelection = textFieldState.selection
         if (currentText == text && currentSelection == selection) return
-        if (currentPlatform.isWeb && currentText != text) mayBrowserCaretJump = true
+        if (currentPlatform.isWeb && currentText != text) expectBrowserCaretJump(textLength = text.length)
         val previous = isApplyingProgrammaticSync
         isApplyingProgrammaticSync = true
         try {

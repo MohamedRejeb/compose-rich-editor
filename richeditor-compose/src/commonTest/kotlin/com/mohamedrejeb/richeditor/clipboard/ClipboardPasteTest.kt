@@ -35,6 +35,41 @@ class ClipboardPasteTest {
     }
 
     @Test
+    fun anAddressPastedOverALinkReplacesTheLink() {
+        val state = stateOf("see https://a.com", TextRange(4))
+        state.addLinkToTextRange(url = "https://a.com", textRange = TextRange(4, 17))
+        state.selection = TextRange(4, 17)
+
+        state.paste(text = "https://b.com")
+
+        assertEquals("see https://b.com", state.annotatedString.text)
+        state.selection = TextRange(15)
+        assertEquals("https://b.com", state.selectedLinkUrl)
+    }
+
+    @Test
+    fun aMentionIsReplacedWhole() {
+        val state = stateOf("", TextRange.Zero)
+        state.setHtml("<span data-trigger=\"user\" data-id=\"1\">@john</span>")
+        assertEquals("@john", state.annotatedString.text)
+        state.selection = TextRange(0, 5)
+
+        state.paste(text = "@jane")
+
+        assertEquals("@jane", state.annotatedString.text)
+    }
+
+    @Test
+    fun aSpacePastedOverAParagraphBreakJoinsTheParagraphs() {
+        val state = stateOf("one\n\ntwo", TextRange.Zero)
+        state.selection = TextRange(0, state.annotatedString.text.length)
+
+        state.paste(text = "one two")
+
+        assertEquals("one two", state.toText())
+    }
+
+    @Test
     fun htmlOverASelectionIsOneUndoStep() {
         val state = stateOf("one two three", TextRange(4, 7))
 

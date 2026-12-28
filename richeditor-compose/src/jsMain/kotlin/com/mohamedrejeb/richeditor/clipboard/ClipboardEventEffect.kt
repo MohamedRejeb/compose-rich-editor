@@ -3,10 +3,12 @@
 package com.mohamedrejeb.richeditor.clipboard
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
@@ -18,6 +20,7 @@ import kotlinx.browser.document
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.w3c.dom.Element
 import org.w3c.dom.events.Event
@@ -95,20 +98,25 @@ internal actual fun HandleClipboardEvents(
         }
     }
 
-    InterceptPlatformTextInput(interceptor = ownField, content = textField)
+    CompositionLocalProvider(LocalOwnTextField provides ownField) {
+        InterceptPlatformTextInput(interceptor = ownField, content = textField)
+    }
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal actual fun OutsideOfClipboardEvents(content: @Composable () -> Unit) {
-    InterceptPlatformTextInput(
-        interceptor = { request, nextHandler -> nextHandler.startInputMethod(OutsideRequest(request)) },
-        content = content,
-    )
+    val ownField = LocalOwnTextField.current
+    val interceptor = remember(ownField) {
+        PlatformTextInputInterceptor { request, nextHandler ->
+            ownField?.outsideRequest = request
+            nextHandler.startInputMethod(request)
+        }
+    }
+    InterceptPlatformTextInput(interceptor = interceptor, content = content)
 }
 
-/** A request from a text field inside [OutsideOfClipboardEvents]. */
-private class OutsideRequest(request: PlatformTextInputMethodRequest) : PlatformTextInputMethodRequest by request
+private val LocalOwnTextField = staticCompositionLocalOf<OwnTextField?> { null }
 
 /** Knows the field of the browser that takes the input for one text field of Compose, while there is one. */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -116,16 +124,28 @@ private class OwnTextField : PlatformTextInputInterceptor {
     var element: Element? = null
         private set
 
+    /** The last request from a text field inside [OutsideOfClipboardEvents]. */
+    var outsideRequest: PlatformTextInputMethodRequest? = null
+
     override suspend fun interceptStartInputMethod(
         request: PlatformTextInputMethodRequest,
         nextHandler: PlatformTextInputSession,
     ): Nothing = coroutineScope {
-        if (request is OutsideRequest) nextHandler.startInputMethod(request)
-        // Runs until it waits for input. By then Compose has made and focused the field.
+        if (request === outsideRequest) nextHandler.startInputMethod(request)
+        val before = focusedTextField()
+        // Runs until it waits for input. By then Compose has made and focused a new field, unless the app has an
+        // interceptor of its own around the editor: then it takes a moment.
         launch(start = CoroutineStart.UNDISPATCHED) { nextHandler.startInputMethod(request) }
-        val started = focusedTextField()
-        element = started
+        var started: Element? = null
         try {
+            var wait = 16L
+            while (true) {
+                started = focusedTextField().takeIf { it !== before }
+                if (started != null || wait > 1000) break
+                delay(wait)
+                wait *= 2
+            }
+            element = started
             awaitCancellation()
         } finally {
             if (element === started) element = null

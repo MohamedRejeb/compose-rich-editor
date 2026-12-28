@@ -2,6 +2,7 @@ package com.mohamedrejeb.richeditor.model
 
 import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.ui.text.TextRange
+import com.mohamedrejeb.richeditor.platform.currentPlatform
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -23,7 +24,8 @@ class BrowserCaretJumpTest {
     private fun changedByCode() = RichTextState().apply {
         setText("one two")
         selection = TextRange(2)
-        mayBrowserCaretJump = true
+        browserCaretJumps.clear()
+        expectBrowserCaretJump(textLength = 7)
     }
 
     private fun TextFieldBuffer.sameTextWithCaretAt(index: Int) {
@@ -61,7 +63,32 @@ class BrowserCaretJumpTest {
     @Test
     fun withoutAChangeByCodeItIsTheUser() {
         val state = changedByCode()
-        state.mayBrowserCaretJump = false
+        state.browserCaretJumps.clear()
         assertFalse(jumps(state) { sameTextWithCaretAt(length) })
+    }
+
+    @Test
+    fun aReportForTheTextBeforeIsTheBrowserToo() {
+        val state = changedByCode()
+        state.setText("one two three")
+        state.selection = TextRange(2)
+        state.browserCaretJumps.clear()
+        state.expectBrowserCaretJump(textLength = 7)
+        state.expectBrowserCaretJump(textLength = 13)
+
+        assertTrue(jumps(state) { sameTextWithCaretAt(7) })
+        assertTrue(jumps(state) { sameTextWithCaretAt(length) })
+        assertFalse(jumps(state) { sameTextWithCaretAt(length) })
+    }
+
+    @Test
+    fun onlyAChangeOfTheTextOnWebLetsTheBrowserMoveItsCaret() {
+        val state = RichTextState()
+        state.setText("one two")
+        assertEquals(currentPlatform.isWeb, state.browserCaretJumps.isNotEmpty())
+
+        state.browserCaretJumps.clear()
+        state.selection = TextRange(2)
+        assertTrue(state.browserCaretJumps.isEmpty())
     }
 }

@@ -121,7 +121,7 @@ richTextState.config.linkTextDecoration = TextDecoration.Underline
 
 ## Handling Link Clicks
 
-By default, links are opened by your platform's `UriHandler`. To customize link handling:
+By default, links are opened by your platform's `UriHandler`. `javascript:`, `vbscript:` and `data:` links do not open. Every other scheme opens, `file:` too, so check it in a `UriHandler` of your own when documents come from other people. To customize link handling:
 
 ```kotlin
 val myUriHandler = remember {

@@ -75,6 +75,10 @@ public interface RichSpanStyle {
     /**
      * Draws decoration behind or around the span's laid-out text (see [Code] for an
      * example). Default draws nothing.
+     *
+     * Positions in [layoutResult] begin at the text. Add [startPadding], which is always the
+     * distance from the left, and [topPadding] to draw there. In an editor the size of the
+     * [DrawScope] is the text area with its padding.
      */
     public fun DrawScope.drawCustomStyle(
         layoutResult: TextLayoutResult,

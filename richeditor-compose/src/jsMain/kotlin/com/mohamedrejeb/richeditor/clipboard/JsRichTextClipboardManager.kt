@@ -30,7 +30,7 @@ internal actual fun createRichTextClipboardManager(
  * [RichTextState.onTextFieldValueChange] when text is added.
  *
  * Note: Keyboard shortcuts (Ctrl+C/V/X) bypass this manager entirely on web and are
- * handled by [ClipboardEventEffect] via DOM event listeners instead.
+ * handled by [HandleClipboardEvents] via DOM event listeners instead.
  *
  * @property richTextState The [RichTextState] to be used for clipboard operations
  * @property clipboard The Compose [Clipboard] for handling clipboard operations

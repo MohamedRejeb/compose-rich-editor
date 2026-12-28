@@ -4,6 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.input.OutputTransformation
+import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
@@ -276,6 +277,40 @@ public class RichTextState internal constructor(
      */
     internal var isApplyingProgrammaticSync: Boolean = false
 
+    /**
+     * The lengths of the last texts that code set on web. Compose hands each to the browser, which moves its own caret to
+     * the end, but the selection only when it is another one than before. Then the browser reports its caret, sometimes
+     * after the next text is set.
+     */
+    internal val browserCaretJumps = ArrayDeque<Int>()
+
+    /**
+     * Whether [buffer] holds nothing but the caret at the end that the browser reports for one of [browserCaretJumps],
+     * where nobody has put it. It comes as a change of the text to the same text. A selection by the user does not,
+     * unless a phone keyboard moves the caret, so each text counts once.
+     */
+    @OptIn(ExperimentalFoundationApi::class)
+    internal fun isBrowserCaretJump(buffer: TextFieldBuffer): Boolean {
+        if (browserCaretJumps.isEmpty()) return false
+        val jump =
+            if (buffer.changes.changeCount > 0 && buffer.selection.collapsed &&
+                buffer.asCharSequence().contentEquals(buffer.originalText)
+            )
+                // A caret behind a text that has become shorter is moved to its end.
+                browserCaretJumps.indexOfFirst { it.coerceAtMost(buffer.length) == buffer.selection.end }
+            else
+                -1
+        // The reports come in order, so none is left for the texts before this one.
+        if (jump < 0) browserCaretJumps.clear() else repeat(jump + 1) { browserCaretJumps.removeFirst() }
+        return jump >= 0
+    }
+
+    internal fun expectBrowserCaretJump(textLength: Int) {
+        // Nothing is reported while the editor has no focus, so only the last few are kept.
+        if (browserCaretJumps.size == 8) browserCaretJumps.removeFirst()
+        browserCaretJumps.addLast(textLength)
+    }
+
     internal fun setTextFieldStateFromValue(text: String, selection: TextRange) {
         if (skipTextFieldStateSync) {
             pendingTextDuringSync = text
@@ -287,6 +322,7 @@ public class RichTextState internal constructor(
         val currentText = textFieldState.text.toString()
         val currentSelection = textFieldState.selection
         if (currentText == text && currentSelection == selection) return
+        if (currentPlatform.isWeb && currentText != text) expectBrowserCaretJump(textLength = text.length)
         val previous = isApplyingProgrammaticSync
         isApplyingProgrammaticSync = true
         try {
@@ -414,7 +450,9 @@ public class RichTextState internal constructor(
     /**
      * Set when the editor receives a copy, cut or paste shortcut key press. Key events only
      * reach the top layer, so the web clipboard handlers use it to tell a shortcut pressed in
-     * the editor from one pressed in a dialog above it.
+     * the editor from one pressed in a dialog above it. Only right in time while the editor has
+     * no text field of the browser, as when it is read-only: otherwise the key comes later than
+     * the clipboard event.
      */
     internal var sawClipboardShortcutKey: Boolean = false
 

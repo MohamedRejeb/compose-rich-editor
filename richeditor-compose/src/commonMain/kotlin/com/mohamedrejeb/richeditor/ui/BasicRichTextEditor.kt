@@ -50,6 +50,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.node.Ref
+import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
@@ -60,7 +61,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import com.mohamedrejeb.richeditor.clipboard.ClipboardEventEffect
+import com.mohamedrejeb.richeditor.clipboard.HandleClipboardEvents
+import com.mohamedrejeb.richeditor.clipboard.OutsideOfClipboardEvents
 import com.mohamedrejeb.richeditor.clipboard.createRichTextClipboardManager
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.applyChangeList
@@ -68,6 +70,7 @@ import com.mohamedrejeb.richeditor.model.correctPressCaret
 import com.mohamedrejeb.richeditor.model.holdCaretHandleOnParagraphEnd
 import com.mohamedrejeb.richeditor.model.correctTripleClickSelection
 import com.mohamedrejeb.richeditor.model.reconcileBufferWithModel
+import com.mohamedrejeb.richeditor.platform.selectInBrowser
 
 /**
  * Basic composable that enables users to edit rich text via hardware or software keyboard, but provides no decorations like hint or placeholder.
@@ -252,8 +255,6 @@ public fun BasicRichTextEditor(
         )
     }
 
-    ClipboardEventEffect(richTextState = state, readOnly = readOnly)
-
     val textLayoutSource = rememberTextLayoutSource(state, isEditor = true)
 
     // rememberRichTextState can restore content before the editor composes, so the buffer
@@ -352,9 +353,12 @@ public fun BasicRichTextEditor(
         }
     }
 
-    CompositionLocalProvider(
-        LocalClipboard provides richClipboardManager,
-        LocalHapticFeedback provides handleAwareHapticFeedback,
+    ProvideEditorPlatform(
+        state = state,
+        readOnly = readOnly,
+        maxLength = maxLength,
+        clipboard = richClipboardManager,
+        hapticFeedback = handleAwareHapticFeedback,
     ) {
         // Capture position on the innerTextField (the actual text content composable),
         // not on the outer BasicTextField, so trigger-suggestion popups can anchor
@@ -518,6 +522,11 @@ public fun BasicRichTextEditor(
                     // Treating it as user input would corrupt richParagraphList.
                     return@InputTransformation
                 }
+                if (state.isBrowserCaretJump(this)) {
+                    revertAllChanges()
+                    selectInBrowser(originalSelection)
+                    return@InputTransformation
+                }
                 // Selection changes pass: a read-only editor can be focused and selected like
                 // a read-only BasicTextField, only its text is frozen.
                 state.selectionBeforeUserSelectionChange = originalSelection
@@ -557,10 +566,28 @@ public fun BasicRichTextEditor(
             cursorBrush = cursorBrush,
             outputTransformation = textLayoutSource.outputTransformation,
             decorator = TextFieldDecorator { innerTextField ->
-                positionCapturingDecorationBox(innerTextField)
+                OutsideOfClipboardEvents { positionCapturingDecorationBox(innerTextField) }
             },
             scrollState = state.scrollState,
         )
+    }
+}
+
+/** Gives the text field in [content] the clipboard and the haptics of the editor. */
+@Composable
+private fun ProvideEditorPlatform(
+    state: RichTextState,
+    readOnly: Boolean,
+    maxLength: Int,
+    clipboard: Clipboard,
+    hapticFeedback: HapticFeedback,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(
+        LocalClipboard provides clipboard,
+        LocalHapticFeedback provides hapticFeedback,
+    ) {
+        HandleClipboardEvents(richTextState = state, readOnly = readOnly, maxLength = maxLength, textField = content)
     }
 }
 

@@ -7479,6 +7479,23 @@ public class RichTextState internal constructor(
         return edit
     }
 
+    /**
+     * Sets the paragraphs without building anything from them, for a change that follows right away and builds it all.
+     * [annotatedString] is what was built from the same paragraphs before.
+     */
+    internal fun showParagraphsUnbuilt(paragraphs: List<RichParagraph>, annotatedString: AnnotatedString) {
+        richParagraphList.clear()
+        richParagraphList.addAll(paragraphs)
+        richParagraphList.updateListItemBlocks()
+        this.annotatedString = annotatedString
+        styledRichSpanList.clear()
+        fun addStyled(spans: List<RichSpan>): Unit = spans.fastForEach {
+            if (it.richSpanStyle !is RichSpanStyle.Default) styledRichSpanList.add(it)
+            addStyled(it.children)
+        }
+        paragraphs.fastForEach { addStyled(it.children) }
+    }
+
     internal fun endSuggestedEdit() {
         suggestedEdit = null
         history.pendingEdit = null

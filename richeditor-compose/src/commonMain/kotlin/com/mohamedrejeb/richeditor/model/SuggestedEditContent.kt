@@ -26,6 +26,8 @@ internal class SuggestedEditTarget(
     private val replacedText: String,
     /** How many list items the quote is in that the paragraph is in. */
     private val outerListDepth: Int,
+    /** The list item that the new text begins at, also when its marker is replaced too and the target is no item any more. */
+    private val item: ConfigurableListLevel?,
 ) {
     private val target = paragraphs[index]
     private val code = target.type as? CodeBlock
@@ -99,24 +101,21 @@ internal class SuggestedEditTarget(
 
     /** A rewritten list item stays an item at its level. */
     private fun keepListItem(parsed: List<RichParagraph>) {
-        val item = target.type as? ConfigurableListLevel ?: return
-        if (hasTextBefore) return
+        val first = parsed.first()
+        // Without the markers, several whole items can become plain text.
+        if (item == null || hasTextBefore || (target.type !is ConfigurableListLevel && first.type !is ConfigurableListLevel)) return
         // The items around a quote are added when the paragraphs are inserted into it.
         val depth = item.level - 1 - outerListDepth
         parsed.forEach { paragraph ->
             val type = paragraph.type
             if (type is ConfigurableListLevel) type.level += depth
             else if (paragraph.listDepth > 0) paragraph.listDepth += depth
+            // Markdown has no style for the markers of a list.
+            if ((type as? ConfigurableListLevel)?.level != item.level - outerListDepth) return@forEach
+            if (type is OrderedList && item is OrderedList) paragraph.type = type.copy(styleTypeOverride = item.styleTypeOverride)
+            if (type is UnorderedList && item is UnorderedList) paragraph.type = type.copy(styleTypeOverride = item.styleTypeOverride)
         }
-        val first = parsed.first()
-        // Markdown has no style for the markers of a list.
-        val firstType = first.type
-        val targetType = target.type
-        if (firstType is OrderedList && targetType is OrderedList)
-            first.type = firstType.copy(styleTypeOverride = targetType.styleTypeOverride)
-        if (firstType is UnorderedList && targetType is UnorderedList)
-            first.type = firstType.copy(styleTypeOverride = targetType.styleTypeOverride)
-        if (first.isText && first.headingStyle == HeadingStyle.Normal && first.quote == null)
+        if (target.type is ConfigurableListLevel && first.isText && first.headingStyle == HeadingStyle.Normal && first.quote == null)
             first.type = target.type.copy().also { (it as ConfigurableListLevel).level -= outerListDepth }
     }
 
@@ -128,9 +127,15 @@ internal class SuggestedEditTarget(
         parsed.forEach { if (it.type !is CodeBlock && !it.isDivider) it.paragraphStyle = target.paragraphStyle.merge(it.paragraphStyle) }
         val first = parsed.first()
         // The look of a heading is on its text, and not only on the paragraph.
-        if (first.isNotEmpty() && first.type !is CodeBlock && !first.isDivider && first.headingStyle == HeadingStyle.Normal && first.quote == null)
+        if (first.isNotEmpty() && first.headingStyle == HeadingStyle.Normal && !replacesHeading(first))
             first.applyHeadingStyle(target.headingStyle)
     }
+
+    /** Whether [first], the first new paragraph, is something else than the text of the heading that it takes the place of. */
+    fun replacesHeading(first: RichParagraph): Boolean =
+        target.headingStyle != HeadingStyle.Normal && !hasTextBefore && !first.isDivider &&
+            (first.type is CodeBlock || (first.quote != null && target.quote == null) ||
+                (first.type is ConfigurableListLevel && target.type !is ConfigurableListLevel))
 
     private val RichParagraph.isText: Boolean get() = type is DefaultParagraph && isNotEmpty() && !isDivider
 

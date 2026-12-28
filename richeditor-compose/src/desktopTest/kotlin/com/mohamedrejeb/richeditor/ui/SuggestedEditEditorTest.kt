@@ -1,7 +1,9 @@
 package com.mohamedrejeb.richeditor.ui
 
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.MonotonicFrameClock
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
@@ -12,10 +14,13 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
@@ -219,6 +224,47 @@ class SuggestedEditEditorTest {
         assertEquals("word ".repeat(120).trim(), state.annotatedString.text)
         // One in 200 ms for the two frames, and three times the 83 ms that a frame takes too long.
         assertTrue(shown.size <= 5, "${shown.size} texts were shown in 1.2 seconds")
+    }
+
+    @Test
+    fun `the editor follows the new text unless the user has scrolled away`() {
+        for (hasFrames in listOf(true, false)) for (isScrolledAway in listOf(true, false)) runDesktopComposeUiTest(400, 300) {
+            val state = RichTextState().setMarkdown((1..100).joinToString("\n\n") { "Paragraph $it" })
+            var scope: CoroutineScope? = null
+            setContent {
+                val composition = rememberCoroutineScope()
+                scope = if (hasFrames) composition else CoroutineScope(composition.coroutineContext.minusKey(MonotonicFrameClock))
+                BasicRichTextEditor(state = state, modifier = Modifier.height(200.dp).testTag("editor"))
+            }
+            onNodeWithTag("editor").requestFocus()
+            state.selection = state.annotatedString.text.indexOf("Paragraph 3 ").let { TextRange(it, it + 11) }
+            waitForIdle()
+            val channel = Channel<String>(Channel.UNLIMITED)
+            val job = runOnIdle { checkNotNull(scope).launch { state.suggestMarkdown(channel.consumeAsFlow()) } }
+            channel.trySend("New")
+            mainClock.advanceTimeBy(500)
+            waitForIdle()
+            assertEquals(0, state.scrollState.value)
+
+            if (isScrolledAway) onNodeWithTag("editor").performMouseInput { moveTo(center); scroll(30f) }
+            waitForIdle()
+            val scrolled = state.scrollState.value
+            assertEquals(isScrolledAway, scrolled > 200)
+            repeat(8) {
+                channel.trySend("\n\nmore")
+                mainClock.advanceTimeBy(300)
+                waitForIdle()
+                if (isScrolledAway) assertEquals(scrolled, state.scrollState.value, "piece $it, frames: $hasFrames")
+            }
+            channel.trySend("\n\nlast")
+            channel.close()
+            mainClock.advanceTimeBy(500)
+            waitForIdle()
+            assertTrue(job.isCompleted, "ended")
+            assertTrue("last" in state.annotatedString.text)
+            if (isScrolledAway) assertEquals(scrolled, state.scrollState.value, "at the end, frames: $hasFrames")
+            else assertTrue(state.scrollState.value > 100, "${state.scrollState.value}, frames: $hasFrames, ${state.textLayoutResult?.getCursorRect(state.selection.max)}")
+        }
     }
 
     @Test

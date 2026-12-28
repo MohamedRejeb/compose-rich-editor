@@ -417,6 +417,14 @@ class RichTextSuggestedEditTest {
         for (new in listOf("new", "2. new")) assertSuggests("1. one\n2. new\n3. three", new, "2. two", "1. one\n2. two\n3. three")
         assertSuggests("- [x] one\n- [x] new", "new", state("- [x] two").text, "- [x] one\n- [x] two")
         assertSuggests("new", "new", "• one • two", "- one\n- two")
+        // Several nested items with their markers.
+        for (marker in listOf("-", "1.")) {
+            val nested = "- one\n- two\n    $marker three\n    $marker four\n- five"
+            val text = state(nested).text
+            for (part in listOf(text.substringAfter("two ").substringBefore(" • five"), text.substringAfter("two").substringBefore(" • five")))
+                for (answer in listOf("$marker a\n$marker b", "$marker a\n    - c\n$marker b"))
+                    assertSuggests(state("- one\n- two\n${answer.prependIndent("    ")}\n- five").toMarkdownDocument(), answer, part, nested)
+        }
         val quoted = "- a\n\n    > - b\n    > - c"
         for (answer in listOf("new", "- new")) assertSuggests(state(quoted.replace("c", "new")).toMarkdownDocument(), answer, "c", quoted)
         for (answer in listOf("new", "- new")) assertSuggests(state(quoted.replace("b", "new")).toMarkdownDocument(), answer, "b", quoted)
@@ -495,6 +503,9 @@ class RichTextSuggestedEditTest {
             Triple("Big title here", "New", "# New"),
             Triple("Big title here", "## New", "## New"),
             Triple("title", "a\n\nb", null),
+            Triple("Big title here", "- a\n- b", "- a\n- b"),
+            Triple("Big title here", "> a", "> a"),
+            Triple("Big", "- a", null),
             Triple("Big title here Text", "New", "New"),
             Triple("title here Text", "name", "# Big name"),
             Triple("Big title here Te", "Ne", "Next"),

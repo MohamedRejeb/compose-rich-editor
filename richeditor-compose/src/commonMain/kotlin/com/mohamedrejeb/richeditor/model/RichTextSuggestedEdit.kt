@@ -1,10 +1,13 @@
 package com.mohamedrejeb.richeditor.model
 
+import androidx.compose.foundation.MutatePriority
+import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.isSpecified
@@ -25,6 +28,8 @@ import com.mohamedrejeb.richeditor.parser.markdown.completeMarkdown
 import com.mohamedrejeb.richeditor.utils.customMerge
 import com.mohamedrejeb.richeditor.utils.unmerge
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -87,6 +92,10 @@ public class RichTextSuggestedEdit internal constructor(
     private var shownSource: String? = null
 
     internal val isActive: Boolean get() = state.suggestedEdit === this
+
+    /** The scrolling of the editor, when the user has scrolled away from the caret. */
+    internal val scrolledAway: ScrollState?
+        get() = state.scrollState.takeIf { !it.isScrollInProgress && !state.isInView(state.selection.max) }
 
     internal val pendingEdit = object : PendingEdit {
         override fun undo() = reject()
@@ -160,7 +169,8 @@ public class RichTextSuggestedEdit internal constructor(
 
         val oldRange = textRange
         val oldSelection = state.selection
-        // The text to replace, or the place for the new one, is still selected, as it was when the user asked for the edit. Later, a selection is the user's own.
+        // The text to replace, or the place for the new one, is still selected, as it was when the user asked for the edit.
+        // Later, a selection is the user's own.
         val isReplaced = !isShown && oldSelection == replacedSelection
         val startBehind = if (oldSelection.start > oldRange.max) state.placeOf(oldSelection.start) else null
         val endBehind = if (oldSelection.end > oldRange.max) state.placeOf(oldSelection.end) else null
@@ -178,16 +188,16 @@ public class RichTextSuggestedEdit internal constructor(
     /** Puts the text so far, which is [parsed] as Markdown, where the replaced text was, and returns the range they take. */
     private fun fillGap(parsed: List<RichParagraph>): TextRange {
         val gap = gap?.also {
-            state.updateRichParagraphList(
-                newRichParagraphList = it.paragraphs.map { paragraph -> paragraph.deepCopy() },
-                newSelection = TextRange(it.position),
-            )
+            state.showParagraphsUnbuilt(it.paragraphs.map { paragraph -> paragraph.deepCopy() }, it.annotatedString)
         } ?: makeGap().also { gap = it }
 
         if (gap.target.replacesBlock(markdown, parsed)) state.richParagraphList[gap.index].type = DefaultParagraph()
         val paragraphs = gap.target.paragraphsOf(markdown, parsed)
         val headings = paragraphs.map { it.headingStyle } + gap.headings
+        if (gap.target.replacesHeading(paragraphs.first())) state.richParagraphList[gap.index].applyHeadingStyle(HeadingStyle.Normal)
         state.insertParagraphs(newParagraphs = paragraphs, position = gap.position)
+        // Nothing was inserted, so nothing was built.
+        if (state.annotatedString === gap.annotatedString) state.updateRichParagraphList()
         gap.fixHeadings(headings.filter { it != HeadingStyle.Normal })
         return gap.filledRange()
     }
@@ -232,6 +242,7 @@ public class RichTextSuggestedEdit internal constructor(
         val headings = replaced.map { it.headingStyle }
         val heading = headings.distinct().singleOrNull() ?: HeadingStyle.Normal
         val paragraphStyle = replaced.map { it.paragraphStyle }.distinct().singleOrNull() ?: ParagraphStyle()
+        val item = (replaced.first().type as? ConfigurableListLevel)?.let { replaced.first().type.copy() }
         state.removeTextRange(textRange)
         // Not where the range began: the marker of an item can go too, and a line break beside a divider can stay.
         val position = if (textRange.collapsed) textRange.min else state.textFieldValue.selection.min
@@ -248,6 +259,7 @@ public class RichTextSuggestedEdit internal constructor(
         val lengthBehind = (state.paragraphEnd(index) - position).coerceAtLeast(0)
         return Gap(
             paragraphs = paragraphs,
+            annotatedString = state.annotatedString,
             position = position,
             index = index,
             hasTextBefore = hasTextBefore,
@@ -262,6 +274,7 @@ public class RichTextSuggestedEdit internal constructor(
                 charBehind = text.getOrNull(position),
                 replacedText = replacedText,
                 outerListDepth = state.richParagraphList[index].outerListDepth,
+                item = list[index].type as? ConfigurableListLevel ?: item as? ConfigurableListLevel,
             ),
         )
     }
@@ -287,6 +300,7 @@ public class RichTextSuggestedEdit internal constructor(
 
     private class Gap(
         val paragraphs: List<RichParagraph>,
+        val annotatedString: AnnotatedString,
         val position: Int,
         /** The paragraph that [position] is in. */
         val index: Int,
@@ -325,6 +339,16 @@ private fun RichTextState.offsetOf(place: PlaceBehind): Int {
     val index = (richParagraphList.lastIndex - place.paragraphsBelow).coerceAtLeast(0)
     val offset = if (place.lengthBehind == null) paragraphStart(index) else paragraphEnd(index) - place.lengthBehind
     return offset.coerceIn(0, annotatedString.text.length)
+}
+
+/** Whether the line with [offset] is in the part of the editor that its own scrolling shows. */
+private fun RichTextState.isInView(offset: Int): Boolean {
+    val layout = textLayoutResult ?: return true
+    // A layout that is not up to date yet says nothing, and one line can only scroll sideways.
+    if (layout.lineCount == 1 || offset > layout.layoutInput.text.length || scrollState.viewportSize == 0) return true
+    val line = layout.getLineForOffset(offset)
+    val top = scrollState.value
+    return layout.getLineBottom(line) > top && layout.getLineTop(line) < top + scrollState.viewportSize
 }
 
 private fun RichTextState.paragraphStart(index: Int): Int =
@@ -381,6 +405,9 @@ private fun RichTextState.isCode(range: TextRange): Boolean {
 /** The least time between two pieces that are shown. Each one builds the document and its layout again. */
 private val PieceInterval = 50.milliseconds
 
+/** How long the layout of a text takes, compared with making it, when there are no frames to measure it with. */
+private const val AssumedLayoutTime = 3
+
 /** A frame without much to do takes no longer than this. */
 private val ShortFrame = 17.milliseconds
 
@@ -389,6 +416,22 @@ private suspend fun MonotonicFrameClock.timeOfNextLayout(): Duration {
     val layoutFrame = withFrameNanos { it }
     val nextFrame = withFrameNanos { it }
     return ((nextFrame - layoutFrame).nanoseconds - ShortFrame).coerceAtLeast(Duration.ZERO)
+}
+
+/**
+ * Runs [block], which changes the text and waits for its layout. A text field scrolls back to the caret when its text
+ * grows. When the user has scrolled away from the caret, this holds the scrolling until [block] is done.
+ */
+private suspend fun <T> RichTextSuggestedEdit.keepingScroll(block: suspend () -> T): T = coroutineScope {
+    val holding = scrolledAway?.let { scroll ->
+        // The text field scrolls with a lower priority, and a finger ends this.
+        launch(start = CoroutineStart.UNDISPATCHED) { scroll.scroll(MutatePriority.UserInput) { awaitCancellation() } }
+    }
+    try {
+        block()
+    } finally {
+        holding?.cancel()
+    }
 }
 
 /**
@@ -408,9 +451,13 @@ internal suspend fun RichTextSuggestedEdit.showAll(chunks: Flow<String>) {
                     val frames = currentCoroutineContext()[MonotonicFrameClock]
                     for (unit in added) {
                         val start = TimeSource.Monotonic.markNow()
-                        showUnfinished()
-                        val work = start.elapsedNow() + (frames?.timeOfNextLayout() ?: Duration.ZERO)
-                        delay(maxOf(PieceInterval - start.elapsedNow(), work * 3))
+                        val pause = keepingScroll {
+                            showUnfinished()
+                            val shownAfter = start.elapsedNow()
+                            if (frames == null) delay(PieceInterval)
+                            (shownAfter + (frames?.timeOfNextLayout() ?: (shownAfter * AssumedLayoutTime))) * 3
+                        }
+                        delay(maxOf(PieceInterval - start.elapsedNow(), pause))
                     }
                 }
                 try {
@@ -432,6 +479,11 @@ internal suspend fun RichTextSuggestedEdit.showAll(chunks: Flow<String>) {
             stopStream = { reading.cancel() }
         }
         failure?.let { throw it }
+        if (scrolledAway != null) keepingScroll {
+            finish(isWhole)
+            // Long enough for the layout. Frames can stop when the app is in the background.
+            delay(PieceInterval)
+        }
     } finally {
         finish(isWhole)
     }

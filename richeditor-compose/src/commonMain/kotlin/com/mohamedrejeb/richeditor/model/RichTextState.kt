@@ -48,6 +48,8 @@ import com.mohamedrejeb.richeditor.paragraph.movedBy
 import com.mohamedrejeb.richeditor.paragraph.next
 import com.mohamedrejeb.richeditor.paragraph.removeDividers
 import com.mohamedrejeb.richeditor.paragraph.separateDividers
+import com.mohamedrejeb.richeditor.paragraph.needsSeparateDividers
+import com.mohamedrejeb.richeditor.paragraph.withSeparatedDividers
 import com.mohamedrejeb.richeditor.paragraph.startsQuote
 import com.mohamedrejeb.richeditor.paragraph.quoteIndent
 import com.mohamedrejeb.richeditor.paragraph.indentedBy
@@ -142,7 +144,7 @@ public fun rememberRichTextState(
 /**
  * Creates and remembers a [RichTextState] that starts with content.
  *
- * [initialContent] runs once on the new state, before the first composition uses it. Call
+ * [initialContent] runs on the new state, before the first composition uses it. Call
  * whichever setter matches the content: [RichTextState.setText], [RichTextState.setHtml],
  * [RichTextState.setMarkdown] or [RichTextState.setRichTextDocument].
  *
@@ -151,8 +153,11 @@ public fun rememberRichTextState(
  * ```
  *
  * The block is an initializer, not a binding: it does not run again when the values it reads
- * change, and it does not run when the state is restored from saved instance state, where
- * the saved content wins. To replace the content later, call the setter on the state.
+ * change. To replace the content later, call the setter on the state.
+ *
+ * When the state is restored from saved instance state, such as after a rotation on Android, the
+ * block runs on the new state first. What it sets up stays, such as [RichTextState.config], and
+ * its content is replaced by the saved content.
  *
  * What the block does is the starting point of the undo history, not a step in it.
  */
@@ -163,12 +168,14 @@ public fun rememberRichTextState(
     coalesceWindowMs: Long = 500L,
     initialContent: RichTextState.() -> Unit,
 ): RichTextState {
-    return rememberSaveable(saver = RichTextState.Saver) {
+    fun newState() =
         RichTextState(historyLimit = historyLimit, coalesceWindowMs = coalesceWindowMs).apply {
             initialContent()
             history.onProgrammaticReplace()
         }
-    }
+    // Only the first composition restores, so its block is the one to keep.
+    val saver = remember { RichTextState.saverFor(::newState) }
+    return rememberSaveable(saver = saver, init = ::newState)
 }
 
 @OptIn(ExperimentalRichTextApi::class)
@@ -1281,7 +1288,7 @@ public class RichTextState internal constructor(
             // the rendered prefixes stay in sync; `updateAnnotatedString` relies
             // on substring(...) against the current raw text and would read out
             // of bounds when the prefix width has shifted.
-            updateRichParagraphList()
+            updateRichParagraphList(keepsWordBesideDivider = true)
         }
     )
 
@@ -1731,7 +1738,7 @@ public class RichTextState internal constructor(
      */
     public fun setHeadingStyle(headingStyle: HeadingStyle) {
         if (headingStyle != HeadingStyle.Normal && RichTextFeature.Heading !in config.features) return
-        recordHistory(CommitTrigger.Formatting) {
+        recordParagraphChange(CommitTrigger.Formatting) {
             setHeadingStyle(headingStyle, getTextParagraphs(selection))
         }
     }
@@ -2067,7 +2074,7 @@ public class RichTextState internal constructor(
      * @see [removeParagraphStyle]
      */
     public fun toggleParagraphStyle(paragraphStyle: ParagraphStyle): Unit =
-        recordHistory(CommitTrigger.Formatting) {
+        recordParagraphChange(CommitTrigger.Formatting) {
             if (currentParagraphStyle.isSpecifiedFieldsEquals(paragraphStyle))
                 removeParagraphStyle(paragraphStyle)
             else
@@ -2090,20 +2097,20 @@ public class RichTextState internal constructor(
      */
     public fun addParagraphStyle(paragraphStyle: ParagraphStyle) {
         if (RichTextFeature.ParagraphStyle !in config.features) return
-        recordHistory(CommitTrigger.Formatting) {
+        recordParagraphChange(CommitTrigger.Formatting) {
             if (!currentParagraphStyle.isSpecifiedFieldsEquals(paragraphStyle)) {
                 // If the selection is collapsed, we add the paragraph style to the paragraph containing the selection
                 if (selection.collapsed) {
                     val paragraph =
-                        getRichParagraphByTextIndex(selection.min - 1) ?: return@recordHistory
-                    if (paragraph.isDivider) return@recordHistory
+                        getRichParagraphByTextIndex(selection.min - 1) ?: return@recordParagraphChange
+                    if (paragraph.isDivider) return@recordParagraphChange
                     paragraph.paragraphStyle = paragraph.paragraphStyle.merge(paragraphStyle)
                     clearLineBreakContinuations(paragraph)
                 }
                 // If the selection is not collapsed, we add the paragraph style to all the paragraphs in the selection
                 else {
                     val paragraphs = getTextParagraphs(selection)
-                    if (paragraphs.all { it.isDivider }) return@recordHistory
+                    if (paragraphs.all { it.isDivider }) return@recordParagraphChange
                     paragraphs.fastForEach {
                         it.paragraphStyle = it.paragraphStyle.merge(paragraphStyle)
                         clearLineBreakContinuations(it)
@@ -2132,20 +2139,20 @@ public class RichTextState internal constructor(
      * @see [toggleParagraphStyle]
      */
     public fun removeParagraphStyle(paragraphStyle: ParagraphStyle): Unit =
-        recordHistory(CommitTrigger.Formatting) {
+        recordParagraphChange(CommitTrigger.Formatting) {
             if (currentParagraphStyle.isSpecifiedFieldsEquals(paragraphStyle)) {
                 // If the selection is collapsed, we remove the paragraph style from the paragraph containing the selection
                 if (selection.collapsed) {
                     val paragraph =
-                        getRichParagraphByTextIndex(selection.min - 1) ?: return@recordHistory
-                    if (paragraph.isDivider) return@recordHistory
+                        getRichParagraphByTextIndex(selection.min - 1) ?: return@recordParagraphChange
+                    if (paragraph.isDivider) return@recordParagraphChange
                     paragraph.paragraphStyle = paragraph.paragraphStyle.unmerge(paragraphStyle)
                     clearLineBreakContinuations(paragraph)
                 }
                 // If the selection is not collapsed, we remove the paragraph style from all the paragraphs in the selection
                 else {
                     val paragraphs = getTextParagraphs(selection)
-                    if (paragraphs.all { it.isDivider }) return@recordHistory
+                    if (paragraphs.all { it.isDivider }) return@recordParagraphChange
                     paragraphs.fastForEach {
                         it.paragraphStyle = it.paragraphStyle.unmerge(paragraphStyle)
                         clearLineBreakContinuations(it)
@@ -2162,7 +2169,7 @@ public class RichTextState internal constructor(
      * Turns the selected paragraphs into bullet items, or removes the bullets when the first one
      * is a bullet item. A task is not a bullet item, so it becomes one.
      */
-    public fun toggleUnorderedList(): Unit = recordHistory(CommitTrigger.Structural) {
+    public fun toggleUnorderedList(): Unit = recordParagraphChange(CommitTrigger.Structural) {
         val first = getTextParagraphs(selection).firstOrNull()
         when {
             first == null -> Unit
@@ -2172,8 +2179,8 @@ public class RichTextState internal constructor(
     }
 
     /** Turns the selected paragraphs into bullet items, also numbered items and tasks. */
-    public fun addUnorderedList(): Unit = recordHistory(CommitTrigger.Structural) {
-        if (RichTextFeature.UnorderedList !in config.features) return@recordHistory
+    public fun addUnorderedList(): Unit = recordParagraphChange(CommitTrigger.Structural) {
+        if (RichTextFeature.UnorderedList !in config.features) return@recordParagraphChange
 
         changeSelectedListTypes(::toUnorderedList)
     }
@@ -2182,13 +2189,13 @@ public class RichTextState internal constructor(
      * Turns the selected bullet items into normal paragraphs. Tasks stay as they are, see
      * [removeTaskList].
      */
-    public fun removeUnorderedList(): Unit = recordHistory(CommitTrigger.Structural) {
+    public fun removeUnorderedList(): Unit = recordParagraphChange(CommitTrigger.Structural) {
         changeSelectedListTypes { index ->
             if (richParagraphList[index].type.isBullet) DefaultParagraph() else null
         }
     }
 
-    public fun toggleOrderedList(): Unit = recordHistory(CommitTrigger.Structural) {
+    public fun toggleOrderedList(): Unit = recordParagraphChange(CommitTrigger.Structural) {
         val first = getTextParagraphs(selection).firstOrNull()
         when {
             first == null -> Unit
@@ -2197,13 +2204,13 @@ public class RichTextState internal constructor(
         }
     }
 
-    public fun addOrderedList(): Unit = recordHistory(CommitTrigger.Structural) {
-        if (RichTextFeature.OrderedList !in config.features) return@recordHistory
+    public fun addOrderedList(): Unit = recordParagraphChange(CommitTrigger.Structural) {
+        if (RichTextFeature.OrderedList !in config.features) return@recordParagraphChange
 
         changeSelectedListTypes(::toOrderedList)
     }
 
-    public fun removeOrderedList(): Unit = recordHistory(CommitTrigger.Structural) {
+    public fun removeOrderedList(): Unit = recordParagraphChange(CommitTrigger.Structural) {
         changeSelectedListTypes { index ->
             if (richParagraphList[index].type is OrderedList) DefaultParagraph() else null
         }
@@ -2218,7 +2225,7 @@ public class RichTextState internal constructor(
      * Turning them into tasks needs [RichTextFeature.TaskList] and [RichTextFeature.UnorderedList].
      */
     @ExperimentalRichTextApi
-    public fun toggleTaskList(): Unit = recordHistory(CommitTrigger.Structural) {
+    public fun toggleTaskList(): Unit = recordParagraphChange(CommitTrigger.Structural) {
         val first = getTextParagraphs(selection).firstOrNull()
         when {
             first == null -> Unit
@@ -2234,15 +2241,15 @@ public class RichTextState internal constructor(
      * Does nothing without [RichTextFeature.TaskList] and [RichTextFeature.UnorderedList].
      */
     @ExperimentalRichTextApi
-    public fun addTaskList(): Unit = recordHistory(CommitTrigger.Structural) {
-        if (!allowsTaskList) return@recordHistory
+    public fun addTaskList(): Unit = recordParagraphChange(CommitTrigger.Structural) {
+        if (!allowsTaskList) return@recordParagraphChange
 
         changeSelectedListTypes(::toTaskList)
     }
 
     /** Turns the selected tasks back into plain paragraphs. Other list items do not change. */
     @ExperimentalRichTextApi
-    public fun removeTaskList(): Unit = recordHistory(CommitTrigger.Structural) {
+    public fun removeTaskList(): Unit = recordParagraphChange(CommitTrigger.Structural) {
         changeSelectedListTypes { index ->
             if (richParagraphList[index].type.isTask) DefaultParagraph() else null
         }
@@ -2254,6 +2261,7 @@ public class RichTextState internal constructor(
      */
     @ExperimentalRichTextApi
     public fun toggleTaskListItemChecked() {
+        separateWordBesideDivider()
         val isFirstChecked = getTextParagraphs(selection)
             .firstNotNullOfOrNull { (it.type as? ConfigurableListLevel)?.checked }
             ?: return
@@ -2263,6 +2271,7 @@ public class RichTextState internal constructor(
     /** Checks or unchecks the selected tasks. Paragraphs that are not tasks do not change. */
     @ExperimentalRichTextApi
     public fun setTaskListItemsChecked(checked: Boolean) {
+        separateWordBesideDivider()
         setTasksChecked(getTextParagraphs(selection), checked)
     }
 
@@ -2274,6 +2283,7 @@ public class RichTextState internal constructor(
      */
     @ExperimentalRichTextApi
     public fun toggleQuote() {
+        separateWordBesideDivider()
         val first = getRichParagraphListByTextRange(selection).firstOrNull() ?: return
         if (first.quote != null) removeQuote() else addQuote()
     }
@@ -2285,6 +2295,7 @@ public class RichTextState internal constructor(
     @ExperimentalRichTextApi
     public fun addQuote() {
         if (RichTextFeature.Quote !in config.features) return
+        separateWordBesideDivider()
         val paragraphs = withWholeCodeBlocks(getRichParagraphListByTextRange(selection))
         if (paragraphs.all { it.quote != null }) return
         recordHistory(CommitTrigger.Structural) { addQuote(paragraphs) }
@@ -2300,6 +2311,7 @@ public class RichTextState internal constructor(
     /** Takes the selected paragraphs out of every quote they are in. */
     @ExperimentalRichTextApi
     public fun removeQuote() {
+        separateWordBesideDivider()
         val paragraphs = withWholeCodeBlocks(getRichParagraphListByTextRange(selection))
         if (paragraphs.all { it.quote == null }) return
         recordHistory(CommitTrigger.Structural) { changeQuotes(paragraphs) { null } }
@@ -2332,6 +2344,7 @@ public class RichTextState internal constructor(
     @ExperimentalRichTextApi
     public fun insertDivider() {
         if (RichTextFeature.Divider !in config.features || singleParagraphMode) return
+        separateWordBesideDivider()
         val position = selection.max
         val target = getRichSpanByTextIndex(position - 1, ignoreCustomFiltering = true)?.paragraph
             ?: richParagraphList.firstOrNull()
@@ -2421,6 +2434,7 @@ public class RichTextState internal constructor(
         if (RichTextFeature.OrderedList !in config.features)
             return
 
+        separateWordBesideDivider()
         setListStyleType(
             paragraphs = getListsAtSelection { it is OrderedList },
             newType = { (it as OrderedList).copy(styleTypeOverride = styleType) },
@@ -2443,6 +2457,7 @@ public class RichTextState internal constructor(
         if (RichTextFeature.UnorderedList !in config.features)
             return
 
+        separateWordBesideDivider()
         setListStyleType(
             paragraphs = getListsAtSelection { it is UnorderedList },
             newType = { (it as UnorderedList).copy(styleTypeOverride = styleType) },
@@ -2456,17 +2471,17 @@ public class RichTextState internal constructor(
      *
      * If multiple paragraphs are selected, they all must be lists.
      */
-    public fun increaseListLevel(): Unit = recordHistory(CommitTrigger.Structural) {
+    public fun increaseListLevel(): Unit = recordParagraphChange(CommitTrigger.Structural) {
         if (!isList)
-            return@recordHistory
+            return@recordParagraphChange
 
         val paragraphs = getTextParagraphs(selection)
 
         if (paragraphs.isEmpty())
-            return@recordHistory
+            return@recordParagraphChange
 
         if (!canIncreaseListLevel(paragraphs))
-            return@recordHistory
+            return@recordParagraphChange
 
         moveListLevel(paragraphs, levels = 1)
     }
@@ -2478,17 +2493,17 @@ public class RichTextState internal constructor(
      *
      * If multiple paragraphs are selected, they all must be lists.
      */
-    public fun decreaseListLevel(): Unit = recordHistory(CommitTrigger.Structural) {
+    public fun decreaseListLevel(): Unit = recordParagraphChange(CommitTrigger.Structural) {
         if (!isList)
-            return@recordHistory
+            return@recordParagraphChange
 
         val paragraphs = getTextParagraphs(selection)
 
         if (paragraphs.isEmpty())
-            return@recordHistory
+            return@recordParagraphChange
 
         if (!canDecreaseListLevel(paragraphs))
-            return@recordHistory
+            return@recordParagraphChange
 
         moveListLevel(paragraphs, levels = -1)
     }
@@ -3622,15 +3637,23 @@ public class RichTextState internal constructor(
      * Handles updating the text field value and all the related states such as the [annotatedString] to reflect the new text field value.
      *
      * @param newTextFieldValue the new text field value.
+     * @param endsComposition whether a divider gets its own line also while a word is composed beside it.
      */
-    private fun updateTextFieldValue(newTextFieldValue: TextFieldValue = tempTextFieldValue) {
+    private fun updateTextFieldValue(
+        newTextFieldValue: TextFieldValue = tempTextFieldValue,
+        endsComposition: Boolean = false,
+    ) {
         tempTextFieldValue = newTextFieldValue
 
         if (!singleParagraphMode) {
             // Check for paragraphs
             checkForParagraphs()
 
-            if (styledRichSpanList.any { it.richSpanStyle is DividerSpanStyle }) {
+            val hasDividers = styledRichSpanList.any { it.richSpanStyle is DividerSpanStyle }
+            if (hasDividers && (skipTextFieldStateSync || (textFieldState.composition != null && !endsComposition))) {
+                // See [separateDividersAfterInput].
+                if (richParagraphList.needsSeparateDividers()) inputsBesideDivider++
+            } else if (hasDividers) {
                 val edits = richParagraphList.separateDividers()
                 if (edits.isNotEmpty()) {
                     tempTextFieldValue = tempTextFieldValue.copy(
@@ -3719,6 +3742,33 @@ public class RichTextState internal constructor(
     }
 
     /**
+     * Counts the edits of the user that left text beside a divider. A text field drops the composition when its text
+     * is changed while it handles an input, and a keyboard on iOS and in a browser is not told: it goes on with its
+     * word, which is then in the text twice. So the text gets its own line when the word is finished.
+     */
+    internal var inputsBesideDivider: Int by mutableIntStateOf(0)
+
+    internal fun separateDividersAfterInput() {
+        // Without such an edit there is nothing to look for in the document.
+        if (inputsBesideDivider == 0 || textFieldState.composition != null) return
+        separateWordBesideDivider()
+    }
+
+    /**
+     * Gives a word that is still composed beside a divider its own line, for a change that an app makes to whole
+     * paragraphs. Such a change writes to the text field, which ends the composition anyway. Returns where [position] is then.
+     */
+    private fun separateWordBesideDivider(position: Int = 0): Int {
+        // The input that leaves the word there is still being handled.
+        if (inputsBesideDivider == 0 || skipTextFieldStateSync) return position
+        inputsBesideDivider = 0
+        if (!richParagraphList.needsSeparateDividers()) return position
+        val movedPosition = richParagraphList.withSeparatedDividers(TextRange(position)).start
+        keepingStagedStyles { updateTextFieldValue(textFieldValue, endsComposition = true) }
+        return movedPosition
+    }
+
+    /**
      * True when any span resolves to a [SpanStyle] with a specified background color,
      * the only case the #635 selection mask changes the rendered output.
      */
@@ -3804,7 +3854,10 @@ public class RichTextState internal constructor(
     private fun restoreSnapshot(snapshot: RichTextSnapshot) {
         suppressHistoryRecording = true
         try {
-            val copied = snapshot.paragraphs.map { it.deepCopy() }
+            val copied = snapshot.paragraphs.mapTo(mutableListOf()) { it.deepCopy() }
+            // A snapshot of an edit beside a divider is from before the text got its own line.
+            val edits = if (singleParagraphMode) emptyList() else copied.separateDividers()
+            val selection = snapshot.selection.movedBy(edits)
 
             // Delegate to the canonical rebuild path, which recomputes annotatedString
             // and textFieldValue.text honoring each paragraph's startText (list prefix,
@@ -3816,11 +3869,15 @@ public class RichTextState internal constructor(
             // snapshot's selection, clamped to the rebuilt text.
             val textLen = textFieldValue.text.length
             val clampedSelection = TextRange(
-                snapshot.selection.start.coerceIn(0, textLen),
-                snapshot.selection.end.coerceIn(0, textLen),
+                selection.start.coerceIn(0, textLen),
+                selection.end.coerceIn(0, textLen),
             )
             setTextFieldStateFromValue(text = textFieldValue.text, selection = clampedSelection)
             tempTextFieldValue = textFieldValue
+            if (edits.isNotEmpty()) {
+                checkOrderedListsNumbers(startParagraphIndex = -1, endParagraphIndex = richParagraphList.lastIndex)
+                updateTextFieldValue(tempTextFieldValue)
+            }
 
             // Re-apply staged styles from the snapshot. updateRichParagraphList clears
             // these to defaults; we want the caret to remember the user's staged formatting.
@@ -3875,6 +3932,12 @@ public class RichTextState internal constructor(
         } finally {
             if (trigger != null) finishHistoryRecord(trigger, before)
         }
+    }
+
+    /** [recordHistory] for a change to the selected paragraphs, which a divider is never part of. */
+    private inline fun recordParagraphChange(trigger: CommitTrigger, block: () -> Unit) {
+        separateWordBesideDivider()
+        recordHistory(trigger, block = block)
     }
 
     private inline fun <T> recordHistory(
@@ -4204,13 +4267,18 @@ public class RichTextState internal constructor(
                 // Insert on the correct side of the image placeholder so span
                 // ordering matches the raw-text ordering when the tree is
                 // re-serialized by updateAnnotatedString. See #466.
-                val imageIndex = paragraph.children.indexOf(imageSibling)
-                val insertIndex =
-                    if (startTypeIndex <= imageSibling.textRange.min)
-                        imageIndex
-                    else
-                        imageIndex + 1
-                paragraph.children.add(insertIndex, newRichSpan)
+                val isInFront = startTypeIndex <= imageSibling.textRange.min
+                // At the edge of a link around the image, the text goes beside the link.
+                var sibling: RichSpan = imageSibling
+                while (true) {
+                    val parent = sibling.parent ?: break
+                    if ((if (isInFront) parent.children.firstOrNull() else parent.children.lastOrNull()) !== sibling) break
+                    if (isInFront && parent.text.isNotEmpty()) break
+                    sibling = parent
+                }
+                val siblings = sibling.parent?.children ?: paragraph.children
+                newRichSpan.parent = sibling.parent
+                siblings.add(siblings.indexOf(sibling) + if (isInFront) 0 else 1, newRichSpan)
             } else {
                 paragraph.children.add(newRichSpan)
             }
@@ -5153,7 +5221,8 @@ public class RichTextState internal constructor(
                         if (currentRichSpanStyle === RichSpanStyle.Default && richSpan.storedStyle is MarkRichSpanStyle)
                             MarkRichSpanStyle
                         else
-                            currentRichSpanStyle
+                            // An image in front of the line break does not go on in the new line.
+                            currentRichSpanStyle.takeUnless { it.isAtomic } ?: RichSpanStyle.Default
                 }
             }
 
@@ -6035,6 +6104,9 @@ public class RichTextState internal constructor(
             richSpanStyle = newRichSpanStyle,
         )
 
+        // An atomic span that moved as a whole leaves nothing behind. An image without text would still be drawn.
+        if (richSpanStoredStyle.isAtomic && beforeText.isEmpty()) richSpan.richSpanStyle = RichSpanStyle.Default
+
         // Only the innermost style is in the new span.
         newRichParagraph.children.add(
             if (newRichSpanStyle is RichSpanStyle.Default) newRichSpan else newRichSpan.wrappedInAll(richSpan.stylesAround())
@@ -6552,20 +6624,9 @@ public class RichTextState internal constructor(
                 textLayoutResult.getLineForOffset(paragraphType.startRichSpan.textRange.min) ==
                 textLayoutResult.getLineForOffset(paragraphType.startRichSpan.textRange.max)
             ) {
-                val start =
-                    textLayoutResult.getHorizontalPosition(
-                        offset = paragraphType.startRichSpan.textRange.min,
-                        usePrimaryDirection = true
-                    )
-                val end =
-                    textLayoutResult.getHorizontalPosition(
-                        offset = paragraphType.startRichSpan.textRange.max,
-                        usePrimaryDirection = true
-                    )
-                val distanceSp =
-                    with(density) {
-                        (end - start).absoluteValue.toSp()
-                    }
+                val distanceSp = with(density) {
+                    textLayoutResult.markerWidth(paragraphType.startRichSpan.textRange).toSp()
+                }
 
                 if (sharingSource != null) {
                     val marker = markerOf(richParagraph)
@@ -7061,7 +7122,9 @@ public class RichTextState internal constructor(
         }
         val richTextState = RichTextState(richParagraphList)
         richTextState.config.features = config.features
-        richTextState.updateTextFieldValue(textFieldValue)
+        // The copy has the text beside a divider on its own line already.
+        val selection = if (singleParagraphMode) selection else this.richParagraphList.withSeparatedDividers(selection)
+        richTextState.updateTextFieldValue(TextFieldValue(richTextState.annotatedString.text, selection))
         richTextState.config.linkColor = config.linkColor
         richTextState.config.linkTextDecoration = config.linkTextDecoration
         richTextState.config.codeSpanColor = config.codeSpanColor
@@ -7167,6 +7230,7 @@ public class RichTextState internal constructor(
      */
     public fun insertHtmlAfterSelection(html: String) {
         val newParagraphs = admit(paragraphsOfHtml(html))
+        separateWordBesideDivider()
 
         recordInsert(newParagraphs, position = selection.max) {
             val position = selection.max
@@ -7204,11 +7268,12 @@ public class RichTextState internal constructor(
      */
     public fun insertHtml(html: String, position: Int) {
         val newParagraphs = admit(paragraphsOfHtml(html))
+        val movedPosition = separateWordBesideDivider(position)
 
-        recordInsert(newParagraphs, position) {
+        recordInsert(newParagraphs, movedPosition) {
             insertParagraphs(
                 newParagraphs = newParagraphs,
-                position = position,
+                position = movedPosition,
             )
         }
     }
@@ -7234,6 +7299,7 @@ public class RichTextState internal constructor(
      */
     public fun insertMarkdownAfterSelection(markdown: String) {
         val newParagraphs = admit(paragraphsOfMarkdown(markdown))
+        separateWordBesideDivider()
 
         recordInsert(newParagraphs, position = selection.max) {
             val position = selection.max
@@ -7271,11 +7337,12 @@ public class RichTextState internal constructor(
      */
     public fun insertMarkdown(markdown: String, position: Int) {
         val newParagraphs = admit(paragraphsOfMarkdown(markdown))
+        val movedPosition = separateWordBesideDivider(position)
 
-        recordInsert(newParagraphs, position) {
+        recordInsert(newParagraphs, movedPosition) {
             insertParagraphs(
                 newParagraphs = newParagraphs,
-                position = position,
+                position = movedPosition,
             )
         }
     }
@@ -7522,14 +7589,18 @@ public class RichTextState internal constructor(
      * the previous selection adjusted by the length delta.
      * @param newComposition Currently inert: [textFieldState]'s own composition is never
      * written from here, so this value is computed and discarded. Left for a later cleanup.
+     * @param keepsWordBesideDivider True for a rebuild that changes no text, which must not end a
+     * composition beside a divider, see [inputsBesideDivider].
      */
     internal fun updateRichParagraphList(
         newSelection: TextRange? = null,
         newComposition: TextRange? = null,
+        keepsWordBesideDivider: Boolean = false,
     ) {
         if (richParagraphList.isEmpty())
             richParagraphList.add(RichParagraph())
-        if (singleParagraphMode) richParagraphList.removeDividers() else richParagraphList.separateDividers()
+        if (singleParagraphMode) richParagraphList.removeDividers()
+        else if (!keepsWordBesideDivider) richParagraphList.separateDividers()
         richParagraphList.updateListItemBlocks()
         if (isBuilt) richParagraphList.readSourcesWith(config.features, spanStyleRegistry)
 
@@ -7816,7 +7887,7 @@ public class RichTextState internal constructor(
      * @return The text string.
      */
     public fun toText(): String =
-        toText(richParagraphList = richParagraphList)
+        toText(richParagraphList = richParagraphList.withSeparatedDividers())
 
     /**
      * Returns a specific range of the [RichTextState] as a text string.
@@ -7981,17 +8052,26 @@ public class RichTextState internal constructor(
     @ExperimentalRichTextApi
     public fun invalidateStyles() {
         val currentTextFieldValue = textFieldValue
-        // The rebuild resets staged (collapsed-selection) style toggles; a pure style
-        // refresh must not swallow them, so capture and restore around it.
+        keepingStagedStyles {
+            updateRichParagraphList(
+                newSelection = currentTextFieldValue.selection,
+                newComposition = currentTextFieldValue.composition,
+                keepsWordBesideDivider = true,
+            )
+        }
+    }
+
+    /**
+     * A rebuild resets staged (collapsed-selection) style toggles; one that is no edit of the
+     * user must not swallow them, so capture and restore around it.
+     */
+    private inline fun keepingStagedStyles(rebuild: () -> Unit) {
         val pendingAddSpanStyle = toAddSpanStyle
         val pendingRemoveSpanStyle = toRemoveSpanStyle
         val pendingAddRichSpanStyle = toAddRichSpanStyle
         val pendingRemoveRichSpanStyleKClass = toRemoveRichSpanStyleKClass
 
-        updateRichParagraphList(
-            newSelection = currentTextFieldValue.selection,
-            newComposition = currentTextFieldValue.composition,
-        )
+        rebuild()
 
         toAddSpanStyle = pendingAddSpanStyle
         toRemoveSpanStyle = pendingRemoveSpanStyle
@@ -8015,12 +8095,16 @@ public class RichTextState internal constructor(
         else richParagraphList.withReadSources().saveUnknownBlocks()
 
     public companion object {
-        public val Saver: Saver<RichTextState, *> = listSaver(
+        public val Saver: Saver<RichTextState, *> = saverFor { RichTextState() }
+
+        /** Restores the saved content into the state that [newState] gives, which keeps its settings. */
+        internal fun saverFor(newState: () -> RichTextState): Saver<RichTextState, Any> = listSaver(
             save = {
+                val selection = it.richParagraphList.withSeparatedDividers(it.selection)
                 listOf(
                     it.toHtml(),
-                    it.selection.start.toString(),
-                    it.selection.end.toString(),
+                    selection.start.toString(),
+                    selection.end.toString(),
                     it.history.limit.toString(),
                 ) + it.savedUnknownBlocks()
             },
@@ -8029,7 +8113,10 @@ public class RichTextState internal constructor(
                 val selectionStart = it[1].toInt()
                 val selectionEnd = it[2].toInt()
                 val selection = TextRange(selectionStart, selectionEnd)
-                val richTextState = RichTextState()
+                val richTextState = newState()
+                // The saved content was let in before. Loading filters by the features, and must not take any of it away.
+                val features = richTextState.config.features
+                richTextState.config.features = RichTextFeature.All
                 // Missing in what an older version of the library saved.
                 it.getOrNull(3)?.let { limit -> richTextState.history.limit = limit.toInt() }
                 richTextState.setHtml(html)
@@ -8039,6 +8126,7 @@ public class RichTextState internal constructor(
                         selection = selection
                     )
                 )
+                richTextState.config.features = features
                 richTextState
             }
         )

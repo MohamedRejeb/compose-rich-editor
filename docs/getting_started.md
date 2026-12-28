@@ -13,7 +13,7 @@ Compose Rich Editor is published to `mavenCentral()` as three artifacts that sha
 Add the first one to your module's `build.gradle.kts` (`commonMain` in a multiplatform project), and the others when you need them:
 
 ```kotlin
-implementation("com.mohamedrejeb.richeditor:richeditor-compose:1.3.0")
+implementation("com.mohamedrejeb.richeditor:richeditor-compose:1.4.0")
 ```
 
 If you work with a coding agent, install the library's skill too. See [Using a coding agent](coding_agents.md).

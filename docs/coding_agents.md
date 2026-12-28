@@ -35,5 +35,5 @@ The skill states the library version it describes. It also tells the agent to ch
 Every page of this site is a Markdown file in the repository. For an agent that cannot use skills, point it to the pages of your version by using its tag in the address:
 
 ```
-https://raw.githubusercontent.com/MohamedRejeb/compose-rich-editor/v1.3.0/docs/rich_text_state.md
+https://raw.githubusercontent.com/MohamedRejeb/compose-rich-editor/v1.4.0/docs/rich_text_state.md
 ```

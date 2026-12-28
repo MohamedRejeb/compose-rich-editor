@@ -1,6 +1,22 @@
 # Upgrading to 1.4
 
-This page lists what behaves differently from 1.3.
+1.4 adds [`RichTextViewer`](viewer.md), a viewer that shows a document block by block and Markdown from an AI model
+while it is written. The editor now keeps tasks, quotes, dividers, tables and formulas, and a new Markdown reader and
+writer fixes many texts that did not load back. No stable public API was removed. This page lists what behaves
+differently from 1.3.
+
+## Requirements
+
+1.4 is built with Kotlin 2.4.20 and Compose Multiplatform 1.12.1, as 1.3 is.
+
+## Before you update
+
+- **Apps that share stored JSON.** Content with tasks, quotes, dividers, tables, formulas or blocks inside list items is
+  written as [JSON version 3](#json), which 1.3 rejects. Update every app that reads it first.
+- **Apps that share Markdown.** `toMarkdown()` now [escapes text that looks like Markdown](#markdown), and 1.3 shows
+  those escapes as they are.
+- **Editors that should stay simple.** Tasks, quotes, dividers, tables and formulas are on by default. Remove what you
+  do not want from [`config.features`](features.md).
 
 ## Document model
 
@@ -272,12 +288,6 @@ state.config.features = RichTextFeature.All - RichTextFeature.Table
   so the numbers go on. In 1.3 those lines left the list and the numbers started again.
 - List items in HTML, JSON or a `RichTextDocument` are nested 100 deep at most, as in Markdown.
 
-## HTML
-
-`toHtml` writes the size of a heading inside a list item as an inline style and its weight as `<b>`,
-so it still looks like a heading when the HTML is loaded. In 1.3 it came back as plain text. The level itself is
-still not in the HTML. See [Headings](headings.md#html).
-
 ## Sizes that cannot be drawn
 
 A negative line height or a huge font size in a document could crash the app, while loading or later in
@@ -305,6 +315,9 @@ text. In 1.3 it threw a `SerializationException`.
 
 ## HTML
 
+- `toHtml` writes the size of a heading inside a list item as an inline style and its weight as `<b>`, so it still
+  looks like a heading when the HTML is loaded. In 1.3 it came back as plain text. The level itself is still not in
+  the HTML. See [Headings](headings.md#html).
 - `toHtml` writes image sizes as whole pixels, leaves out an unknown size, and writes `alt`. `setHtml` also
   reads sizes such as `600.0` and `600px`.
 - HTML that ends inside a closing tag, such as `text</b `, loads without the tag and what follows it. In 1.3 it threw an exception.
@@ -389,9 +402,18 @@ See [Limits](rich_text_state.md#limits).
   drawn in the wrong place. Its `size` is the text area with the `contentPadding`, no longer the whole field with its icons and label, and
   its `startPadding` is the distance to the text from the left, also from right to left. In an editor that scrolls, what it draws outside the
   text area is cut off.
+
+```kotlin
+// 1.3: moved by hand to the text behind a leading icon
+val left = startPadding + leadingIconWidth + box.left
+
+// 1.4
+val left = startPadding + box.left
+```
+
 - The block of `rememberRichTextState { }` also runs when the state is restored, for example after a rotation. The saved content then takes the
   place of its content. Settings, triggers and custom span styles set in the block are kept, which 1.3 lost. Move out of the block what must
-  run only once. See [What `rememberRichTextState` keeps](rich_text_state.md#what-rememberrichtextstate-keeps).
+  run only once. Content loaded in the block is parsed again on each restore. See [What `rememberRichTextState` keeps](rich_text_state.md#what-rememberrichtextstate-keeps).
 
 ```kotlin
 // 1.3: a setting in the block is lost after a rotation, so it needs an effect too

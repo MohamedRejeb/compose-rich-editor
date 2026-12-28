@@ -51,3 +51,25 @@ private fun RichTextState.replaceExactly(range: TextRange, text: String) {
     }
     applyTypingShortcuts(inserted = text)
 }
+
+/**
+ * Whether a clipboard event of the browser belongs to an editor, and not to a field in a dialog above it, which leaves
+ * the editor focused.
+ *
+ * [isOwnFieldFocused] says it for an editor that takes input. Without a browser field of its own, the editor goes by the
+ * keys, which only reach the top layer: [isShortcut] when one caused the event, [sawShortcutKey] when the editor got it.
+ * The browser field that is focused then is one that Compose made for the event.
+ */
+internal fun ownsClipboardEvent(
+    isEditorFocused: Boolean,
+    isOwnFieldFocused: Boolean,
+    isAnyFieldFocused: Boolean,
+    isShortcut: Boolean,
+    sawShortcutKey: Boolean,
+): Boolean =
+    when {
+        !isEditorFocused -> false
+        isOwnFieldFocused -> true
+        isShortcut -> sawShortcutKey
+        else -> !isAnyFieldFocused
+    }

@@ -58,13 +58,14 @@ internal actual fun HandleClipboardEvents(
         val keyUpHandler: (Event) -> Unit = { shortcutPressed = false }
 
         fun ownsClipboardEvents(): Boolean {
-            if (!richTextState.isFocused) return false
             val focused = focusedTextField()
-            return when {
-                focused != null && focused === ownField.element -> true
-                shortcutPressed -> richTextState.sawClipboardShortcutKey
-                else -> focused == null
-            }
+            return ownsClipboardEvent(
+                isEditorFocused = richTextState.isFocused,
+                isOwnFieldFocused = focused != null && focused === ownField.element,
+                isAnyFieldFocused = focused != null,
+                isShortcut = shortcutPressed,
+                sawShortcutKey = richTextState.sawClipboardShortcutKey,
+            )
         }
 
         val pasteHandler: (Event) -> Unit = { event ->
@@ -158,13 +159,18 @@ private class OwnTextField : PlatformTextInputInterceptor {
     }
 }
 
+private val clipboardKeys = setOf("c", "x", "v")
+
+private val clipboardKeyCodes = setOf("KeyC", "KeyX", "KeyV")
+
 private fun isClipboardShortcut(event: KeyboardEvent): Boolean {
     val command = event.ctrlKey || event.metaKey
-    return when (event.key.lowercase()) {
-        "c", "x", "v" -> command
-        "insert" -> command || event.shiftKey
-        "delete" -> event.shiftKey
-        else -> false
+    val key = event.key.lowercase()
+    return when {
+        key == "insert" -> command || event.shiftKey
+        key == "delete" -> event.shiftKey
+        // On a layout of another script, such as Russian, the shortcut is on the same key with another letter.
+        else -> command && (key in clipboardKeys || event.code in clipboardKeyCodes)
     }
 }
 

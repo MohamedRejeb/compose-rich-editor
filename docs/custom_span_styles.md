@@ -33,9 +33,12 @@ val fontDescriptor = richSpanStyleDescriptor<FontRunStyle>(
     decode = { attrs -> attrs["slug"]?.let { FontRunStyle(it, fontRepository.resolve(it)) } },
 )
 
-val state = rememberRichTextState()
-state.spanStyleRegistry.register(fontDescriptor)
+val state = rememberRichTextState {
+    spanStyleRegistry.register(fontDescriptor)
+}
 ```
+
+Register it in the block, as here, and the styles survive a configuration change. See [What `rememberRichTextState` keeps](rich_text_state.md#what-rememberrichtextstate-keeps).
 
 Each `RichTextState` owns its registry; register once per state. The `decode` factory is where external resources resolve (the example resolves fonts from a repository), and returning `null` declines the attributes so the mark is dropped instead of failing the load.
 

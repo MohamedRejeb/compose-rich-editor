@@ -43,6 +43,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -458,6 +459,75 @@ class RichTextViewerTest {
         waitForIdle()
 
         assertEquals("First\n1. one\n2. two\n\u2611 done", copied)
+    }
+
+    @Test
+    fun `a long code block is as high as its lines and is copied whole`() {
+        // A block of 80 lines is one text, one of 81 lines is not.
+        listOf(TextStyle(fontSize = 10.sp), TextStyle(fontSize = 10.sp, lineHeight = 20.sp)).forEach { style ->
+            fun height(lines: Int): Float {
+                var height = 0f
+                runDesktopComposeUiTest(width = 400, height = 3000) {
+                    setContent {
+                        BasicRichTextViewer(
+                            RichTextDocument(listOf(code(List(lines) { "line $it" }.joinToString("\n")))),
+                            Modifier.testTag(TAG),
+                            textStyle = style,
+                        )
+                    }
+                    height = onNodeWithTag(TAG).getUnclippedBoundsInRoot().let { it.bottom - it.top }.value
+                }
+                return height
+            }
+            val line = height(80) - height(79)
+            assertEquals(line, height(81) - height(80), 1f, "$style")
+            assertEquals(41 * line, height(121) - height(80), 1f, "$style")
+        }
+
+        var copied: String? = null
+        val lines = List(100) { if (it == 40 || it == 79) "" else "line $it" }.joinToString("\n")
+        runDesktopComposeUiTest(width = 400, height = 3000) {
+            val clipboard = object : androidx.compose.ui.platform.Clipboard {
+                override val nativeClipboard get() = error("not used")
+                override suspend fun getClipEntry() = null
+                @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+                override suspend fun setClipEntry(clipEntry: androidx.compose.ui.platform.ClipEntry?) {
+                    val transferable = clipEntry?.nativeClipEntry as java.awt.datatransfer.Transferable
+                    copied = transferable.getTransferData(java.awt.datatransfer.DataFlavor.stringFlavor).toString()
+                }
+            }
+            setContent {
+                CompositionLocalProvider(androidx.compose.ui.platform.LocalClipboard provides clipboard) {
+                    SelectionContainer(Modifier.testTag(TAG)) {
+                        BasicRichTextViewer(RichTextDocument(listOf(text("Before"), code(lines), text("After"))), Modifier.size(400.dp, 2900.dp))
+                    }
+                }
+            }
+            onNodeWithTag(TAG).performMouseInput {
+                moveTo(Offset(1f, 3f)); press(); moveTo(Offset(100f, 400f)); moveTo(Offset(390f, 2890f)); release()
+            }
+            waitForIdle()
+            onNodeWithTag(TAG).performKeyInput { withKeyDown(SHORTCUT_MODIFIER) { keyDown(Key.C); keyUp(Key.C) } }
+            waitForIdle()
+        }
+        assertEquals("Before\n$lines\nAfter", copied)
+    }
+
+    @Test
+    fun `a code block that grows long keeps its sideways scroll`() = runDesktopComposeUiTest(width = 200, height = 2000) {
+        var lines by mutableStateOf(80)
+        setContent {
+            BasicRichTextViewer(RichTextDocument(listOf(code(List(lines) { "a line that is much wider than the screen $it" }.joinToString("\n")))))
+        }
+        val scrolls = SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange)
+        fun scrolled() = onNode(scrolls).fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange].value()
+        // Up to 80 lines, the text itself scrolls.
+        onNodeWithText("screen 1\n", substring = true).performSemanticsAction(SemanticsActions.ScrollBy) { it(120f, 0f) }
+        waitForIdle()
+        assertEquals(120f, scrolled())
+        lines = 81
+        waitForIdle()
+        assertEquals(120f, scrolled())
     }
 
     @Test

@@ -3887,15 +3887,22 @@ public class RichTextState internal constructor(
     }
 
     private inner class HistoryHostImpl : RichTextHistoryHost {
+        private var last: RichTextSnapshot? = null
+
         override fun captureState(timestampMs: Long): RichTextSnapshot =
             RichTextSnapshot.capture(
+                previous = last,
                 paragraphs = richParagraphList,
                 selection = textFieldValue.selection,
                 composition = textFieldValue.composition,
                 toAddSpanStyle = toAddSpanStyle,
                 toAddRichSpanStyle = toAddRichSpanStyle,
                 timestampMs = timestampMs,
-            )
+            ).also { last = it }
+
+        override fun forgetLastState() {
+            last = null
+        }
 
         override fun restoreState(snapshot: RichTextSnapshot) {
             restoreSnapshot(snapshot)
@@ -4119,16 +4126,15 @@ public class RichTextState internal constructor(
 
                 val headingSpanStyle = config.headingSpanStyleFor(richParagraph.headingStyle)
                 withStyle(renderedParagraphStyle(richParagraph, i)) {
-                    withStyle(
-                        listMarkerSpanStyle(richParagraph, headingSpanStyle)
-                    ) {
-                        append(richParagraph.type.startText)
-                    }
+                    // Also asked for without a marker, because it tidies the spans of an empty paragraph.
+                    val markerStyle = listMarkerSpanStyle(richParagraph, headingSpanStyle)
+                    if (richParagraph.type.startText.isNotEmpty())
+                        withEffect(markerStyle) { append(richParagraph.type.startText) }
                     val richParagraphStartTextLength = richParagraph.type.startText.length
                     richParagraph.type.startRichSpan.textRange =
                         TextRange(index, index + richParagraphStartTextLength)
                     index += richParagraphStartTextLength
-                    withStyle(renderedBaseSpanStyle(richParagraph, headingSpanStyle)) {
+                    withEffect(renderedBaseSpanStyle(richParagraph, headingSpanStyle)) {
                         index = append(
                             state = this@RichTextState,
                             richSpanList = richParagraph.children,
@@ -7777,17 +7783,16 @@ public class RichTextState internal constructor(
             richParagraphList.fastForEachIndexed { i, richParagraph ->
                 val headingSpanStyle = config.headingSpanStyleFor(richParagraph.headingStyle)
                 withStyle(renderedParagraphStyle(richParagraph, i)) {
-                    withStyle(
-                        listMarkerSpanStyle(richParagraph, headingSpanStyle)
-                    ) {
-                        append(richParagraph.type.startText)
-                    }
+                    // Also asked for without a marker, because it tidies the spans of an empty paragraph.
+                    val markerStyle = listMarkerSpanStyle(richParagraph, headingSpanStyle)
+                    if (richParagraph.type.startText.isNotEmpty())
+                        withEffect(markerStyle) { append(richParagraph.type.startText) }
 
                     val richParagraphStartTextLength = richParagraph.type.startText.length
                     richParagraph.type.startRichSpan.textRange =
                         TextRange(index, index + richParagraphStartTextLength)
                     index += richParagraphStartTextLength
-                    withStyle(renderedBaseSpanStyle(richParagraph, headingSpanStyle)) {
+                    withEffect(renderedBaseSpanStyle(richParagraph, headingSpanStyle)) {
                         index = append(
                             state = this@RichTextState,
                             richSpanList = richParagraph.children,

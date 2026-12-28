@@ -13,6 +13,9 @@ import kotlin.time.TimeSource
 internal interface RichTextHistoryHost {
     fun captureState(timestampMs: Long): RichTextSnapshot
     fun restoreState(snapshot: RichTextSnapshot)
+
+    /** Drops what [captureState] kept of the last state to share it with the next one. */
+    fun forgetLastState() {}
 }
 
 /** A change that is in the document and not on the undo stack, because the user can still reject it. */
@@ -67,7 +70,10 @@ public class RichTextHistory internal constructor(
             field = value
             trimUndoStackToLimit()
             // Edits are not recorded at 0, so nothing would drop a redo they made stale.
-            if (value == 0) redoStack.clear()
+            if (value == 0) {
+                redoStack.clear()
+                host.forgetLastState()
+            }
             refreshDerivedState()
         }
 
@@ -112,6 +118,7 @@ public class RichTextHistory internal constructor(
     public fun clear() {
         undoStack.clear()
         redoStack.clear()
+        host.forgetLastState()
         coalescer.reset()
         invalidateActiveGrouping()
         refreshDerivedState()

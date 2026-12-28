@@ -27,8 +27,9 @@ internal class RichTextSnapshot private constructor(
             toAddSpanStyle: SpanStyle,
             toAddRichSpanStyle: RichSpanStyle,
             timestampMs: Long,
+            previous: RichTextSnapshot? = null,
         ): RichTextSnapshot = RichTextSnapshot(
-            paragraphs = paragraphs.map { it.deepCopy() },
+            paragraphs = paragraphs.copiesSharedWith(previous?.paragraphs),
             selection = selection,
             composition = composition,
             toAddSpanStyle = toAddSpanStyle,

@@ -34,6 +34,7 @@ import androidx.compose.ui.util.fastForEach
  *
  * @param roomBesideText how much wider than the text field the area for text is, at the end of the lines. A decoration
  * box can make the field as narrow as its text, and a block goes to the other side of the editor also then.
+ * @param scrollsSideways for an editor with a single line.
  */
 @OptIn(ExperimentalRichTextApi::class)
 internal fun Modifier.drawRichSpanStyle(
@@ -44,6 +45,7 @@ internal fun Modifier.drawRichSpanStyle(
     endPadding: Float = 0f,
     bottomPadding: Float = 0f,
     roomBesideText: () -> Float = { 0f },
+    scrollsSideways: Boolean = false,
 ): Modifier {
     return this
         .drawBehind {
@@ -61,7 +63,11 @@ internal fun Modifier.drawRichSpanStyle(
                 bottom = -bottomPadding,
             ) {
                 // Only editors scroll by the state.
-                val scrolledBy = if (source.isEditor) richTextState.scrollState.value.toFloat() else 0f
+                val scroll =
+                    if (source.isEditor) richTextState.scrollState.asTextLayoutOffset(scrollsSideways, layoutDirection)
+                    else Offset.Zero
+                val scrolledBy = scroll.y
+                val scrolls = source.isEditor && richTextState.scrollState.maxValue > 0
                 val styledRichSpanList = mutableListOf<Pair<RichSpanStyle, TextRange>>()
 
                 richTextState.styledRichSpanList.fastForEach { richSpan ->
@@ -146,7 +152,13 @@ internal fun Modifier.drawRichSpanStyle(
                     }
                 }
 
-                translate(top = -scrolledBy) {
+                // A span that is scrolled out must not be drawn over the label and the padding. The box around code is
+                // a little larger than its text.
+                val config = richTextState.config
+                val stroke = config.codeSpanStrokeWidth.toPx()
+                val roomAcross = config.codeSpanPadding.horizontal.toPx() + stroke
+                val roomAbove = config.codeSpanPadding.vertical.toPx() + stroke
+                fun DrawScope.drawSpans() = translate(left = -scroll.x, top = -scroll.y) {
                     styledRichSpanList.fastForEach { (style, textRange) ->
                         source.layoutResult?.let { textLayoutResult ->
                             with(style) {
@@ -163,9 +175,19 @@ internal fun Modifier.drawRichSpanStyle(
                         }
                     }
                 }
+                if (!scrolls) drawSpans()
+                else clipRect(
+                    left = if (scrollsSideways) leftPadding - roomAcross else -UnclippedRoom,
+                    top = if (scrollsSideways) -UnclippedRoom else topPadding - roomAbove,
+                    right = if (scrollsSideways) size.width - rightPadding + roomAcross else size.width + UnclippedRoom,
+                    bottom = if (scrollsSideways) size.height + UnclippedRoom else size.height - bottomPadding + roomAbove,
+                ) { drawSpans() }
             }
         }
 }
+
+/** Room for a side that is not clipped. Larger numbers lose the pixels in a [Float]. */
+private const val UnclippedRoom = 100_000f
 
 /** Left clear above and below a block's background, inside the room its first and last line make. */
 internal val CodeBlockVerticalGap = 2.dp

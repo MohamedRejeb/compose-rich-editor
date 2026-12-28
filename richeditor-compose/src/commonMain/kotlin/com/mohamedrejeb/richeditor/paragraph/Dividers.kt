@@ -134,10 +134,23 @@ private fun List<RichParagraph>.needsSeparation(index: Int): Boolean {
  * of the divider, where a saved document would lose it.
  */
 internal fun List<RichParagraph>.withSeparatedDividers(): List<RichParagraph> {
-    fun RichParagraph.hasTextBesideDivider() = isDivider && children.fastAny { !it.isDivider && !it.isEmpty() }
     if (!fastAny { it.hasTextBesideDivider() }) return this
-    return mapTo(mutableListOf()) { if (it.hasTextBesideDivider()) it.copy() else it }.also { it.separateDividers() }
+    return copyToSeparate().also { it.separateDividers() }
 }
+
+/** Where [selection] is in [withSeparatedDividers]. */
+internal fun List<RichParagraph>.withSeparatedDividers(selection: TextRange): TextRange =
+    if (fastAny { it.hasTextBesideDivider() }) selection.movedBy(copyToSeparate().separateDividers()) else selection
+
+private fun RichParagraph.hasTextBesideDivider(): Boolean = isDivider && children.fastAny { !it.isDivider && !it.isEmpty() }
+
+private fun List<RichParagraph>.copyToSeparate(): MutableList<RichParagraph> =
+    mapTo(mutableListOf()) { if (it.hasTextBesideDivider()) it.copy() else it }
+
+/** Whether [separateDividers] has something to do. */
+internal fun List<RichParagraph>.needsSeparateDividers(): Boolean =
+    indices.any { needsSeparation(it) } ||
+        fastAny { paragraph -> paragraph.children.fastAny { it.richSpanStyle is DividerSpanStyle && it.text.isEmpty() } }
 
 /** Takes the dividers out, for an editor with one paragraph, which has no line for them. */
 internal fun List<RichParagraph>.removeDividers() {

@@ -285,8 +285,8 @@ public fun BasicRichTextEditor(
     }
 
     LaunchedEffect(state) {
-        snapshotFlow { state.hasInputBesideDivider && state.textFieldState.composition == null }
-            .collect { isReady -> if (isReady) state.separateDividersAfterInput() }
+        snapshotFlow { state.inputsBesideDivider to (state.textFieldState.composition == null) }
+            .collect { (_, isReady) -> if (isReady) state.separateDividersAfterInput() }
     }
 
     // A focus loss consumes the range in the dispatch that set it; one still pending a
@@ -379,6 +379,7 @@ public fun BasicRichTextEditor(
                                 startPadding = with(density) { contentPadding.calculateStartPadding(layoutDirection).toPx() },
                                 endPadding = with(density) { contentPadding.calculateEndPadding(layoutDirection).toPx() },
                                 bottomPadding = with(density) { contentPadding.calculateBottomPadding().toPx() },
+                                scrollsSideways = singleLine,
                                 roomBesideText = {
                                     roomBesideText(with(density) { contentPadding.calculateEndPadding(layoutDirection).toPx() })
                                 },
@@ -636,7 +637,7 @@ private fun textLayoutPositionOf(
  * The corner of the text layout that is at the corner of the text field. A single line editor
  * scrolls sideways, from the right end of the line when the layout direction is right to left.
  */
-private fun ScrollState.asTextLayoutOffset(horizontal: Boolean, layoutDirection: LayoutDirection): Offset =
+internal fun ScrollState.asTextLayoutOffset(horizontal: Boolean, layoutDirection: LayoutDirection): Offset =
     when {
         !horizontal -> Offset(x = 0f, y = value.toFloat())
         layoutDirection == LayoutDirection.Ltr -> Offset(x = value.toFloat(), y = 0f)

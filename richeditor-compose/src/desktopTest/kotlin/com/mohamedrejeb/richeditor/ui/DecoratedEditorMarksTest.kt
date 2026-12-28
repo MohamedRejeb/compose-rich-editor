@@ -27,6 +27,7 @@ import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.ui.material3.OutlinedRichTextEditor
 import com.mohamedrejeb.richeditor.ui.material3.RichTextEditor
+import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -89,6 +90,40 @@ class DecoratedEditorMarksTest {
                 assertEquals(textRight, codeRight.toFloat(), 1f, message)
                 assertEquals(text.y + layout.getLineTop(2) + 2, codeTop.toFloat(), 1.5f, message)
                 assertTrue(abs(boundsOf(Color.Blue)[2] - text.y) < layout.getLineBottom(0), message)
+            }
+        }
+    }
+
+    @Test
+    fun `code that is scrolled out is not drawn over the label or the padding`() {
+        for ((name, editor) in editors) for (isSingleLine in listOf(false, true)) runDesktopComposeUiTest(width = 400, height = 400) {
+            val separator = if (isSingleLine) " text " else "\n\n"
+            val state = RichTextState().setMarkdown(List(20) { "`code`" }.joinToString(separator))
+            state.config.codeSpanBackgroundColor = Color.Blue
+            state.config.codeSpanStrokeColor = Color.Blue
+            setContent {
+                val modifier = Modifier.width(300.dp).testTag("editor")
+                if (!isSingleLine) editor(state, modifier.height(160.dp), true)
+                else if (name == "filled") RichTextEditor(state, modifier, singleLine = true)
+                else OutlinedRichTextEditor(state, modifier, singleLine = true)
+            }
+            waitForIdle()
+            val origin = state.textFieldWindowPosition
+            val max = state.scrollState.maxValue
+            assertTrue(max > 0)
+            for (scroll in listOf(0, 5, 9, 14, 20, max / 2, max)) {
+                runOnIdle { runBlocking { state.scrollState.scrollTo(scroll) } }
+                val pixels = onNodeWithTag("editor").captureToImage().toPixelMap()
+                val blue = (0 until pixels.height).flatMap { y -> (0 until pixels.width).filter { pixels[it, y] == Color.Blue }.map { it to y } }
+                assertTrue(blue.isNotEmpty(), "$name $isSingleLine $scroll")
+                if (isSingleLine) assertTrue(blue.minOf { it.first } >= origin.x - 4, "$name $scroll")
+                else assertTrue(blue.minOf { it.second } >= origin.y - 4, "$name $scroll")
+                if (isSingleLine) {
+                    val layout = checkNotNull(state.textLayoutResult)
+                    // A box is around its code, and nowhere else.
+                    val boxes = (0 until 20).map { layout.getBoundingBox(it * 10).left to layout.getBoundingBox(it * 10 + 3).right }
+                    assertTrue(blue.all { (x, _) -> boxes.any { x + scroll - origin.x in it.first - 4..it.second + 4 } }, "$name $scroll")
+                }
             }
         }
     }

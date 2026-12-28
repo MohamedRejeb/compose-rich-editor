@@ -382,10 +382,24 @@ See [Limits](rich_text_state.md#limits).
 - The filled Material 3 `RichTextEditor` shows code block backgrounds, the boxes around inline code, and what a custom span style draws in
   `drawCustomStyle`. In 1.3 its container covered them. An own `decorationBox` with a background no longer covers them either. To keep the look of 1.3, make their colors in `config` transparent.
 - What the editor draws behind the text follows the text, also beside a leading icon. In 1.3 it was drawn at the `contentPadding`, wherever the
-  decoration box put the text. A custom span style that corrects for a leading icon no longer has to.
+  decoration box put the text. Remove a correction for a leading icon or an own decoration box from `drawCustomStyle`, or the style is
+  drawn in the wrong place. Its `size` is the text area with the `contentPadding`, no longer the whole field with its icons and label.
 - The block of `rememberRichTextState { }` also runs when the state is restored, for example after a rotation. The saved content then takes the
   place of its content. Settings, triggers and custom span styles set in the block are kept, which 1.3 lost. Move out of the block what must
   run only once. See [What `rememberRichTextState` keeps](rich_text_state.md#what-rememberrichtextstate-keeps).
+
+```kotlin
+// 1.3: a setting in the block is lost after a rotation, so it needs an effect too
+val state = rememberRichTextState { setHtml(html) }
+LaunchedEffect(state) { state.config.autoLinkEnabled = false }
+
+// 1.4
+val state = rememberRichTextState {
+    config.autoLinkEnabled = false
+    setHtml(html)
+}
+```
+
 - A list item whose text runs against the layout direction, such as Arabic in a left to right app, has the same indent as the items around it.
   In 1.3 its marker counted as wide as its text, and the item lost its indent.
 - `insertMarkdown` and `insertHtml` in front of an image, and `Enter` behind one, no longer add a second image. Text typed next to

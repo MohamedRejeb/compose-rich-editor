@@ -48,6 +48,8 @@ import com.mohamedrejeb.richeditor.paragraph.movedBy
 import com.mohamedrejeb.richeditor.paragraph.next
 import com.mohamedrejeb.richeditor.paragraph.removeDividers
 import com.mohamedrejeb.richeditor.paragraph.separateDividers
+import com.mohamedrejeb.richeditor.paragraph.needsSeparateDividers
+import com.mohamedrejeb.richeditor.paragraph.withSeparatedDividers
 import com.mohamedrejeb.richeditor.paragraph.startsQuote
 import com.mohamedrejeb.richeditor.paragraph.quoteIndent
 import com.mohamedrejeb.richeditor.paragraph.indentedBy
@@ -3636,7 +3638,7 @@ public class RichTextState internal constructor(
             val hasDividers = styledRichSpanList.any { it.richSpanStyle is DividerSpanStyle }
             if (hasDividers && (skipTextFieldStateSync || textFieldState.composition != null)) {
                 // See [separateDividersAfterInput].
-                hasInputBesideDivider = true
+                if (richParagraphList.needsSeparateDividers()) inputsBesideDivider++
             } else if (hasDividers) {
                 val edits = richParagraphList.separateDividers()
                 if (edits.isNotEmpty()) {
@@ -3726,16 +3728,15 @@ public class RichTextState internal constructor(
     }
 
     /**
-     * Whether an edit of the user can have put text beside a divider. A text field drops the composition when its text
+     * Counts the edits of the user that left text beside a divider. A text field drops the composition when its text
      * is changed while it handles an input, and a keyboard on iOS and in a browser is not told: it goes on with its
      * word, which is then in the text twice. So the text gets its own line when the word is finished.
      */
-    internal var hasInputBesideDivider: Boolean by mutableStateOf(false)
+    internal var inputsBesideDivider: Int by mutableIntStateOf(0)
 
     internal fun separateDividersAfterInput() {
-        if (!hasInputBesideDivider || textFieldState.composition != null) return
-        hasInputBesideDivider = false
-        updateTextFieldValue(textFieldValue)
+        if (textFieldState.composition != null || !richParagraphList.needsSeparateDividers()) return
+        keepingStagedStyles { updateTextFieldValue(textFieldValue) }
     }
 
     /**
@@ -3824,7 +3825,10 @@ public class RichTextState internal constructor(
     private fun restoreSnapshot(snapshot: RichTextSnapshot) {
         suppressHistoryRecording = true
         try {
-            val copied = snapshot.paragraphs.map { it.deepCopy() }
+            val copied = snapshot.paragraphs.mapTo(mutableListOf()) { it.deepCopy() }
+            // A snapshot of an edit beside a divider is from before the text got its own line.
+            val edits = if (singleParagraphMode) emptyList() else copied.separateDividers()
+            val selection = snapshot.selection.movedBy(edits)
 
             // Delegate to the canonical rebuild path, which recomputes annotatedString
             // and textFieldValue.text honoring each paragraph's startText (list prefix,
@@ -3836,11 +3840,15 @@ public class RichTextState internal constructor(
             // snapshot's selection, clamped to the rebuilt text.
             val textLen = textFieldValue.text.length
             val clampedSelection = TextRange(
-                snapshot.selection.start.coerceIn(0, textLen),
-                snapshot.selection.end.coerceIn(0, textLen),
+                selection.start.coerceIn(0, textLen),
+                selection.end.coerceIn(0, textLen),
             )
             setTextFieldStateFromValue(text = textFieldValue.text, selection = clampedSelection)
             tempTextFieldValue = textFieldValue
+            if (edits.isNotEmpty()) {
+                checkOrderedListsNumbers(startParagraphIndex = -1, endParagraphIndex = richParagraphList.lastIndex)
+                updateTextFieldValue(tempTextFieldValue)
+            }
 
             // Re-apply staged styles from the snapshot. updateRichParagraphList clears
             // these to defaults; we want the caret to remember the user's staged formatting.
@@ -7822,7 +7830,7 @@ public class RichTextState internal constructor(
      * @return The text string.
      */
     public fun toText(): String =
-        toText(richParagraphList = richParagraphList)
+        toText(richParagraphList = richParagraphList.withSeparatedDividers())
 
     /**
      * Returns a specific range of the [RichTextState] as a text string.
@@ -7987,17 +7995,25 @@ public class RichTextState internal constructor(
     @ExperimentalRichTextApi
     public fun invalidateStyles() {
         val currentTextFieldValue = textFieldValue
-        // The rebuild resets staged (collapsed-selection) style toggles; a pure style
-        // refresh must not swallow them, so capture and restore around it.
+        keepingStagedStyles {
+            updateRichParagraphList(
+                newSelection = currentTextFieldValue.selection,
+                newComposition = currentTextFieldValue.composition,
+            )
+        }
+    }
+
+    /**
+     * A rebuild resets staged (collapsed-selection) style toggles; one that is no edit of the
+     * user must not swallow them, so capture and restore around it.
+     */
+    private inline fun keepingStagedStyles(rebuild: () -> Unit) {
         val pendingAddSpanStyle = toAddSpanStyle
         val pendingRemoveSpanStyle = toRemoveSpanStyle
         val pendingAddRichSpanStyle = toAddRichSpanStyle
         val pendingRemoveRichSpanStyleKClass = toRemoveRichSpanStyleKClass
 
-        updateRichParagraphList(
-            newSelection = currentTextFieldValue.selection,
-            newComposition = currentTextFieldValue.composition,
-        )
+        rebuild()
 
         toAddSpanStyle = pendingAddSpanStyle
         toRemoveSpanStyle = pendingRemoveSpanStyle
@@ -8026,10 +8042,11 @@ public class RichTextState internal constructor(
         /** Restores the saved content into the state that [newState] gives, which keeps its settings. */
         internal fun saverFor(newState: () -> RichTextState): Saver<RichTextState, Any> = listSaver(
             save = {
+                val selection = it.richParagraphList.withSeparatedDividers(it.selection)
                 listOf(
                     it.toHtml(),
-                    it.selection.start.toString(),
-                    it.selection.end.toString(),
+                    selection.start.toString(),
+                    selection.end.toString(),
                     it.history.limit.toString(),
                 ) + it.savedUnknownBlocks()
             },

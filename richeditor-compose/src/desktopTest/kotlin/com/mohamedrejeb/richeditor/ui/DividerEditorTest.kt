@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -167,12 +168,80 @@ class DividerEditorTest {
                 assertTrue("<p>$composed</p>" in state.toHtml() && "<hr>" in state.toHtml(), state.toHtml())
                 assertTrue(composed in state.toMarkdown().lines(), state.toMarkdown())
                 assertTrue(state.toRichTextDocument().blocks.any { it.text == composed }, "$composed at $position")
+                assertTrue(composed in state.toText().lines(), state.toText())
+                val saved = checkNotNull(with(RichTextState.saverFor { RichTextState() }) { SaverScope { true }.save(state) })
+                val restored = checkNotNull(RichTextState.saverFor { RichTextState() }.restore(saved))
+                assertEquals(composed, restored.annotatedString.text.substring(0, restored.selection.min).takeLast(composed.length))
             }
             runOnIdle { checkNotNull(request).editText { finishComposingText() } }
             waitForIdle()
             assertEquals(expected, state.annotatedString.text)
             assertEquals(expected, state.textFieldState.text.toString())
+            val caret = state.selection
+            while (state.history.canUndo) {
+                state.history.undo()
+                waitForIdle()
+                assertTrue(state.selection.min == position || state.annotatedString.text[state.selection.min] == ' ', "${state.annotatedString.text} ${state.selection}")
+            }
+            assertEquals("<p>a</p><hr><p>b</p>", state.toHtml())
+            while (state.history.canRedo) state.history.redo()
+            assertEquals(expected, state.annotatedString.text)
+            assertEquals(caret, state.selection)
         }
+    }
+
+    @Test
+    fun `redo puts the caret behind text typed beside a divider`() = editorTest("<p>a</p><hr><p>b</p>") { state ->
+        state.selection = TextRange(5)
+        waitForIdle()
+        onNodeWithTag(EditorTag).performTextInput("x")
+        waitForIdle()
+        assertEquals(TextRange(7), state.selection)
+        state.history.undo()
+        assertEquals(TextRange(5), state.selection)
+        state.history.redo()
+        assertEquals("a --- x b", state.annotatedString.text)
+        assertEquals(TextRange(7), state.selection)
+    }
+
+    @Test
+    fun `redo below a divider keeps the numbers of a list`() = editorTest("<ol><li>a</li></ol><hr><ol><li>b</li><li>c</li></ol>") { state ->
+        state.selection = TextRange(state.annotatedString.text.indexOf("---"))
+        waitForIdle()
+        press(Key.Backspace)
+        val html = state.toHtml()
+        val text = state.annotatedString.text
+        val caret = state.selection
+        state.history.undo()
+        state.history.redo()
+        assertEquals(html, state.toHtml())
+        assertEquals(text, state.annotatedString.text)
+        assertEquals(caret, state.selection)
+    }
+
+    @Test
+    fun `an edit away from a divider keeps the staged styles and does no second pass`() = editorTest("<p>a</p><hr>") { state ->
+        state.config.inlineTypingShortcutsEnabled = true
+        state.selection = TextRange(1)
+        waitForIdle()
+        for (letter in " **bold**") onNodeWithTag(EditorTag).performTextInput(letter.toString())
+        waitForIdle()
+        for (letter in " on") onNodeWithTag(EditorTag).performTextInput(letter.toString())
+        waitForIdle()
+        assertEquals("<p>a <b>bold</b> on</p><hr>", state.toHtml())
+        assertEquals(0, state.inputsBesideDivider)
+    }
+
+    @Test
+    fun `a style staged beside a divider stays when the text gets its own line`() = editorTest("<p>a</p><hr>") { state ->
+        state.config.inlineTypingShortcutsEnabled = true
+        state.selection = TextRange(5)
+        waitForIdle()
+        for (letter in "**b** on") {
+            onNodeWithTag(EditorTag).performTextInput(letter.toString())
+            waitForIdle()
+        }
+        assertEquals("<p>a</p><hr><p><b>b</b> on</p>", state.toHtml())
     }
 
     private fun DesktopComposeUiTest.press(key: Key) {

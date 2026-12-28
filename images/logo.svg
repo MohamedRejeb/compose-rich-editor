@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="Compose Rich Editor">
+  <title>Compose Rich Editor</title>
+  <rect width="96" height="96" rx="22" fill="#15171c"/>
+  <g transform="translate(15.66 14.40) scale(0.7)">
+    <path fill="#ffffff" d="M60 26.6A29.5 29.5 0 1 0 60 69.4V54.5A16.5 16.5 0 1 1 60 41.5Z"/>
+    <path fill="#ff5c45" d="M73 6H82V90H73Z"/>
+  </g>
+</svg>

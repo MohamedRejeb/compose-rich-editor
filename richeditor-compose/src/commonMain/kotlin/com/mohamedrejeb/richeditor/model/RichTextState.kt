@@ -6768,13 +6768,6 @@ public class RichTextState internal constructor(
         return (linkRichSpan?.richSpanStyle as? RichSpanStyle.Link)?.url
     }
 
-    internal fun isLink(offset: Offset, layout: TextLayoutResult?): Boolean {
-        val richSpan = getRichSpanByOffset(offset, layout)
-        val linkRichSpan = getLinkRichSpan(richSpan)
-
-        return linkRichSpan != null
-    }
-
     private fun getLinkRichSpan(initialRichSpan: RichSpan?): RichSpan? {
         var richSpan = initialRichSpan
 

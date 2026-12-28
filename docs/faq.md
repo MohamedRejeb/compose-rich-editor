@@ -47,7 +47,7 @@ richTextState.config.linkTextDecoration = TextDecoration.Underline
 
 ### How do I handle link clicks?
 
-By default, links are opened by your platform's `UriHandler`. To handle links yourself:
+By default, links are opened by your platform's `UriHandler`, except `javascript:`, `vbscript:` and `data:` links, which do not open. To handle links yourself:
 
 ```kotlin
 val myUriHandler = remember {

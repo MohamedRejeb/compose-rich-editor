@@ -4,9 +4,17 @@ import androidx.compose.runtime.Composable
 import com.mohamedrejeb.richeditor.model.RichTextState
 
 @Composable
-internal actual fun ClipboardEventEffect(
+internal actual fun HandleClipboardEvents(
     richTextState: RichTextState,
     readOnly: Boolean,
+    maxLength: Int,
+    textField: @Composable () -> Unit,
 ) {
-    // No-op: iOS routes clipboard operations through the Compose framework
+    // Nothing to handle: iOS routes clipboard operations through the Compose framework
+    textField()
+}
+
+@Composable
+internal actual fun OutsideOfClipboardEvents(content: @Composable () -> Unit) {
+    content()
 }

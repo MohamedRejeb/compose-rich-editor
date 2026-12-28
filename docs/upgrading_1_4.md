@@ -432,3 +432,8 @@ val state = rememberRichTextState {
 - `insertMarkdown` and `insertHtml` in front of an image, and `Enter` behind one, no longer add a second image. Text typed next to
   an image in a link no longer crashes, and goes beside the link at its edges.
 - An editor in a parent that asks for its height first, such as a `Row` with `height(IntrinsicSize.Min)`, no longer lays out forever.
+- On web, Ctrl or Cmd with C, X and V keep the formatting and the line breaks in an editor that can be edited. In 1.3 they
+  copied and pasted plain text there. To keep plain text, set the experimental
+  `config.richClipboardEnabled = false`. A paste that would make the text longer than `maxLength` is ignored, also from
+  the menu of the browser, and plain text pasted from there over a selection takes its style and is one undo step.
+- On web, the caret stays in its place when code changes the text around it. In 1.3 it could jump to the end.

@@ -15,7 +15,9 @@ You keep the document in a `RichTextState` and show it in an editor or a read-on
 ## Features
 
 - **One state, any editor**: edit with `RichTextEditor`, `OutlinedRichTextEditor` or the undecorated `BasicRichTextEditor`, all built on the state-based `BasicTextField`, and show the result read-only with `RichText`. See [RichTextState](rich_text_state.md).
-- **Text and paragraphs**: bold, italic, underline, strikethrough, colours, alignment, [headings](headings.md) H1 to H6, and [numbered and bulleted lists](ordered_unordered_lists.md) with your own markers and indents.
+- **Text and paragraphs**: bold, italic, underline, strikethrough, colours, alignment, [headings](headings.md) H1 to H6, [numbered and bulleted lists](ordered_unordered_lists.md) with your own markers and indents, and [task lists](task_lists.md).
+- **[Quotes](quotes.md), [dividers](dividers.md), [tables](tables.md) and [formulas](formulas.md)**: they stay in the document through HTML, Markdown and JSON. The editor shows a table as its Markdown and a formula as its LaTeX.
+- **[Document viewer](viewer.md)**: `RichTextViewer` shows a whole document block by block, with tables drawn as tables, and Markdown from an AI model while it is still being written. See [Build an AI chat](ai_chat.md).
 - **[Code blocks](code_blocks.md)**: syntax highlighting for 16 languages, with colours, shapes and tokenizers you can replace. The read-only `RichText` can also show a copy button and scroll long lines sideways.
 - **[Links](links.md)**: add, edit and remove links. A URL you type or paste becomes a link on its own.
 - **[Images](images.md)**: inline images loaded by an `ImageLoader` you choose, with Coil 3 support in `richeditor-compose-coil3`.
@@ -43,6 +45,7 @@ These screens come from the [sample app](https://github.com/MohamedRejeb/compose
 
 | Kotlin version | Compose version | Compose Rich Editor version |
 |----------------|-----------------|-----------------------------|
+| 2.4.20         | 1.12.1          | 1.4.0                       |
 | 2.4.20         | 1.12.1          | 1.3.0                       |
 | 2.4.10         | 1.12.0          | 1.2.1                       |
 | 2.4.10         | 1.11.1          | 1.1.0                       |
@@ -53,7 +56,7 @@ These screens come from the [sample app](https://github.com/MohamedRejeb/compose
 Add the dependency to your module `build.gradle.kts` file (`commonMain` in a multiplatform project):
 
 ```kotlin
-implementation("com.mohamedrejeb.richeditor:richeditor-compose:1.3.0")
+implementation("com.mohamedrejeb.richeditor:richeditor-compose:1.4.0")
 ```
 
 Create a state and give it to an editor:
@@ -85,7 +88,7 @@ val markdown = state.toMarkdown()
 
 - [Getting started](getting_started.md) walks through styling text and paragraphs. [Links](links.md) and [lists](ordered_unordered_lists.md) have their own pages.
 - [Using a coding agent](coding_agents.md) adds a skill that teaches your agent this library.
-- [Upgrading to 1.3](upgrading_1_3.md) lists what changed since 1.2.
+- [Upgrading to 1.4](upgrading_1_4.md) lists what changed since 1.3.
 - [The sample code](https://github.com/MohamedRejeb/compose-rich-editor/tree/main/sample/common/src/commonMain/kotlin/com/mohamedrejeb/richeditor/sample/common) has focused demos of most features.
 
 ## License

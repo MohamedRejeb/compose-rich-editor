@@ -4,7 +4,7 @@ description: Builds, fixes and upgrades rich text editors and viewers with Compo
 license: Apache-2.0
 metadata:
   library: com.mohamedrejeb.richeditor:richeditor-compose
-  library-version: "1.3.0"
+  library-version: "1.4.0"
 ---
 
 # Compose Rich Editor
@@ -13,8 +13,8 @@ One class, `RichTextState`, holds the document. Editors and viewers draw it, a t
 
 ## Before writing code
 
-1. Find the version the project uses (`libs.versions.toml` or `build.gradle.kts`). This skill describes 1.3.0. If the project is on another version, read [references/upgrading.md](references/upgrading.md) first.
-2. Check the Kotlin and Compose versions. 1.3.0 is built with Kotlin 2.4.20 and Compose Multiplatform 1.12.1. Do not raise the project's Kotlin or Compose version without telling the user.
+1. Find the version the project uses (`libs.versions.toml` or `build.gradle.kts`). This skill describes 1.4.0. If the project is on another version, read [references/upgrading.md](references/upgrading.md) first.
+2. Check the Kotlin and Compose versions. 1.4.0 is built with Kotlin 2.4.20 and Compose Multiplatform 1.12.1. Do not raise the project's Kotlin or Compose version without telling the user.
 3. Use the import package that matches the app's design system. `ui.material3`, `ui.material` and `ui` contain composables with similar names.
 
 ## Dependencies
@@ -23,9 +23,9 @@ All artifacts are on Maven Central and share one version. In a multiplatform pro
 
 | Artifact | Add it for |
 |---|---|
-| `com.mohamedrejeb.richeditor:richeditor-compose:1.3.0` | Everything except the two rows below |
-| `com.mohamedrejeb.richeditor:richeditor-compose-coil3:1.3.0` | Showing network images with Coil 3 |
-| `com.mohamedrejeb.richeditor:richeditor-compose-json:1.3.0` | `toJson()` and `setJson()`, and since 1.4.0 `RichTextDocument.fromJson()` |
+| `com.mohamedrejeb.richeditor:richeditor-compose:1.4.0` | Everything except the two rows below |
+| `com.mohamedrejeb.richeditor:richeditor-compose-coil3:1.4.0` | Showing network images with Coil 3 |
+| `com.mohamedrejeb.richeditor:richeditor-compose-json:1.4.0` | `toJson()` and `setJson()`, and since 1.4.0 `RichTextDocument.fromJson()` |
 
 Targets: Android (API 23+), iOS (`iosArm64`, `iosSimulatorArm64`), desktop JVM 17+, `js` and `wasmJs`.
 
@@ -90,7 +90,7 @@ To show the content of a `RichTextState`, use `RichText`. Do not use an editor w
 - **Loading replaces everything.** The `set...` functions clear the undo history. Use `insertHtml` or `insertMarkdown` to add to what is there. Each call is one undo step. Before 1.4 those two do not record a step, and the next undo also discards what they inserted.
 - **Ranges count list markers.** Selections, ranges and highlights are offsets in `annotatedString.text`, where a list item starts with its marker, such as `• `. The `text` of a `RichTextBlock` has no markers, so its offsets differ.
 - **Experimental API needs an opt-in.** Annotate with `@OptIn(ExperimentalRichTextApi::class)` from `com.mohamedrejeb.richeditor.annotation`. `RichText` and `BasicRichText` need it too, because some of their parameters have experimental types. It is also needed for JSON, the document model, mentions, images, code block options, highlights and `config.features`.
-- **The library does not sanitize HTML.** It does not run scripts, but link URLs are kept as they are. For untrusted content, check the URL in a custom `UriHandler`. Images load without a click: leave `RichTextFeature.Image` out of `config.features`, or use an `ImageLoader` that accepts only your own hosts. Sanitize `toHtml()` output before a website shows it. Some content also crashes or freezes the app in layout or on paste, and before 1.4 while loading. Load it as shown under "Content from other people" in [references/content.md](references/content.md).
+- **The library does not sanitize HTML.** It does not run scripts, but link URLs are kept as they are. Since 1.4.0, `javascript:`, `vbscript:` and `data:` links do not open from `RichText`, but every other scheme does. Before 1.4.0 all of them open. For untrusted content, check the URL in a custom `UriHandler`. Images load without a click: leave `RichTextFeature.Image` out of `config.features`, or use an `ImageLoader` that accepts only your own hosts. Sanitize `toHtml()` output before a website shows it. Some content also crashes or freezes the app in layout or on paste, and before 1.4 while loading. Load it as shown under "Content from other people" in [references/content.md](references/content.md).
 
 ## Formatting calls
 
@@ -123,7 +123,7 @@ The toggles act on the selection. With no selection they set the style of the te
 - Limit formatting, Markdown shortcuts, colors, lists, search highlights, custom spans: [references/configuration.md](references/configuration.md)
 - Another library version, or code that no longer compiles: [references/upgrading.md](references/upgrading.md)
 
-The full documentation for a version is Markdown in its Git tag, for example `https://raw.githubusercontent.com/MohamedRejeb/compose-rich-editor/v1.3.0/docs/links.md`. Read it from the project's own version when a detail is not here. Do not guess a function name: if it is not in this skill or in the documentation, look in the library's sources.
+The full documentation for a version is Markdown in its Git tag, for example `https://raw.githubusercontent.com/MohamedRejeb/compose-rich-editor/v1.4.0/docs/links.md`. Read it from the project's own version when a detail is not here. Do not guess a function name: if it is not in this skill or in the documentation, look in the library's sources.
 
 ## Check the result
 

@@ -1,6 +1,22 @@
 # Upgrading to 1.4
 
-This page lists what behaves differently from 1.3.
+1.4 adds [`RichTextViewer`](viewer.md), a viewer that shows a document block by block and Markdown from an AI model
+while it is written. The editor now keeps tasks, quotes, dividers, tables and formulas, and a new Markdown reader and
+writer fixes many texts that did not load back. No stable public API was removed. This page lists what behaves
+differently from 1.3.
+
+## Requirements
+
+1.4 is built with Kotlin 2.4.20 and Compose Multiplatform 1.12.1, as 1.3 is.
+
+## Before you update
+
+- **Apps that share stored JSON.** Content with tasks, quotes, dividers, tables, formulas or blocks inside list items is
+  written as [JSON version 3](#json), which 1.3 rejects. Update every app that reads it first.
+- **Apps that share Markdown.** `toMarkdown()` now [escapes text that looks like Markdown](#markdown), and 1.3 shows
+  those escapes as they are.
+- **Editors that should stay simple.** Tasks, quotes, dividers, tables and formulas are on by default. Remove what you
+  do not want from [`config.features`](features.md).
 
 ## Document model
 
@@ -193,6 +209,8 @@ state.config.features = RichTextFeature.All - RichTextFeature.Quote
   exported as one. In 1.3 an `<hr>` and a `---` line loaded as an empty line. See [Dividers](dividers.md).
 - `toMarkdown()` writes a divider as `---`, and as `***` right below a line of text.
 - The text of a divider is `---`: `annotatedString.text` and `toText()` have it.
+- A word that a keyboard composes right beside a divider, as for Japanese, is on the line of the divider until it is finished. Every export already has it on a
+  line of its own.
 - JSON with a divider has version 3, which 1.3 rejects. When apps on 1.3 read the same JSON, remove dividers from the
   features until all of them are on 1.4.
 - An editor without dividers removes them from the features. Then an `<hr>` or a `---` line is removed, also the empty line that 1.3
@@ -270,12 +288,6 @@ state.config.features = RichTextFeature.All - RichTextFeature.Table
   so the numbers go on. In 1.3 those lines left the list and the numbers started again.
 - List items in HTML, JSON or a `RichTextDocument` are nested 100 deep at most, as in Markdown.
 
-## HTML
-
-`toHtml` writes the size of a heading inside a list item as an inline style and its weight as `<b>`,
-so it still looks like a heading when the HTML is loaded. In 1.3 it came back as plain text. The level itself is
-still not in the HTML. See [Headings](headings.md#html).
-
 ## Sizes that cannot be drawn
 
 A negative line height or a huge font size in a document could crash the app, while loading or later in
@@ -303,6 +315,9 @@ text. In 1.3 it threw a `SerializationException`.
 
 ## HTML
 
+- `toHtml` writes the size of a heading inside a list item as an inline style and its weight as `<b>`, so it still
+  looks like a heading when the HTML is loaded. In 1.3 it came back as plain text. The level itself is still not in
+  the HTML. See [Headings](headings.md#html).
 - `toHtml` writes image sizes as whole pixels, leaves out an unknown size, and writes `alt`. `setHtml` also
   reads sizes such as `600.0` and `600px`.
 - HTML that ends inside a closing tag, such as `text</b `, loads without the tag and what follows it. In 1.3 it threw an exception.
@@ -344,6 +359,9 @@ characters.
   number, such as `5.`, keeps it. Leaving the list with Enter still starts the items below at `1.`.
 - `Enter` above a nested list that was loaded with its own start number keeps that number. Before, the nested list started at 1.
 - Emptying a `<br>` line of an item does not change the numbers below. Before, they started again at `1.`.
+- Deleting a character inside the number of an empty or very short item, such as the dot of `10.`, no longer crashes.
+  In a nested item, with or without text, such an edit leaves the caret in the item. Before, it could land in front of
+  the marker.
 
 ## Undo
 
@@ -377,3 +395,48 @@ See [Limits](rich_text_state.md#limits).
   text and the rest of the link after it lost the link. `clearRichSpans()` on only that text takes it out of the
   link, also on a bold part of a link, where 1.3 did nothing. `removeLink()` removes the whole link. To type outside the
   link, also call `clearRichSpans()` before typing.
+- The filled Material 3 `RichTextEditor` shows code block backgrounds, the boxes around inline code, and what a custom span style draws in
+  `drawCustomStyle`. In 1.3 its container covered them. An own `decorationBox` with a background no longer covers them either. To keep the look of 1.3, make their colors in `config` transparent.
+- What the editor draws behind the text follows the text, also beside a leading icon. In 1.3 it was drawn at the `contentPadding`, wherever the
+  decoration box put the text. Remove a correction for a leading icon or an own decoration box from `drawCustomStyle`, or the style is
+  drawn in the wrong place. Its `size` is the text area with the `contentPadding`, no longer the whole field with its icons and label, and
+  its `startPadding` is the distance to the text from the left, also from right to left. In an editor that scrolls, what it draws outside the
+  text area is cut off.
+
+```kotlin
+// 1.3: moved by hand to the text behind a leading icon
+val left = startPadding + leadingIconWidth + box.left
+
+// 1.4
+val left = startPadding + box.left
+```
+
+- The block of `rememberRichTextState { }` also runs when the state is restored, for example after a rotation. The saved content then takes the
+  place of its content. Settings, triggers and custom span styles set in the block are kept, which 1.3 lost. Move out of the block what must
+  run only once. Content loaded in the block is parsed again on each restore. See [What `rememberRichTextState` keeps](rich_text_state.md#what-rememberrichtextstate-keeps).
+
+```kotlin
+// 1.3: a setting in the block is lost after a rotation, so it needs an effect too
+val state = rememberRichTextState { setHtml(html) }
+LaunchedEffect(state) { state.config.autoLinkEnabled = false }
+
+// 1.4
+val state = rememberRichTextState {
+    config.autoLinkEnabled = false
+    setHtml(html)
+}
+```
+
+- A list item whose text runs against the layout direction, such as Arabic in a left to right app, has the same indent as the items around it.
+  In 1.3 its marker counted as wide as its text, and the item lost its indent.
+- `insertMarkdown` and `insertHtml` in front of an image, and `Enter` behind one, no longer add a second image. Text typed next to
+  an image in a link no longer crashes, and goes beside the link at its edges.
+- An editor in a parent that asks for its height first, such as a `Row` with `height(IntrinsicSize.Min)`, no longer lays out forever.
+- On web, Ctrl or Cmd with C, X and V keep the formatting and the line breaks in an editor that can be edited. In 1.3 they
+  copied and pasted plain text there. To keep plain text, set the experimental
+  `config.richClipboardEnabled = false`. A paste that would make the text longer than `maxLength` is ignored, also from
+  the menu of the browser, and plain text pasted from there over a selection takes its style and is one undo step.
+- On web, the caret stays in its place when code changes the text around it. In 1.3 it could jump to the end.
+- `RichText` and `BasicRichText` no longer open `javascript:`, `vbscript:` and `data:` links, and no longer pass them to
+  the `UriHandler`. In 1.3 a tap handed them to the system. They still look like links and stay in the document. An app that
+  handled such links in its own `UriHandler` can give them a scheme of its own, such as `myapp:`.

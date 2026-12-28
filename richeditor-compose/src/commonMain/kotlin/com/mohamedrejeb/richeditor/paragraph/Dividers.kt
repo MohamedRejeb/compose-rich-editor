@@ -129,6 +129,29 @@ private fun List<RichParagraph>.needsSeparation(index: Int): Boolean {
     return !isPlain
 }
 
+/**
+ * These paragraphs with each divider on its own line. While a word is composed beside a divider it is in the paragraph
+ * of the divider, where a saved document would lose it.
+ */
+internal fun List<RichParagraph>.withSeparatedDividers(): List<RichParagraph> {
+    if (!fastAny { it.hasTextBesideDivider() }) return this
+    return copyToSeparate().also { it.separateDividers() }
+}
+
+/** Where [selection] is in [withSeparatedDividers]. */
+internal fun List<RichParagraph>.withSeparatedDividers(selection: TextRange): TextRange =
+    if (fastAny { it.hasTextBesideDivider() }) selection.movedBy(copyToSeparate().separateDividers()) else selection
+
+private fun RichParagraph.hasTextBesideDivider(): Boolean = isDivider && children.fastAny { !it.isDivider && !it.isEmpty() }
+
+private fun List<RichParagraph>.copyToSeparate(): MutableList<RichParagraph> =
+    mapTo(mutableListOf()) { if (it.hasTextBesideDivider()) it.copy() else it }
+
+/** Whether [separateDividers] has something to do. */
+internal fun List<RichParagraph>.needsSeparateDividers(): Boolean =
+    indices.any { needsSeparation(it) } ||
+        fastAny { paragraph -> paragraph.children.fastAny { it.richSpanStyle is DividerSpanStyle && it.text.isEmpty() } }
+
 /** Takes the dividers out, for an editor with one paragraph, which has no line for them. */
 internal fun List<RichParagraph>.removeDividers() {
     fastForEach { paragraph -> paragraph.children.removeAll { it.isDivider } }

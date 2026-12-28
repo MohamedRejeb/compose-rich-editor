@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.onFocusChanged
@@ -46,8 +47,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.node.Ref
+import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
@@ -58,7 +61,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import com.mohamedrejeb.richeditor.clipboard.ClipboardEventEffect
+import com.mohamedrejeb.richeditor.clipboard.HandleClipboardEvents
+import com.mohamedrejeb.richeditor.clipboard.OutsideOfClipboardEvents
 import com.mohamedrejeb.richeditor.clipboard.createRichTextClipboardManager
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.applyChangeList
@@ -66,6 +70,7 @@ import com.mohamedrejeb.richeditor.model.correctPressCaret
 import com.mohamedrejeb.richeditor.model.holdCaretHandleOnParagraphEnd
 import com.mohamedrejeb.richeditor.model.correctTripleClickSelection
 import com.mohamedrejeb.richeditor.model.reconcileBufferWithModel
+import com.mohamedrejeb.richeditor.platform.selectInBrowser
 
 /**
  * Basic composable that enables users to edit rich text via hardware or software keyboard, but provides no decorations like hint or placeholder.
@@ -250,8 +255,6 @@ public fun BasicRichTextEditor(
         )
     }
 
-    ClipboardEventEffect(richTextState = state, readOnly = readOnly || state.isTextLocked)
-
     val textLayoutSource = rememberTextLayoutSource(state, isEditor = true)
 
     // rememberRichTextState can restore content before the editor composes, so the buffer
@@ -280,6 +283,11 @@ public fun BasicRichTextEditor(
     LaunchedEffect(state) {
         snapshotFlow { state.textFieldState.composition }
             .collect { composition -> state.handleCompositionChanged(composition) }
+    }
+
+    LaunchedEffect(state) {
+        snapshotFlow { state.inputsBesideDivider to (state.textFieldState.composition == null) }
+            .collect { (_, isReady) -> if (isReady) state.separateDividersAfterInput() }
     }
 
     // A focus loss consumes the range in the dispatch that set it; one still pending a
@@ -319,6 +327,18 @@ public fun BasicRichTextEditor(
 
     val editorCoordinates = remember { Ref<LayoutCoordinates>() }
     val innerTextFieldCoordinates = remember { Ref<LayoutCoordinates>() }
+    // Read while drawing only.
+    val fieldWidth = remember { mutableIntStateOf(0) }
+    val textAreaWidth = remember { mutableIntStateOf(0) }
+    fun roomBesideText(endPadding: Float): Float {
+        val editor = editorCoordinates.value?.takeIf { it.isAttached } ?: return 0f
+        val inner = innerTextFieldCoordinates.value?.takeIf { it.isAttached } ?: return 0f
+        val left = editor.localPositionOf(inner).x
+        val roomInField =
+            if (layoutDirection == LayoutDirection.Rtl) left
+            else fieldWidth.intValue - left - inner.size.width
+        return minOf(textAreaWidth.intValue - inner.size.width.toFloat(), roomInField - endPadding).coerceAtLeast(0f)
+    }
 
     // The text field plays this haptic after every caret or selection handle step, which is
     // the only sign of a handle drag the editor gets: the handles live in popups.
@@ -333,9 +353,12 @@ public fun BasicRichTextEditor(
         }
     }
 
-    CompositionLocalProvider(
-        LocalClipboard provides richClipboardManager,
-        LocalHapticFeedback provides handleAwareHapticFeedback,
+    ProvideEditorPlatform(
+        state = state,
+        readOnly = readOnly || state.isTextLocked,
+        maxLength = maxLength,
+        clipboard = richClipboardManager,
+        hapticFeedback = handleAwareHapticFeedback,
     ) {
         // Capture position on the innerTextField (the actual text content composable),
         // not on the outer BasicTextField, so trigger-suggestion popups can anchor
@@ -351,6 +374,20 @@ public fun BasicRichTextEditor(
                                 innerTextFieldCoordinates.value = coords
                                 state.textFieldWindowPosition = coords.positionInWindow()
                             }
+                            // Here and not on the whole field, where the background of a decoration box, such as
+                            // the one of the filled Material 3 editor, would be drawn over it.
+                            .drawRichSpanStyle(
+                                richTextState = state,
+                                source = textLayoutSource,
+                                topPadding = with(density) { contentPadding.calculateTopPadding().toPx() },
+                                startPadding = with(density) { contentPadding.calculateStartPadding(layoutDirection).toPx() },
+                                endPadding = with(density) { contentPadding.calculateEndPadding(layoutDirection).toPx() },
+                                bottomPadding = with(density) { contentPadding.calculateBottomPadding().toPx() },
+                                scrollsSideways = singleLine,
+                                roomBesideText = {
+                                    roomBesideText(with(density) { contentPadding.calculateEndPadding(layoutDirection).toPx() })
+                                },
+                            )
                             // Only the inner text field is dimmed. The decoration content
                             // around it already renders in the disabled colors the Material
                             // wrappers compute, and dimming it again compounds the two.
@@ -363,6 +400,8 @@ public fun BasicRichTextEditor(
                     ) { measurables, constraints ->
                         val placeable = measurables.first().measure(constraints)
                         layout(placeable.width, placeable.height) {
+                            // Not while measuring, which also runs to ask for the width without a limit.
+                            textAreaWidth.intValue = if (constraints.hasBoundedWidth) constraints.maxWidth else 0
                             placeable.place(0, 0)
                         }
                     }
@@ -372,6 +411,8 @@ public fun BasicRichTextEditor(
         BasicTextField(
             state = state.textFieldState,
             modifier = modifier
+                .onPlaced { coords -> editorCoordinates.value = coords }
+                .onSizeChanged { fieldWidth.intValue = it.width }
                 .onFocusChanged { focusState ->
                     state.onFocusChanged(focusState.isFocused)
                     state.onTextLayoutSourceFocusChanged(textLayoutSource, focusState.isFocused)
@@ -390,20 +431,11 @@ public fun BasicRichTextEditor(
 
                     state.onPreviewKeyEvent(event)
                 }
-                .drawRichSpanStyle(
-                    richTextState = state,
-                    source = textLayoutSource,
-                    topPadding = with(density) { contentPadding.calculateTopPadding().toPx() },
-                    startPadding = with(density) { contentPadding.calculateStartPadding(layoutDirection).toPx() },
-                    endPadding = with(density) { contentPadding.calculateEndPadding(layoutDirection).toPx() },
-                    bottomPadding = with(density) { contentPadding.calculateBottomPadding().toPx() },
-                )
                 .then(
                     if (singleParagraph)
                         Modifier
                     else
                         Modifier
-                            .onPlaced { coords -> editorCoordinates.value = coords }
                             // Passive pointer observer feeding the selection corrections,
                             // in the coordinates of the text layout; never consumes events.
                             .pointerInput(state, singleLine, layoutDirection) {
@@ -490,6 +522,11 @@ public fun BasicRichTextEditor(
                     // Treating it as user input would corrupt richParagraphList.
                     return@InputTransformation
                 }
+                if (state.isBrowserCaretJump(this)) {
+                    revertAllChanges()
+                    selectInBrowser(originalSelection)
+                    return@InputTransformation
+                }
                 // Selection changes pass: a read-only editor can be focused and selected like
                 // a read-only BasicTextField, only its text is frozen.
                 state.selectionBeforeUserSelectionChange = originalSelection
@@ -519,7 +556,9 @@ public fun BasicRichTextEditor(
             onKeyboardAction = keyboardActions.toKeyboardActionHandler(keyboardOptions.imeAction, singleLine),
             lineLimits = computeLineLimits(singleLine, minLines, maxLines),
             onTextLayout = textLayoutCallback@{ resultProvider ->
-                val result = resultProvider() ?: return@textLayoutCallback
+                // Called while the field measures. An observed read would make a parent that asks for the
+                // height first, such as a Row with IntrinsicSize.Min, measure the editor again forever.
+                val result = Snapshot.withoutReadObservation { resultProvider() } ?: return@textLayoutCallback
                 state.onTextLayout(textLayoutResult = result, density = density, source = textLayoutSource)
                 onTextLayout(result)
             },
@@ -527,10 +566,28 @@ public fun BasicRichTextEditor(
             cursorBrush = cursorBrush,
             outputTransformation = textLayoutSource.outputTransformation,
             decorator = TextFieldDecorator { innerTextField ->
-                positionCapturingDecorationBox(innerTextField)
+                OutsideOfClipboardEvents { positionCapturingDecorationBox(innerTextField) }
             },
             scrollState = state.scrollState,
         )
+    }
+}
+
+/** Gives the text field in [content] the clipboard and the haptics of the editor. */
+@Composable
+private fun ProvideEditorPlatform(
+    state: RichTextState,
+    readOnly: Boolean,
+    maxLength: Int,
+    clipboard: Clipboard,
+    hapticFeedback: HapticFeedback,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(
+        LocalClipboard provides clipboard,
+        LocalHapticFeedback provides hapticFeedback,
+    ) {
+        HandleClipboardEvents(richTextState = state, readOnly = readOnly, maxLength = maxLength, textField = content)
     }
 }
 
@@ -608,7 +665,7 @@ private fun textLayoutPositionOf(
  * The corner of the text layout that is at the corner of the text field. A single line editor
  * scrolls sideways, from the right end of the line when the layout direction is right to left.
  */
-private fun ScrollState.asTextLayoutOffset(horizontal: Boolean, layoutDirection: LayoutDirection): Offset =
+internal fun ScrollState.asTextLayoutOffset(horizontal: Boolean, layoutDirection: LayoutDirection): Offset =
     when {
         !horizontal -> Offset(x = 0f, y = value.toFloat())
         layoutDirection == LayoutDirection.Ltr -> Offset(x = value.toFloat(), y = 0f)

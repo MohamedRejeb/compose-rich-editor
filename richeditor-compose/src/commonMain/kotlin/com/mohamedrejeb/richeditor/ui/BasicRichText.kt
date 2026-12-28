@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -39,6 +40,8 @@ import com.mohamedrejeb.richeditor.model.withCodeBlockPlaceholders
 import com.mohamedrejeb.richeditor.model.withCodeBlockStyles
 import com.mohamedrejeb.richeditor.model.withHighlights
 import com.mohamedrejeb.richeditor.model.withWrappedCodeLines
+import com.mohamedrejeb.richeditor.ui.viewer.canOpenLink
+import com.mohamedrejeb.richeditor.ui.viewer.openLink
 
 /**
  * Read-only rich text.
@@ -201,7 +204,7 @@ private fun BasicRichTextContent(
                                 val tokenUnderPointer =
                                     if (exited) null else state.getTokenByOffset(position, textLayoutSource.layoutResult)
                                 val isInteractive = !exited && (
-                                    state.isLink(position, textLayoutSource.layoutResult) ||
+                                    state.getOpenableLink(position, textLayoutSource.layoutResult) != null ||
                                         (effectiveTokenClick != null && tokenUnderPointer != null)
                                     )
 
@@ -228,16 +231,10 @@ private fun BasicRichTextContent(
                                     effectiveTokenClick.invoke(token, offset)
                                     return@detectTapGestures
                                 }
-                                state.getLinkByOffset(offset, textLayoutSource.layoutResult)?.let { url ->
-                                    try {
-                                        uriHandler.openUri(url)
-                                    } catch (e: Exception) {
-                                        e.printStackTrace()
-                                    }
-                                }
+                                state.getOpenableLink(offset, textLayoutSource.layoutResult)?.let(uriHandler::openLink)
                             },
                             consumeDown = { offset ->
-                                state.isLink(offset, textLayoutSource.layoutResult) ||
+                                state.getOpenableLink(offset, textLayoutSource.layoutResult) != null ||
                                     (effectiveTokenClick != null && state.isToken(offset, textLayoutSource.layoutResult))
                             },
                         )
@@ -301,3 +298,7 @@ public fun BasicRichText(
         codeBlockAction = null,
     )
 }
+
+/** The address of the link at [offset]. A link that must not open counts as text, see [canOpenLink]. */
+private fun RichTextState.getOpenableLink(offset: Offset, layout: TextLayoutResult?): String? =
+    getLinkByOffset(offset, layout)?.takeIf(::canOpenLink)

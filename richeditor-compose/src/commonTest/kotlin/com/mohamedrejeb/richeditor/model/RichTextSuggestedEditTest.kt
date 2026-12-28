@@ -29,6 +29,8 @@ class RichTextSuggestedEditTest {
     private fun RichTextState.rangeOf(part: String): TextRange =
         text.indexOf(part).let { TextRange(it, it + part.length) }
 
+    private fun RichTextState.toMarkdownDocument(): String = toRichTextDocument().toMarkdown()
+
     private val RichTextState.markedText: String?
         get() = suggestedEdit?.takeIf { it.isShown }?.textRange?.let { text.substring(it.min, it.max) }
 
@@ -114,6 +116,51 @@ class RichTextSuggestedEditTest {
         assertEquals("Two", state.text)
         state.history.undo()
         assertEquals("One", state.text)
+    }
+
+    @Test
+    fun `a group of changes keeps the accepted text as a step of its own`() {
+        val bold = SpanStyle(fontWeight = FontWeight.Bold)
+        fun suggested() = state("One").also { it.suggestMarkdown("Two", textRange = TextRange(0, 3)) }
+
+        val state = suggested()
+        state.history.group { state.addSpanStyle(bold, TextRange(0, 3)); state.addTextAfterSelection("!") }
+        assertEquals("**Two!**", state.toMarkdown())
+        state.history.undo()
+        assertEquals("Two", state.toMarkdown())
+        state.history.undo()
+        assertEquals("One", state.toMarkdown())
+        assertFalse(state.history.canUndo)
+        state.history.redo()
+        state.history.redo()
+        assertEquals("**Two!**", state.toMarkdown())
+
+        val accepted = suggested()
+        accepted.history.group { accepted.suggestedEdit?.accept() }
+        accepted.history.undo()
+        assertEquals("One", accepted.text)
+        assertFalse(accepted.history.canUndo)
+
+        val rejected = suggested()
+        rejected.history.group { rejected.suggestedEdit?.reject(); rejected.addSpanStyle(bold, TextRange(0, 3)) }
+        assertEquals("**One**", rejected.toMarkdown())
+        rejected.history.undo()
+        assertEquals("One", rejected.toMarkdown())
+        assertFalse(rejected.history.canUndo)
+
+        val inside = state("One")
+        inside.history.group {
+            inside.suggestMarkdown("Two", textRange = TextRange(0, 3))
+            inside.suggestedEdit?.accept()
+            inside.addSpanStyle(bold, TextRange(0, 3))
+        }
+        inside.history.undo()
+        assertEquals("One", inside.toMarkdown(), "all of it began in the group")
+        assertFalse(inside.history.canUndo)
+
+        val untouched = suggested()
+        untouched.history.group { }
+        assertNotNull(untouched.suggestedEdit)
     }
 
     @Test
@@ -290,6 +337,21 @@ class RichTextSuggestedEditTest {
         assertNotNull(state.suggestedEdit)
     }
 
+    @Test
+    fun `a selection made while the text arrives stays`() {
+        val state = lines("One", "Two")
+        state.selection = state.rangeOf("Two")
+        val edit = RichTextSuggestedEditDriver(state, state.selection)
+        edit.show("New")
+        assertEquals(TextRange(7), state.selection)
+        state.selection = TextRange(0, 7)
+        edit.show("New text")
+        assertEquals(TextRange(0, 12), state.selection)
+        state.selection = TextRange(4, 12)
+        edit.finish()
+        assertEquals(TextRange(4, 12), state.selection)
+    }
+
     private fun assertSuggests(expected: String, markdown: String, part: String, original: String) {
         val state = state(original)
         state.suggestMarkdown(markdown, textRange = state.rangeOf(part))
@@ -316,6 +378,9 @@ class RichTextSuggestedEditTest {
         assertSuggests("- new two\n- three", "new", "one", "- one two\n- three")
         assertSuggests("1. one\n2. new\n3. three", "new", "two", "1. one\n2. two\n3. three")
         assertSuggests("- [x] one\n- [x] new", "new", "two", "- [x] one\n- [x] two")
+        val quoted = "- a\n\n    > - b\n    > - c"
+        for (answer in listOf("new", "- new")) assertSuggests(state(quoted.replace("c", "new")).toMarkdownDocument(), answer, "c", quoted)
+        for (answer in listOf("new", "- new")) assertSuggests(state(quoted.replace("b", "new")).toMarkdownDocument(), answer, "b", quoted)
     }
 
     @Test
@@ -326,6 +391,27 @@ class RichTextSuggestedEditTest {
         assertSuggests("```kotlin\n# no heading\n```", "# no heading", "val a = 1 val b = 2", code)
         assertSuggests("```python\na = 1\n```", "```python\na = 1\n```", "val a = 1 val b = 2", code)
         assertSuggests("Here:\n\n```python\na = 1\n```", "Here:\n```python\na = 1\n```", "val a = 1 val b = 2", code)
+    }
+
+    @Test
+    fun `rewritten code keeps its indentation`() {
+        val code = "```\nif (a) {\n    val b = 1\n    val c = 2\n}\n```"
+        val new = code.replace("b = 1", "b = 3").replace("c = 2", "c = 4")
+        val lines = "    val b = 3\n    val c = 4"
+        for (part in listOf("    val b = 1     val c = 2", " ".repeat(5) + "val b = 1     val c = 2")) {
+            assertSuggests(new, lines, part, code)
+            assertSuggests(new, "```\n$lines\n```", part, code)
+        }
+        assertSuggests(code.replace("b = 1", "b = 3"), "val b = 3", "val b = 1", code)
+        assertSuggests("```\n  a\n```", "```\n  a\n```", "  b", "```\n  b\n```")
+    }
+
+    @Test
+    fun `code that is nothing in Markdown is still code`() {
+        val code = "```html\n<p>\nold\n</p>\n```"
+        for (new in listOf("<input type=\"email\" required>", "</div>", "<!-- old -->", "#", "-", "[a]: b"))
+            assertSuggests(code.replace("old", new), new, "old", code)
+        assertSuggests("```html\n<!-- old -->\n```", "<!-- old -->", "<p> old </p>", code)
     }
 
     @Test
@@ -343,7 +429,7 @@ class RichTextSuggestedEditTest {
     fun `random edits in random documents`() {
         val blocks = listOf(
             "Plain text", "**Bold** and *it*", "# Heading", "- a\n- b\n  - c", "8. x\n9. y", "> quote\n>\n> more",
-            "```kotlin\nval a = 1\n```", "---", "| a | b |\n|---|---|\n| 1 | 2 |", "- [ ] task", "\$\$\nx^2\n\$\$", "[link](https://a.b)",
+            "```kotlin\nval a = 1\n```", "---", "| a | b |\n|---|---|\n| 1 | 2 |", "- [ ] task", "- d\n\n    > - e\n    > - f", "```\n  x\n    y\n```", "\$\$\nx^2\n\$\$", "[link](https://a.b)",
         )
         repeat(Runs) { seed ->
             val random = Random(seed)

@@ -155,6 +155,24 @@ class SuggestedEditEditorTest {
     }
 
     @Test
+    fun `pieces that arrive fast are shown together`() = runBlocking {
+        val state = state()
+        var shown = 0
+        val pieces = flow {
+            var last = state.annotatedString.text
+            repeat(500) {
+                emit("word ")
+                yield()
+                if (state.annotatedString.text != last) shown++
+                last = state.annotatedString.text
+            }
+        }
+        state.suggestMarkdown(pieces, whole)
+        assertEquals("word ".repeat(500).trim(), state.annotatedString.text)
+        assertTrue(shown < 100, "$shown of 500 pieces were shown on their own")
+    }
+
+    @Test
     fun `the user can not type while the text arrives and accepts it by typing after`() = runComposeUiTest {
         val state = state()
         setContent { BasicRichTextEditor(state = state, modifier = Modifier.testTag("editor")) }

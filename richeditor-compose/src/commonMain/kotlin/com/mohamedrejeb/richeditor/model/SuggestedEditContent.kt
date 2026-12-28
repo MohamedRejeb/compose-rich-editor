@@ -22,6 +22,8 @@ internal class SuggestedEditTarget(
     private val charBefore: Char?,
     private val charBehind: Char?,
     private val replacedText: String,
+    /** How many list items the quote is in that the paragraph is in. */
+    private val outerListDepth: Int,
 ) {
     private val target = paragraphs[index]
     private val code = target.type as? CodeBlock
@@ -67,7 +69,7 @@ internal class SuggestedEditTarget(
         if (!isInRow) return lines
         val row = lines.filter { it.isNotBlank() }.joinToString(" ") { it.trim() }
         // A bar would start another cell, unless the answer is for several of them.
-        return listOf(if ('|' in replacedText) row else row.replace(BareBar, "\\\\|"))
+        return listOf(if ('|' in replacedText) row else row.replace(Bar) { if (it.value.length == 1) "\\|" else it.value })
     }
 
     private fun plainParagraph(text: String): RichParagraph =
@@ -87,19 +89,22 @@ internal class SuggestedEditTarget(
     private fun keepListItem(parsed: List<RichParagraph>) {
         val item = target.type as? ConfigurableListLevel ?: return
         if (hasTextBefore) return
-        val depth = item.level - 1
+        // The items around a quote are added when the paragraphs are inserted into it.
+        val depth = item.level - 1 - outerListDepth
         parsed.forEach { paragraph ->
             val type = paragraph.type
             if (type is ConfigurableListLevel) type.level += depth
             else if (paragraph.listDepth > 0) paragraph.listDepth += depth
         }
         val first = parsed.first()
-        if (first.isText && first.headingStyle == HeadingStyle.Normal && first.quote == null) first.type = target.type.copy()
+        if (first.isText && first.headingStyle == HeadingStyle.Normal && first.quote == null)
+            first.type = target.type.copy().also { (it as ConfigurableListLevel).level -= outerListDepth }
     }
 
     private val RichParagraph.isText: Boolean get() = type is DefaultParagraph && isNotEmpty() && !isDivider
 
     private companion object {
-        val BareBar = Regex("(?<!\\\\)\\|")
+        /** A bar, with the backslash that escapes it. */
+        val Bar = Regex("\\\\?\\|")
     }
 }

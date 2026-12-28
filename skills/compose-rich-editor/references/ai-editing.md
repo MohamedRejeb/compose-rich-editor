@@ -66,10 +66,10 @@ fun SuggestionButtons(state: RichTextState, onStop: () -> Unit) {
 }
 ```
 
-- `suggestMarkdown(text: String)` is for a text that is already complete. `textRange` is the second parameter: a collapsed range only adds the text.
+- `suggestMarkdown(markdown: String)` is for a text that is already complete. `textRange` is the second parameter: a collapsed range only adds the text.
 - Set `state.config.preserveSelectionOnFocusLoss = true` when a button outside of the editor works on the selection.
 - Call it on the main thread. From a background thread the app can crash while the text is drawn.
-- Accepting is one undo step. Rejecting or undoing brings back the original content and selection.
+- Accepting is one undo step. Rejecting or undoing brings back the original content and selection. With `historyLimit = 0` only `reject()` does.
 - The user cannot type while `isStreaming` is true. Disable toolbar buttons then too, because a change by the app keeps what has arrived and stops the rest. Typing afterwards accepts the text.
 - There is one suggestion at a time. A second one accepts the first.
 - Exports have the new text before it is accepted. Skip automatic saving while `state.suggestedEdit != null`.

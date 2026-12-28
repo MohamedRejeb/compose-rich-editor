@@ -140,7 +140,8 @@ public class RichTextHistory internal constructor(
         if (limit == 0) return block()
         coalescer.reset()
         groupingDepth = 1
-        groupingBefore = host.captureState(clock())
+        // A suggested edit that is still open is not a part of the group, so the first change says what was before it.
+        groupingBefore = if (pendingEdit == null) host.captureState(clock()) else null
         groupingHasEntry = false
         try {
             return block()
@@ -219,6 +220,14 @@ public class RichTextHistory internal constructor(
     /** Adds what changed since [before] as one step, when the user accepts a suggested edit. */
     internal fun commitSuggestedEdit(before: RichTextSnapshot) {
         if (limit == 0) return
+        if (groupingDepth > 0 && !groupingHasEntry && groupingBefore == null) {
+            // It was open before the group, so it is a step of its own.
+            redoStack.clear()
+            undoStack.addLast(UndoGroup(before = before, after = host.captureState(clock())))
+            trimUndoStackToLimit()
+            refreshDerivedState()
+            return
+        }
         onCommit(CommitTrigger.Structural, before)
         onAfterCommit(CommitTrigger.Structural)
     }

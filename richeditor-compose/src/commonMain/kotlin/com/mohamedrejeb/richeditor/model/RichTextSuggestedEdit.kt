@@ -13,15 +13,19 @@ import com.mohamedrejeb.richeditor.model.history.deepCopy
 import com.mohamedrejeb.richeditor.paragraph.RichParagraph
 import com.mohamedrejeb.richeditor.paragraph.codeBlockGroups
 import com.mohamedrejeb.richeditor.paragraph.isDivider
+import com.mohamedrejeb.richeditor.paragraph.outerListDepth
 import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
 import com.mohamedrejeb.richeditor.paragraph.type.DefaultParagraph
 import com.mohamedrejeb.richeditor.paragraph.type.ParagraphType.Companion.startText
 import com.mohamedrejeb.richeditor.parser.markdown.completeMarkdown
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.measureTime
 
 /**
  * New text in the editor that the user has not accepted or rejected yet, such as a paragraph that an AI model wrote
@@ -132,15 +136,21 @@ public class RichTextSuggestedEdit internal constructor(
         shownText = text
         shownSource = source
         val parsed = state.admit(state.paragraphsOfMarkdown(text))
-        val hasContent = parsed.any { it.isNotEmpty() || it.isDivider || it.unknownBlock != null || it.type is CodeBlock }
+        // Code can be something that is nothing in Markdown, such as an HTML comment.
+        val hasContent = if (state.isCode(textRange)) text.isNotBlank()
+        else parsed.any { it.isNotEmpty() || it.isDivider || it.unknownBlock != null || it.type is CodeBlock }
         // The original text stays until there is something to put in its place.
         if (!hasContent && !isShown) return
 
         val oldRange = textRange
         val oldSelection = state.selection
+        val wasShown = isShown
         textRange = state.changeForSuggestedEdit { fillGap(parsed) }
         isShown = true
-        state.selection = oldSelection.movedWith(oldRange, textRange)
+        // The text to replace is selected, as it is when the user asked for the edit. Later, a selection is the user's own.
+        val isReplaced = !wasShown && !oldSelection.collapsed &&
+            oldSelection.min <= oldRange.min && oldSelection.max >= oldRange.max && oldSelection.max - oldRange.max <= 1
+        state.selection = if (isReplaced) TextRange(textRange.max) else oldSelection.movedWith(oldRange, textRange)
     }
 
     /** Puts the text so far, which is [parsed] as Markdown, where the replaced text was, and returns the range they take. */
@@ -188,6 +198,7 @@ public class RichTextSuggestedEdit internal constructor(
                 charBefore = text.getOrNull(position - 1),
                 charBehind = text.getOrNull(position),
                 replacedText = replacedText,
+                outerListDepth = state.richParagraphList[index].outerListDepth,
             ),
         )
     }
@@ -225,8 +236,6 @@ public class RichTextSuggestedEdit internal constructor(
 
 /** Where a selection goes when the text in [old] is replaced by the one in [new]. At its end, the caret follows it. */
 private fun TextRange.movedWith(old: TextRange, new: TextRange): TextRange {
-    // The text to replace is selected, as it is when the user asked for the edit.
-    if (!collapsed && min <= old.min && max >= old.max && max - old.max <= 1) return TextRange(new.max)
     fun move(offset: Int): Int = when {
         offset >= old.max -> offset + new.max - old.max
         offset <= old.min -> offset
@@ -243,7 +252,8 @@ private fun RichTextState.paragraphEnd(index: Int): Int =
 
 /**
  * This range without spaces and line breaks at its edges, so that the text around it does not join the new text. A
- * selection of whole lines often ends at the start of the next one, and one of a word can have the space behind it.
+ * selection of whole lines often ends at the start of the next one, and one of a word can have the space behind it. The
+ * indentation of code stays in the range, because the new text brings its own.
  */
 internal fun RichTextState.withoutOuterSpaces(range: TextRange): TextRange {
     val text = annotatedString.text
@@ -256,10 +266,28 @@ internal fun RichTextState.withoutOuterSpaces(range: TextRange): TextRange {
     if (start < lastStart && end <= lastStart + richParagraphList[lastIndex].type.startText.length) end = lastStart
     while (end > start && text[end - 1].isWhitespace()) end--
     if (start == end) return whole
-    return TextRange(text.indices.first { it >= start && !text[it].isWhitespace() }, end)
+    val textStart = (start until end).first { !text[it].isWhitespace() }
+    val firstIndex = richParagraphList.indices.last { it == 0 || paragraphStart(it) <= textStart }
+    val isCode = richParagraphList[firstIndex].type is CodeBlock
+    return TextRange(if (isCode) maxOf(start, paragraphStart(firstIndex)) else textStart, end)
 }
 
-/** Shows [chunks] as they arrive. Returns when the flow or [this] edit ends. */
+/** Whether [range] is code, and not a whole table or formula, which can become something else. */
+private fun RichTextState.isCode(range: TextRange): Boolean {
+    val group = richParagraphList.codeBlockGroups().find {
+        paragraphStart(it.first) <= range.min && range.max <= paragraphEnd(it.last)
+    } ?: return false
+    val isSource = (richParagraphList[group.first].type as? CodeBlock)?.source != null
+    return !isSource || range.min > paragraphStart(group.first) || range.max < paragraphEnd(group.last)
+}
+
+/** The least time between two pieces that are shown. Each one builds the document and its layout again. */
+private val PieceInterval = 50.milliseconds
+
+/**
+ * Shows [chunks] as they arrive, but not each one for itself when they come fast, so that the app has time to draw and to
+ * react in between. Returns when the flow or [this] edit ends.
+ */
 @OptIn(ExperimentalRichTextApi::class)
 internal suspend fun RichTextSuggestedEdit.showAll(chunks: Flow<String>) {
     var isWhole = false
@@ -269,7 +297,12 @@ internal suspend fun RichTextSuggestedEdit.showAll(chunks: Flow<String>) {
             val reading = launch {
                 // Pieces that arrive while the text is shown are shown together.
                 val added = Channel<Unit>(Channel.CONFLATED)
-                val showing = launch { for (unit in added) showUnfinished() }
+                val showing = launch {
+                    for (unit in added) {
+                        val duration = measureTime { showUnfinished() }
+                        delay(maxOf(PieceInterval, duration * 3))
+                    }
+                }
                 try {
                     chunks.collect { chunk ->
                         append(chunk)
@@ -280,9 +313,9 @@ internal suspend fun RichTextSuggestedEdit.showAll(chunks: Flow<String>) {
                     // A timeout in the flow is a cancellation too, which would end this coroutine without a word.
                     if (isActive) failure = e else throw e
                 } finally {
-                    added.close()
+                    // What is not shown yet is shown at the end.
+                    showing.cancel()
                 }
-                showing.join()
             }
             stopStream = { reading.cancel() }
         }

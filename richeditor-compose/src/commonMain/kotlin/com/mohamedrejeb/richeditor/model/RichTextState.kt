@@ -7416,7 +7416,7 @@ public class RichTextState internal constructor(
      * - The new text is a part of the document right away, so [toMarkdown] and the other exports have it. To save the
      *   document while the user types, skip saving while [suggestedEdit] is not null. The [Saver] keeps the original.
      * - [RichTextSuggestedEdit.accept] makes the edit one undo step. [RichTextSuggestedEdit.reject] and an undo bring
-     *   back the original content and selection.
+     *   back the original content and selection. Without a history, only reject does.
      * - When the user or the app changes the document in another way, or suggests another text, the new text is accepted
      *   first. Functions that load content, such as [setMarkdown], end the edit.
      * - The mark is [RichTextConfig.suggestedEditStyle]. It is not a part of the document.
@@ -8245,7 +8245,10 @@ public class RichTextState internal constructor(
     /** The user has not accepted the suggested text, and it could be half of one. Undo is not saved, so save the original. */
     private fun withoutSuggestedEdit(): RichTextState {
         val before = suggestedEdit?.before ?: return this
-        return copy().also { it.restoreSnapshot(before) }
+        return copy().also {
+            it.spanStyleRegistry.copyFrom(spanStyleRegistry)
+            it.restoreSnapshot(before)
+        }
     }
 
     public companion object {

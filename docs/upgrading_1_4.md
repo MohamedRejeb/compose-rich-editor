@@ -344,6 +344,8 @@ characters.
   number, such as `5.`, keeps it. Leaving the list with Enter still starts the items below at `1.`.
 - `Enter` above a nested list that was loaded with its own start number keeps that number. Before, the nested list started at 1.
 - Emptying a `<br>` line of an item does not change the numbers below. Before, they started again at `1.`.
+- Deleting a character inside the number of an empty item, such as the dot of `10.`, no longer crashes. The same edit in
+  a nested item leaves the caret in the item. Before, it could land in front of the marker.
 
 ## Undo
 

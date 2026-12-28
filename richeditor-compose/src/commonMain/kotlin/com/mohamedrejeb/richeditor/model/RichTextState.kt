@@ -4366,6 +4366,12 @@ public class RichTextState internal constructor(
                         removeIndex = minRemoveIndex,
                         paragraphStartTextLength = minParagraphStartTextLength,
                         paragraphFirstChildMinIndex = minParagraphFirstChildMinIndex,
+                        // The marker goes as a whole, so what the removal left of it behind the caret goes too.
+                        leftoverLength =
+                            if (minParagraphIndex == maxParagraphIndex)
+                                (minParagraphFirstChildMinIndex - maxRemoveIndex).coerceAtLeast(0)
+                            else
+                                0,
                     )
 
                     // Set the paragraph type to DefaultParagraph
@@ -4403,12 +4409,15 @@ public class RichTextState internal constructor(
             (minParagraphIndex == maxParagraphIndex || minRemoveIndex >= minParagraphFirstChildMinIndex) &&
             removalCutsMaxPrefix
         ) {
-            handleRemoveMaxParagraphStartText(
-                minRemoveIndex = minRemoveIndex,
-                maxRemoveIndex = maxRemoveIndex,
-                paragraphStartTextLength = maxParagraphStartTextLength,
-                paragraphFirstChildMinIndex = maxParagraphFirstChildMinIndex,
-            )
+            // Within one paragraph the whole marker is gone already, and minRemoveIndex can be behind the end of the text.
+            if (minParagraphIndex != maxParagraphIndex) {
+                handleRemoveMaxParagraphStartText(
+                    minRemoveIndex = minRemoveIndex,
+                    maxRemoveIndex = maxRemoveIndex,
+                    paragraphStartTextLength = maxParagraphStartTextLength,
+                    paragraphFirstChildMinIndex = maxParagraphFirstChildMinIndex,
+                )
+            }
 
             checkOrderedListsNumbers(startParagraphIndex = maxParagraphIndex, endParagraphIndex = maxParagraphIndex)
         } else if (
@@ -4635,6 +4644,7 @@ public class RichTextState internal constructor(
         removeIndex: Int,
         paragraphStartTextLength: Int,
         paragraphFirstChildMinIndex: Int,
+        leftoverLength: Int,
     ) {
         if (removeIndex >= paragraphFirstChildMinIndex || paragraphStartTextLength <= 0)
             return
@@ -4654,11 +4664,11 @@ public class RichTextState internal constructor(
                     endIndex = beforeTextEndIndex,
                 )
         val afterText =
-            if (tempTextFieldValue.text.length <= removeIndex)
+            if (tempTextFieldValue.text.length <= removeIndex + leftoverLength)
                 ""
             else
                 tempTextFieldValue.text.substring(
-                    startIndex = removeIndex,
+                    startIndex = removeIndex + leftoverLength,
                     endIndex = tempTextFieldValue.text.length,
                 )
         val newText = beforeText + afterText

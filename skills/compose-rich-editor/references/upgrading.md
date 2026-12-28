@@ -19,6 +19,7 @@
 
 | Compose Rich Editor | Kotlin | Compose Multiplatform |
 |---|---|---|
+| 1.4.0 | 2.4.20 | 1.12.1 |
 | 1.3.0 | 2.4.20 | 1.12.1 |
 | 1.2.1 | 2.4.10 | 1.12.0 |
 | 1.1.0 | 2.4.10 | 1.11.1 |
@@ -28,7 +29,7 @@ When the project cannot move to the version that has an API, say so. Do not imit
 
 ## From 1.3 to 1.4
 
-1.4 is not released yet.
+No stable API was removed. Check these changes in behavior:
 
 - `RichTextBlockType`, `RichTextSpanMark` and `RichTextFeature` have new entries, for tasks, quotes, dividers, tables and formulas. A `when` over one of them needs an `else`.
 - `RichTextBlock.text` is empty for `RichTextBlockType.Table`, `Math` and `Divider`. Read a table or a formula from `block.type`.
@@ -60,7 +61,7 @@ When the project cannot move to the version that has an API, say so. Do not imit
 - `getBoundingBoxes` leaves out the indent of a list item or quote in left to right paragraphs, except in the one box around several whole paragraphs (`flattenForFullParagraphs`). Remove code in a custom span that corrects for the indent.
 - Text typed with a style switched off, inside a part of a link that has the style, stays in the link. `clearRichSpans()` on only that text takes it out of the link, and `removeLink()` removes the whole link. To type outside the link, also call `clearRichSpans()` before typing.
 
-Details: `https://raw.githubusercontent.com/MohamedRejeb/compose-rich-editor/main/docs/upgrading_1_4.md`
+Details: `https://raw.githubusercontent.com/MohamedRejeb/compose-rich-editor/v1.4.0/docs/upgrading_1_4.md`
 
 ## From 1.2 to 1.3
 
@@ -76,7 +77,7 @@ Details: `https://raw.githubusercontent.com/MohamedRejeb/compose-rich-editor/v1.
 
 ## Old names
 
-Tutorials and generated code often use these. They do not compile, or have no effect, in 1.3.0.
+Tutorials and generated code often use these. They do not compile, or have no effect, in 1.4.0.
 
 | Old | Now |
 |---|---|
@@ -84,4 +85,4 @@ Tutorials and generated code often use these. They do not compile, or have no ef
 | `toggleCode()`, `addCode()`, `removeCode()`, `isCode` | `toggleCodeSpan()`, `addCodeSpan()`, `removeCodeSpan()`, `isCodeSpan` |
 | `visualTransformation` on the decoration box composables | The overload without it |
 
-`state.setConfig(...)` still works in 1.3.0 but is deprecated, and it clears the undo history. Set the properties on `state.config` instead.
+`state.setConfig(...)` still works in 1.4.0 but is deprecated, and it clears the undo history. Set the properties on `state.config` instead.

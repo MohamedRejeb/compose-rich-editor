@@ -4,7 +4,7 @@ description: Builds, fixes and upgrades rich text editors and viewers with Compo
 license: Apache-2.0
 metadata:
   library: com.mohamedrejeb.richeditor:richeditor-compose
-  library-version: "1.3.0"
+  library-version: "1.4.0"
 ---
 
 # Compose Rich Editor
@@ -13,8 +13,8 @@ One class, `RichTextState`, holds the document. Editors and viewers draw it, a t
 
 ## Before writing code
 
-1. Find the version the project uses (`libs.versions.toml` or `build.gradle.kts`). This skill describes 1.3.0. If the project is on another version, read [references/upgrading.md](references/upgrading.md) first.
-2. Check the Kotlin and Compose versions. 1.3.0 is built with Kotlin 2.4.20 and Compose Multiplatform 1.12.1. Do not raise the project's Kotlin or Compose version without telling the user.
+1. Find the version the project uses (`libs.versions.toml` or `build.gradle.kts`). This skill describes 1.4.0. If the project is on another version, read [references/upgrading.md](references/upgrading.md) first.
+2. Check the Kotlin and Compose versions. 1.4.0 is built with Kotlin 2.4.20 and Compose Multiplatform 1.12.1. Do not raise the project's Kotlin or Compose version without telling the user.
 3. Use the import package that matches the app's design system. `ui.material3`, `ui.material` and `ui` contain composables with similar names.
 
 ## Dependencies
@@ -23,9 +23,9 @@ All artifacts are on Maven Central and share one version. In a multiplatform pro
 
 | Artifact | Add it for |
 |---|---|
-| `com.mohamedrejeb.richeditor:richeditor-compose:1.3.0` | Everything except the two rows below |
-| `com.mohamedrejeb.richeditor:richeditor-compose-coil3:1.3.0` | Showing network images with Coil 3 |
-| `com.mohamedrejeb.richeditor:richeditor-compose-json:1.3.0` | `toJson()` and `setJson()`, and since 1.4.0 `RichTextDocument.fromJson()` |
+| `com.mohamedrejeb.richeditor:richeditor-compose:1.4.0` | Everything except the two rows below |
+| `com.mohamedrejeb.richeditor:richeditor-compose-coil3:1.4.0` | Showing network images with Coil 3 |
+| `com.mohamedrejeb.richeditor:richeditor-compose-json:1.4.0` | `toJson()` and `setJson()`, and since 1.4.0 `RichTextDocument.fromJson()` |
 
 Targets: Android (API 23+), iOS (`iosArm64`, `iosSimulatorArm64`), desktop JVM 17+, `js` and `wasmJs`.
 
@@ -122,7 +122,7 @@ The toggles act on the selection. With no selection they set the style of the te
 - Limit formatting, Markdown shortcuts, colors, lists, search highlights, custom spans: [references/configuration.md](references/configuration.md)
 - Another library version, or code that no longer compiles: [references/upgrading.md](references/upgrading.md)
 
-The full documentation for a version is Markdown in its Git tag, for example `https://raw.githubusercontent.com/MohamedRejeb/compose-rich-editor/v1.3.0/docs/links.md`. Read it from the project's own version when a detail is not here. Do not guess a function name: if it is not in this skill or in the documentation, look in the library's sources.
+The full documentation for a version is Markdown in its Git tag, for example `https://raw.githubusercontent.com/MohamedRejeb/compose-rich-editor/v1.4.0/docs/links.md`. Read it from the project's own version when a detail is not here. Do not guess a function name: if it is not in this skill or in the documentation, look in the library's sources.
 
 ## Check the result
 

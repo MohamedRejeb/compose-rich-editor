@@ -31,7 +31,7 @@ dependencyResolutionManagement {
 Use the snapshot version:
 
 ```kotlin
-implementation("com.mohamedrejeb.richeditor:richeditor-compose:1.4.0-SNAPSHOT")
+implementation("com.mohamedrejeb.richeditor:richeditor-compose:1.5.0-SNAPSHOT")
 ```
 
 ⚠️ **Warning**: Snapshots are deployed from `main` once the full tests pass. Merges close together can share one snapshot, and documentation-only changes do not publish one. They can potentially contain breaking changes or may be unstable. Use at your own risk.

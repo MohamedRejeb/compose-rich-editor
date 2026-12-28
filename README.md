@@ -17,7 +17,9 @@ A rich text editor for Jetpack Compose and Compose Multiplatform, on Android, iO
 **[Documentation](https://mohamedrejeb.github.io/compose-rich-editor/)** · **[Getting started](https://mohamedrejeb.github.io/compose-rich-editor/getting_started/)** · **[Web demo](https://compose-richeditor.netlify.app/)** · **[Releases](https://github.com/MohamedRejeb/compose-rich-editor/releases)**
 
 - **One state, any editor**: `RichTextState` holds the document. Edit it with `RichTextEditor`, `OutlinedRichTextEditor` or the undecorated `BasicRichTextEditor`, all built on the state-based `BasicTextField`, and show it read-only with `RichText`.
-- **Text and paragraphs**: bold, italic, underline, strikethrough, colours, alignment, headings H1 to H6, and numbered and bulleted lists with your own markers and indents.
+- **Text and paragraphs**: bold, italic, underline, strikethrough, colours, alignment, headings H1 to H6, and numbered, bulleted and task lists with your own markers and indents.
+- **Quotes, dividers, tables and formulas**: they stay in the document through HTML, Markdown and JSON. The editor shows a table as its Markdown and a formula as its LaTeX.
+- **Document viewer**: `RichTextViewer` shows a whole document block by block, with tables drawn as tables, and Markdown from an AI model while it is still being written.
 - **Code blocks**: syntax highlighting for 16 languages, with colours, shapes and tokenizers you can replace. The read-only `RichText` can also show a copy button and scroll long lines sideways.
 - **Links**: add, edit and remove links. A URL you type or paste becomes a link on its own.
 - **Images**: inline images loaded by an `ImageLoader` you choose, with Coil 3 support in `richeditor-compose-coil3`.
@@ -45,13 +47,13 @@ These screens come from the [sample app](sample), which runs on Android, iOS, de
 Add the dependency to your module `build.gradle.kts` file (`commonMain` in a multiplatform project):
 
 ```kotlin
-implementation("com.mohamedrejeb.richeditor:richeditor-compose:1.3.0")
+implementation("com.mohamedrejeb.richeditor:richeditor-compose:1.4.0")
 
 // Optional: network images loaded with Coil 3
-implementation("com.mohamedrejeb.richeditor:richeditor-compose-coil3:1.3.0")
+implementation("com.mohamedrejeb.richeditor:richeditor-compose-coil3:1.4.0")
 
 // Optional: save and load documents as JSON
-implementation("com.mohamedrejeb.richeditor:richeditor-compose-json:1.3.0")
+implementation("com.mohamedrejeb.richeditor:richeditor-compose-json:1.4.0")
 ```
 
 | Platform | Targets |
@@ -63,12 +65,13 @@ implementation("com.mohamedrejeb.richeditor:richeditor-compose-json:1.3.0")
 
 | Kotlin version | Compose version | Compose Rich Editor version |
 |----------------|-----------------|-----------------------------|
+| 2.4.20         | 1.12.1          | 1.4.0                       |
 | 2.4.20         | 1.12.1          | 1.3.0                       |
 | 2.4.10         | 1.12.0          | 1.2.1                       |
 | 2.4.10         | 1.11.1          | 1.1.0                       |
 | 2.4.0          | 1.11.1          | 1.0.0                       |
 
-Coming from 1.2? Read [Upgrading to 1.3](https://mohamedrejeb.github.io/compose-rich-editor/upgrading_1_3/).
+Coming from 1.3? Read [Upgrading to 1.4](https://mohamedrejeb.github.io/compose-rich-editor/upgrading_1_4/).
 
 ## Usage
 

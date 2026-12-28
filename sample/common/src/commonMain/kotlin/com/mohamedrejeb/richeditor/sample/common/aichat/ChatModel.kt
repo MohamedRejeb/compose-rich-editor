@@ -33,9 +33,13 @@ object FakeChatModel : ChatModel {
 const val IMPROVE = "Improve this text. Answer with the new text in Markdown and nothing else.\n\n"
 
 /** Stands in for a model that writes better. */
-private fun improve(text: String): String =
-    improvedTexts.entries.firstOrNull { it.key in text }?.value
-        ?: "${text.trim()} *This is where a real model would have written it better.*"
+private fun improve(text: String): String {
+    improvedTexts.entries.firstOrNull { it.key in text }?.let { return it.value }
+    val better = "*This is where a real model would have written it better.*"
+    val old = text.trim()
+    // Text behind the last bar of a table would be one more column.
+    return if (old.endsWith('|')) "${old.dropLast(1).trim()} $better |" else "$old $better"
+}
 
 private val improvedTexts = mapOf(
     "Both sort by a key" to "Both functions sort by a key you choose. They differ in one way:\n\n" +

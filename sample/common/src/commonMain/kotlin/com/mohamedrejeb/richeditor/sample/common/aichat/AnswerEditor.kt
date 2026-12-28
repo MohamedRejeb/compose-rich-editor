@@ -71,6 +71,11 @@ internal fun AnswerEditor(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier) {
+        Row {
+            // While text waits for the user, an undo rejects it.
+            TextButton(onClick = { state.history.undo() }, enabled = state.history.canUndo) { Text("Undo") }
+            TextButton(onClick = { state.history.redo() }, enabled = state.history.canRedo) { Text("Redo") }
+        }
         RichTextEditor(
             state = state,
             // Quote bars and code backgrounds are drawn behind the container, so it has no color.

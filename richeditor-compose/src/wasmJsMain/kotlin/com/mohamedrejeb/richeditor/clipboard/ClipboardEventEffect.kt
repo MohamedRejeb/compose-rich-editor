@@ -12,10 +12,7 @@ import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.platform.PlatformTextInputSession
-import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextState
-import com.mohamedrejeb.richeditor.model.autoLinkInsertedText
-import com.mohamedrejeb.richeditor.model.richPasteEnabled
 import com.mohamedrejeb.richeditor.platform.focusedTextField
 import kotlinx.browser.document
 import kotlinx.coroutines.CoroutineStart
@@ -31,9 +28,11 @@ import org.w3c.dom.events.KeyboardEvent
 internal actual fun HandleClipboardEvents(
     richTextState: RichTextState,
     readOnly: Boolean,
+    maxLength: Int,
     textField: @Composable () -> Unit,
 ) {
     val isReadOnly by rememberUpdatedState(readOnly)
+    val currentMaxLength by rememberUpdatedState(maxLength)
     val ownField = remember { OwnTextField() }
     DisposableEffect(richTextState) {
         // A dialog or popup is its own layer with its own focus, so the editor underneath stays focused while a field
@@ -66,7 +65,7 @@ internal actual fun HandleClipboardEvents(
         }
 
         val pasteHandler: (Event) -> Unit = { event ->
-            if (ownsClipboardEvents() && !isReadOnly) richTextState.pasteFrom(event)
+            if (ownsClipboardEvents() && !isReadOnly) richTextState.pasteFrom(event, currentMaxLength)
         }
 
         val copyHandler: (Event) -> Unit = { event ->
@@ -99,6 +98,18 @@ internal actual fun HandleClipboardEvents(
     InterceptPlatformTextInput(interceptor = ownField, content = textField)
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal actual fun OutsideOfClipboardEvents(content: @Composable () -> Unit) {
+    InterceptPlatformTextInput(
+        interceptor = { request, nextHandler -> nextHandler.startInputMethod(OutsideRequest(request)) },
+        content = content,
+    )
+}
+
+/** A request from a text field inside [OutsideOfClipboardEvents]. */
+private class OutsideRequest(request: PlatformTextInputMethodRequest) : PlatformTextInputMethodRequest by request
+
 /** Knows the field of the browser that takes the input for one text field of Compose, while there is one. */
 @OptIn(ExperimentalComposeUiApi::class)
 private class OwnTextField : PlatformTextInputInterceptor {
@@ -109,6 +120,7 @@ private class OwnTextField : PlatformTextInputInterceptor {
         request: PlatformTextInputMethodRequest,
         nextHandler: PlatformTextInputSession,
     ): Nothing = coroutineScope {
+        if (request is OutsideRequest) nextHandler.startInputMethod(request)
         // Runs until it waits for input. By then Compose has made and focused the field.
         launch(start = CoroutineStart.UNDISPATCHED) { nextHandler.startInputMethod(request) }
         val started = focusedTextField()
@@ -131,29 +143,16 @@ private fun isClipboardShortcut(event: KeyboardEvent): Boolean {
     }
 }
 
-@OptIn(ExperimentalRichTextApi::class)
-private fun RichTextState.pasteFrom(event: Event) {
-    val html =
-        if (config.richPasteEnabled) getClipboardDataHtml(event)?.toString()
-        else null
-    val text = if (html.isNullOrBlank()) getClipboardDataText(event)?.toString() else null
-    if (html.isNullOrBlank() && text.isNullOrBlank()) return
+private fun RichTextState.pasteFrom(event: Event, maxLength: Int) {
+    val isPaste = pasteFromClipboard(
+        html = getClipboardDataHtml(event)?.toString(),
+        plainText = getClipboardDataText(event)?.toString(),
+        maxLength = maxLength,
+    )
+    if (!isPaste) return
 
     event.preventDefault()
     event.stopPropagation()
-    val position = selection.min
-    if (!html.isNullOrBlank()) {
-        // Replacing the selection is one undo step, not a removal and an insertion.
-        history.group {
-            removeSelectedText()
-            insertHtml(html = html, position = position)
-        }
-    } else if (text != null) {
-        // Not grouped: a typing shortcut the text completes is an undo step of its own.
-        removeSelectedText()
-        addTextAtIndex(index = position, text = text)
-    }
-    (text ?: getClipboardDataText(event)?.toString())?.let { autoLinkInsertedText(at = position, inserted = it) }
 }
 
 /** Returns false, leaving the event to the browser, when there is nothing to copy. */

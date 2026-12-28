@@ -60,6 +60,7 @@ When the project cannot move to the version that has an API, say so. Do not imit
 - `getBoundingBoxes` leaves out the indent of a list item or quote in left to right paragraphs, except in the one box around several whole paragraphs (`flattenForFullParagraphs`). Remove code in a custom span that corrects for the indent.
 - Text typed with a style switched off, inside a part of a link that has the style, stays in the link. `clearRichSpans()` on only that text takes it out of the link, and `removeLink()` removes the whole link. To type outside the link, also call `clearRichSpans()` before typing.
 - On web, copying, cutting and pasting with the keyboard keep the formatting. In 1.3 an editor that can be edited gave plain text. Set `config.richClipboardEnabled = false` when the app wants plain text.
+- On web, the caret stays in its place when code changes the text around it. In 1.3 it could jump to the end, so a workaround for that can go.
 
 Details: `https://raw.githubusercontent.com/MohamedRejeb/compose-rich-editor/main/docs/upgrading_1_4.md`
 

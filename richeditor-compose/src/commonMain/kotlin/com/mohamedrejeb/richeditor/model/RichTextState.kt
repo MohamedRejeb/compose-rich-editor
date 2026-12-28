@@ -274,18 +274,19 @@ public class RichTextState internal constructor(
      * Set when code changed the text on web. Compose hands the new text to the browser, which moves its own caret to the
      * end, but the selection only when it is another one than before. Then the browser reports its caret.
      */
-    private var mayBrowserCaretJump = false
+    internal var mayBrowserCaretJump: Boolean = false
 
     /**
      * Whether [buffer] holds nothing but the caret at the end that the browser reports after [mayBrowserCaretJump],
-     * where nobody has put it. Unlike a selection by the user, it comes as a change of the text to the same text.
+     * where nobody has put it. It comes as a change of the text to the same text. A selection by the user does not,
+     * unless a phone keyboard moves the caret, so only the first one after a change by code counts.
      */
     @OptIn(ExperimentalFoundationApi::class)
     internal fun isBrowserCaretJump(buffer: TextFieldBuffer): Boolean {
         if (!mayBrowserCaretJump) return false
-        mayBrowserCaretJump = buffer.changes.changeCount > 0 && buffer.selection == TextRange(buffer.length) &&
+        mayBrowserCaretJump = false
+        return buffer.changes.changeCount > 0 && buffer.selection == TextRange(buffer.length) &&
             buffer.asCharSequence().contentEquals(buffer.originalText)
-        return mayBrowserCaretJump
     }
 
     internal fun setTextFieldStateFromValue(text: String, selection: TextRange) {

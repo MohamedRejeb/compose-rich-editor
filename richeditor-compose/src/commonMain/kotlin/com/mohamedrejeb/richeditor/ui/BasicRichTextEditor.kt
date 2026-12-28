@@ -60,6 +60,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.mohamedrejeb.richeditor.clipboard.HandleClipboardEvents
+import com.mohamedrejeb.richeditor.clipboard.OutsideOfClipboardEvents
 import com.mohamedrejeb.richeditor.clipboard.createRichTextClipboardManager
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.model.applyChangeList
@@ -336,6 +337,7 @@ public fun BasicRichTextEditor(
     ProvideEditorPlatform(
         state = state,
         readOnly = readOnly,
+        maxLength = maxLength,
         clipboard = richClipboardManager,
         hapticFeedback = handleAwareHapticFeedback,
     ) {
@@ -534,7 +536,7 @@ public fun BasicRichTextEditor(
             cursorBrush = cursorBrush,
             outputTransformation = textLayoutSource.outputTransformation,
             decorator = TextFieldDecorator { innerTextField ->
-                positionCapturingDecorationBox(innerTextField)
+                OutsideOfClipboardEvents { positionCapturingDecorationBox(innerTextField) }
             },
             scrollState = state.scrollState,
         )
@@ -546,6 +548,7 @@ public fun BasicRichTextEditor(
 private fun ProvideEditorPlatform(
     state: RichTextState,
     readOnly: Boolean,
+    maxLength: Int,
     clipboard: Clipboard,
     hapticFeedback: HapticFeedback,
     content: @Composable () -> Unit,
@@ -554,7 +557,7 @@ private fun ProvideEditorPlatform(
         LocalClipboard provides clipboard,
         LocalHapticFeedback provides hapticFeedback,
     ) {
-        HandleClipboardEvents(richTextState = state, readOnly = readOnly, textField = content)
+        HandleClipboardEvents(richTextState = state, readOnly = readOnly, maxLength = maxLength, textField = content)
     }
 }
 

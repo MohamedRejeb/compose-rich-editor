@@ -7,8 +7,14 @@ import com.mohamedrejeb.richeditor.model.RichTextState
 internal actual fun HandleClipboardEvents(
     richTextState: RichTextState,
     readOnly: Boolean,
+    maxLength: Int,
     textField: @Composable () -> Unit,
 ) {
     // Nothing to handle: iOS routes clipboard operations through the Compose framework
     textField()
+}
+
+@Composable
+internal actual fun OutsideOfClipboardEvents(content: @Composable () -> Unit) {
+    content()
 }

@@ -3807,14 +3807,16 @@ public class RichTextState internal constructor(
      * Gives a word that is still composed beside a divider its own line, for a change that an app makes to whole
      * paragraphs. Such a change writes to the text field, which ends the composition anyway. Returns where [position] is then.
      */
-    private fun separateWordBesideDivider(position: Int = 0): Int {
+    private fun separateWordBesideDivider(position: Int = 0): Int = separateWordBesideDivider(TextRange(position)).start
+
+    private fun separateWordBesideDivider(range: TextRange): TextRange {
         // The input that leaves the word there is still being handled.
-        if (inputsBesideDivider == 0 || skipTextFieldStateSync) return position
+        if (inputsBesideDivider == 0 || skipTextFieldStateSync) return range
         inputsBesideDivider = 0
-        if (!richParagraphList.needsSeparateDividers()) return position
-        val movedPosition = richParagraphList.withSeparatedDividers(TextRange(position)).start
+        if (!richParagraphList.needsSeparateDividers()) return range
+        val movedRange = richParagraphList.withSeparatedDividers(range)
         keepingStagedStyles { updateTextFieldValue(textFieldValue, endsComposition = true) }
-        return movedPosition
+        return movedRange
     }
 
     /**
@@ -7422,7 +7424,8 @@ public class RichTextState internal constructor(
      * - The mark is [RichTextConfig.suggestedEditStyle]. It is not a part of the document.
      * - Without any text in [markdown], nothing changes.
      *
-     * Spaces and line breaks at the edges of [textRange] stay, and offsets outside of the text are moved into it.
+     * Spaces and line breaks at the edges of [textRange] stay, except the indentation of code, which the new text brings
+     * itself. Offsets outside of the text are moved into it.
      */
     @ExperimentalRichTextApi
     public fun suggestMarkdown(markdown: String, textRange: TextRange = selection) {
@@ -7461,8 +7464,9 @@ public class RichTextState internal constructor(
 
     internal fun startSuggestedEdit(textRange: TextRange, isStreaming: Boolean): RichTextSuggestedEdit {
         suggestedEdit?.accept()
+        val range = separateWordBesideDivider(textRange)
         history.sealPendingGroup()
-        val edit = RichTextSuggestedEdit(this, withoutOuterSpaces(textRange), isStreaming)
+        val edit = RichTextSuggestedEdit(this, withoutOuterSpaces(range), isStreaming)
         suggestedEdit = edit
         history.pendingEdit = edit.pendingEdit
         cancelActiveTrigger()

@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.HeadingStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
+import com.mohamedrejeb.richeditor.model.RichTextSuggestedEditDriver
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -186,6 +187,15 @@ class DividerEditorTest {
             Pair({ insertHtmlAfterSelection("<p>x</p>") }, "<p>nix</p>"),
             Pair({ insertHtml("<p>x</p>", selection.min) }, "<p>nix</p>"),
             Pair({ insertMarkdown("x", annotatedString.length) }, "<p>bx</p>"),
+            Pair({ suggestMarkdown("x") }, "<p>nix</p>"),
+            // The composition ends before the first piece arrives, for example because a button took the focus.
+            Pair({
+                val edit = RichTextSuggestedEditDriver(this, selection)
+                textFieldState.edit { }
+                separateDividersAfterInput()
+                edit.show("x")
+                edit.finish()
+            }, "<p>nix</p>"),
         )
         for (position in listOf(5, 2)) changes.forEachIndexed { index, (change, expected) ->
             composeBesideDivider(position, change) { state ->

@@ -276,6 +276,38 @@ class RichTextSuggestedEditTest {
     }
 
     @Test
+    fun `the caret below stays in place when the numbers of the items change`() {
+        for ((range, new) in listOf("item2" to "1. x\n2. y\n3. z", "item2 3. item3 4. item4" to "x")) {
+            for (fromEnd in listOf(0, 2, 5, "9. item9".length)) {
+                val state = state((1..11).joinToString("\n") { "$it. item$it" })
+                val wordEnd = state.rangeOf("item9").max
+                state.selection = TextRange(wordEnd - fromEnd, state.text.length)
+                val behind = state.text.substring(wordEnd - minOf(fromEnd, 5), wordEnd)
+                state.suggestMarkdown(new, textRange = state.rangeOf(range))
+                val case = "$range, $fromEnd: ${state.text}, ${state.selection}"
+                assertEquals(state.text.length, state.selection.end, case)
+                if (fromEnd <= 5) assertEquals(behind, state.text.substring(state.selection.start, state.rangeOf("item9").max), case)
+                else assertEquals(state.rangeOf("item8").max + 1, state.selection.start, case)
+            }
+        }
+    }
+
+    @Test
+    fun `the caret goes behind the new text also when the selection went on to the next item`() {
+        for (reversed in listOf(false, true)) {
+            val state = state("- one\n- two")
+            state.selection = if (reversed) TextRange(8, 2) else TextRange(2, 8)
+            state.suggestMarkdown("new")
+            assertEquals("• new • two", state.text)
+            assertEquals(TextRange(5), state.selection)
+        }
+        val state = lines("One", "", "", "Two")
+        state.selection = TextRange(0, 5)
+        state.suggestMarkdown("New")
+        assertEquals(TextRange(3), state.selection)
+    }
+
+    @Test
     fun `a list marker that comes with the text is marked too`() {
         val state = lines("One", "Two", "Three")
         state.suggestMarkdown("- a\n- b", textRange = state.rangeOf("Two"))
@@ -440,6 +472,8 @@ class RichTextSuggestedEditTest {
         assertSuggests(table.replace("Mia", "**Maya**"), "**Maya**", "Mia", table)
         assertSuggests(table.replace("Mia", "Maya or Ada"), "Maya\n\nor Ada", "Mia", table)
         assertSuggests(table.replace("Mia", "a\\|b"), "a|b", "Mia", table)
+        assertSuggests(table.replace("Mia", "Maya or Ada"), "```\nMaya\nor Ada\n```", "Mia", table)
+        assertSuggests(table.replace("Mia", "a\\|b"), "Here it is:\n\n```\na|b\n```", "Mia", table)
         assertSuggests(table.replace("Mia | 30", "Ada | 40"), "Ada | 40", "Mia | 30", table)
         assertSuggests("$table\n| Ada | 40 |", "| Mia | 30 |\n| Ada | 40 |", "| Mia | 30 |", table)
         assertSuggests("Mia is *30*.", "Mia is *30*.", "| Name | Age | | --- | --- | | Mia | 30 |", table)

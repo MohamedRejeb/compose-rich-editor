@@ -32,6 +32,10 @@ internal class SuggestedEditTarget(
 
     val isCode: Boolean get() = code != null
 
+    /** Whether the new text is a part of a row in the source of a table, which has to stay one line. */
+    @OptIn(ExperimentalRichTextApi::class)
+    private val isInRow = code?.source?.block?.type is RichTextBlockType.Table && (hasTextBefore || hasTextBehind)
+
     private val isWholeBlock = code != null && !hasTextBefore && !hasTextBehind &&
         paragraphs.codeBlockGroups().any { it.first == index && it.last == index }
 
@@ -58,7 +62,8 @@ internal class SuggestedEditTarget(
         code != null -> {
             val codeLines = if (!hasFence(markdown)) emptyList() else parsed.filter { it.type is CodeBlock && (it.type as CodeBlock).source == null }
             // Words around a fence are for the user of a chat and not for the code.
-            codeLines.ifEmpty { sourceLines(markdown).map(::plainParagraph) }
+            if (codeLines.isNotEmpty() && !isInRow) codeLines
+            else sourceLines(if (codeLines.isEmpty()) markdown else codeLines.joinToString("\n") { it.plainText }).map(::plainParagraph)
         }
         else -> parsed.also {
             keepOuterSpaces(markdown, parsed)
@@ -67,16 +72,16 @@ internal class SuggestedEditTarget(
     }
 
     /** Code is no Markdown: a `*` in it is a character. The source of a table is Markdown, but one line for each row. */
-    @OptIn(ExperimentalRichTextApi::class)
     private fun sourceLines(markdown: String): List<String> {
         val text = markdown.trim('\n', '\r').dropLastWhile { it.isHighSurrogate() }.trimEnd()
         val lines = text.lines()
-        val isInRow = code?.source?.block?.type is RichTextBlockType.Table && (hasTextBefore || hasTextBehind)
         if (!isInRow) return lines
         val row = lines.filter { it.isNotBlank() }.joinToString(" ") { it.trim() }
         // A bar would start another cell, unless the answer is for several of them.
         return listOf(if ('|' in replacedText) row else row.replace(Bar) { if (it.value.length == 1) "\\|" else it.value })
     }
+
+    private val RichParagraph.plainText: String get() = children.joinToString("") { it.text }
 
     private fun plainParagraph(text: String): RichParagraph =
         RichParagraph().also { it.children += RichSpan(paragraph = it, text = text) }

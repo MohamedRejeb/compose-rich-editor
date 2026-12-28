@@ -69,6 +69,10 @@ public class RichTextSuggestedEdit internal constructor(
     /** The whole content from before, which [reject] and undo bring back. */
     internal val before: RichTextSnapshot = state.history.captureForCommit(timestampMs = 0)
 
+    // The selection when the edit began, if that is what the new text replaces.
+    private val replacedSelection: TextRange? =
+        state.selection.takeIf { !it.collapsed && state.withoutOuterSpaces(it) == range }
+
     // The content without the replaced text, and where the new one goes. Each new piece starts from it.
     private var gap: Gap? = null
     private var shownText: String? = null
@@ -148,13 +152,19 @@ public class RichTextSuggestedEdit internal constructor(
 
         val oldRange = textRange
         val oldSelection = state.selection
-        val wasShown = isShown
-        textRange = state.changeForSuggestedEdit { fillGap(parsed) }
+        // The text to replace is still selected, as it was when the user asked for the edit. Later, a selection is the user's own.
+        val isReplaced = !isShown && oldSelection == replacedSelection
+        val startBehind = if (oldSelection.start > oldRange.max) state.placeOf(oldSelection.start) else null
+        val endBehind = if (oldSelection.end > oldRange.max) state.placeOf(oldSelection.end) else null
+        val newRange = state.changeForSuggestedEdit { fillGap(parsed) }
+        textRange = newRange
         isShown = true
-        // The text to replace is selected, as it is when the user asked for the edit. Later, a selection is the user's own.
-        val isReplaced = !wasShown && !oldSelection.collapsed &&
-            oldSelection.min <= oldRange.min && oldSelection.max >= oldRange.max && oldSelection.max - oldRange.max <= 1
-        state.selection = if (isReplaced) TextRange(textRange.max) else oldSelection.movedWith(oldRange, textRange)
+        state.selection =
+            if (isReplaced) TextRange(newRange.max)
+            else TextRange(
+                start = startBehind?.let(state::offsetOf) ?: oldSelection.start.movedWith(oldRange, newRange),
+                end = endBehind?.let(state::offsetOf) ?: oldSelection.end.movedWith(oldRange, newRange),
+            )
     }
 
     /** Puts the text so far, which is [parsed] as Markdown, where the replaced text was, and returns the range they take. */
@@ -238,14 +248,32 @@ public class RichTextSuggestedEdit internal constructor(
     )
 }
 
-/** Where a selection goes when the text in [old] is replaced by the one in [new]. At its end, the caret follows it. */
-private fun TextRange.movedWith(old: TextRange, new: TextRange): TextRange {
-    fun move(offset: Int): Int = when {
-        offset >= old.max -> offset + new.max - old.max
-        offset <= old.min -> offset
-        else -> minOf(offset, new.max)
-    }
-    return TextRange(move(start), move(end))
+/** Where an offset up to the end of [old] goes when the text there is replaced by the one in [new]. At its end, the caret follows it. */
+private fun Int.movedWith(old: TextRange, new: TextRange): Int = when {
+    this >= old.max -> new.max
+    this <= old.min -> this
+    else -> minOf(this, new.max)
+}
+
+/**
+ * A place behind the new text, counted from the end of the document and of its paragraph, because an edit can change the
+ * numbers of the list items below.
+ */
+private class PlaceBehind(
+    val paragraphsBelow: Int,
+    /** How much of the paragraph is behind the place, or null for its very start, in front of a marker. */
+    val lengthBehind: Int?,
+)
+
+private fun RichTextState.placeOf(offset: Int): PlaceBehind {
+    val index = richParagraphList.indices.last { it == 0 || paragraphStart(it) <= offset }
+    return PlaceBehind(richParagraphList.lastIndex - index, (paragraphEnd(index) - offset).takeIf { offset > paragraphStart(index) })
+}
+
+private fun RichTextState.offsetOf(place: PlaceBehind): Int {
+    val index = (richParagraphList.lastIndex - place.paragraphsBelow).coerceAtLeast(0)
+    val offset = if (place.lengthBehind == null) paragraphStart(index) else paragraphEnd(index) - place.lengthBehind
+    return offset.coerceIn(0, annotatedString.text.length)
 }
 
 private fun RichTextState.paragraphStart(index: Int): Int =

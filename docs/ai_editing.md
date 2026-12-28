@@ -98,6 +98,7 @@ Turn off your toolbar buttons while `suggestedEdit?.isStreaming` is true. A chan
 The new text takes the place of the old one:
 
 - In a **list item**, one line of plain text stays an item with the same marker and level.
+- In a **heading**, a line of plain text stays a heading of that level. A paragraph keeps its alignment.
 - In a **code block**, the answer is code and is not read as Markdown. A model often wraps code in a fence with a sentence around it: only the code in the fence is used. When the range is a whole block, an answer with a fence takes its place as Markdown, with the language of the fence and the text around it.
 - In a **table cell**, the answer is put on one line, and a `|` in it is escaped.
 

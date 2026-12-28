@@ -3,8 +3,10 @@ package com.mohamedrejeb.richeditor.model
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.toMarkdown
@@ -479,6 +481,73 @@ class RichTextSuggestedEditTest {
         assertSuggests("Mia is *30*.", "Mia is *30*.", "| Name | Age | | --- | --- | | Mia | 30 |", table)
     }
 
+    /** A heading looks like one on its text, so a text that joins it without that look would change when it is loaded again. */
+    private fun assertHeadingsLookRight(state: RichTextState, message: String? = null) {
+        for (paragraph in state.richParagraphList) for (span in paragraph.children) if (span.text.isNotBlank())
+            assertEquals(paragraph.headingStyle.defaultSpanStyle.fontSize, span.fullSpanStyle.fontSize, "$message: ${span.text}")
+    }
+
+    @Test
+    fun `a heading stays one`() {
+        for ((part, new, expected) in listOf(
+            Triple("title", "name", "# Big name here"),
+            Triple("Big", "Small", "# Small title here"),
+            Triple("Big title here", "New", "# New"),
+            Triple("Big title here", "## New", "## New"),
+            Triple("title", "a\n\nb", null),
+            Triple("Big title here Text", "New", "New"),
+            Triple("title here Text", "name", "# Big name"),
+            Triple("Big title here Te", "Ne", "Next"),
+        )) {
+            val state = state("# Big title here\nText")
+            state.suggestMarkdown(new, textRange = state.rangeOf(part))
+            assertHeadingsLookRight(state, "$part, $new")
+            if (expected != null) assertEquals(expected, state.toMarkdownDocument().removeSuffix("Text").trim(), "$part, $new")
+        }
+    }
+
+    @Test
+    fun `the alignment stays`() {
+        val center = ParagraphStyle(textAlign = TextAlign.Center)
+        fun RichTextState.alignments() = richParagraphList.map { it.paragraphStyle.textAlign }
+        for (markdown in listOf("Hello world", "# Hello world", "- Hello world")) for (part in listOf("Hello", "world", "Hello world")) {
+            val state = state(markdown)
+            state.addParagraphStyle(center)
+            state.suggestMarkdown("Hi", textRange = state.rangeOf(part))
+            assertEquals(listOf(TextAlign.Center), state.alignments(), "$part in $markdown")
+            state.suggestedEdit?.reject()
+            state.suggestMarkdown("Hi\n\nyou", textRange = state.rangeOf(part))
+            assertEquals(setOf(TextAlign.Center), state.alignments().toSet(), "$part in $markdown")
+        }
+        val state = state("Title\n\nText")
+        state.selection = TextRange.Zero
+        state.addParagraphStyle(center)
+        state.suggestMarkdown("Summary", textRange = TextRange(0, state.text.length))
+        assertEquals(listOf(TextAlign.Unspecified), state.alignments())
+    }
+
+    @Test
+    fun `in front of a list marker the text goes behind it`() {
+        for ((markdown, range, expected) in listOf(
+            Triple("- one", TextRange(0), "• newone"),
+            Triple("- one", TextRange(1), "• newone"),
+            Triple("- one\n- two", TextRange(6), "• one • newtwo"),
+            Triple("1. one", TextRange(0), "1. newone"),
+        )) for (isSelection in listOf(true, false)) {
+            val state = state(markdown)
+            state.selection = if (isSelection) range else TextRange(state.text.length)
+            state.suggestMarkdown("new", textRange = range)
+            assertEquals(expected, state.text)
+            assertEquals("new", state.markedText)
+            if (isSelection) assertEquals(TextRange(expected.indexOf("new") + 3), state.selection)
+        }
+        val state = RichTextState().setHtml("<ul><li></li></ul>")
+        state.suggestMarkdown("new", textRange = TextRange(0, state.text.length))
+        assertEquals("• new", state.text)
+        assertEquals("new", state.markedText)
+        assertEquals("- new", state.toMarkdownDocument())
+    }
+
     @Test
     fun `random edits in random documents`() {
         val blocks = listOf(
@@ -509,6 +578,8 @@ class RichTextSuggestedEditTest {
             }
             edit.finish()
             val after = state.toHtml()
+
+            assertHeadingsLookRight(state, case)
 
             // In pieces or at once, the result is the same.
             val atOnce = state(original)
@@ -547,6 +618,7 @@ class RichTextSuggestedEditTest {
                 assertFalse("old" in marked || 'x' in marked, case)
                 assertEquals(new.count { it == 'N' }, marked.count { it == 'N' }, case)
                 assertTrue(marked.last().let { it.isLetterOrDigit() }, case)
+                assertHeadingsLookRight(state, case)
                 state.suggestedEdit?.reject()
             }
         }

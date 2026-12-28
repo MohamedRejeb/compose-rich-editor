@@ -1,10 +1,13 @@
 package com.mohamedrejeb.richeditor.model
 
+import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.isSpecified
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.RichTextDocument
 import com.mohamedrejeb.richeditor.model.history.PendingEdit
@@ -19,14 +22,20 @@ import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import com.mohamedrejeb.richeditor.paragraph.type.DefaultParagraph
 import com.mohamedrejeb.richeditor.paragraph.type.ParagraphType.Companion.startText
 import com.mohamedrejeb.richeditor.parser.markdown.completeMarkdown
+import com.mohamedrejeb.richeditor.utils.customMerge
+import com.mohamedrejeb.richeditor.utils.unmerge
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.measureTime
+import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.TimeSource
 
 /**
  * New text in the editor that the user has not accepted or rejected yet, such as a paragraph that an AI model wrote
@@ -69,9 +78,8 @@ public class RichTextSuggestedEdit internal constructor(
     /** The whole content from before, which [reject] and undo bring back. */
     internal val before: RichTextSnapshot = state.history.captureForCommit(timestampMs = 0)
 
-    // The selection when the edit began, if that is what the new text replaces.
-    private val replacedSelection: TextRange? =
-        state.selection.takeIf { !it.collapsed && state.withoutOuterSpaces(it) == range }
+    // The selection when the edit began, if the new text takes its place.
+    private val replacedSelection: TextRange? = state.selection.takeIf { state.withoutOuterSpaces(it) == range }
 
     // The content without the replaced text, and where the new one goes. Each new piece starts from it.
     private var gap: Gap? = null
@@ -152,7 +160,7 @@ public class RichTextSuggestedEdit internal constructor(
 
         val oldRange = textRange
         val oldSelection = state.selection
-        // The text to replace is still selected, as it was when the user asked for the edit. Later, a selection is the user's own.
+        // The text to replace, or the place for the new one, is still selected, as it was when the user asked for the edit. Later, a selection is the user's own.
         val isReplaced = !isShown && oldSelection == replacedSelection
         val startBehind = if (oldSelection.start > oldRange.max) state.placeOf(oldSelection.start) else null
         val endBehind = if (oldSelection.end > oldRange.max) state.placeOf(oldSelection.end) else null
@@ -178,8 +186,37 @@ public class RichTextSuggestedEdit internal constructor(
 
         if (gap.target.replacesBlock(markdown, parsed)) state.richParagraphList[gap.index].type = DefaultParagraph()
         val paragraphs = gap.target.paragraphsOf(markdown, parsed)
+        val headings = paragraphs.map { it.headingStyle } + gap.headings
         state.insertParagraphs(newParagraphs = paragraphs, position = gap.position)
+        gap.fixHeadings(headings.filter { it != HeadingStyle.Normal })
         return gap.filledRange()
+    }
+
+    /**
+     * The look of a heading is on its text. Text that got into a paragraph of another kind, such as the rest of a heading
+     * that was split, or a heading in the middle of a line, takes the look of that paragraph.
+     */
+    private fun Gap.fixHeadings(headings: List<HeadingStyle>) {
+        if (headings.isEmpty()) return
+        val list = state.richParagraphList
+        var isChanged = false
+        for (i in index..(list.lastIndex - (paragraphs.lastIndex - index)).coerceAtMost(list.lastIndex)) {
+            val paragraph = list[i]
+            if (paragraph.isDivider) continue
+            if (paragraph.type is CodeBlock && paragraph.headingStyle != HeadingStyle.Normal) {
+                paragraph.headingStyle = HeadingStyle.Normal
+                isChanged = true
+            }
+            val style = paragraph.headingStyle.defaultSpanStyle
+            for (span in paragraph.children) {
+                val size = span.spanStyle.fontSize
+                val old = headings.find { it.defaultSpanStyle.fontSize == size }
+                if (size == style.fontSize || (old == null && size.isSpecified)) continue
+                span.spanStyle = (if (old != null) span.spanStyle.unmerge(old.defaultSpanStyle) else span.spanStyle).customMerge(style)
+                isChanged = true
+            }
+        }
+        if (isChanged) state.updateRichParagraphList()
     }
 
     private fun makeGap(): Gap {
@@ -188,6 +225,13 @@ public class RichTextSuggestedEdit internal constructor(
         val block = list.codeBlockGroups().find {
             state.paragraphStart(it.first) == textRange.min && state.paragraphEnd(it.last) == textRange.max
         }?.let { list[it.first].type.copy() }
+        val replaced = list.filterIndexed { i, _ ->
+            state.paragraphStart(i) <= textRange.max && state.paragraphEnd(i) >= textRange.min
+        }
+        // What several paragraphs do not have in common is not for the text that replaces them all.
+        val headings = replaced.map { it.headingStyle }
+        val heading = headings.distinct().singleOrNull() ?: HeadingStyle.Normal
+        val paragraphStyle = replaced.map { it.paragraphStyle }.distinct().singleOrNull() ?: ParagraphStyle()
         state.removeTextRange(textRange)
         // Not where the range began: the marker of an item can go too, and a line break beside a divider can stay.
         val position = if (textRange.collapsed) textRange.min else state.textFieldValue.selection.min
@@ -195,8 +239,12 @@ public class RichTextSuggestedEdit internal constructor(
         // Without any text left, the document has forgotten that it was code.
         if (block != null && list[index].type is DefaultParagraph && list[index].isEmpty()) list[index].type = block
         val text = state.annotatedString.text
-        val paragraphs = state.richParagraphList.map { it.deepCopy() }
-        val hasTextBefore = position > state.paragraphStart(index) + paragraphs[index].type.startText.length
+        val hasTextBefore = position > state.paragraphStart(index) + list[index].type.startText.length
+        if (!hasTextBefore && !list[index].isDivider) {
+            list[index].applyHeadingStyle(heading)
+            list[index].paragraphStyle = paragraphStyle
+        }
+        val paragraphs = list.map { it.deepCopy() }
         val lengthBehind = (state.paragraphEnd(index) - position).coerceAtLeast(0)
         return Gap(
             paragraphs = paragraphs,
@@ -204,6 +252,7 @@ public class RichTextSuggestedEdit internal constructor(
             index = index,
             hasTextBefore = hasTextBefore,
             lengthBehind = lengthBehind,
+            headings = headings + paragraphs[index].headingStyle,
             target = SuggestedEditTarget(
                 paragraphs = paragraphs,
                 index = index,
@@ -244,6 +293,8 @@ public class RichTextSuggestedEdit internal constructor(
         val hasTextBefore: Boolean,
         /** How much of that paragraph is behind [position]. */
         val lengthBehind: Int,
+        /** What the paragraphs were that the text around the new one comes from. */
+        val headings: List<HeadingStyle>,
         val target: SuggestedEditTarget,
     )
 }
@@ -297,7 +348,8 @@ internal fun RichTextState.withoutOuterSpaces(range: TextRange): TextRange {
     val lastStart = paragraphStart(lastIndex)
     if (start < lastStart && end <= lastStart + richParagraphList[lastIndex].type.startText.length) end = lastStart
     while (end > start && text[end - 1].isWhitespace()) end--
-    if (start == end) return whole
+    // In front of a marker there is no place for text.
+    if (start == end) return TextRange(behindMarker(whole.min), behindMarker(whole.max))
     val textStart = (start until end).first { !text[it].isWhitespace() }
     val firstIndex = richParagraphList.indices.last { it == 0 || paragraphStart(it) <= textStart }
     val firstStart = paragraphStart(firstIndex)
@@ -308,7 +360,13 @@ internal fun RichTextState.withoutOuterSpaces(range: TextRange): TextRange {
         type is ConfigurableListLevel && end <= paragraphEnd(firstIndex) -> maxOf(textStart, firstStart + type.startText.length)
         else -> textStart
     }
-    return TextRange(minOf(newStart, end), end)
+    // Nothing but the marker of an empty item is in the range when the end is the smaller one.
+    return TextRange(newStart, maxOf(newStart, end))
+}
+
+private fun RichTextState.behindMarker(offset: Int): Int {
+    val index = richParagraphList.indices.last { it == 0 || paragraphStart(it) <= offset }
+    return maxOf(offset, paragraphStart(index) + richParagraphList[index].type.startText.length)
 }
 
 /** Whether [range] is code, and not a whole table or formula, which can become something else. */
@@ -322,6 +380,16 @@ private fun RichTextState.isCode(range: TextRange): Boolean {
 
 /** The least time between two pieces that are shown. Each one builds the document and its layout again. */
 private val PieceInterval = 50.milliseconds
+
+/** A frame without much to do takes no longer than this. */
+private val ShortFrame = 17.milliseconds
+
+/** Waits for the frame that lays out what was just changed, and returns how much longer than a short one it took. */
+private suspend fun MonotonicFrameClock.timeOfNextLayout(): Duration {
+    val layoutFrame = withFrameNanos { it }
+    val nextFrame = withFrameNanos { it }
+    return ((nextFrame - layoutFrame).nanoseconds - ShortFrame).coerceAtLeast(Duration.ZERO)
+}
 
 /**
  * Shows [chunks] as they arrive, but not each one for itself when they come fast, so that the app has time to draw and to
@@ -337,9 +405,12 @@ internal suspend fun RichTextSuggestedEdit.showAll(chunks: Flow<String>) {
                 // Pieces that arrive while the text is shown are shown together.
                 val added = Channel<Unit>(Channel.CONFLATED)
                 val showing = launch {
+                    val frames = currentCoroutineContext()[MonotonicFrameClock]
                     for (unit in added) {
-                        val duration = measureTime { showUnfinished() }
-                        delay(maxOf(PieceInterval, duration * 3))
+                        val start = TimeSource.Monotonic.markNow()
+                        showUnfinished()
+                        val work = start.elapsedNow() + (frames?.timeOfNextLayout() ?: Duration.ZERO)
+                        delay(maxOf(PieceInterval - start.elapsedNow(), work * 3))
                     }
                 }
                 try {
@@ -350,7 +421,9 @@ internal suspend fun RichTextSuggestedEdit.showAll(chunks: Flow<String>) {
                     isWhole = true
                 } catch (e: Throwable) {
                     // A timeout in the flow is a cancellation too, which would end this coroutine without a word.
-                    if (isActive) failure = e else throw e
+                    if (isActive) failure = e
+                    // The text was accepted or rejected. How the flow takes that, such as a closed connection, is no failure.
+                    else throw e as? CancellationException ?: CancellationException("The text is not needed any more", e)
                 } finally {
                     // What is not shown yet is shown at the end.
                     showing.cancel()

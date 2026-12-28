@@ -1,6 +1,7 @@
 package com.mohamedrejeb.richeditor.ui
 
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
@@ -20,6 +21,14 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextState
+import com.mohamedrejeb.richeditor.model.RichTextSuggestedEdit
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -28,20 +37,15 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 @OptIn(ExperimentalRichTextApi::class, ExperimentalTestApi::class)
 class SuggestedEditEditorTest {
@@ -170,6 +174,51 @@ class SuggestedEditEditorTest {
         state.suggestMarkdown(pieces, whole)
         assertEquals("word ".repeat(500).trim(), state.annotatedString.text)
         assertTrue(shown < 100, "$shown of 500 pieces were shown on their own")
+    }
+
+    @Test
+    fun `a connection that complains when it is closed is no failure`() = runBlocking {
+        for (end in listOf<RichTextSuggestedEdit.() -> Unit>({ accept() }, { reject() })) {
+            val state = state()
+            state.suggestMarkdown(
+                flow {
+                    emit("New")
+                    try {
+                        yield()
+                        while (!state.annotatedString.text.startsWith("New")) yield()
+                        assertNotNull(state.suggestedEdit).end()
+                        awaitCancellation()
+                    } finally {
+                        error("Canceled")
+                    }
+                },
+                whole,
+            )
+            assertNull(state.suggestedEdit)
+        }
+    }
+
+    @Test
+    fun `slow frames leave time between the pieces`() = runBlocking {
+        val state = state()
+        val slowFrames = object : MonotonicFrameClock {
+            override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R {
+                delay(100)
+                return onFrame(System.nanoTime())
+            }
+        }
+        val shown = mutableSetOf<String>()
+        val pieces = flow {
+            repeat(120) {
+                emit("word ")
+                delay(10)
+                shown += state.annotatedString.text
+            }
+        }
+        withContext(slowFrames) { state.suggestMarkdown(pieces, whole) }
+        assertEquals("word ".repeat(120).trim(), state.annotatedString.text)
+        // One in 200 ms for the two frames, and three times the 83 ms that a frame takes too long.
+        assertTrue(shown.size <= 5, "${shown.size} texts were shown in 1.2 seconds")
     }
 
     @Test

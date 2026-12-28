@@ -68,6 +68,7 @@ internal class SuggestedEditTarget(
         else -> parsed.also {
             keepOuterSpaces(markdown, parsed)
             keepListItem(parsed)
+            keepParagraphFormat(parsed)
         }
     }
 
@@ -117,6 +118,18 @@ internal class SuggestedEditTarget(
             first.type = firstType.copy(styleTypeOverride = targetType.styleTypeOverride)
         if (first.isText && first.headingStyle == HeadingStyle.Normal && first.quote == null)
             first.type = target.type.copy().also { (it as ConfigurableListLevel).level -= outerListDepth }
+    }
+
+    /**
+     * Markdown has no alignment, direction or line height, so the new paragraphs take the ones of the old one. A
+     * heading that comes back without its `#` stays a heading.
+     */
+    private fun keepParagraphFormat(parsed: List<RichParagraph>) {
+        parsed.forEach { if (it.type !is CodeBlock && !it.isDivider) it.paragraphStyle = target.paragraphStyle.merge(it.paragraphStyle) }
+        val first = parsed.first()
+        // The look of a heading is on its text, and not only on the paragraph.
+        if (first.isNotEmpty() && first.type !is CodeBlock && !first.isDivider && first.headingStyle == HeadingStyle.Normal && first.quote == null)
+            first.applyHeadingStyle(target.headingStyle)
     }
 
     private val RichParagraph.isText: Boolean get() = type is DefaultParagraph && isNotEmpty() && !isDivider

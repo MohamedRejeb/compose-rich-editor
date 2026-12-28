@@ -25,17 +25,20 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
+import com.mohamedrejeb.richeditor.model.HeadingStyle
 import com.mohamedrejeb.richeditor.model.RichTextState
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class, ExperimentalRichTextApi::class)
@@ -145,6 +148,74 @@ class DividerEditorTest {
             assertTrue(red.all { it.second in 30 until 170 })
         }
     } }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    private fun composeBesideDivider(position: Int, change: RichTextState.() -> Unit, check: (RichTextState) -> Unit) =
+        runDesktopComposeUiTest(width = 300, height = 200) {
+            val state = RichTextState().setHtml("<p>a</p><hr><p>b</p>")
+            var request: PlatformTextInputMethodRequest? = null
+            setContent {
+                InterceptPlatformTextInput({ newRequest, _ -> request = newRequest; awaitCancellation() }) {
+                    BasicRichTextEditor(state = state, modifier = Modifier.fillMaxSize().testTag(EditorTag))
+                }
+            }
+            onNodeWithTag(EditorTag).requestFocus()
+            state.selection = TextRange(position)
+            waitForIdle()
+            runOnIdle { checkNotNull(request).editText { setComposingText("ni", 1) } }
+            waitForIdle()
+            runOnIdle {
+                assertTrue(state.composition != null)
+                state.change()
+                check(state)
+            }
+        }
+
+    @Test
+    fun `paragraph functions change a composed word and not the divider beside it`() {
+        val changes = listOf<Pair<RichTextState.() -> Unit, String>>(
+            Pair({ toggleUnorderedList() }, "<ul><li>ni</li></ul>"),
+            Pair({ toggleOrderedList() }, "<ol><li>ni</li></ol>"),
+            Pair({ addTaskList() }, "ni</li></ul>"),
+            Pair({ setHeadingStyle(HeadingStyle.H1) }, "<h1>ni</h1>"),
+            Pair({ addParagraphStyle(ParagraphStyle(textAlign = TextAlign.Center)) }, "<p style=\"text-align: center;\">ni</p>"),
+            Pair({ toggleParagraphStyle(ParagraphStyle(textAlign = TextAlign.Center)) }, "<p style=\"text-align: center;\">ni</p>"),
+            Pair({ toggleQuote() }, "<blockquote><p>ni</p></blockquote>"),
+            Pair({ insertDivider() }, "<p>ni</p><hr>"),
+            Pair({ insertMarkdownAfterSelection("x") }, "<p>nix</p>"),
+            Pair({ insertHtmlAfterSelection("<p>x</p>") }, "<p>nix</p>"),
+            Pair({ insertHtml("<p>x</p>", selection.min) }, "<p>nix</p>"),
+            Pair({ insertMarkdown("x", annotatedString.length) }, "<p>bx</p>"),
+        )
+        for (position in listOf(5, 2)) changes.forEachIndexed { index, (change, expected) ->
+            composeBesideDivider(position, change) { state ->
+                val html = state.toHtml()
+                val message = "$index at $position: $html"
+                assertTrue(expected in html, message)
+                assertTrue(if (position == 2) html.indexOf("ni") < html.indexOf("<hr>") else html.indexOf("<hr>") < html.indexOf("ni"), message)
+                assertFalse("<blockquote><hr>" in html || "<hr></blockquote>" in html, message)
+                assertEquals(state.annotatedString.text, state.textFieldState.text.toString(), message)
+                state.history.undo()
+                assertTrue("<p>ni</p>" in state.toHtml(), "$message, undone: ${state.toHtml()}")
+            }
+        }
+    }
+
+    @Test
+    fun `new styles and a copy keep the caret behind a composed word`() {
+        for (position in listOf(5, 2)) {
+            for (change in listOf<RichTextState.() -> Unit>({ invalidateStyles() }, { config.linkColor = Color.Red }))
+                composeBesideDivider(position, change) { state ->
+                    assertTrue(state.composition != null)
+                    assertEquals(TextRange(position + 2), state.selection)
+                }
+            composeBesideDivider(position, {}) { state ->
+                val copy = state.copy()
+                assertEquals("ni", copy.annotatedString.text.substring(0, copy.selection.min).takeLast(2))
+                assertEquals(state.toHtml(), copy.toHtml())
+            }
+        }
+    }
 
     @OptIn(ExperimentalComposeUiApi::class)
     @Test

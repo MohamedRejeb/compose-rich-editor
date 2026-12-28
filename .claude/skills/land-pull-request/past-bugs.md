@@ -44,7 +44,8 @@ Read for any change to the state, the edit pipeline, spans or paragraphs. The fu
   bold part or a mark inside it, then remove it from all of the text and from a part. (#890)
 - **T13. The text changes under a composition.** The library changes the text in the same edit in which a keyboard composes a
   word. The composition is dropped, the keyboard goes on with its word, and the word is in the text twice. Is a
-  correction of the text held back until `composition` is null, and is an export in between still right? (`separateDividers`)
+  correction of the text held back until `composition` is null? Are an export and a function that a toolbar calls still right in
+  between? (`separateDividers`)
 
 ## Lists (L)
 

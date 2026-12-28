@@ -394,9 +394,10 @@ public fun BasicRichTextEditor(
                                     Modifier.alpha(DisabledStateAlpha)
                             )
                     ) { measurables, constraints ->
-                        textAreaWidth.intValue = if (constraints.hasBoundedWidth) constraints.maxWidth else 0
                         val placeable = measurables.first().measure(constraints)
                         layout(placeable.width, placeable.height) {
+                            // Not while measuring, which also runs to ask for the width without a limit.
+                            textAreaWidth.intValue = if (constraints.hasBoundedWidth) constraints.maxWidth else 0
                             placeable.place(0, 0)
                         }
                     }

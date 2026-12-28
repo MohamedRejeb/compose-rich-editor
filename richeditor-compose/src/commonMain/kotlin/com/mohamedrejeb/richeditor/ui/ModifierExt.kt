@@ -13,7 +13,9 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.mohamedrejeb.richeditor.paragraph.indent
 import com.mohamedrejeb.richeditor.paragraph.RenderedQuote
@@ -152,12 +154,6 @@ internal fun Modifier.drawRichSpanStyle(
                     }
                 }
 
-                // A span that is scrolled out must not be drawn over the label and the padding. The box around code is
-                // a little larger than its text.
-                val config = richTextState.config
-                val stroke = config.codeSpanStrokeWidth.toPx()
-                val roomAcross = config.codeSpanPadding.horizontal.toPx() + stroke
-                val roomAbove = config.codeSpanPadding.vertical.toPx() + stroke
                 fun DrawScope.drawSpans() = translate(left = -scroll.x, top = -scroll.y) {
                     styledRichSpanList.fastForEach { (style, textRange) ->
                         source.layoutResult?.let { textLayoutResult ->
@@ -175,16 +171,28 @@ internal fun Modifier.drawRichSpanStyle(
                         }
                     }
                 }
-                if (!scrolls) drawSpans()
-                else clipRect(
-                    left = if (scrollsSideways) leftPadding - roomAcross else -UnclippedRoom,
-                    top = if (scrollsSideways) -UnclippedRoom else topPadding - roomAbove,
-                    right = if (scrollsSideways) size.width - rightPadding + roomAcross else size.width + UnclippedRoom,
-                    bottom = if (scrollsSideways) size.height + UnclippedRoom else size.height - bottomPadding + roomAbove,
-                ) { drawSpans() }
+                if (!scrolls) {
+                    drawSpans()
+                } else {
+                    // A span that is scrolled out must not be drawn over the label and the padding. The box around code
+                    // is a little larger than its text.
+                    val config = richTextState.config
+                    val stroke = toPxOrZero(config.codeSpanStrokeWidth)
+                    val roomAcross = toPxOrZero(config.codeSpanPadding.horizontal) + stroke
+                    val roomAbove = toPxOrZero(config.codeSpanPadding.vertical) + stroke
+                    clipRect(
+                        left = if (scrollsSideways) leftPadding - roomAcross else -UnclippedRoom,
+                        top = if (scrollsSideways) -UnclippedRoom else topPadding - roomAbove,
+                        right = if (scrollsSideways) size.width - rightPadding + roomAcross else size.width + UnclippedRoom,
+                        bottom = if (scrollsSideways) size.height + UnclippedRoom else size.height - bottomPadding + roomAbove,
+                    ) { drawSpans() }
+                }
             }
         }
 }
+
+/** Only sizes in sp are pixels, and a config with another one must not fail where no code is drawn. */
+private fun Density.toPxOrZero(size: TextUnit): Float = if (size.isSp) size.toPx() else 0f
 
 /** Room for a side that is not clipped. Larger numbers lose the pixels in a [Float]. */
 private const val UnclippedRoom = 100_000f

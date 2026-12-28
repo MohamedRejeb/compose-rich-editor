@@ -2,16 +2,22 @@ package com.mohamedrejeb.richeditor.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
@@ -27,11 +33,11 @@ import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextState
 import com.mohamedrejeb.richeditor.ui.material3.OutlinedRichTextEditor
 import com.mohamedrejeb.richeditor.ui.material3.RichTextEditor
-import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
 
 /** What the library draws behind the text is visible, and beside the text, in every editor with a decoration. */
 @OptIn(ExperimentalTestApi::class, ExperimentalRichTextApi::class, ExperimentalMaterial3Api::class)
@@ -140,6 +146,35 @@ class DecoratedEditorMarksTest {
         fun at(x: Float, line: Int) = pixels[(origin.x + x).toInt(), (origin.y + (layout.getLineTop(line) + layout.getLineBottom(line)) / 2).toInt()]
         assertTrue(at(1f, 0) != container, "quote")
         assertTrue(at(layout.size.width - 20f, 1) != container, "code")
+    }
+
+    @Test
+    fun `a code background stays as wide as the editor when only its width is asked for`() = runDesktopComposeUiTest(width = 400, height = 400) {
+        val state = RichTextState().setMarkdown("```\nblock\n```")
+        state.config.codeBlockBackgroundColor = Color.Green
+        var siblingWidth by mutableStateOf(300.dp)
+        setContent {
+            Column(Modifier.width(IntrinsicSize.Max)) {
+                BasicRichTextEditor(
+                    state = state,
+                    modifier = Modifier.fillMaxWidth().testTag("editor"),
+                    decorationBox = { inner -> Box(Modifier.padding(8.dp)) { inner() } },
+                )
+                Box(Modifier.width(300.dp))
+                Box(Modifier.width(siblingWidth))
+            }
+        }
+        fun greenWidth(): Int {
+            val pixels = onNodeWithTag("editor").captureToImage().toPixelMap()
+            val columns = (0 until pixels.width).filter { x -> (0 until pixels.height).any { pixels[x, it] == Color.Green } }
+            return columns.max() - columns.min() + 1
+        }
+        waitForIdle()
+        val before = greenWidth()
+        assertTrue(before > 250, "$before")
+        siblingWidth = 200.dp
+        waitForIdle()
+        assertEquals(before, greenWidth())
     }
 
     @Test

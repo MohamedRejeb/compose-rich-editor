@@ -8,6 +8,8 @@ import com.mohamedrejeb.richeditor.paragraph.isDivider
 import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
 import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import com.mohamedrejeb.richeditor.paragraph.type.DefaultParagraph
+import com.mohamedrejeb.richeditor.paragraph.type.OrderedList
+import com.mohamedrejeb.richeditor.paragraph.type.UnorderedList
 
 /**
  * The place a suggested text goes to: the paragraph at [index] in [paragraphs], from which the replaced text is already
@@ -37,8 +39,12 @@ internal class SuggestedEditTarget(
      * Whether [parsed], the paragraphs of an answer, take the place of the whole code block, table or formula. An answer
      * without a fence is more code for a code block.
      */
-    fun replacesBlock(parsed: List<RichParagraph>): Boolean =
-        isWholeBlock && (code?.source != null || parsed.any { it.type is CodeBlock })
+    fun replacesBlock(markdown: String, parsed: List<RichParagraph>): Boolean =
+        isWholeBlock && (code?.source != null || hasFence(markdown) && parsed.any { it.type is CodeBlock })
+
+    /** Whether code in [markdown] is in a fence. A fence in a comment, and a `<pre>`, are a part of the code itself. */
+    private fun hasFence(markdown: String): Boolean =
+        markdown.lineSequence().any { line -> line.trimStart().let { it.startsWith("```") || it.startsWith("~~~") } }
 
     /**
      * The paragraphs to insert for an answer of a model. It often answers with less than it was asked about: the text of
@@ -48,9 +54,9 @@ internal class SuggestedEditTarget(
      * @param parsed what it is as Markdown
      */
     fun paragraphsOf(markdown: String, parsed: List<RichParagraph>): List<RichParagraph> = when {
-        replacesBlock(parsed) -> parsed
+        replacesBlock(markdown, parsed) -> parsed
         code != null -> {
-            val codeLines = parsed.filter { it.type is CodeBlock && (it.type as CodeBlock).source == null }
+            val codeLines = if (!hasFence(markdown)) emptyList() else parsed.filter { it.type is CodeBlock && (it.type as CodeBlock).source == null }
             // Words around a fence are for the user of a chat and not for the code.
             codeLines.ifEmpty { sourceLines(markdown).map(::plainParagraph) }
         }
@@ -97,6 +103,13 @@ internal class SuggestedEditTarget(
             else if (paragraph.listDepth > 0) paragraph.listDepth += depth
         }
         val first = parsed.first()
+        // Markdown has no style for the markers of a list.
+        val firstType = first.type
+        val targetType = target.type
+        if (firstType is OrderedList && targetType is OrderedList)
+            first.type = firstType.copy(styleTypeOverride = targetType.styleTypeOverride)
+        if (firstType is UnorderedList && targetType is UnorderedList)
+            first.type = firstType.copy(styleTypeOverride = targetType.styleTypeOverride)
         if (first.isText && first.headingStyle == HeadingStyle.Normal && first.quote == null)
             first.type = target.type.copy().also { (it as ConfigurableListLevel).level -= outerListDepth }
     }

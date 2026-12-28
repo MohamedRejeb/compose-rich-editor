@@ -15,6 +15,7 @@ import com.mohamedrejeb.richeditor.paragraph.codeBlockGroups
 import com.mohamedrejeb.richeditor.paragraph.isDivider
 import com.mohamedrejeb.richeditor.paragraph.outerListDepth
 import com.mohamedrejeb.richeditor.paragraph.type.CodeBlock
+import com.mohamedrejeb.richeditor.paragraph.type.ConfigurableListLevel
 import com.mohamedrejeb.richeditor.paragraph.type.DefaultParagraph
 import com.mohamedrejeb.richeditor.paragraph.type.ParagraphType.Companion.startText
 import com.mohamedrejeb.richeditor.parser.markdown.completeMarkdown
@@ -122,9 +123,12 @@ public class RichTextSuggestedEdit internal constructor(
      */
     internal fun finish(isWhole: Boolean) {
         if (!isActive) return
-        if (isWhole) show(markdown) else showUnfinished()
-        isStreaming = false
-        stopStream = null
+        try {
+            if (isWhole) show(markdown) else showUnfinished()
+        } finally {
+            isStreaming = false
+            stopStream = null
+        }
         if (!isShown) end()
     }
 
@@ -162,7 +166,7 @@ public class RichTextSuggestedEdit internal constructor(
             )
         } ?: makeGap().also { gap = it }
 
-        if (gap.target.replacesBlock(parsed)) state.richParagraphList[gap.index].type = DefaultParagraph()
+        if (gap.target.replacesBlock(markdown, parsed)) state.richParagraphList[gap.index].type = DefaultParagraph()
         val paragraphs = gap.target.paragraphsOf(markdown, parsed)
         state.insertParagraphs(newParagraphs = paragraphs, position = gap.position)
         return gap.filledRange()
@@ -268,8 +272,15 @@ internal fun RichTextState.withoutOuterSpaces(range: TextRange): TextRange {
     if (start == end) return whole
     val textStart = (start until end).first { !text[it].isWhitespace() }
     val firstIndex = richParagraphList.indices.last { it == 0 || paragraphStart(it) <= textStart }
-    val isCode = richParagraphList[firstIndex].type is CodeBlock
-    return TextRange(if (isCode) maxOf(start, paragraphStart(firstIndex)) else textStart, end)
+    val firstStart = paragraphStart(firstIndex)
+    val type = richParagraphList[firstIndex].type
+    val newStart = when {
+        type is CodeBlock -> maxOf(start, firstStart)
+        // Without its marker the item would leave the list. Several whole items can become something else.
+        type is ConfigurableListLevel && end <= paragraphEnd(firstIndex) -> maxOf(textStart, firstStart + type.startText.length)
+        else -> textStart
+    }
+    return TextRange(minOf(newStart, end), end)
 }
 
 /** Whether [range] is code, and not a whole table or formula, which can become something else. */

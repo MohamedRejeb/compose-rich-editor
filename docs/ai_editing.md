@@ -103,6 +103,10 @@ The new text takes the place of the old one:
 
 Tables and formulas show their source in the editor, see [Tables](tables.md) and [Formulas](formulas.md).
 
+## Links and images
+
+An answer is text from outside of your app, and a text that somebody else wrote can lead the model to add links or images. The editor shows only a placeholder for an image and opens no links, so the user can miss an address when accepting. Leave `RichTextFeature.Image` out of `config.features` when you don't need images, and see [Before you ship](ai_chat.md#before-you-ship) for how to check addresses where the document is shown.
+
 ## Save and export
 
 The new text is a part of the document as soon as it is shown, so `toMarkdown()`, `toHtml()` and `toRichTextDocument()` have it before the user has accepted it. If your app saves by itself, wait until `suggestedEdit` is null. `RichTextState.Saver`, which `rememberRichTextState` uses, saves the original.

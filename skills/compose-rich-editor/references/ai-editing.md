@@ -73,4 +73,5 @@ fun SuggestionButtons(state: RichTextState, onStop: () -> Unit) {
 - The user cannot type while `isStreaming` is true. Disable toolbar buttons then too, because a change by the app keeps what has arrived and stops the rest. Typing afterwards accepts the text.
 - There is one suggestion at a time. A second one accepts the first.
 - Exports have the new text before it is accepted. Skip automatic saving while `state.suggestedEdit != null`.
+- An answer can contain links and images that a text by somebody else led the model to add. Leave `RichTextFeature.Image` out of `config.features` when images are not needed, and check addresses where the document is shown.
 - The mark is `state.config.suggestedEditStyle`, a `SpanStyle`. It is not in the document.

@@ -378,6 +378,11 @@ class RichTextSuggestedEditTest {
         assertSuggests("- new two\n- three", "new", "one", "- one two\n- three")
         assertSuggests("1. one\n2. new\n3. three", "new", "two", "1. one\n2. two\n3. three")
         assertSuggests("- [x] one\n- [x] new", "new", "two", "- [x] one\n- [x] two")
+        // With the marker, as a drag from the edge of the line selects it.
+        for (new in listOf("new", "- new")) assertSuggests("- one\n- two\n    - new\n- four", new, state(list).text.substringAfter("two ").substringBefore(" •"), list)
+        for (new in listOf("new", "2. new")) assertSuggests("1. one\n2. new\n3. three", new, "2. two", "1. one\n2. two\n3. three")
+        assertSuggests("- [x] one\n- [x] new", "new", state("- [x] two").text, "- [x] one\n- [x] two")
+        assertSuggests("new", "new", "• one • two", "- one\n- two")
         val quoted = "- a\n\n    > - b\n    > - c"
         for (answer in listOf("new", "- new")) assertSuggests(state(quoted.replace("c", "new")).toMarkdownDocument(), answer, "c", quoted)
         for (answer in listOf("new", "- new")) assertSuggests(state(quoted.replace("b", "new")).toMarkdownDocument(), answer, "b", quoted)
@@ -391,6 +396,19 @@ class RichTextSuggestedEditTest {
         assertSuggests("```kotlin\n# no heading\n```", "# no heading", "val a = 1 val b = 2", code)
         assertSuggests("```python\na = 1\n```", "```python\na = 1\n```", "val a = 1 val b = 2", code)
         assertSuggests("Here:\n\n```python\na = 1\n```", "Here:\n```python\na = 1\n```", "val a = 1 val b = 2", code)
+    }
+
+    @Test
+    fun `a rewritten list item keeps the style of its list`() {
+        listOf("ol" to "lower-alpha", "ul" to "square").forEach { (list, style) ->
+            val html = "<$list style=\"list-style-type: $style\"><li>one</li><li>two</li><li>three</li></$list>"
+            for (new in listOf("new", if (list == "ol") "1. new" else "- new")) {
+                val state = RichTextState().setHtml(html)
+                state.suggestMarkdown(new, textRange = state.rangeOf("two"))
+                assertEquals(RichTextState().setHtml(html.replace("two", "new")).text, state.text)
+                assertEquals(RichTextState().setHtml(html.replace("two", "new")).toHtml(), state.toHtml())
+            }
+        }
     }
 
     @Test
@@ -411,6 +429,8 @@ class RichTextSuggestedEditTest {
         val code = "```html\n<p>\nold\n</p>\n```"
         for (new in listOf("<input type=\"email\" required>", "</div>", "<!-- old -->", "#", "-", "[a]: b"))
             assertSuggests(code.replace("old", new), new, "old", code)
+        for (new in listOf("<div>\n<pre>x</pre>\n</div>", "/**\n * ```kotlin\n * foo()\n * ```\n */\nfun foo() {}"))
+            assertSuggests(code.replace("old", new).let { if ("```kotlin" in new) it.replace("```html", "````html").removeSuffix("```") + "````" else it }, new, "old", code)
         assertSuggests("```html\n<!-- old -->\n```", "<!-- old -->", "<p> old </p>", code)
     }
 

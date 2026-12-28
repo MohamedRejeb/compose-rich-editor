@@ -79,7 +79,9 @@ public class RichTextHistory internal constructor(
             coalescer.windowMs = value
         }
 
+    /** Whether [undo] does something. While a [RichTextState.suggestedEdit] is open, [undo] rejects it. */
     public val canUndo: Boolean get() = canUndoState || (pendingEdit != null && limit > 0)
+    /** Whether [redo] does something. It does not while a [RichTextState.suggestedEdit] is open. */
     public val canRedo: Boolean get() = canRedoState && pendingEdit == null
 
     public fun undo(): Boolean {

@@ -13,6 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.RichTextState
 import kotlinx.coroutines.CoroutineScope
@@ -55,12 +57,14 @@ class AiEditing(
 @Composable
 fun SuggestionButtons(state: RichTextState, onStop: () -> Unit) {
     val edit = state.suggestedEdit ?: return
+    // The editor keeps the focus, so the user can go on typing.
+    val noFocus = Modifier.focusProperties { canFocus = false }
     Row {
         if (edit.isStreaming) {
-            TextButton(onClick = onStop) { Text("Stop") }
+            TextButton(onClick = onStop, modifier = noFocus) { Text("Stop") }
         } else {
-            TextButton(onClick = edit::reject) { Text("Reject") }
-            Button(onClick = edit::accept) { Text("Accept") }
+            TextButton(onClick = edit::reject, modifier = noFocus) { Text("Reject") }
+            Button(onClick = edit::accept, modifier = noFocus) { Text("Accept") }
         }
     }
 }

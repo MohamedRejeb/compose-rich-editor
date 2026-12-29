@@ -23,6 +23,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.rememberRichTextState
 import com.mohamedrejeb.richeditor.ui.material3.RichTextEditor
@@ -54,17 +56,20 @@ fun AiEditor(askModel: (prompt: String) -> Flow<String>) {
         }
     }
 
+    // The editor keeps the focus, so the user can go on typing.
+    val noFocus = Modifier.focusProperties { canFocus = false }
+
     Column {
         RichTextEditor(state = state)
         if (hasFailed) Text("The connection was lost.")
 
         val edit = state.suggestedEdit
         when {
-            edit == null -> Button(onClick = ::improve, enabled = !state.selection.collapsed) { Text("Improve") }
-            edit.isStreaming -> TextButton(onClick = { job?.cancel() }) { Text("Stop") }
+            edit == null -> Button(onClick = ::improve, enabled = !state.selection.collapsed, modifier = noFocus) { Text("Improve") }
+            edit.isStreaming -> TextButton(onClick = { job?.cancel() }, modifier = noFocus) { Text("Stop") }
             else -> Row {
-                TextButton(onClick = edit::reject) { Text("Reject") }
-                Button(onClick = edit::accept) { Text("Accept") }
+                TextButton(onClick = edit::reject, modifier = noFocus) { Text("Reject") }
+                Button(onClick = edit::accept, modifier = noFocus) { Text("Accept") }
             }
         }
     }

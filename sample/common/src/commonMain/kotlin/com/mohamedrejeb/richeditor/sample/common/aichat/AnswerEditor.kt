@@ -20,6 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
@@ -70,11 +71,14 @@ internal fun AnswerEditor(
         }
     }
 
+    // The editor keeps the focus, so the user can go on typing.
+    val noFocus = Modifier.focusProperties { canFocus = false }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier) {
         Row {
             // While text waits for the user, an undo rejects it.
-            TextButton(onClick = { state.history.undo() }, enabled = state.history.canUndo) { Text("Undo") }
-            TextButton(onClick = { state.history.redo() }, enabled = state.history.canRedo) { Text("Redo") }
+            TextButton(onClick = { state.history.undo() }, enabled = state.history.canUndo, modifier = noFocus) { Text("Undo") }
+            TextButton(onClick = { state.history.redo() }, enabled = state.history.canRedo, modifier = noFocus) { Text("Redo") }
         }
         RichTextEditor(
             state = state,
@@ -91,7 +95,7 @@ internal fun AnswerEditor(
             val edit = state.suggestedEdit
             when {
                 edit == null -> {
-                    OutlinedButton(onClick = ::improve) {
+                    OutlinedButton(onClick = ::improve, modifier = noFocus) {
                         Text(if (state.selection.collapsed) "Improve this paragraph" else "Improve this text")
                     }
                     Row(horizontalArrangement = Arrangement.End, modifier = Modifier.weight(1f)) {
@@ -102,13 +106,13 @@ internal fun AnswerEditor(
 
                 edit.isStreaming -> {
                     Text("Writing…", modifier = Modifier.weight(1f))
-                    OutlinedButton(onClick = { job?.cancel() }) { Text("Stop") }
+                    OutlinedButton(onClick = { job?.cancel() }, modifier = noFocus) { Text("Stop") }
                 }
 
                 else -> {
                     Text("Keep the new text?", modifier = Modifier.weight(1f))
-                    OutlinedButton(onClick = edit::reject) { Text("Reject") }
-                    Button(onClick = edit::accept) { Text("Accept") }
+                    OutlinedButton(onClick = edit::reject, modifier = noFocus) { Text("Reject") }
+                    Button(onClick = edit::accept, modifier = noFocus) { Text("Accept") }
                 }
             }
         }

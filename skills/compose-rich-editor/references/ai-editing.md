@@ -35,6 +35,7 @@ class AiEditing(
         private set
 
     fun improveSelection() {
+        if (state.selection.collapsed) return
         val text = state.toMarkdown(state.selection)
         hasFailed = false
         job = scope.launch {

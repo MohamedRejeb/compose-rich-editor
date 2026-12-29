@@ -68,7 +68,7 @@ Each feature corresponds to one `RichTextSpanMark` or one block attribute of the
 
 ## What the set applies to
 
-**Content entering the editor.** `setHtml`, `setMarkdown`, `setRichTextDocument`, `insertHtml`, `insertHtmlAfterSelection`, `insertMarkdown`, `insertMarkdownAfterSelection` and every clipboard paste keep only the allowed features:
+**Content entering the editor.** `setHtml`, `setMarkdown`, `setRichTextDocument`, `insertHtml`, `insertHtmlAfterSelection`, `insertMarkdown`, `insertMarkdownAfterSelection`, `suggestMarkdown` and every clipboard paste keep only the allowed features:
 
 - A disallowed span mark is removed and its text kept. A link becomes its text, a code span becomes plain text, a token keeps its label.
 - A disallowed list item or heading becomes a plain paragraph with the same text.

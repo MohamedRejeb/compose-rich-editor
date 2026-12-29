@@ -7427,7 +7427,8 @@ public class RichTextState internal constructor(
      * - [RichTextSuggestedEdit.accept] makes the edit one undo step. [RichTextSuggestedEdit.reject] and an undo bring
      *   back the original content and selection. Without a history, only reject does.
      * - When the user or the app changes the document in another way, or suggests another text, the new text is accepted
-     *   first. Functions that load content, such as [setMarkdown], end the edit.
+     *   first, also by a function that then finds nothing to change. Functions that load content, such as
+     *   [setMarkdown], end the edit.
      * - The mark is [RichTextConfig.suggestedEditStyle]. It is not a part of the document.
      * - Without any text in [markdown], nothing changes.
      *

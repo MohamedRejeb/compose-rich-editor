@@ -70,6 +70,17 @@ fun AiChatScreen(
                 .padding(paddingValues)
                 .windowInsetsPadding(WindowInsets.ime),
         ) {
+            val editedTurn = viewModel.editedTurn
+            if (editedTurn != null) {
+                AnswerEditor(
+                    answer = editedTurn.answer.document,
+                    model = viewModel.model,
+                    onDone = viewModel::finishEditing,
+                    onCancel = { viewModel.finishEditing(null) },
+                    modifier = Modifier.weight(1f).widthIn(max = MaxWidth).fillMaxWidth().padding(horizontal = 12.dp),
+                )
+                return@Column
+            }
             if (viewModel.turns.isEmpty()) {
                 Suggestions(
                     onPick = viewModel::send,
@@ -79,6 +90,7 @@ fun AiChatScreen(
                 Conversation(
                     turns = viewModel.turns,
                     onRetry = viewModel::retry,
+                    onEdit = viewModel::edit,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
             }
@@ -96,6 +108,7 @@ fun AiChatScreen(
 private fun Conversation(
     turns: List<ChatTurn>,
     onRetry: () -> Unit,
+    onEdit: (ChatTurn) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -126,6 +139,7 @@ private fun Conversation(
                 ChatTurnItem(
                     turn = turn,
                     onRetry = if (isLast) onRetry else null,
+                    onEdit = { onEdit(turn) },
                     modifier = Modifier
                         .widthIn(max = MaxWidth)
                         .fillMaxWidth()

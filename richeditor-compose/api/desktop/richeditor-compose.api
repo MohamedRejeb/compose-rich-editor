@@ -748,6 +748,7 @@ public final class com/mohamedrejeb/richeditor/model/RichTextConfig {
 	public final fun getQuoteStyle ()Lcom/mohamedrejeb/richeditor/ui/QuoteStyle;
 	public final fun getQuoteTypingShortcutsEnabled ()Z
 	public final fun getRichClipboardEnabled ()Z
+	public final fun getSuggestedEditStyle ()Landroidx/compose/ui/text/SpanStyle;
 	public final fun getUnorderedListIndent ()I
 	public final fun getUnorderedListStyleType ()Lcom/mohamedrejeb/richeditor/paragraph/type/UnorderedListStyleType;
 	public final fun setAutoLinkEnabled (Z)V
@@ -782,6 +783,7 @@ public final class com/mohamedrejeb/richeditor/model/RichTextConfig {
 	public final fun setQuoteStyle (Lcom/mohamedrejeb/richeditor/ui/QuoteStyle;)V
 	public final fun setQuoteTypingShortcutsEnabled (Z)V
 	public final fun setRichClipboardEnabled (Z)V
+	public final fun setSuggestedEditStyle (Landroidx/compose/ui/text/SpanStyle;)V
 	public final fun setUnorderedListIndent (I)V
 	public final fun setUnorderedListStyleType (Lcom/mohamedrejeb/richeditor/paragraph/type/UnorderedListStyleType;)V
 }
@@ -892,6 +894,7 @@ public final class com/mohamedrejeb/richeditor/model/RichTextState {
 	public final fun getSelection-d9O1mEE ()J
 	public final fun getSpanStyle-5zc-tL8 (J)Landroidx/compose/ui/text/SpanStyle;
 	public final fun getSpanStyleRegistry ()Lcom/mohamedrejeb/richeditor/model/RichSpanStyleRegistry;
+	public final fun getSuggestedEdit ()Lcom/mohamedrejeb/richeditor/model/RichTextSuggestedEdit;
 	public final fun getTokenByTextIndex (I)Lcom/mohamedrejeb/richeditor/model/RichSpanStyle$Token;
 	public final fun getTriggers ()Ljava/util/List;
 	public final fun increaseListLevel ()V
@@ -945,6 +948,10 @@ public final class com/mohamedrejeb/richeditor/model/RichTextState {
 	public final fun setText-FDrldGo (Ljava/lang/String;J)Lcom/mohamedrejeb/richeditor/model/RichTextState;
 	public static synthetic fun setText-FDrldGo$default (Lcom/mohamedrejeb/richeditor/model/RichTextState;Ljava/lang/String;JILjava/lang/Object;)Lcom/mohamedrejeb/richeditor/model/RichTextState;
 	public final fun setUnorderedListStyleType (Lcom/mohamedrejeb/richeditor/paragraph/type/UnorderedListStyleType;)V
+	public final fun suggestMarkdown-FDrldGo (Ljava/lang/String;J)V
+	public static synthetic fun suggestMarkdown-FDrldGo$default (Lcom/mohamedrejeb/richeditor/model/RichTextState;Ljava/lang/String;JILjava/lang/Object;)V
+	public final fun suggestMarkdown-Sb-Bc2M (Lkotlinx/coroutines/flow/Flow;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun suggestMarkdown-Sb-Bc2M$default (Lcom/mohamedrejeb/richeditor/model/RichTextState;Lkotlinx/coroutines/flow/Flow;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun toHtml ()Ljava/lang/String;
 	public final fun toHtml-5zc-tL8 (J)Ljava/lang/String;
 	public final fun toMarkdown ()Ljava/lang/String;
@@ -987,6 +994,16 @@ public final class com/mohamedrejeb/richeditor/model/RichTextStreamState {
 	public final fun getMarkdown ()Ljava/lang/String;
 	public final fun isStreaming ()Z
 	public final fun setMarkdown (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/mohamedrejeb/richeditor/model/RichTextSuggestedEdit {
+	public static final field $stable I
+	public final fun accept ()V
+	public final fun getMarkdown ()Ljava/lang/String;
+	public final fun getOriginalDocument ()Lcom/mohamedrejeb/richeditor/document/RichTextDocument;
+	public final fun getTextRange-d9O1mEE ()J
+	public final fun isStreaming ()Z
+	public final fun reject ()V
 }
 
 public final class com/mohamedrejeb/richeditor/model/TextPaddingValues {

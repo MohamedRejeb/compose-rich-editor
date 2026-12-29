@@ -340,6 +340,8 @@ IconButton(onClick = { state.history.redo() }, enabled = state.history.canRedo) 
 }
 ```
 
+While a [suggested edit](ai_editing.md) is open, `undo()` rejects it and `canRedo` is false.
+
 ### Keyboard shortcuts (hardware keyboard)
 
 - Undo: `Ctrl+Z` (Windows/Linux) / `Cmd+Z` (macOS)

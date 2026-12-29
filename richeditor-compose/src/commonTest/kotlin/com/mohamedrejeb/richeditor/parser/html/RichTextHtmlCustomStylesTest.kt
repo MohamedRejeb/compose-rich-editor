@@ -1,5 +1,7 @@
 package com.mohamedrejeb.richeditor.parser.html
 
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.ui.text.TextRange
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.document.FontRunStyle
@@ -50,6 +52,18 @@ class RichTextHtmlCustomStylesTest {
             .single()
         assertEquals(0..4, custom.range)
         assertEquals(FontRunStyle(slug = "amiri"), custom.style)
+    }
+
+    @Test
+    fun `a state saved while a suggested text is open keeps its custom styles`() {
+        val state = stateWithFont()
+        state.suggestMarkdown("there", textRange = TextRange(6, 11))
+
+        @Suppress("UNCHECKED_CAST")
+        val saver = RichTextState.Saver as Saver<RichTextState, Any>
+        val saved = with(saver) { SaverScope { true }.save(state) } as List<*>
+
+        assertEquals(stateWithFont().toHtml(), saved.first())
     }
 
     @Test

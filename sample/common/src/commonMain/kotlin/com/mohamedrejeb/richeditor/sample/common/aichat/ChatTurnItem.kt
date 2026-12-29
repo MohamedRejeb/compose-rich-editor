@@ -50,6 +50,7 @@ import com.mohamedrejeb.richeditor.ui.material3.RichTextViewer
 internal fun ChatTurnItem(
     turn: ChatTurn,
     onRetry: (() -> Unit)?,
+    onEdit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp), modifier = modifier) {
@@ -60,7 +61,7 @@ internal fun ChatTurnItem(
         val isWaiting by remember(turn) { derivedStateOf { turn.isAnswering && turn.answer.markdown.isEmpty() } }
         when {
             isWaiting -> WaitingDot()
-            !turn.isAnswering -> AnswerActions(turn, onRetry)
+            !turn.isAnswering -> AnswerActions(turn, onRetry, onEdit)
         }
     }
 }
@@ -161,7 +162,7 @@ private fun FlowDiagram(steps: List<String>) {
 
 @OptIn(ExperimentalRichTextApi::class)
 @Composable
-private fun AnswerActions(turn: ChatTurn, onRetry: (() -> Unit)?) {
+private fun AnswerActions(turn: ChatTurn, onRetry: (() -> Unit)?, onEdit: () -> Unit) {
     Column {
         if (turn.hasFailed) {
             Text(
@@ -175,7 +176,10 @@ private fun AnswerActions(turn: ChatTurn, onRetry: (() -> Unit)?) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // The text as it was received, with the formulas and links that can't be selected.
-            if (turn.answer.markdown.isNotEmpty()) CopyButton(content = turn.answer.markdown)
+            if (turn.answer.markdown.isNotEmpty()) {
+                CopyButton(content = turn.answer.markdown)
+                TextButton(onClick = onEdit) { Text("Edit") }
+            }
             if (onRetry != null) TextButton(onClick = onRetry) { Text("Retry") }
         }
     }

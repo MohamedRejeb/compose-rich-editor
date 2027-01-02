@@ -2,6 +2,7 @@ package com.mohamedrejeb.richeditor.parser.html
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.TextUnit
@@ -296,7 +297,10 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 }
                 val lastOpenedTag = openedTags.lastOrNull()?.name
 
-                val openedTag = OpenedTag(name, attributes)
+                // The paragraph style of the blocks around this tag. Not that of the block before it (#989).
+                val inheritedParagraphStyle = openedTags.lastOrNull()?.paragraphStyle ?: RichParagraph.DefaultParagraphStyle
+
+                val openedTag = OpenedTag(name, attributes, paragraphStyle = inheritedParagraphStyle)
                 openedTags.add(openedTag)
                 openedTagsWithSpan.add(openedTag)
                 if (name in ListElements) openedListTags.add(openedTag)
@@ -418,9 +422,6 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
                 if (isFirstLiInBlankParagraph) {
                     val paragraphType = encodeHtmlElementToRichParagraphType(lastOpenedTag!!, currentListLevel, orderedListCounters, orderedListStartValues, listStyleKeyword)
                     currentRichParagraph.type = paragraphType
-
-                    val cssParagraphStyle = CssEncoder.parseCssStyleMapToParagraphStyle(cssStyleMap, attributes)
-                    currentRichParagraph.paragraphStyle = currentRichParagraph.paragraphStyle.merge(cssParagraphStyle)
                 }
 
                 if (isCurrentTagBlockElement) {
@@ -456,11 +457,13 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
 
                     val cssParagraphStyle = CssEncoder.parseCssStyleMapToParagraphStyle(cssStyleMap, attributes)
 
-                    newRichParagraph.paragraphStyle = newRichParagraph.paragraphStyle.merge(cssParagraphStyle)
+                    // A recycled paragraph can still have the style of a block that is closed.
+                    newRichParagraph.paragraphStyle = inheritedParagraphStyle.merge(cssParagraphStyle)
                     // Apply the heading tag's default ParagraphStyle (line-height etc.) if any.
                     if (tagParagraphStyle != null) {
                         newRichParagraph.paragraphStyle = newRichParagraph.paragraphStyle.merge(tagParagraphStyle)
                     }
+                    openedTag.paragraphStyle = newRichParagraph.paragraphStyle
                     // A heading or a line that takes the place of an item is not in that item.
                     if (isCurrentRichParagraphBlank && newRichParagraph.type is ConfigurableListLevel && paragraphType is DefaultParagraph)
                         listDepths[newRichParagraph] = openItems.getOrNull(openItems.lastIndex - 1) ?: 0
@@ -1374,6 +1377,8 @@ internal object RichTextStateHtmlParser : RichTextStateParser<String> {
         val name: String,
         val attributes: Map<String, String>,
         var spanStyle: SpanStyle = SpanStyle(),
+        /** The paragraph style of this tag and the blocks around it. */
+        var paragraphStyle: ParagraphStyle = RichParagraph.DefaultParagraphStyle,
         /** The resolved background color of a `<mark>`, or null otherwise (#885). */
         var markColor: Color? = null,
         /** The quote this tag opened, or null when it opened none. */
